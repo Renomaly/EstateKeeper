@@ -38,6 +38,13 @@ public static class TendRules
         ArgumentNullException.ThrowIfNull(garden);
         ArgumentNullException.ThrowIfNull(bed);
         ArgumentNullException.ThrowIfNull(choices);
+
+        // Looking at a bed changes nothing in it.
+        if (job == TendJob.Look)
+        {
+            return true;
+        }
+
         if (bed.Rule == TendRule.LeaveAlone)
         {
             return false;

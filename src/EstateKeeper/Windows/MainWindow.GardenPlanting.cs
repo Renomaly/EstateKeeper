@@ -35,20 +35,20 @@ internal sealed partial class MainWindow
             return default;
         }
 
-        var held = plugin.Gardener.Held;
-        var progress = plugin.Gardener.Progress(now);
-        var crosses = progress?.In(home, harvests: false, held, plugin.Store.Data.Holiday?.At(home, now)) ?? CrossTending.None;
+        var plans = plugin.Gardener.Plans(now);
+        var crosses = plans.In(home, harvests: false, plugin.Store.Data.Holiday?.At(home, now));
+        var progress = plans.Plans.FirstOrDefault(p => p.Progress.Patches.Any(at => at.Home == home.Id)).Progress;
         var chooses = page.Garden.Planters.Any(p => p.Kind != PlanterKind.Flowerpot && !crosses.Patches.Contains(p.Number));
         var missing = crosses.Lacks != 0 ? $"no {plugin.Crops.Name(crosses.Lacks)} in your bags"
-            : chooses ? Planting.Of(page.Garden, held)?.Missing(page, plugin.Crops.Name(page.Garden.FreeBedsSoil)) ?? string.Empty
+            : chooses ? Planting.Of(page.Garden, plans.Free)?.Missing(page, plugin.Crops.Name(page.Garden.FreeBedsSoil)) ?? string.Empty
             : string.Empty;
-        return new(chooses, crosses.Patches.Count > 0 ? $"{CrossPage.Title}, {CrossPage.StepOf(progress!)}" : string.Empty, missing.Length > 0 ? HeaderWords.Capital(missing) : string.Empty);
+        return new(chooses, progress is not null ? $"{CrossPage.Title}, {CrossPage.StepOf(progress)}" : string.Empty, missing.Length > 0 ? HeaderWords.Capital(missing) : string.Empty);
     }
 
     // Opens the plan the player uses, whichever they looked at last.
     private void OpenCrossInUse()
     {
-        if (plugin.Store.Data.Crossbreeding is { } use)
+        if (plugin.Store.Data.Crossbreeding is [var use, ..])
         {
             (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossGoal) = (use.Target, use.Wanted, use.Goal);
             plugin.SaveConfigurationSoon();

@@ -128,8 +128,9 @@ public class HarvestLogTests
         Assert.Equal("Water, Harvest, Plant, Fertilize", Jobs(true, all));
         bed.Rule = TendRule.LeaveAlone;
         Assert.Equal(string.Empty, Jobs(true, all));
+        Assert.True(TendRules.Allow(TendJob.Look, garden, bed, false, all));
 
-        string Jobs(bool inPlan, TendChoices choices) => string.Join(", ", Enum.GetValues<TendJob>().Where(j => TendRules.Allow(j, garden, bed, inPlan, choices)));
+        string Jobs(bool inPlan, TendChoices choices) => string.Join(", ", Enum.GetValues<TendJob>().Where(j => j != TendJob.Look && TendRules.Allow(j, garden, bed, inPlan, choices)));
     }
 
     [Fact]

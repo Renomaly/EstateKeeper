@@ -25,8 +25,8 @@ public sealed class EstateData
     /// <summary>Gets or sets the recorded lottery entries.</summary>
     public List<LotteryEntry> Entries { get; set; } = [];
 
-    /// <summary>Gets or sets the crossbreeding plan the player uses, or null.</summary>
-    public Gardening.CrossUse? Crossbreeding { get; set; }
+    /// <summary>Gets or sets the crossbreeding plans the player uses, the one that goes first in front; null without any.</summary>
+    public List<Gardening.CrossUse>? Crossbreeding { get; set; }
 
     /// <summary>Gets or sets what the player's gardens gave, or null before the first harvest.</summary>
     public Gardening.HarvestLog? Harvests { get; set; }

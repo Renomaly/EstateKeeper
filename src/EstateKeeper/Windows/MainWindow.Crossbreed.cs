@@ -84,8 +84,8 @@ internal sealed partial class MainWindow
             patches,
             [.. crossWhere.Select(w => (w.Key, w.Value.Home, w.Value.Number))]);
         // The plan in use stays as it is, whatever prices do.
-        if (plugin.Store.Data.Crossbreeding is { } use && (use.Target, use.Wanted, use.Goal) == (basis.Target, basis.Wanted, basis.Goal)
-            && plugin.Gardener.Progress(now) is { } progress && progress.Plan(plugin.Crops.Crosses, SeedOf, SoilOf) is { } mine)
+        if (plugin.Store.Data.Crossbreeding is [var use, ..] && (use.Target, use.Wanted, use.Goal) == (basis.Target, basis.Wanted, basis.Goal)
+            && plugin.Gardener.Plans(now).Plans[0].Progress is var progress && progress.Plan(plugin.Crops.Crosses, SeedOf, SoilOf) is { } mine)
         {
             crossOpen = crossOpen.Step < mine.Steps.Count && crossOpen.Bed < mine.Steps[crossOpen.Step].Beds.Count ? crossOpen : default;
             return crossing = new Crossing(ticks, basis with { Hour = 0 }, patches, new CrossPage(mine, new GardenClock(now, TimeZoneInfo.Local), c => plugin.Crops.Name(c.Seed), plugin.Crops.Name, progress));
@@ -177,13 +177,13 @@ internal sealed partial class MainWindow
     private void UseCross(CrossUse? use, string said)
     {
         var before = plugin.Store.Data.Crossbreeding;
-        Put(use);
+        Put(use is null ? null : [use]);
         if (before is not null)
         {
             OfferUndo(said, () => Put(before));
         }
 
-        void Put(CrossUse? now)
+        void Put(List<CrossUse>? now)
         {
             plugin.Store.Data.Crossbreeding = now;
             crossing = null;

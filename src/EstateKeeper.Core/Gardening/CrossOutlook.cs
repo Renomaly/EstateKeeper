@@ -88,6 +88,23 @@ public sealed class CrossOutlook
         return (pair, gives) => pair.Gives.Contains(gives) ? soil.CrossesIn100 / 100.0 / pair.Gives.Count : 0;
     }
 
+    /// <summary>Gets the same plan when other plantings have its patches first.</summary>
+    /// <param name="others">What grows there for other plans, or will before it's this one's turn.</param>
+    public CrossOutlook After(IReadOnlyCollection<CrossGrowth> others)
+    {
+        ArgumentNullException.ThrowIfNull(others);
+        return new(aim, route, [.. patches.Select(p => others.Where(o => State.Same(o.Patch, p)).Select(o => (DateTimeOffset?)o.To).Max() is { } done && !(p.FreeAt > done) ? p with { FreeAt = done } : p)], chance);
+    }
+
+    /// <summary>Gets how many seeds of each crop it uses up of those it crosses itself, or keeps because they're what it's for.</summary>
+    /// <param name="growths">What it plants.</param>
+    public IReadOnlyDictionary<int, int> Uses(IReadOnlyCollection<CrossGrowth> growths)
+    {
+        ArgumentNullException.ThrowIfNull(growths);
+        return route.Keys.ToDictionary(crop => crop, crop => (crop == aim.Target && !aim.Crops ? aim.Wanted : 0) + growths.Sum(g =>
+            g.Pair is null ? (g.Gives == crop ? g.Beds : 0) : (g.Pair.One == crop ? (g.Beds + 1) / 2 : 0) + (g.Pair.Other == crop ? g.Beds / 2 : 0)));
+    }
+
     /// <summary>Gets the seeds and soils that some plantings take, seeds before soils. Seeds that the plan crosses itself aren't among them.</summary>
     /// <param name="growths">What's to be planted.</param>
     /// <param name="seed">How the player can come by a crop's seeds.</param>
@@ -396,7 +413,7 @@ public sealed class CrossOutlook
 
         private double Coming(int crop) => growing.Where(g => g.Pair is not null).Sum(g => g.Pair!.Gives.Contains(crop) ? g.UpTo * plan.chance(g.Pair, crop) : 0);
 
-        private static bool Same(CrossPatch one, CrossPatch other) => one.Home == other.Home && one.Kind == other.Kind && one.Number == other.Number;
+        public static bool Same(CrossPatch one, CrossPatch other) => one.Home == other.Home && one.Kind == other.Kind && one.Number == other.Number;
     }
 
     // Numbers between 0 and 1 that come out the same on every computer (SplitMix64).

@@ -17,7 +17,7 @@ internal sealed class GardenTender(Plugin plugin)
     // How long a home's page still says what was done there.
     private static readonly TimeSpan Remembers = TimeSpan.FromMinutes(30);
 
-    // How often it's looked at how far the crossbreeding plan is.
+    // How often it's looked at how far the crossbreeding plans are.
     private static readonly TimeSpan FollowsEvery = TimeSpan.FromSeconds(1);
 
     private DateTimeOffset followedAt;
@@ -71,12 +71,13 @@ internal sealed class GardenTender(Plugin plugin)
         // After a round that broke off, its beds are looked at first. What's planted in them is decided once that's done.
         var check = Broken(home);
         Func<Bed, bool>? holds = check is null ? null : check.Holds;
-        var crosses = Crosses(home, harvests: true, now, holds);
-        var planting = choices.Plant ? Planting.Of(garden, i => Held(i) - crosses.Takes(i)) : null;
+        var plans = Plans(now);
+        var crosses = plans.In(home, harvests: true, away, holds);
+        var planting = choices.Plant ? Planting.Of(garden, plans.Free) : null;
         List<TendStep> steps = [];
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
-            IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, Held, away, holds)];
+            IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, plans.Free, away, holds)];
             steps.AddRange(TendPlan.Due(there, now, away) ? there : []);
         }
 
@@ -88,17 +89,10 @@ internal sealed class GardenTender(Plugin plugin)
     public RoundCheck? Broken(Estate home) =>
         home.Garden is { } garden && plugin.Store.Data.Rounds?.Find(r => r.Home == home.Id) is { } round ? new(round, garden, Held, Working) : null;
 
-    /// <summary>Gets how far the crossbreeding plan the player uses is, or null when they use none.</summary>
+    /// <summary>Gets the player's crossbreeding plans, with the beds, seeds and soils that are kept for each.</summary>
     /// <param name="now">The time now.</param>
-    public CrossProgress? Progress(DateTimeOffset now) =>
-        plugin.Store.Data.Crossbreeding is { } use ? new(use, [.. plugin.Store.Estates.All, .. plugin.Store.Estates.Shared], now) : null;
-
-    /// <summary>Gets what that plan has planted at a home.</summary>
-    /// <param name="home">The home.</param>
-    /// <param name="harvests">Whether crops that are ready are harvested before that.</param>
-    /// <param name="now">The time now.</param>
-    /// <param name="holds">Whether nothing may be used in a bed.</param>
-    public CrossTending Crosses(Estate home, bool harvests, DateTimeOffset now, Func<Bed, bool>? holds = null) => Progress(now)?.In(home, harvests, Held, plugin.Store.Data.Holiday?.At(home, now), holds) ?? CrossTending.None;
+    public CrossShares Plans(DateTimeOffset now) =>
+        new(plugin.Store.Data.Crossbreeding ?? [], [.. plugin.Store.Estates.All, .. plugin.Store.Estates.Shared], Held, now);
 
     /// <summary>Starts on what there is to do where the player stands.</summary>
     public void Start(Estate home, bool indoors, DateTimeOffset now) => Start(home, ToDo(home, indoors, now));
@@ -191,22 +185,23 @@ internal sealed class GardenTender(Plugin plugin)
         }
     }
 
-    // What's planted and harvested moves the plan on, whoever does it. It's done once its last patch is harvested.
+    // What's planted and harvested moves the plans on, whoever does it. One is done once its last patch is harvested.
     private void Follow(DateTimeOffset now)
     {
-        if ((now - followedAt < FollowsEvery && !Working) || Progress(now) is not { } progress)
+        if ((now - followedAt < FollowsEvery && !Working) || plugin.Store.Data.Crossbreeding is not { } uses)
         {
             return;
         }
 
         followedAt = now;
-        var changed = progress.Observe();
-        if (progress.Done)
+        var plans = Plans(now);
+        var changed = plans.Observe();
+        foreach (var (use, _) in plans.Plans.Where(p => p.Progress.Done).ToList())
         {
-            var target = Crops.Find(plugin.Store.Data.Crossbreeding!.Target);
-            plugin.Store.Data.Crossbreeding = null;
+            uses.Remove(use);
+            plugin.Store.Data.Crossbreeding = uses.Count == 0 ? null : uses;
             changed = true;
-            if (target is not null)
+            if (Crops.Find(use.Target) is { } target)
             {
                 CrossDone?.Invoke(target);
             }
@@ -259,7 +254,7 @@ internal sealed class GardenTender(Plugin plugin)
         Ended?.Invoke(home, run);
     }
 
-    /// <summary>Raised when every patch of the crossbreeding plan has been planted and harvested.</summary>
+    /// <summary>Raised when every patch of a crossbreeding plan has been planted and harvested.</summary>
     public event Action<Crop>? CrossDone;
 
     /// <summary>Raised when the work ends, for whatever reason.</summary>

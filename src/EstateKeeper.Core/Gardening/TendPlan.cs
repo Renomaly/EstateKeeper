@@ -77,7 +77,7 @@ public static class TendPlan
     /// <param name="now">The time now.</param>
     /// <param name="planting">What the free beds get, or null for nothing.</param>
     /// <param name="crosses">What a crossbreeding plan has planted there, or null when none uses the garden.</param>
-    /// <param name="held">How many of an item are in the player's bags, for beds that get a crop of their own.</param>
+    /// <param name="held">How many of an item are in the player's bags and not kept for a plan, for beds that get a crop of their own.</param>
     /// <param name="away">When the player is away from the garden, or null. Until they're back only crops are planted that can be left alone.</param>
     /// <param name="holds">Whether nothing may be used in a bed, because a round broke off there (<see cref="RoundCheck.Holds"/>), or null.</param>
     public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null, CrossTending? crosses = null, Func<uint, int>? held = null, GardenBreak? away = null, Func<Bed, bool>? holds = null)
@@ -132,10 +132,10 @@ public static class TendPlan
 
         bool Allowed((Planter Planter, Bed Bed, BedReading Reading) at, TendJob job) => TendRules.Allow(job, garden, at.Bed, InPlan(at.Planter), choices);
 
-        // What the bags hold of an item after the beds before this one. The plan's seeds are taken off the garden's already.
+        // What the bags hold of an item after the beds before this one.
         int Left(uint item)
         {
-            var mine = planting?.Crop.Seed == item ? planting.Seeds : planting?.Soil == item ? planting.Soils : (held?.Invoke(item) ?? 0) - (crosses?.Takes(item) ?? 0);
+            var mine = planting?.Crop.Seed == item ? planting.Seeds : planting?.Soil == item ? planting.Soils : held?.Invoke(item) ?? 0;
             return mine - steps.Count(s => s.Job == TendJob.Plant && !InPlan(s.Planter) && (s.Crop!.Seed == item || s.Soil == item));
         }
 
