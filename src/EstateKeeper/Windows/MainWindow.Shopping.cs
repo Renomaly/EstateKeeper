@@ -32,6 +32,9 @@ internal sealed partial class MainWindow
     // The source open in the Shopping tab: a shopping list or a Decorate project by id, or the unsorted wishlist.
     private ShoppingSource? shoppingOpen;
     private bool shoppingListRestored;
+
+    // The list last open came from the settings, and nobody has asked for it since.
+    private bool shoppingOpensByItself;
     private string newListName = string.Empty;
     private string renameListName = string.Empty;
     private string pastedList = string.Empty;
@@ -45,7 +48,7 @@ internal sealed partial class MainWindow
     {
         OpenPage(MainTab.Shopping);
         SelectShoppingSource(source);
-        shoppingListRestored = true;
+        (shoppingListRestored, shoppingOpensByItself) = (true, false);
         if (view is { } v)
         {
             ShowShoppingView(v);
@@ -78,7 +81,7 @@ internal sealed partial class MainWindow
     {
         if (!shoppingListRestored)
         {
-            shoppingListRestored = true;
+            (shoppingListRestored, shoppingOpensByItself) = (true, true);
             var config = plugin.Configuration;
             shoppingOpen = ShoppingSources.Restore(config.ShoppingLastList, config.ShoppingLastUnsorted, plugin.Store.Data.DecorProjects);
         }
@@ -128,6 +131,12 @@ internal sealed partial class MainWindow
         // Keeps the open source while it shows; else your lists first, as before, then the first project with something missing.
         if (ShoppingSources.Pick(shoppingOpen, fromDecorate, lists) is { } pick)
         {
+            if (shoppingOpensByItself && !plugin.ShoppingBusy)
+            {
+                pick = ShoppingSources.WithSomethingToBuy(pick, keep, fromDecorate, lists, s => s.Items.Exists(i => PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0));
+            }
+
+            shoppingOpensByItself = false;
             SelectShoppingSource(pick);
         }
         else

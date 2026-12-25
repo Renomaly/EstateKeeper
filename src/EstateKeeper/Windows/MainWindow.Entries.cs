@@ -544,6 +544,7 @@ internal sealed partial class MainWindow
     private void DrawEntryForm(DateTimeOffset now)
     {
         var d = draft!;
+        FillFromPlot(d);
         AutoCard("##entry-form", Theme.Surface, () =>
         {
             Widgets.Heading("Record an entry");
@@ -648,6 +649,30 @@ internal sealed partial class MainWindow
         }, estimate: ImGui.GetFrameHeightWithSpacing() * 9);
     }
 
+    /// <summary>
+    /// A plot has one size and one price, so naming it fills those in (Renomaly, 2026-12-24: "Add all 6 of these
+    /// shortcuts"). What the player changes by hand after that stays, until they name another plot.
+    /// </summary>
+    private void FillFromPlot(EntryDraft d)
+    {
+        var spot = new PlotSpot(d.World, d.District, d.Ward, d.Plot);
+        if (d.FilledFor == spot)
+        {
+            return;
+        }
+
+        d.FilledFor = spot;
+        var (size, price, live) = PlotAt(spot);
+        d.Size = price > 0 ? size : SizeOfPlot(d.District, d.Plot) ?? d.Size;
+        d.Deposit = price > 0 ? price : HousingInfo.TypicalPrice(d.Size);
+
+        // Only some plots take both kinds of buyer.
+        if (live is not null && live.AllowsPersonal != live.AllowsFreeCompany)
+        {
+            d.Buyer = ToPlacard(live).DefaultBuyer;
+        }
+    }
+
     private static void FormLabel(string label, float width)
     {
         var left = ImGui.GetCursorPosX();
@@ -701,6 +726,9 @@ internal sealed partial class MainWindow
         public PlotSize Size;
         public BuyerType Buyer;
         public long Deposit = HousingInfo.TypicalPrice(PlotSize.Small);
+
+        /// <summary>The plot that the size and the deposit were filled in for.</summary>
+        public PlotSpot? FilledFor;
 
         public static EntryDraft For(Plugin plugin, ulong currentCharacter)
         {

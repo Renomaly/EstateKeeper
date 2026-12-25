@@ -34,4 +34,25 @@ public static class BuyAmounts
         line.Quantity = Math.Clamp(line.Quantity + amount - all, 1, Math.Max(1, most));
         return line.Quantity != before;
     }
+
+    /// <summary>
+    /// Makes sure a trip buys at least one of an item that the player picked to buy. A list counts what they have of it, so
+    /// for something they have already it has to ask for one more than that.
+    /// </summary>
+    /// <param name="line">The line on the player's own list.</param>
+    /// <param name="most">The most a line can ask for.</param>
+    /// <param name="missing">Counts how many pieces of the line are still missing, with the number it asks for now.</param>
+    public static void AtLeastOne(WishlistItem line, int most, Func<int> missing)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        ArgumentNullException.ThrowIfNull(missing);
+        if (line.Quantity >= most || missing() > 0)
+        {
+            return;
+        }
+
+        // Asking for the most tells how many are there.
+        line.Quantity = most;
+        line.Quantity = Math.Min(most, most - missing() + 1);
+    }
 }

@@ -23,7 +23,7 @@ internal sealed partial class MainWindow
     private readonly LayoutFinder layoutFinder = new();
 
     // The import menu that opens as soon as the layouts are looked through: the list's or the page's.
-    private uint? importMenuAsked;
+    private (uint Menu, long At)? importMenuAsked;
 
     // How long a project's figures stand before they're added up again. An edit does that at once.
     private const long ProgressMs = 1_000;
@@ -267,7 +267,7 @@ internal sealed partial class MainWindow
     /// <summary>Opens the import menu of the list or page that is drawn, once it's known which layouts are new.</summary>
     private void AskForLayout()
     {
-        importMenuAsked = ImGui.GetID(ImportMenu);
+        importMenuAsked = (ImGui.GetID(ImportMenu), Environment.TickCount64);
         layoutFinder.Look(plugin.Store.Data.DecorProjects);
     }
 
@@ -343,10 +343,14 @@ internal sealed partial class MainWindow
     /// <param name="home">The home it's for, or null for a project without one.</param>
     private void DrawImportLayoutPopup(Estate? home)
     {
-        if (importMenuAsked == ImGui.GetID(ImportMenu) && !layoutFinder.Looking)
+        if (importMenuAsked is { } asked && asked.Menu == ImGui.GetID(ImportMenu) && !layoutFinder.Looking)
         {
+            // When the player went to another page meanwhile, it doesn't open by itself once they're back.
             importMenuAsked = null;
-            ImGui.OpenPopup(ImportMenu);
+            if (Environment.TickCount64 - asked.At < 2000)
+            {
+                ImGui.OpenPopup(ImportMenu);
+            }
         }
 
         using var popup = Widgets.Popup(ImportMenu);

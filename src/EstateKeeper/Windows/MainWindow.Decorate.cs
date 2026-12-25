@@ -434,6 +434,8 @@ internal sealed partial class MainWindow
     /// </summary>
     private LayoutFile ReadLayout(string path, bool includeFixtures, LayoutSide side = LayoutSide.Both)
     {
+        // Read first: when it's saved again meanwhile, that counts as newer than what was read.
+        var savedAt = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
         var json = File.ReadAllText(path);
         var layout = ReMakePlaceLayout.Parse(json, includeFixtures).ToList();
         var colours = new List<string>();
@@ -490,7 +492,7 @@ internal sealed partial class MainWindow
         var fixtures = ReMakePlaceLayout.LeftFixtures(json, includeFixtures)
             .Select(f => f.ItemId != 0 ? f.ItemId : plugin.Furniture.FindByName(f.Name)?.ItemId ?? 0)
             .Where(id => id != 0);
-        return new LayoutFile(lines, leftOut, dyeCount, dyed, ReMakePlaceLayout.Plan(json, side), [.. fixtures]);
+        return new LayoutFile(lines, leftOut, dyeCount, dyed, ReMakePlaceLayout.Plan(json, side), [.. fixtures], savedAt);
     }
 
     private static string LeftOutNote(List<string> names) => names.Count == 0

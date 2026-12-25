@@ -578,8 +578,8 @@ internal sealed partial class MainWindow
         var shop = new WindowFrame.Button(
             "shop",
             toShop > 0 ? $"Shop for {Figure(toShop)}" : "Shop",
-            () => OpenShoppingSource(ShoppingSource.Of(project), 0),
-            toShop > 0 ? "Opens this project in Shopping: prices across your region, a trip plan and its route." : "There's nothing here to buy for gil.",
+            () => OpenShoppingSource(ShoppingSource.Of(project), 1),
+            toShop > 0 ? "Opens the trip plan for this project in Shopping: where to go, what to buy there and what it costs." : "There's nothing here to buy for gil.",
             FontAwesomeIcon.ShoppingCart,
             Main: true,
             On: toShop > 0);

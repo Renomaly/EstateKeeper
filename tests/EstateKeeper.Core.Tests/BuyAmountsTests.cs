@@ -101,5 +101,20 @@ public sealed class BuyAmountsTests
         Assert.False(TripAmount.Settle([done, open, none], _ => Have(14, 6)));
     }
 
+    [Theory]
+    [InlineData(1, 0, 999, 1)]
+    [InlineData(1, 1, 999, 2)]
+    [InlineData(1, 37, 999, 38)]
+    [InlineData(40, 37, 999, 40)]
+    [InlineData(1, 1, 1, 1)]
+    [InlineData(1, 999, 999, 999)]
+    [InlineData(1, 5000, 999, 999)]
+    public void Picking_an_item_to_buy_buys_at_least_one(int asked, int held, int most, int expected)
+    {
+        var line = new WishlistItem { ItemId = 1, Quantity = asked };
+        BuyAmounts.AtLeastOne(line, most, () => Math.Max(0, line.Quantity - held));
+        Assert.Equal(expected, line.Quantity);
+    }
+
     private static ItemAvailability Have(int required, int counted) => new(1, required, new Dictionary<OwnershipState, int>(), counted, 0, []);
 }

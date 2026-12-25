@@ -103,7 +103,7 @@ internal sealed partial class MainWindow
             // EstateKeeper records the ones made at the placard by itself, so this is for one that it missed.
             draft = EntryDraft.For(plugin, LoggedInCharacter);
             (draft.World, draft.District, draft.Ward, draft.Plot) = (live.World, live.District, live.Ward, live.Plot);
-            (draft.Size, draft.Buyer, draft.Deposit) = (live.Size, ToPlacard(live).DefaultBuyer, live.Price);
+            draft.Buyer = ToPlacard(live).DefaultBuyer;
             entryError = null;
             Navigate(NavTarget.Open(MainTab.Overview));
         }

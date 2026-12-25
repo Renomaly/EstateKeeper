@@ -251,6 +251,12 @@ internal sealed partial class MainWindow : FoldingWindow
         // Decorate and Shopping (open live checks, 2026-12-19). Never in a released build.
         var drawStarted = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
+        if (page != MainTab.Shopping)
+        {
+            // Coming back, Shopping shows its lists again and not an old search.
+            quickBuy = string.Empty;
+        }
+
         switch (page)
         {
             case MainTab.Overview: DrawHunt(now, state); break;

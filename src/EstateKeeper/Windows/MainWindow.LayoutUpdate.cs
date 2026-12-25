@@ -149,7 +149,7 @@ internal sealed partial class MainWindow
             // it, which pieces are dyed, and where they go, is kept too: a project imported before that was remembered gets
             // it here.
             update.Apply(data.Wishlist, project, data.DecorReservations);
-            project.FilePath = pending.Path;
+            (project.FilePath, project.LayoutSavedAt) = (pending.Path, pending.File.SavedAt);
             project.DyedPieces = pending.File.Dyed.Count > 0 ? pending.File.Dyed : null;
             pending.File.Plan.NoteOn(project, data.Wishlist);
             plugin.Store.Save();
@@ -158,7 +158,7 @@ internal sealed partial class MainWindow
         {
             update.Apply(data.Wishlist, project, data.DecorReservations);
             project.FileName = file;
-            project.FilePath = pending.Path;
+            (project.FilePath, project.LayoutSavedAt) = (pending.Path, pending.File.SavedAt);
             project.DyedPieces = pending.File.Dyed.Count > 0 ? pending.File.Dyed : null;
             pending.File.Plan.NoteOn(project, data.Wishlist);
             plugin.Store.Save();

@@ -41,7 +41,7 @@ internal sealed class DevIpc : IDisposable
 
     // What a small shopping run needs, and nothing else: the QA build names every page's controls, and here they act on
     // the player's own Dev data. Turning automatic shopping on stays the player's.
-    private static readonly string[] Areas = ["places.", "list-views.", "side-list.", "new-list-popup.", "buy-search.", "buy.", "plan.", "shopping.", "shopping-run."];
+    private static readonly string[] Areas = ["places.", "list-views.", "side-list.", "new-list-popup.", "buy-search.", "quick-buy.", "buy.", "plan.", "shopping.", "shopping-run."];
     private static readonly string[] Names = ["list-menu.delete", "question.Delete"];
 
     /// <summary>Whether a real run may use a control.</summary>

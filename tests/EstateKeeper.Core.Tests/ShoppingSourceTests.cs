@@ -81,6 +81,29 @@ public class ShoppingSourceTests
     }
 
     [Fact]
+    public void Shopping_opens_on_something_that_is_left_to_buy()
+    {
+        var (room, garden, mats) = (ShoppingSource.Of(Room), ShoppingSource.Of(Garden), ShoppingSource.Of(Mats));
+        List<SourceItems> projects = [new(room, Room, [Item(Room.Id, 0)]), new(garden, Garden, [Item(Garden.Id, 2)])];
+
+        // The list last open is done: your lists come first, then the projects.
+        Assert.Equal(mats, Opens(room, [room], 1));
+        Assert.Equal(garden, Opens(room, [room], 0));
+        Assert.Equal(garden, Opens(mats, [mats], 0));
+
+        // It has something left, or what's ticked with it has.
+        Assert.Equal(garden, Opens(garden, [garden], 1));
+        Assert.Equal(room, Opens(room, [room, garden], 1));
+
+        // Nothing is left anywhere.
+        projects.RemoveAt(1);
+        Assert.Equal(room, Opens(room, [room], 0));
+
+        ShoppingSource Opens(ShoppingSource open, ShoppingSource[] ticked, int inList) =>
+            ShoppingSources.WithSomethingToBuy(open, ticked, projects, [new(mats, Mats, [Item(Mats.Id, inList)])], s => s.Items.Exists(i => i.Quantity > 0));
+    }
+
+    [Fact]
     public void RestoreReadsTheSavedSettings()
     {
         Assert.Equal(ShoppingSource.Unsorted, ShoppingSources.Restore(Guid.Empty, true, Projects()));

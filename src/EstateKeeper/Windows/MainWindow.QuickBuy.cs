@@ -79,6 +79,16 @@ internal sealed partial class MainWindow
         SelectShoppingAlone(ShoppingSource.Of(list));
         ShowShoppingView(0);
         var line = data.Wishlist.FirstOrDefault(w => w.ProjectId == list.Id && w.ItemId == item.ItemId) ?? AddLine(list, item, 1, ItemQuality.Any);
+        BuyAmounts.AtLeastOne(line, MostOf(item.ItemId), () =>
+        {
+            plugin.Plans.Invalidate();
+            return plugin.Plans.LineAlone(line).Availability.Missing;
+        });
+        if (LeftOutOf(list, item.ItemId))
+        {
+            LeaveOut([(list, item.ItemId)], false);
+        }
+
         SaveListChange();
         OpenBuyRow(line.Id);
         quickBuy = string.Empty;

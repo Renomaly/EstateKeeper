@@ -33,7 +33,7 @@ internal sealed partial class MainWindow
     /// <param name="DyeCount">How many dyes it takes.</param>
     /// <param name="Dyed">Which furnishings take which colour.</param>
     /// <param name="Plan">What goes where.</param>
-    private sealed record LayoutFile(List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed, LayoutPlan Plan, HashSet<uint> Fixtures);
+    private sealed record LayoutFile(List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed, LayoutPlan Plan, HashSet<uint> Fixtures, DateTimeOffset SavedAt);
 
     /// <summary>Imports a layout, after asking which side of it when it has both.</summary>
     /// <param name="path">The file.</param>
@@ -153,6 +153,7 @@ internal sealed partial class MainWindow
                     Source = DecorSource.ReMakePlace,
                     FileName = Path.GetFileName(path),
                     FilePath = path,
+                    LayoutSavedAt = layout.SavedAt,
                     IncludeFixtures = withFixtures,
                     Side = side,
                     DyedPieces = layout.Dyed.Count > 0 ? layout.Dyed : null,
