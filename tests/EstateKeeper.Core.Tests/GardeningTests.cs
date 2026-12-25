@@ -132,8 +132,8 @@ public class GardeningTests
         Assert.Equal((BedState.Growing, true, After(120), null), (first.State, first.ReadyByThen, first.ReadyAt, first.WiltsAt));
         Assert.Equal((After(24), After(24), null), (first.DiesAt, first.WaterBy, first.Grown));
 
-        // It may have wilted by then, but it can't die before that day is over.
-        Assert.Equal((BedState.Growing, BedState.WaterSoon), (Read(bed, 17.9).State, Read(bed, 18).State));
+        // It can't die before that day is over, but it may be wilting already, so it's to be watered half a day before that.
+        Assert.Equal((BedState.Growing, BedState.WaterSoon), (Read(bed, 11.9).State, Read(bed, 12).State));
         Assert.Equal(BedState.Wilting, Read(bed, 48).State);
 
         // Watered once, its times are known. It turns out to be ready sooner.
@@ -154,6 +154,34 @@ public class GardeningTests
         Assert.Equal(BedState.WaterSoon, Read(bed, 48).State);
         Assert.Equal(BedState.Wilting, Read(bed, 54).State);
         Assert.Equal(BedState.Dead, Read(bed, 78).State);
+    }
+
+    [Fact]
+    public void SaysHowSureItIsOfTheLastWatering()
+    {
+        var bed = PlantedBed(ThavnairianOnion);
+        bed.Water(After(6));
+        Assert.Equal(new LastWatering(Certainty.Seen, After(6)), LastWatering.Of(bed));
+
+        // It should have wilted at 30. The game can be an hour late with that, but not ten.
+        bed.See(BedLook.Well, Crop(ThavnairianOnion), After(30.5));
+        Assert.Equal(new LastWatering(Certainty.Seen, After(6)), LastWatering.Of(bed));
+        bed.See(BedLook.Well, Crop(ThavnairianOnion), After(40));
+        Assert.Equal(new LastWatering(Certainty.Estimated, After(16)), LastWatering.Of(bed));
+
+        // It never counts on a watering just before the look: the crop could begin to wilt right after it.
+        Assert.Equal((After(64), After(40)), (Read(bed, 40).DiesAt, BedReading.DryAt(bed)));
+
+        // Wilting two hours after a watering makes no sense, so one of the two is wrong.
+        bed.Water(After(50));
+        bed.See(BedLook.Wilting, Crop(ThavnairianOnion), After(52));
+        Assert.Equal(new LastWatering(Certainty.Unknown, null), LastWatering.Of(bed));
+
+        // Nor is anything known of a crop first seen wilting, or of one that isn't recognised.
+        Bed late = new(), strange = new();
+        late.See(BedLook.Wilting, Crop(CurielRoot), Planted);
+        strange.See(BedLook.Well, null, Planted);
+        Assert.Equal([Certainty.Unknown, Certainty.Unknown, Certainty.Unknown], new[] { late, strange, new Bed() }.Select(b => LastWatering.Of(b).How));
     }
 
     [Fact]

@@ -139,6 +139,12 @@ public static class GardenReminders
                 }
             }
 
+            // Nobody saw its last watering, so it may be wilting already and nobody knows since when.
+            if (spot.Reading is { WiltsAt: null, DiesAt: { } might } && (choices.BeforeWilting || choices.Wilting))
+            {
+                yield return (spot, might - BedReading.WaterAheadUnsure);
+            }
+
             if (choices.BeforeDying && spot.Reading.DiesAt is { } dies)
             {
                 yield return (spot, dies - DyingLead);

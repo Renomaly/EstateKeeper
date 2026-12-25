@@ -160,6 +160,20 @@ public class GardenPageTests
         onion.See(BedLook.Wilting, Crops.Find(ThavnairianOnion), Ago(2));
         Assert.Equal(("Last seen", "today, 5:20 PM"), Page(garden) is var seen ? seen.FactsOf(seen.Spots[7]).Select(f => (f.Name, f.Text.Words)).Last() : default);
         Assert.Equal("2 of 10 days left", page.LeftOf(page.Spots[7]));
+
+        // Seen doing well long after it should have wilted, nobody can say when it was watered, or by whom.
+        onion.See(BedLook.Empty, null, Ago(40));
+        onion.See(BedLook.Well, Crops.Find(ThavnairianOnion), Ago(2));
+        var others = Page(garden);
+        Assert.Equal(("Last watered", "after yesterday, 5:20 PM"), others.FactsOf(others.Spots[7]).Select(f => (f.Name, f.Text.Words)).Single(f => f.Name == "Last watered"));
+        Assert.Equal("not seen", others.LastWatered(others.Spots[7]));
+
+        // One that should have died may have been watered by someone else, until the game shows that it's dead.
+        onion.See(BedLook.Well, Crops.Find(ThavnairianOnion), Ago(60));
+        var lost = Page(garden);
+        Assert.Equal(("May be dead", "Dead?"), (lost.NoteOf(lost.Spots[7]).Words, lost.NoteOf(lost.Spots[7]).Short));
+        onion.See(BedLook.Dead, null, Ago(1));
+        Assert.Equal("Dead", Page(garden) is var dead ? dead.NoteOf(dead.Spots[7]).Words : null);
         Assert.Equal("15 hours left", page.LeftOf(page.Spots[8]));
         Assert.Equal(string.Empty, page.LeftOf(page.Spots[6]));
     }

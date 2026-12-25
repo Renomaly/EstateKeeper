@@ -140,7 +140,8 @@ public sealed class GardenPage
 
             if (Counts.Dead > 0)
             {
-                return (BedState.Dead, new StatusText($"{HeaderWords.Counted(Counts.Dead, "dead crop")}", Tone.Lost));
+                var crops = HeaderWords.Counted(Counts.Dead, Spots.Any(s => s.Reading is { State: BedState.Dead, Seen: true }) ? "dead crop" : "crop");
+                return (BedState.Dead, new StatusText(Spots.Any(s => s.Reading is { State: BedState.Dead, Seen: true }) ? crops : $"{crops} may be dead", Tone.Lost, Short: crops));
             }
 
             if (next.Count == 0)
@@ -194,7 +195,7 @@ public sealed class GardenPage
             case BedState.Ready:
                 return new("Ready now", Tone.Good, Short: "Ready");
             case BedState.Dead:
-                return new("Dead", Tone.Lost);
+                return new(DeadOf(bed), Tone.Lost, Short: bed.Seen ? "Dead" : "Dead?");
             case BedState.Wilting:
                 return bed.DiesAt is { } dies && dies > clock.Now ? new($"Dies {Tile(clock.Due(dies))}", Tone.Lost, Short: clock.Brief(clock.Due(dies), comma: false)) : new("Wilting", Tone.Lost);
         }
@@ -233,13 +234,13 @@ public sealed class GardenPage
 
         if (reading.State is BedState.Dead)
         {
-            Add("Crop", "Dead, and only fit to be removed", Tone.Lost);
+            Add("Crop", reading.Seen ? "Dead, and only fit to be removed" : "May be dead: nobody was seen watering it in time", Tone.Lost);
         }
 
         if (reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting or BedState.Ready)
         {
             Add("Ready", reading.State == BedState.Ready ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : $"about {clock.When(clock.Ripe(ready)).Replace("at ", string.Empty, StringComparison.Ordinal)}") : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain);
-            Add("Last watered", bed.WateredAt is { } watered ? clock.Past(watered) : "not seen");
+            Add("Last watered", LastWatering.Of(bed) is { At: { } watered } last ? last.How == Certainty.Seen ? clock.Past(watered) : $"after {clock.Past(watered)}" : "not known");
             Add("Planted", bed.PlantedAt is { } planted ? clock.Past(planted) : "not seen");
             if (bed.Fertilized > 0)
             {
@@ -260,8 +261,8 @@ public sealed class GardenPage
     /// <summary>Gets a bed's own row, with when it needs water and when it's ready.</summary>
     public GardenRow RowOf(BedSpot spot) => Row([spot], WaterText(spot), ReadyText(spot));
 
-    /// <summary>Gets when a bed was last watered, as far as EstateKeeper knows.</summary>
-    public string LastWatered(BedSpot spot) => spot.Bed.WateredAt is { } at ? clock.Past(at) : "not seen";
+    /// <summary>Gets when a bed was last watered, if EstateKeeper saw that.</summary>
+    public string LastWatered(BedSpot spot) => LastWatering.Of(spot.Bed) is { How: Certainty.Seen, At: { } at } ? clock.Past(at) : "not seen";
 
     /// <summary>Gets how much of the crop's time is left, such as "2 of 10 days left", or nothing when that isn't known.</summary>
     public string LeftOf(BedSpot spot)
@@ -414,6 +415,9 @@ public sealed class GardenPage
     private string Crops(IReadOnlyList<BedSpot> beds) => GoalWords.Listed([.. beds.Select(CropOf).Distinct()]);
 
     // "Wilts at 8:10 PM", "Water by tomorrow, 9 AM", or nothing when it's ready first.
+    // Someone else may have watered a crop that should be dead by now, so that's only said once the game showed it.
+    private static string DeadOf(BedReading bed) => bed.Seen ? "Dead" : "May be dead";
+
     private string WaterOf(BedReading bed) =>
         bed.WiltsAt is { } wilts ? $"Wilts {clock.When(clock.Due(wilts))}" : bed.DiesAt is { } dies ? $"Water {clock.By(clock.Due(dies))}" : string.Empty;
 
@@ -561,7 +565,7 @@ public sealed class GardenPage
 
     private StatusText WaterText(BedSpot spot) => spot.Reading switch
     {
-        { State: BedState.Dead } => new("Dead", Tone.Lost),
+        { State: BedState.Dead } bed => new(DeadOf(bed), Tone.Lost),
         { State: BedState.Wilting, DiesAt: { } dies } when dies > clock.Now => new($"Dies {clock.When(clock.Due(dies))}", Tone.Lost),
         { State: BedState.Wilting } => new("Wilting", Tone.Lost),
         { State: BedState.WaterSoon or BedState.Growing } bed => new(WaterOf(bed), bed.ToWater ? Tone.Attention : Tone.Plain),
