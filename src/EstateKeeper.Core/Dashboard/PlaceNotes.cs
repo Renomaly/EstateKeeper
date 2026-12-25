@@ -2,6 +2,7 @@ using System.Globalization;
 using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Lottery;
@@ -40,6 +41,9 @@ public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string 
 
     /// <summary>Gets the home that has to be visited by then, if it's about one.</summary>
     public Guid? Home { get; init; }
+
+    /// <summary>Gets a value indicating whether it's about that home's garden.</summary>
+    public bool Garden { get; init; }
 }
 
 /// <summary>What is left to enter for in this lottery, for House Hunt's note.</summary>
@@ -251,8 +255,8 @@ public static class PlaceNotes
     }
 
     /// <summary>
-    /// What is due in Homes: the nearest day a home has to be visited by, else how many homes and chores want a look, else
-    /// how many pieces need review, else nothing.
+    /// What is due in Homes: the nearest day a home has to be visited or time a garden has to be watered by, else how many
+    /// homes, gardens and chores want a look, else how many pieces need review, else nothing.
     /// </summary>
     /// <param name="homes">Where each home stands on its demolition timer.</param>
     /// <param name="choresDue">The chores with a reminder that are due.</param>
@@ -260,7 +264,8 @@ public static class PlaceNotes
     /// <param name="now">The time now.</param>
     /// <param name="zone">The player's time zone, for the dates in the tip.</param>
     /// <param name="ownerName">Gets the name of the character a home belongs to, if known.</param>
-    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, (int Pieces, int Projects) review, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName)
+    /// <param name="gardens">The homes with a garden.</param>
+    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, (int Pieces, int Projects) review, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName, IReadOnlyCollection<HomeGarden>? gardens = null)
     {
         ArgumentNullException.ThrowIfNull(homes);
         ArgumentNullException.ThrowIfNull(zone);
@@ -268,7 +273,8 @@ public static class PlaceNotes
 
         // While auto-demolition is suspended the timer stands still, so there's no day to visit by.
         var look = homes.Where(h => h.NeedsAttention && h.State != DemolitionState.Suspended).OrderBy(h => h.Rank).ThenBy(h => h.Remaining).ToList();
-        var toDo = look.Count + choresDue;
+        var tend = GardenList.Sorted((gardens ?? []).Where(g => g.Page.Counts is { ToWater: > 0 } or { Ready: > 0 }), GardenOrder.Urgent);
+        var toDo = look.Count + tend.Count + choresDue;
         if (toDo == 0 && review.Pieces <= 0)
         {
             return null;
@@ -280,6 +286,12 @@ public static class PlaceNotes
         if (look.Count > lines.Count)
         {
             lines.Add($"{look.Count - lines.Count} more homes want a look.");
+        }
+
+        lines.AddRange(tend.Take(tend.Count == HomesListed + 1 ? HomesListed + 1 : HomesListed).Select(g => $"{HomeText.Name(g.Home, brief: false)}: {Tending(g.Page)}."));
+        if (tend.Count > HomesListed + 1)
+        {
+            lines.Add($"{tend.Count - HomesListed} more gardens want a look.");
         }
 
         if (choresDue > 0)
@@ -295,6 +307,15 @@ public static class PlaceNotes
 
         var tip = string.Join("\n", lines);
         var visit = look.Where(h => h.State is DemolitionState.Warning or DemolitionState.Urgent or DemolitionState.PastDeadline).MinBy(h => h.Remaining);
+
+        // Water is due today, so only a home that can go today comes before it.
+        if (tend.FirstOrDefault(g => g.Page.Counts.ToWater > 0) is { } thirsty && !(visit?.Remaining <= (thirsty.Page.WaterBy ?? now) - now))
+        {
+            var time = (thirsty.Page.WaterBy ?? now) - now;
+            var (text, brief) = time > TimeSpan.Zero ? ($"{Left(time)} to water", Left(time)) : ("Water now", "Water now");
+            return new PlaceNote(text, brief, thirsty.Page.Counts.Wilting > 0 ? NoteTone.LastDay : NoteTone.Soon, tip) { DueIn = time, Home = thirsty.Home.Id, Garden = true };
+        }
+
         if (visit is null)
         {
             return Badge(toDo > 0 ? $"{toDo}" : asked, tip);
@@ -323,6 +344,13 @@ public static class PlaceNotes
 
         var count = pieces.ToString("N0", CultureInfo.InvariantCulture);
         return Badge(count, $"{count} {(pieces == 1 ? "piece" : "pieces")} still to buy, for {Count(sources, "project or list", "projects and lists")}.");
+    }
+
+    // "4 to water by 8:10 PM, 1 ready to harvest"
+    private static string Tending(GardenPage page)
+    {
+        var ready = page.Counts.Ready > 0 ? $"{page.Counts.Ready} ready to harvest" : null;
+        return page.Counts.ToWater == 0 ? ready! : ready is null ? page.Call.Words : $"{page.Call.Words}, {ready}";
     }
 
     private static PlaceNote Badge(string number, string tip) => new(number, number, NoteTone.Count, tip);

@@ -700,7 +700,11 @@ internal sealed partial class MainWindow
 
         if (clicked)
         {
-            if (due.Home is { } home)
+            if (due is { Garden: true, Home: { } garden })
+            {
+                Navigate(NavTarget.GardenOf(garden));
+            }
+            else if (due.Home is { } home)
             {
                 OpenHome(home);
             }

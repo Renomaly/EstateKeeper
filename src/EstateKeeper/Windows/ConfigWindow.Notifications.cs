@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Notifications;
 
 namespace EstateKeeper.Windows;
@@ -131,6 +132,11 @@ internal sealed partial class ConfigWindow
             new("40 days", "A reminder at 40 days without a visit. Houses can be demolished at 45.", DemolitionDay(Config.DemolitionWarn40), v => SetDemolitionDay(v, () => Config.DemolitionWarn40 = v)),
             new("44 days", "A last call. Houses can be demolished at 45 days without a visit.", DemolitionDay(Config.DemolitionWarn44), v => SetDemolitionDay(v, () => Config.DemolitionWarn44 = v)),
         ], note: "houses can go at 45 days");
+        if (HasGardens)
+        {
+            changed |= DrawGardenReminders();
+        }
+
         changed |= DrawPriceDropSettings();
         if (Features.VisitorAlerts)
         {
@@ -143,6 +149,29 @@ internal sealed partial class ConfigWindow
             changed |= SwitchRow("Name visitors", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v, note: "only you see it");
         }
 
+        return changed;
+    }
+
+    // They're there once EstateKeeper knows of a garden.
+    private bool HasGardens => plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Any(e => e.Garden is { Planters.Count: > 0 });
+
+    /// <summary>When to be told about the gardens (Renomaly approved the mock-up, 2026-12-24).</summary>
+    private bool DrawGardenReminders()
+    {
+        Section("Garden");
+        var changed = ChipRow("Water",
+        [
+            new("2 hours before they wilt", "Two hours before a crop wilts. It goes on growing while it wilts, but dies about a day later.", Config.GardenBeforeWilting, v => Config.GardenBeforeWilting = v, "2h before wilting"),
+            new("When they wilt", "When a crop starts to wilt. It dies about 24 hours later.", Config.GardenWilting, v => Config.GardenWilting = v, "Wilting"),
+            new("3 hours before they die", "A last call before a crop can die. Its times are measured by players, so don't wait for the last hour.", Config.GardenBeforeDying, v => Config.GardenBeforeDying = v, "3h before dying"),
+        ]);
+        changed |= ChipRow("Harvest",
+        [
+            new("When a crop is ready", "As soon as something can be harvested. Ripe crops keep, so there's no hurry.", Config.GardenHarvest == HarvestReminder.EachCrop, v => Config.GardenHarvest = v ? HarvestReminder.EachCrop : HarvestReminder.Off, "Each crop"),
+            new("Wait for the whole patch", "Once everything in a patch is ready, in place of each crop.", Config.GardenHarvest == HarvestReminder.WholePatch, v => Config.GardenHarvest = v ? HarvestReminder.WholePatch : HarvestReminder.Off, "Whole patch"),
+        ]);
+        changed |= SwitchRow("Empty beds", "Tells you once a day that nothing grows in a bed or a flowerpot.", Config.GardenEmptyBeds, v => Config.GardenEmptyBeds = v, note: "once a day while a bed is empty");
+        changed |= SwitchRow("One reminder per garden", "One card for everything there is to water or to harvest in a garden. Turn it off for a card for each crop.", Config.GardenOneReminder, v => Config.GardenOneReminder = v, note: "not one for each bed");
         return changed;
     }
 
@@ -159,7 +188,7 @@ internal sealed partial class ConfigWindow
         [
             new("Lottery", "Claims, refunds and results to check, with the lottery phase on top.", Config.LoginSummaryLottery, v => Config.LoginSummaryLottery = v),
             new("Watchlist", "Watched plots that started taking entries, got a lot busier or may have sold since your last summary.", Config.LoginSummaryWatchlist, v => Config.LoginSummaryWatchlist = v),
-            new("Homes", "Homes at risk of demolition and chores that are due.", Config.LoginSummaryHomes, v => Config.LoginSummaryHomes = v),
+            new("Homes", HasGardens ? "Homes at risk of demolition, chores that are due, and crops to water or harvest." : "Homes at risk of demolition and chores that are due.", Config.LoginSummaryHomes, v => Config.LoginSummaryHomes = v),
             new("Shopping run", "A shopping run that was interrupted with items still to buy, and items you need that got cheaper on the market board.", Config.LoginSummaryShopping, v => Config.LoginSummaryShopping = v),
         ]);
         changed |= SwitchRow("Show when all caught up", "Shows a one-line card with the lottery phase even when nothing needs you. It closes by itself.", Config.LoginSummaryWhenCaughtUp, v => Config.LoginSummaryWhenCaughtUp = v, note: "a one-line card");

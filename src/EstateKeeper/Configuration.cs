@@ -205,7 +205,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the login summary covers changes to watched plots.</summary>
     public bool LoginSummaryWatchlist { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether the login summary covers homes at risk and due chores.</summary>
+    /// <summary>Gets or sets a value indicating whether the login summary covers homes at risk, due chores and gardens.</summary>
     public bool LoginSummaryHomes { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether the login summary covers an interrupted shopping run.</summary>
@@ -280,6 +280,28 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether to warn at 44 days without a visit.</summary>
     public bool DemolitionWarn44 { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to tell the player two hours before their crops wilt.</summary>
+    public bool GardenBeforeWilting { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to tell the player when their crops wilt.</summary>
+    public bool GardenWilting { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to tell the player three hours before their crops can die.</summary>
+    public bool GardenBeforeDying { get; set; } = true;
+
+    /// <summary>Gets or sets when to tell the player that crops can be harvested.</summary>
+    public Core.Gardening.HarvestReminder GardenHarvest { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to tell the player once a day that a bed is empty.</summary>
+    public bool GardenEmptyBeds { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a garden gets one reminder rather than one for each crop.</summary>
+    public bool GardenOneReminder { get; set; } = true;
+
+    /// <summary>Gets what the player wants to be told about their gardens.</summary>
+    public Core.Gardening.GardenReminderChoices GardenReminders() =>
+        new(GardenBeforeWilting, GardenWilting, GardenBeforeDying, GardenHarvest, GardenEmptyBeds, GardenOneReminder);
 
     /// <summary>
     /// Gets or sets a value indicating whether setup left demolition warnings off because the player had no house yet. They

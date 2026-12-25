@@ -1505,6 +1505,11 @@ public sealed class Plugin : IDisposable
             return null;
         }
 
+        if (request is { Op: "garden", Id: "remind" })
+        {
+            return notifier.QaRemindOfGardens(DateTimeOffset.UtcNow) > 0 ? null : "no garden needs anything";
+        }
+
         if (request.Op == "garden")
         {
             var no = request.Id == "stand" ? qaGarden.Stand(request.Text) : qaGarden.Put(request.Id, DateTimeOffset.UtcNow);

@@ -7,6 +7,7 @@ using EstateKeeper.Windows;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Notifications;
 using EstateKeeper.Core.Planning;
@@ -147,6 +148,7 @@ internal sealed class DeadlineNotifier
             }).ToList()
             : [];
         var chores = store.Estates.DueChores(since, now);
+        var tending = DueGardens(since, now);
 
         // The first check after login: when the login summary will show, the alerts missed while offline that it
         // covers are folded into it instead of arriving as a stack of "While you were away" cards.
@@ -171,6 +173,7 @@ internal sealed class DeadlineNotifier
                 {
                     demolition.RemoveAll(w => IsMissed(w.FireAt, now));
                     chores = [];
+                    tending = [];
                 }
             }
         }
@@ -231,13 +234,79 @@ internal sealed class DeadlineNotifier
             });
         }
 
+        plugin.Toasts.Refresh();
+        RemindOfGardens(tending, now);
         var opportunities = CheckOpportunities(now);
         opportunities |= CheckSavedSearches(now);
 
-        if (alerts.Count > 0 || reminders.Count > 0 || demolition.Count > 0 || chores.Count > 0 || opportunities || since == now)
+        if (alerts.Count > 0 || reminders.Count > 0 || demolition.Count > 0 || chores.Count > 0 || tending.Count > 0 || opportunities || since == now)
         {
             store.Save();
         }
+    }
+
+    /// <summary>Gets every home with a garden, as it is now. A home the game stopped listing has none any more.</summary>
+    private List<HomeGarden> GardensAt(DateTimeOffset now) =>
+        [.. from home in store.Estates.All.Concat(store.Estates.Shared)
+            where home is { NotListedSince: null, Garden.Planters.Count: > 0 }
+            select new HomeGarden(home, new GardenPage(home.Garden!, now, TimeZoneInfo.Local, plugin.Crops.Name))];
+
+    // What has to be watered comes first, the most urgent before the rest.
+    private List<GardenReminder> DueGardens(DateTimeOffset since, DateTimeOffset now) =>
+        [.. GardensAt(now).SelectMany(g => GardenReminders.Due(g, since, now, configuration.GardenReminders())).OrderBy(r => r.Kind).ThenBy(r => r.DueAt)];
+
+    private void RemindOfGardens(List<GardenReminder> reminders, DateTimeOffset now)
+    {
+        foreach (var reminder in reminders)
+        {
+            Show(GardenToast(reminder));
+            if (reminder is { Kind: GardenReminderKind.Water, Only: false, Home.Garden: { } garden })
+            {
+                garden.WaterToldAt = now;
+            }
+        }
+    }
+
+#if QA_BUILD
+    /// <summary>Shows the garden reminders of the last day, for the test gardens.</summary>
+    /// <returns>How many there are.</returns>
+    internal int QaRemindOfGardens(DateTimeOffset now)
+    {
+        var due = DueGardens(now.AddDays(-1), now);
+        RemindOfGardens(due, now);
+        return due.Count;
+    }
+#endif
+
+    /// <summary>
+    /// The card for a garden (Renomaly approved the mock-up, 2026-12-24): what to do, where, and what happens if nobody does.
+    /// It follows the garden, so it goes once somebody did it.
+    /// </summary>
+    private AlertToast GardenToast(GardenReminder reminder)
+    {
+        var home = reminder.Home;
+        var target = NavTarget.GardenOf(home.Id);
+        var (tone, icon) = reminder.Kind switch
+        {
+            GardenReminderKind.Water => (AlertTone.Deadline, FontAwesomeIcon.Tint),
+            GardenReminderKind.Harvest => (AlertTone.Ready, FontAwesomeIcon.Check),
+            _ => (AlertTone.Info, FontAwesomeIcon.Seedling),
+        };
+        var crop = reminder.Beds.Select(b => b.Bed.Growing).FirstOrDefault(c => c is not null);
+        var (name, address) = (HomeText.Name(home, brief: false), HomeText.Address(home));
+        return new AlertToast(tone, icon, "Garden", reminder.Title, string.Empty, target)
+        {
+            Items = [new AlertItemRow(crop is null ? 0 : plugin.Crops.Icon(crop), name, name == address ? Estate.KindName(home.Kind) : address)],
+            Status = reminder.Note,
+            Buttons = WithTravel(plugin, new AlertButton("Open garden", () => open(target), Primary: true, Closes: false), Trip.For(home)),
+            Duration = reminder.Note.Tone == Tone.Lost ? null : TimeSpan.FromSeconds(15),
+            Snooze = reminder.Kind != GardenReminderKind.Empty,
+            Due = reminder.DueAt,
+            Key = reminder.Key,
+            Width = 430,
+            ChatText = $"{name}{(name == address ? string.Empty : $" ({address})")}. {reminder.Note.Words}.",
+            Again = () => GardensAt(DateTimeOffset.UtcNow).Find(g => g.Home.Id == home.Id) is { } garden && GardenReminders.Again(garden, reminder) is { } still ? GardenToast(still) : null,
+        };
     }
 
     /// <summary>
@@ -496,6 +565,7 @@ internal sealed class DeadlineNotifier
         if (sections.HasFlag(SummarySections.Homes))
         {
             rows.AddRange(LoginSummaries.Homes(store.Estates.Statuses(now), store.Estates.All, now));
+            rows.AddRange(LoginSummaries.Gardens(GardensAt(now), now));
         }
 
         bool Taking(Core.Live.LivePlot p) => store.Status(p, now).Status == Core.Live.PlotAvailabilityStatus.TakingEntries;

@@ -52,7 +52,8 @@ public enum MainTab
 /// <param name="Focus">The item to bring into view, as a key from <see cref="EntryKey"/>, <see cref="EstateKey"/>, <see cref="PlotKey"/> or <see cref="GoalKey"/>.</param>
 /// <param name="GoalId">For the Plan page, the goal to open.</param>
 /// <param name="HomeId">For a home's page, the home to open.</param>
-public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, Guid? HomeId = null)
+/// <param name="Garden">Whether it's about the home's garden.</param>
+public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, Guid? HomeId = null, bool Garden = false)
 {
     /// <summary>Gets a target that only opens a page.</summary>
     public static NavTarget Open(MainTab tab) => new(tab);
@@ -62,6 +63,9 @@ public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId =
 
     /// <summary>Gets the target for a home that wants a look: its own page, with its last visit and its chores.</summary>
     public static NavTarget Estate(Guid estateId) => new(MainTab.Decorate, EstateKey(estateId), HomeId: estateId);
+
+    /// <summary>Gets the target for a home's garden, on its page.</summary>
+    public static NavTarget GardenOf(Guid estateId) => new(MainTab.Decorate, HomeId: estateId, Garden: true);
 
     /// <summary>Gets the target for a plot, on the Plots page, with its details open.</summary>
     public static NavTarget Plot(string world, ResidentialDistrict district, int ward, int plot) =>

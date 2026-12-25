@@ -46,6 +46,9 @@ public sealed class Garden
     /// <summary>Gets or sets the patches and flowerpots.</summary>
     public List<Planter> Planters { get; set; } = [];
 
+    /// <summary>Gets or sets when the player was last told to water it, so that one round of watering is told once.</summary>
+    public DateTimeOffset? WaterToldAt { get; set; }
+
     /// <summary>Gets a patch or flowerpot, and adds it when it isn't known yet or is another kind than it was.</summary>
     /// <param name="kind">The kind.</param>
     /// <param name="number">Its number as the game counts them, from 1. Patches and flowerpots are counted apart.</param>
@@ -144,6 +147,9 @@ public sealed class Bed
     /// <summary>Gets or sets the earliest it can have started to wilt, while it's seen wilting.</summary>
     public DateTimeOffset? WiltingFrom { get; set; }
 
+    /// <summary>Gets or sets since when it's known to be empty, or null while something grows in it.</summary>
+    public DateTimeOffset? EmptySince { get; set; }
+
     /// <summary>Gets what the crop needs, or null when it's empty or the crop isn't known.</summary>
     [JsonIgnore]
     public Crop? Growing => Crops.Find(Crop);
@@ -155,7 +161,7 @@ public sealed class Bed
     public void Plant(Crop crop, uint soil, DateTimeOffset now)
     {
         Clear(now);
-        (Crop, Soil, Look) = (crop.Id, soil, BedLook.Well);
+        (Crop, Soil, Look, EmptySince) = (crop.Id, soil, BedLook.Well, null);
         (PlantedAt, WateredAt, ReadyAt) = (now, now, now + crop.Grows);
     }
 
@@ -190,6 +196,7 @@ public sealed class Bed
     /// <summary>The bed is empty: its crop was harvested or removed, or there was none.</summary>
     public void Clear(DateTimeOffset now)
     {
+        EmptySince = Look == BedLook.Empty ? EmptySince ?? now : now;
         (Crop, Soil, Look, LookedAt, Fertilized) = (0, 0, BedLook.Empty, now, 0);
         (PlantedAt, ReadyAt, WateredAt, FertilizedAt, WiltingFrom) = (null, null, null, null, null);
     }
@@ -205,7 +212,7 @@ public sealed class Bed
             Clear(now);
         }
 
-        (Crop, Look, LookedAt) = (crop.Id, Look == BedLook.Wilting ? BedLook.Wilting : BedLook.Well, now);
+        (Crop, Look, LookedAt, EmptySince) = (crop.Id, Look == BedLook.Wilting ? BedLook.Wilting : BedLook.Well, now, null);
         if (planted is { } at)
         {
             (PlantedAt, ReadyAt) = (at, at + crop.Grows);
@@ -249,6 +256,7 @@ public sealed class Bed
         }
 
         // It was planted at the latest now, so this is the latest it can be ready.
+        EmptySince = null;
         Crop = crop?.Id ?? Crop;
         ReadyAt ??= Growing is { } growing ? now + growing.Grows : null;
         if (look == BedLook.Ready)

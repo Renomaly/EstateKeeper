@@ -39,7 +39,7 @@ internal sealed class QaGarden(EstateBook estates)
     {
         if (which is not ("mixed" or "fresh" or "large" or "none"))
         {
-            return "say mixed, fresh, large, none or stand";
+            return "say mixed, fresh, large, none, stand or remind";
         }
 
         List<Estate> homes = [.. Homes];

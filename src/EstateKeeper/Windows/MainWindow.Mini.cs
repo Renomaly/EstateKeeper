@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Travel;
@@ -407,7 +408,8 @@ internal sealed partial class MainWindow
         var called = MiniPicks.Homes([.. homes.Select(h => new HomeNeeds(
             estates.Status(h, now),
             [.. h.Chores.Where(c => c.Remind && c.IsDue(now))],
-            ProjectsOf(h).Sum(p => ReadyIn(p).Pieces)))]);
+            ProjectsOf(h).Sum(p => ReadyIn(p).Pieces),
+            GardenOf(h, now)))]);
 
         if (called.Count == 0)
         {
@@ -461,8 +463,14 @@ internal sealed partial class MainWindow
         var tip = why is HomeCall.Visit or HomeCall.Later ? words.Line
             : needs.Chores.Count > 1 ? string.Join('\n', needs.Chores.Select(c => c.Title))
             : null;
-        return new MiniLine(MiniRow, (pen, y) => DrawMiniHome(pen, y, home, words, trip, here, tip, () =>
+        return new MiniLine(MiniRow, (pen, y) => DrawMiniHome(pen, y, home, words, why == HomeCall.Garden ? needs.Garden : null, trip, here, tip, () =>
         {
+            if (why == HomeCall.Garden)
+            {
+                OpenGarden(home);
+                return;
+            }
+
             if (why == HomeCall.Place && ProjectsOf(home).OrderByDescending(p => p == ProjectIn(home)).FirstOrDefault(p => ReadyIn(p).Pieces > 0) is { } project)
             {
                 OpenReady(project.Id);
@@ -474,7 +482,7 @@ internal sealed partial class MainWindow
         }));
     }
 
-    private void DrawMiniHome(Lettering pen, float y, Estate home, VisitText words, Trip? trip, bool here, string? tip, Action open)
+    private void DrawMiniHome(Lettering pen, float y, Estate home, VisitText words, GardenPage? garden, Trip? trip, bool here, string? tip, Action open)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
@@ -505,7 +513,14 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Note, next, middle - 18.5f, 18.9f, Theme.Good, MiniHere);
         }
 
-        DrawVisitNote(pen, MiniWords, middle + 1, room, words, Theme.Muted);
+        if (garden is not null)
+        {
+            DrawGardenNote(pen, MiniWords, middle + 1, room, garden, Theme.Muted);
+        }
+        else
+        {
+            DrawVisitNote(pen, MiniWords, middle + 1, room, words, Theme.Muted);
+        }
 
         // The clock before a pressing one takes some of the room.
         tip ??= pen.Width(fonts.Note, words.Short) + 16 > room ? words.Short : null;

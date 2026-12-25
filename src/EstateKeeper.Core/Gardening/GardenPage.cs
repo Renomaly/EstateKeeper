@@ -87,6 +87,12 @@ public sealed class GardenPage
     /// <summary>Gets the garden.</summary>
     public Garden Garden { get; }
 
+    /// <summary>Gets the time it's shown at.</summary>
+    public GardenClock Clock => clock;
+
+    /// <summary>Gets when the next of its crops is too late to water: a wilting one dies then, another wilts. Null when there's nothing to water.</summary>
+    public DateTimeOffset? WaterBy => Spots.Where(s => s.Reading.ToWater).Select(s => s.Reading.State == BedState.Wilting ? s.Reading.DiesAt : s.Reading.WaterBy).Where(at => at > clock.Now).Min();
+
     /// <summary>Gets every bed and flowerpot, in the garden's order.</summary>
     public IReadOnlyList<BedSpot> Spots { get; }
 
@@ -161,8 +167,7 @@ public sealed class GardenPage
                 return Line.Text;
             }
 
-            var due = Spots.Where(s => s.Reading.ToWater).Select(s => s.Reading.State == BedState.Wilting ? s.Reading.DiesAt : s.Reading.WaterBy).Where(at => at > clock.Now).Min();
-            return due is { } at ? Line.Text with { Words = $"{Counts.ToWater} to water {clock.By(clock.Due(at))}" } : Line.Text;
+            return WaterBy is { } at ? Line.Text with { Words = $"{Counts.ToWater} to water {clock.By(clock.Due(at))}" } : Line.Text;
         }
     }
 

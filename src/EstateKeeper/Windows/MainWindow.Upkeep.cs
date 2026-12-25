@@ -19,9 +19,11 @@ internal sealed partial class MainWindow
     private const string ChoreMenu = "##chore-menu";
     private const string RemoveHome = "Remove this home?###remove-home";
 
+    private const string TendTheGarden = "Tend the garden";
+
     private static readonly (string Title, TimeSpan Every)[] ChorePresets =
     [
-        ("Tend the garden", TimeSpan.FromDays(1)),
+        (TendTheGarden, TimeSpan.FromDays(1)),
         ("Train and feed chocobos", TimeSpan.FromHours(1)),
         ("Check the mail and retainers", TimeSpan.FromDays(1)),
     ];
@@ -249,11 +251,15 @@ internal sealed partial class MainWindow
         else
         {
             using var note = fonts.Note.Push();
-            Widgets.WrappedText(Theme.Muted, "Anything that comes round, such as tending the garden or feeding your chocobo. EstateKeeper can remind you.");
+            Widgets.WrappedText(Theme.Muted, HasGarden(home)
+                ? "Anything that comes round, such as feeding your chocobo. EstateKeeper can remind you. The garden has reminders of its own."
+                : "Anything that comes round, such as tending the garden or feeding your chocobo. EstateKeeper can remind you.");
         }
 
         DrawChoreMenu(home);
     }
+
+    private static bool HasGarden(Estate home) => home.Garden is { Planters.Count: > 0 };
 
     private void TickChore(Chore chore, bool done, DateTimeOffset now)
     {
@@ -301,7 +307,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetNextItemWidth(Width * scale);
-        var enter = ImGui.InputTextWithHint("##chore-title", "Water the garden patch", ref choreTitle, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+        var enter = ImGui.InputTextWithHint("##chore-title", HasGarden(home) ? "Feed the chocobo" : "Water the garden patch", ref choreTitle, 60, ImGuiInputTextFlags.EnterReturnsTrue);
 #if TEST_COMMANDS
         Qa.TestHook.Text("chore.title", ref choreTitle, ref enter, 60);
 #endif
@@ -361,7 +367,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var presets = ChorePresets.Where(p => home.Chores.TrueForAll(c => c.Title != p.Title)).ToList();
+        // A garden EstateKeeper knows reminds by itself, at the right time.
+        var presets = ChorePresets.Where(p => home.Chores.TrueForAll(c => c.Title != p.Title) && !(HasGarden(home) && p.Title == TendTheGarden)).ToList();
         if (presets.Count == 0)
         {
             return;

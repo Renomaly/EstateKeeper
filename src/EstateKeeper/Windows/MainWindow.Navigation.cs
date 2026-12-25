@@ -44,7 +44,7 @@ internal sealed partial class MainWindow
         {
             // Its visit timer and chores: what an alert about a home is for.
             OpenHome(home);
-            homeView = HomeView.Upkeep;
+            homeView = target.Garden ? HomeView.Garden : HomeView.Upkeep;
         }
 
         if (target.Tab == MainTab.Plots)

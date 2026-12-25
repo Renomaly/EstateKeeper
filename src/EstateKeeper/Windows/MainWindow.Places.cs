@@ -188,7 +188,8 @@ internal sealed partial class MainWindow
                     toReview,
                     now,
                     TimeZoneInfo.Local,
-                    e => plugin.Store.Characters.Find(e.OwnerCharacterId)?.Name),
+                    e => plugin.Store.Characters.Find(e.OwnerCharacterId)?.Name,
+                    GardensNow().Homes),
                 _ => PlaceNotes.Shopping(leftToBuy.Pieces, leftToBuy.Projects + leftToBuy.Lists),
             };
         }
