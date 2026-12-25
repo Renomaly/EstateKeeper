@@ -84,9 +84,9 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (!ImGui.IsPopupOpen(LayoutUpdatePopup))
+        if (!Question.IsOpen(LayoutUpdatePopup))
         {
-            ImGui.OpenPopup(LayoutUpdatePopup);
+            Question.Open(LayoutUpdatePopup);
         }
 
         var scale = ImGuiHelpers.GlobalScale;
@@ -184,7 +184,7 @@ internal sealed partial class MainWindow
         }
 
         layoutUpdate = null;
-        ImGui.CloseCurrentPopup();
+        Question.Close();
     }
 
     private static string Furnishings(int items, int pieces) =>

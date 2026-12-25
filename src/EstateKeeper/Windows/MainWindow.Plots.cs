@@ -118,7 +118,8 @@ internal sealed partial class MainWindow
 
     public override void OnClose()
     {
-        // An import or update still waiting for an answer is dropped, not shown again next time.
+        // A question still waiting for an answer is dropped, not asked again next time.
+        (deletePending, deletingGoal, removingHome, craftItem) = (null, null, null, null);
         layoutImport = null;
         layoutUpdate = null;
         celebrating = null;

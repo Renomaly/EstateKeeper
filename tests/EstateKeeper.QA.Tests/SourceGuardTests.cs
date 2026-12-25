@@ -321,6 +321,17 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void No_question_takes_every_click_on_the_screen()
+    {
+        // ImGui's modals do: the game's chat and every other plugin stop answering until they close (Renomaly, 2026-12-25).
+        // Windows/Question.cs asks in a window of its own.
+        foreach (var (file, source) in QaSources())
+        {
+            Assert.False(Regex.IsMatch(StripComments(source), @"\b(?:Begin)?PopupModal\b"), $"{file}: use Question.Ask instead of a modal");
+        }
+    }
+
+    [Fact]
     public void Test_commands_never_reach_links_or_the_clipboard()
     {
         // These act outside the plugin: a browser would open in front of whatever the player is doing, and the

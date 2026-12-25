@@ -92,13 +92,13 @@ internal sealed partial class MainWindow
         }
 
         var kind = project?.IsShoppingList == true ? "list" : "project";
-        if (project is not null && !ImGui.IsPopupOpen(popupId))
+        if (project is not null && !Question.IsOpen(popupId))
         {
-            ImGui.OpenPopup($"Delete {kind}?{popupId}");
+            Question.Open(popupId);
         }
 
         var open = true;
-        using var question = Question.Ask($"Delete {kind}?{popupId}", $"Delete this {kind}?", 420, ref open);
+        using var question = Question.Ask(popupId, $"Delete this {kind}?", 420, ref open);
         if (!question)
         {
             if (!open)
@@ -111,7 +111,7 @@ internal sealed partial class MainWindow
 
         if (project is null)
         {
-            ImGui.CloseCurrentPopup();
+            Question.Close();
             return;
         }
 
@@ -136,7 +136,7 @@ internal sealed partial class MainWindow
                 break;
             case 1:
                 deletePending = null;
-                ImGui.CloseCurrentPopup();
+                Question.Close();
                 break;
             case 2:
                 FinishDelete(project, keepItems: false);
@@ -186,7 +186,7 @@ internal sealed partial class MainWindow
         // A deleted project's plan was stale until the next change (restructure phase 2); lists already did this.
         plugin.Planner.Invalidate();
         plugin.Plans.Invalidate();
-        ImGui.CloseCurrentPopup();
+        Question.Close();
     }
 
     private static void DrawItemIcon(uint icon)

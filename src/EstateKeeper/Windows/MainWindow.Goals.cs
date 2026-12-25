@@ -435,9 +435,9 @@ internal sealed partial class MainWindow
     private void DrawDeleteGoal(DateTimeOffset now)
     {
         const string PopupId = "Delete goal?##delete-goal";
-        if (deletingGoal is not null && !ImGui.IsPopupOpen(PopupId))
+        if (deletingGoal is not null && !Question.IsOpen(PopupId))
         {
-            ImGui.OpenPopup(PopupId);
+            Question.Open(PopupId);
         }
 
         var open = true;
@@ -456,7 +456,7 @@ internal sealed partial class MainWindow
         if (data.Budgets.FirstOrDefault(g => g.Id == deletingGoal) is not { } goal)
         {
             deletingGoal = null;
-            ImGui.CloseCurrentPopup();
+            Question.Close();
             return;
         }
 
@@ -491,6 +491,6 @@ internal sealed partial class MainWindow
         }
 
         deletingGoal = null;
-        ImGui.CloseCurrentPopup();
+        Question.Close();
     }
 }

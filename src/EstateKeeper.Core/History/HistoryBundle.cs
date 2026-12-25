@@ -162,29 +162,3 @@ public static class HistoryBundle
         outcomes.Where(o => o.Status == OutcomeStatus.Confirmed && o.ConfirmedEntries is not null)
             .Select(o => new BundledLottery(o.World, o.District, o.Ward, o.Plot, o.Size, o.Personal, o.FreeCompany, o.Price, o.CycleStart, o.ConfirmedEntries!.Value, o.SeenAt));
 }
-
-/// <summary>One period in a plot's lottery history, for display.</summary>
-/// <param name="CycleStart">When that period's entries opened.</param>
-/// <param name="Entries">The final count, or the last count seen, or null.</param>
-/// <param name="Final">Whether <paramref name="Entries"/> is the confirmed final count.</param>
-/// <param name="Shared">Whether it came from the history shipped with EstateKeeper rather than the player's own.</param>
-public sealed record PlotPeriod(DateTimeOffset CycleStart, int? Entries, bool Final, bool Shared);
-
-/// <summary>A plot's past lotteries, newest first, from the player's own history and the shipped history.</summary>
-public static class PlotHistory
-{
-    /// <summary>Gets every known period for one plot.</summary>
-    public static List<PlotPeriod> For(string world, ResidentialDistrict district, int ward, int plot, LotteryHistoryData own, IEnumerable<CycleOutcome> shared)
-    {
-        ArgumentNullException.ThrowIfNull(own);
-        ArgumentNullException.ThrowIfNull(shared);
-        bool Here(CycleOutcome o) => o.World.Equals(world, StringComparison.OrdinalIgnoreCase) && o.District == district && o.Ward == ward && o.Plot == plot;
-        var sharedHere = shared.Where(Here).ToHashSet();
-        var periods = HistoryBundle.Merge((own.Outcomes ?? []).Where(Here), sharedHere).Select(o =>
-        {
-            var final = o.Status == OutcomeStatus.Confirmed;
-            return new PlotPeriod(o.CycleStart, final ? o.ConfirmedEntries : o.AtLeast ?? o.EstimatedEntries, final, sharedHere.Contains(o));
-        });
-        return periods.OrderByDescending(p => p.CycleStart).ToList();
-    }
-}

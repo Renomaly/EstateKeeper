@@ -125,7 +125,7 @@ internal sealed partial class MainWindow
     /// <param name="window">Where the mini window is, and its size.</param>
     internal void DrawMini((Vector2 At, Vector2 Size) window)
     {
-        popupAtFrameStart = ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
+        popupAtFrameStart = Question.AnyOpen || ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
 
         // A run under way has the yellow button itself.
         (miniBounds, miniLed, pageAsked) = (window, plugin.ShoppingBusy && !MiniFolded(MainPlace.Shopping), false);

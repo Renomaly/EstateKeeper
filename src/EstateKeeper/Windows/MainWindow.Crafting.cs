@@ -163,9 +163,9 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (!ImGui.IsPopupOpen(Id))
+        if (!Question.IsOpen(Id))
         {
-            ImGui.OpenPopup(Id);
+            Question.Open(Id);
         }
 
         var open = true;
@@ -204,7 +204,7 @@ internal sealed partial class MainWindow
         if (Question.Answers(("Close", Answer.Plain)) is not null)
         {
             craftItem = null;
-            ImGui.CloseCurrentPopup();
+            Question.Close();
         }
     }
 
