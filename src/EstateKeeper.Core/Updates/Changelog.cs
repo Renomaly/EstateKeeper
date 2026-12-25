@@ -38,6 +38,7 @@ public static class Changelog
             "Plots: this cycle, next cycle and the plots you watch are one switch, and a plot's details start with Travel. \"Who enters here\", there and on every plot's card, shows the chance for each character and for all of them together.",
             "Lists show the house of each home's district, and plot cards stand under its banner. A card says where its plot stands: taking entries, expected to, unconfirmed or open next cycle. Badges mark goal matches and favourites, and an uncertain plot sends you to check its placard.",
             "Plan is one page: what you're saving for, the gil you can spend, and the ways to use a lottery's entries. \"Use this\" keeps one, and This cycle shows who goes where.",
+            "Lottery history, in a plot's details, also shows how the same plot did in other wards, or on your data centre's other worlds when your own has none. Lotteries whose final count nobody saw are listed as \"At least 12\".",
             "Every home and every project has a page of its own. A project doesn't need a home, so you can prepare one before you have a house. Houses where you're a tenant have a page too.",
             "Decorating has five steps you can open in any order: Needs review, To acquire, To retrieve, Ready to place and Placed. Furnishings have a search, filters, columns that sort, an estimated total and larger pictures when you point at them.",
             "Reserve pieces for a project, so no other project uses them. Where two want the same piece, or one can't be counted for sure, Needs review asks you, and Shopping leaves it out until you choose. Nothing is bought twice.",
@@ -56,6 +57,7 @@ public static class Changelog
         ],
         [
             "Loading EstateKeeper no longer freezes the game for a few seconds. It still does once after an update of the game.",
+            "The game's chat and other plugins can be used while EstateKeeper asks something or shows a plot's lottery history. Before, that took every click.",
             "Shopping no longer plans a merchant who won't sell to your character yet. It names the quest or achievement that's needed.",
             "A trip for several lists no longer buys too many of a piece they share.",
             "After a run, the next plan no longer counts on listings the run has already bought.",

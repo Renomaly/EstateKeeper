@@ -129,7 +129,7 @@ internal static class QaProbe
         return new WidgetSeen(
             (context.LastItemData.InFlags & ImGuiItemFlags.Disabled) != 0,
             ImGui.IsItemVisible(),
-            context.OpenPopupStack.Size > context.BeginPopupStack.Size);
+            context.OpenPopupStack.Size > context.BeginPopupStack.Size || Windows.Question.Covers(ImGuiP.GetCurrentWindow().RootWindow.ID));
     }
 
     private static string Mark(string id, string? value, bool usable)

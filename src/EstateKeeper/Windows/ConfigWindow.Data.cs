@@ -141,7 +141,7 @@ internal sealed partial class ConfigWindow
             "Clear…",
             colour: Theme.Lost))
         {
-            ImGui.OpenPopup("Clear lottery history?##clear-history");
+            Question.Open("Clear lottery history?##clear-history");
         }
 
         DrawClearHistory(now);
@@ -340,7 +340,7 @@ internal sealed partial class ConfigWindow
             advancedMessage = "Lottery history cleared." + (backup is null ? string.Empty : $" The old file was kept as {backup}.");
         }
 
-        ImGui.CloseCurrentPopup();
+        Question.Close();
     }
 
     /// <summary>Recounts in the background when the history or measured performance changed.</summary>

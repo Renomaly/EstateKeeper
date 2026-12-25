@@ -184,7 +184,7 @@ internal sealed partial class MainWindow : FoldingWindow
             mainFocusedFrame = ImGui.GetFrameCount();
         }
 
-        popupAtFrameStart = ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
+        popupAtFrameStart = Question.AnyOpen || ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
         using var contentStyle = Theme.PushContent();
         if (Folded)
         {

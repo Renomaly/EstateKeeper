@@ -68,9 +68,9 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (!ImGui.IsPopupOpen(LayoutImportPopup))
+        if (!Question.IsOpen(LayoutImportPopup))
         {
-            ImGui.OpenPopup(LayoutImportPopup);
+            Question.Open(LayoutImportPopup);
         }
 
         var open = true;
@@ -121,7 +121,7 @@ internal sealed partial class MainWindow
         }
 
         layoutImport = null;
-        ImGui.CloseCurrentPopup();
+        Question.Close();
     }
 
     private void ImportLayout(string path, LayoutImportChoice choice, Guid? into)

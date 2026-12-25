@@ -409,9 +409,9 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (!ImGui.IsPopupOpen(RemoveHome))
+        if (!Question.IsOpen(RemoveHome))
         {
-            ImGui.OpenPopup(RemoveHome);
+            Question.Open(RemoveHome);
         }
 
         var open = true;
@@ -443,6 +443,6 @@ internal sealed partial class MainWindow
         }
 
         removingHome = null;
-        ImGui.CloseCurrentPopup();
+        Question.Close();
     }
 }

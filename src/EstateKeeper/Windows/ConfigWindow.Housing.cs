@@ -237,7 +237,7 @@ internal sealed partial class ConfigWindow
                 {
                     // Forgetting asks first (Renomaly approved, 2026-12-16).
                     forgetCharacter = id;
-                    ImGui.OpenPopup("Forget this character?##forget-character");
+                    Question.Open("Forget this character?##forget-character");
                 }
             }
 
@@ -261,7 +261,7 @@ internal sealed partial class ConfigWindow
         var character = registry.All.FirstOrDefault(c => c.ContentId == forgetCharacter);
         if (character is null)
         {
-            ImGui.CloseCurrentPopup();
+            Question.Close();
             return;
         }
 
@@ -279,7 +279,7 @@ internal sealed partial class ConfigWindow
         }
 
         forgetCharacter = null;
-        ImGui.CloseCurrentPopup();
+        Question.Close();
     }
 
     private void DrawSchedule()

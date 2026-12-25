@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 
 namespace EstateKeeper.Windows;
 
@@ -21,14 +22,70 @@ internal enum Answer
 /// <summary>
 /// A question over the page that has to be answered first: its title with a cross, what it's about, and its answers at
 /// the bottom right. The cross and Escape close it without an answer, and the window behind it stays open, a little darker.
+/// Only that window waits for the answer. ImGui's own modals take every click on the screen, so the game's chat and other
+/// plugins couldn't be used while one was open (Renomaly, 2026-12-25): these are windows of their own, over a cover that
+/// lies on the window that asks.
 /// </summary>
 internal static class Question
 {
+    // The open questions, with the last frame each was asked in and the window that asks.
+    private static readonly Dictionary<string, (int Frame, uint Asking)> Asked = [];
+
     // How tall the question was when it was last drawn, and whether that was new.
     private static (float Tall, bool Grew) last;
+    private static string? drawing;
+
+    /// <summary>Gets whether any question is open.</summary>
+    public static bool AnyOpen
+    {
+        get
+        {
+            foreach (var (_, asked) in Asked)
+            {
+                if (Recent(asked.Frame))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Opens a question. <see cref="Ask"/> draws it, in this frame or the next, for as long as it's called every frame.</summary>
+    public static void Open(string id) => Asked[id] = (ImGui.GetFrameCount(), 0);
+
+    /// <summary>Whether a question is open. One whose page went away isn't.</summary>
+    public static bool IsOpen(string id) => Asked.TryGetValue(id, out var asked) && Recent(asked.Frame);
+
+    /// <summary>Closes the question that's being drawn.</summary>
+    public static void Close()
+    {
+        if (drawing is { } id)
+        {
+            Asked.Remove(id);
+        }
+    }
+
+    /// <summary>Whether a window waits for the answer to a question, so that nothing in it can be used.</summary>
+    /// <param name="window">The window's id.</param>
+    public static bool Covers(uint window)
+    {
+        foreach (var (_, asked) in Asked)
+        {
+            if (asked.Asking == window && Recent(asked.Frame))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Recent(int frame) => ImGui.GetFrameCount() - frame <= 1;
 
     /// <summary>
-    /// Starts a question that ImGui.OpenPopup opened. It stands in the middle of the screen, and moves back there when it
+    /// Starts a question that <see cref="Open"/> opened. It stands in the middle of the screen, and moves back there when it
     /// grows: some measure a list in their first frame.
     /// </summary>
     /// <param name="id">The name it was opened with.</param>
@@ -36,24 +93,36 @@ internal static class Question
     /// <param name="width">Its width before the interface scale.</param>
     /// <param name="open">Set to false when the player closes it without an answer.</param>
     /// <param name="tallest">How tall it gets before it scrolls, before the interface scale.</param>
-    public static Widgets.OpenPanel Ask(string id, string title, float width, ref bool open, float tallest = 640)
+    public static Panel Ask(string id, string title, float width, ref bool open, float tallest = 640)
     {
+        if (!IsOpen(id))
+        {
+            Asked.Remove(id);
+            return default;
+        }
+
+        // Three number signs in a name would make the cover and the question one window.
+        var asking = ImGuiP.GetCurrentWindow().RootWindow;
+        var name = $"{asking.ID:X}-{id.Replace("#", string.Empty, StringComparison.Ordinal)}";
+        Asked[id] = (ImGui.GetFrameCount(), asking.ID);
+        drawing = id;
+        var cover = Cover(name, asking);
+
         var scale = ImGuiHelpers.GlobalScale;
         var screen = ImGui.GetMainViewport();
         var room = screen.Size - new Vector2(24 * scale);
         var size = Vector2.Min(new Vector2(width, tallest) * scale, room);
-        var asking = ImGuiP.GetCurrentWindow().RootWindow;
         ImGui.SetNextWindowSizeConstraints(size with { Y = 0 }, size);
         ImGui.SetNextWindowPos(screen.GetCenter(), last.Grew ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f));
-        if (!ImGui.BeginPopupModal(id, ref open, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings))
+        using (ImRaii.PushColor(ImGuiCol.WindowBg, ImGui.GetColorU32(ImGuiCol.PopupBg)))
         {
-            return default;
+            ImGui.Begin($"##question-{name}", Still | ImGuiWindowFlags.AlwaysAutoResize);
         }
 
-        Darken(asking);
+        KeepOnTop(asking, cover);
         var tall = ImGui.GetWindowHeight();
         last = (tall, tall != last.Tall);
-        var panel = new Widgets.OpenPanel(true);
+        var panel = new Panel(true);
         var at = ImGui.GetCursorPos();
         var cross = ImGui.GetFrameHeight();
         ImGui.PushTextWrapPos(ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X - cross);
@@ -66,7 +135,7 @@ internal static class Question
         if (close || EscapeKey.ClosesThis())
         {
             open = false;
-            ImGui.CloseCurrentPopup();
+            Close();
             panel.Dispose();
             return default;
         }
@@ -74,29 +143,60 @@ internal static class Question
         return panel;
     }
 
-    /// <summary>
-    /// Darkens the window that asks, under the question. ImGui would veil every window instead: in light grey, because it
-    /// takes its colour once EstateKeeper's are gone, and over the question as well, because Dalamud's ImGui puts the veil
-    /// in the wrong place when a window has a typeface of its own (Renomaly's screenshot, 2026-12-24).
-    /// </summary>
-    private static void Darken(ImGuiWindowPtr asking)
+    private const ImGuiWindowFlags Still = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoDocking;
+
+    // Lies on the window that asks: darkens it, and takes the clicks meant for it.
+    private static ImGuiWindowPtr Cover(string name, ImGuiWindowPtr asking)
     {
-        // How far ImGui's veil has faded in. It grows again every frame.
-        ImGui.GetCurrentContext().DimBgRatio = 0;
-
-        // Half a pixel more than the window: no other command has that, so the veil gets one of its own.
-        var draw = ImGui.GetWindowDrawList();
-        var (from, to) = (asking.Pos, asking.Pos + asking.Size);
-        draw.PushClipRect(from - new Vector2(0.5f), to + new Vector2(0.5f), false);
-        draw.AddRectFilled(from, to, ImGui.GetColorU32(ImGuiCol.ModalWindowDimBg), asking.WindowRounding);
-        var last = draw.CmdBuffer.Size - 1;
-        draw.PopClipRect();
-
-        // The question's background is drawn by now, and its scrollbar. What comes first in the list lies under them.
-        ref var commands = ref draw.CmdBuffer;
-        for (var i = last; i > 0; i--)
+        ImGui.SetNextWindowPos(asking.Pos);
+        ImGui.SetNextWindowSize(asking.Size);
+        ImGui.SetNextWindowViewport(asking.ViewportId);
+        using (ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, asking.WindowRounding).Push(ImGuiStyleVar.WindowBorderSize, 0f).Push(ImGuiStyleVar.WindowMinSize, Vector2.One))
+        using (ImRaii.PushColor(ImGuiCol.WindowBg, ImGui.GetColorU32(ImGuiCol.ModalWindowDimBg)))
         {
-            (commands[i - 1], commands[i]) = (commands[i], commands[i - 1]);
+            ImGui.Begin($"##question-cover-{name}", Still | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoNav);
+        }
+
+        var cover = ImGuiP.GetCurrentWindow();
+        ImGui.End();
+        return cover;
+    }
+
+    // A click on the cover brings it in front of the question, and a command can bring the window that asks in front of
+    // both. Then all three come to the front again, in their order.
+    private static void KeepOnTop(ImGuiWindowPtr asking, ImGuiWindowPtr cover)
+    {
+        var question = ImGuiP.GetCurrentWindow();
+        var (low, middle, high) = (ImGuiP.FindWindowDisplayIndex(asking), ImGuiP.FindWindowDisplayIndex(cover), ImGuiP.FindWindowDisplayIndex(question));
+        if (low < middle && middle < high)
+        {
+            return;
+        }
+
+        ImGuiP.BringWindowToDisplayFront(asking);
+        ImGuiP.BringWindowToDisplayFront(cover);
+        ImGui.SetWindowFocus();
+        ImGuiP.BringWindowToDisplayFront(question);
+    }
+
+    /// <summary>A question that has started, when it's open. Its rows have the usual space between them, also on a page that sets its own.</summary>
+    public readonly struct Panel(bool open) : IDisposable
+    {
+        private readonly bool open = open;
+        private readonly IDisposable? colours = open ? Theme.OnPanel() : null;
+        private readonly IDisposable? spacing = open ? ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Theme.Spacing * ImGuiHelpers.GlobalScale) : null;
+
+        public static implicit operator bool(Panel panel) => panel.open;
+
+        public void Dispose()
+        {
+            if (open)
+            {
+                spacing?.Dispose();
+                colours?.Dispose();
+                ImGui.End();
+                drawing = null;
+            }
         }
     }
 

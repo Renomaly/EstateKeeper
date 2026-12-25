@@ -68,7 +68,7 @@ public class HistoryBundleTests
         ]);
         Assert.Equal(4, shared.Count);
 
-        var periods = PlotHistory.For("adamantoise", ResidentialDistrict.LavenderBeds, 9, 33, own, shared);
+        var periods = PlotHistory.For("adamantoise", ResidentialDistrict.LavenderBeds, 9, 33, own, shared, [], _ => false, Cycle.EndsAt).Here;
         Assert.Equal([(110, true), (88, true), (40, true), (20, true)], periods.Select(p => (p.Entries!.Value, p.Final)));
         Assert.Equal(periods.Count, periods.Select(p => p.CycleStart).Distinct().Count());
         Assert.Equal(4, HistoryBundle.Merge(own.Outcomes, shared).Count);
