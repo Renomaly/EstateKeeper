@@ -641,7 +641,7 @@ public sealed class Plugin : IDisposable
     /// </summary>
     internal bool CanContinue(Core.Decorating.ShoppingRunRecord record) =>
         Features.AutomaticShopping && record.CutOff && record.ContinuedAt is null
-        && Store.Data.ActiveRun is not { Blocked: true }
+        && Core.Decorating.RunLedgers.NothingInDoubt(Store.Data, record)
         && record.Unresolved().Any(m => m.ItemId != 0)
         && Core.Decorating.ShoppingSources.Reopen(record, Store.Data.DecorProjects) is not null;
 
@@ -1604,7 +1604,7 @@ public sealed class Plugin : IDisposable
     private Core.Performance.FrameParts EveryFrame() => new(
     [
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
-        new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick()),
+        new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null || Store.Data.OtherRuns is not null ? Shopping : null))?.Tick()),
 #if !QA_BUILD
         new("trips", 0, _ =>
         {

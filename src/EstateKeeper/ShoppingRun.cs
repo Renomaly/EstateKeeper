@@ -829,6 +829,8 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // Normally done right after the login. A run that starts must never write over another one's ledger.
+        RecoverLedger();
         if (host.Data.ActiveRun is { Blocked: true } open && open.ContentId == game.ContentId)
         {
             game.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");

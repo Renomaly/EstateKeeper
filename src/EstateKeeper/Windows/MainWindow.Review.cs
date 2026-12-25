@@ -272,13 +272,12 @@ internal sealed partial class MainWindow
     private void SettlePurchase(uint itemId, bool bought)
     {
         var data = plugin.Store.Data;
-        var ledger = plugin.Shopping.Ledger;
         var lines = data.Wishlist.Where(w => w.ItemId == itemId)
             .DistinctBy(w => w.ProjectId)
-            .Select(w => (Line: w, Pieces: ledger?.InDoubt(data.DecorProjects.Find(p => p.Id == w.ProjectId)?.Id, itemId) ?? 0))
+            .Select(w => (Line: w, Pieces: plugin.Shopping.InDoubt(data.DecorProjects.Find(p => p.Id == w.ProjectId)?.Id, itemId)))
             .Where(l => l.Pieces > 0)
             .ToList();
-        foreach (var entry in plugin.Shopping.Unresolved.Where(e => e.ItemId == itemId).ToList())
+        foreach (var entry in plugin.Shopping.AllUnresolved.Where(e => e.ItemId == itemId).ToList())
         {
             plugin.Shopping.Resolve(entry, bought);
         }

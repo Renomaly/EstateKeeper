@@ -125,7 +125,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     public bool PlayerLoaded => Scenario is not null;
 
     /// <inheritdoc/>
-    public ulong ContentId => Scenario is null ? 0UL : 0x5A5A_0000_0000_0001UL;
+    public ulong ContentId => Scenario is { } s ? 0x5A5A_0000_0000_0000UL + s.Character : 0UL;
 
     /// <inheritdoc/>
     public uint Territory

@@ -162,7 +162,9 @@ internal sealed partial class ShoppingRun
     /// <summary>The ledger of the run that just ended, watched for a late purchase until <see cref="lateWatchUntil"/>.</summary>
     private RunLedger? lateWatch;
     private long lateWatchUntil;
-    private bool recovered;
+
+    // The character whose saved run was looked at, so it happens once per login.
+    private ulong recovered;
 
     /// <summary>Gets the ledger of the run in progress, or of the last one while it still has open questions.</summary>
     public RunLedger? Ledger => ledger ?? host.Data.ActiveRun;
@@ -170,11 +172,25 @@ internal sealed partial class ShoppingRun
     /// <summary>Gets the purchases the player has to decide on before anything more is bought.</summary>
     public IReadOnlyList<LedgerEntry> Unresolved => Ledger?.Uncertain.ToList() ?? [];
 
+    /// <summary>
+    /// Gets the purchases in doubt of every character. The run's own window asks only about <see cref="Unresolved"/>;
+    /// a list several characters shop for asks about all of them, so none is bought twice.
+    /// </summary>
+    public IReadOnlyList<LedgerEntry> AllUnresolved => [.. RunLedgers.All(host.Data).SelectMany(r => r.Uncertain)];
+
+    /// <summary>Gets how many pieces of an item a run may have bought for a list, whichever character shopped.</summary>
+    /// <param name="list">The list; null for the unsorted wishlist.</param>
+    /// <param name="itemId">The item.</param>
+    /// <returns>The pieces only the player can tell about.</returns>
+    public int InDoubt(Guid? list, uint itemId) => RunLedgers.InDoubt(host.Data, list, itemId);
+
+    private RunLedger? BookOf(LedgerEntry entry) => RunLedgers.All(host.Data).FirstOrDefault(r => r.Entries.Contains(entry));
+
     /// <summary>The player's answer on an uncertain purchase: it arrived, or it didn't.</summary>
     public void Resolve(LedgerEntry entry, bool bought)
     {
         // Answered already: the record has it, and must not count it again.
-        if (Ledger is not { } book || entry.State != PurchaseState.Uncertain)
+        if (entry.State != PurchaseState.Uncertain || BookOf(entry) is not { } book)
         {
             return;
         }
@@ -187,14 +203,15 @@ internal sealed partial class ShoppingRun
         }
 
         // The saved report of a run that is over catches up with the answer (follow-up review, 2026-12-15).
-        if (!Running)
+        if (book != ledger)
         {
             UpdateRecord(book, entry);
         }
 
+        RunLedgers.DropSettled(host.Data);
         SaveLedger();
         host.InvalidatePlan();
-        if (Running && !book.Blocked)
+        if (Running && book == ledger && !book.Blocked)
         {
             Note("Thanks. Press Resume to carry on.");
         }
@@ -302,12 +319,18 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private void RecoverLedger()
     {
-        if (recovered || Running || !game.PlayerLoaded)
+        if (recovered == game.ContentId || Running || !game.PlayerLoaded)
         {
             return;
         }
 
-        recovered = true;
+        recovered = game.ContentId;
+        if (RunLedgers.SwitchTo(host.Data, game.ContentId))
+        {
+            SaveLedger();
+            host.InvalidatePlan();
+        }
+
         if (host.Data.ActiveRun is not { } book || book.ContentId != game.ContentId)
         {
             return;
@@ -384,7 +407,7 @@ internal sealed partial class ShoppingRun
     /// <param name="why">What interrupted the run, in words for its report.</param>
     public void Unload(string why)
     {
-        recovered = false;
+        recovered = 0;
         if (!Running)
         {
             return;
