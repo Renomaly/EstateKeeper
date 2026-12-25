@@ -1486,11 +1486,20 @@ public sealed class Plugin : IDisposable
             case "deposit":
                 placards.AskedToDeposit(text);
                 return null;
+            case "name" when text.Split('\n', 2) is [var where, var called] && Core.Housing.PlacardReader.ParseAddress([where]) is { } at:
+                // The placard of one of the player's homes: its address, and the estate's name on the next line.
+                if (Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault(h => h.IsHouse && (h.District, h.Ward, h.Plot) == (at.District, at.Ward, at.Plot)) is not { } house)
+                {
+                    return "none of the homes is there";
+                }
+
+                placards.TakeName(house.World, new Core.Estates.HouseAddress(0, at.District, at.Ward, at.Plot, 0, false, false), called);
+                return null;
             case "log" when uint.TryParse(text, out var id):
                 placards.Logged(id);
                 return null;
             default:
-                return "say open, close, line, gil, prompt, deposit or log";
+                return "say open, close, name, line, gil, prompt, deposit or log";
         }
     }
 

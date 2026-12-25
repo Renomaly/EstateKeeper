@@ -45,6 +45,34 @@ public class SharedHomeTests
     }
 
     [Fact]
+    public void AHomeIsCalledWhatItsPlacardSaysUntilThePlayerNamesIt()
+    {
+        var home = new Estate { World = "Gilgamesh", District = ResidentialDistrict.Shirogane, Ward = 11, Plot = 5 };
+        var chamber = new Estate { Kind = EstateKind.PrivateChamber, World = "Gilgamesh", District = ResidentialDistrict.Shirogane, Ward = 11, Plot = 5, Room = 3 };
+        var book = new EstateBook([chamber, home]);
+
+        Assert.Null(book.ReadName("Gilgamesh", Shirogane, string.Empty));
+        Assert.Null(book.ReadName("Jenova", Shirogane, "Violet Rest"));
+        Assert.Null(book.ReadName("Gilgamesh", Shirogane with { Plot = 6 }, "Violet Rest"));
+        Assert.Equal((home, string.Empty), book.ReadName("Gilgamesh", Shirogane, "Violet Rest"));
+        Assert.Equal("Violet Rest", home.Nickname);
+        Assert.Null(book.ReadName("Gilgamesh", Shirogane, "Violet Rest"));
+
+        // Renamed in the game, it's renamed here.
+        Assert.Equal((home, "Violet Rest"), book.ReadName("Gilgamesh", Shirogane, "Amberdome"));
+        Assert.Equal("Amberdome", home.Nickname);
+
+        // The player's own word counts, a name they took away too.
+        home.Nickname = string.Empty;
+        book.ReadName("Gilgamesh", Shirogane, "Violet Rest");
+        Assert.Equal(string.Empty, home.Nickname);
+        home.Nickname = "Ours";
+        book.ReadName("Gilgamesh", Shirogane, "Amberdome");
+        Assert.Equal(("Ours", "Amberdome"), (home.Nickname, home.PlacardName));
+        Assert.Equal(string.Empty, chamber.Nickname);
+    }
+
+    [Fact]
     public void AVisitIsRememberedButResetsNothing()
     {
         var book = new EstateBook([], shared: []);

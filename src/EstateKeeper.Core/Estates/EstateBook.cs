@@ -97,6 +97,33 @@ public sealed class EstateBook
         return estates.Concat(shared).FirstOrDefault(e => IsAt(e, world, address));
     }
 
+    /// <summary>
+    /// Notes the name on a house's placard, and calls the home that when the player hasn't named it (Renomaly, 2026-12-25).
+    /// A name the player typed stays, and so does one they took away.
+    /// </summary>
+    /// <param name="world">The world's name.</param>
+    /// <param name="address">Where the placard stands.</param>
+    /// <param name="name">The estate's name there, or empty when it has none.</param>
+    /// <returns>The home and what it was called before, or null when the placard says nothing new about one of theirs.</returns>
+    public (Estate Home, string Was)? ReadName(string world, HouseAddress address, string name)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        ArgumentNullException.ThrowIfNull(name);
+        if (name.Length == 0 || address.IsApartment || HomeAt(world, address with { Room = 0 }) is not { IsHouse: true } home || (home.PlacardName ?? string.Empty) == name)
+        {
+            return null;
+        }
+
+        var was = home.Nickname ?? string.Empty;
+        if (was == (home.PlacardName ?? string.Empty))
+        {
+            home.Nickname = name;
+        }
+
+        home.PlacardName = name;
+        return (home, was);
+    }
+
     /// <summary>Gets the homes other people share with the player's characters, by address.</summary>
     public IReadOnlyList<Estate> Shared => shared
         .OrderBy(e => e.World, StringComparer.OrdinalIgnoreCase)
