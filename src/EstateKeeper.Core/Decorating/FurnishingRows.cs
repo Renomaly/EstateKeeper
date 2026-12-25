@@ -69,11 +69,14 @@ public sealed record FurnishingRow(WishlistItem Item, AcquisitionLine Line, stri
     /// <summary>Gets whether the player can choose between buying and crafting it.</summary>
     public bool CanChoose => HasRecipe && Sold;
 
-    /// <summary>Gets what one costs, on average when they don't all cost the same, or null when that isn't known.</summary>
+    /// <summary>
+    /// Gets what one costs, on average when they don't all cost the same, or null when that isn't known. A price the total
+    /// doesn't count isn't shown: it stood beside "no price yet" (DalamudQA, 2026-12-25).
+    /// </summary>
     public long? Each => Way switch
     {
         GetBy.Craft => ToCraft,
-        GetBy.Buy => Line.Each ?? ToBuy,
+        GetBy.Buy => Line.Each ?? (Line.Unresolved is { Reason: UnresolvedReason.OnlyLargerStacks } ? ToBuy : null),
         _ => null,
     };
 

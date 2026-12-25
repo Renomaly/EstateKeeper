@@ -62,6 +62,18 @@ public sealed class FurnishingRowsTests
     }
 
     [Fact]
+    public void One_piece_has_no_price_when_the_total_has_none()
+    {
+        // The game's or the list's own price is known, but the plan doesn't count it.
+        var unpriced = Row("Wall Lantern", 3, [], new Unresolved(3, UnresolvedReason.Unpriced)) with { ToBuy = 450 };
+        Assert.Equal((GetBy.Buy, null, null, "no price yet"), (unpriced.Way, unpriced.Each, unpriced.Total, unpriced.NoTotal.Words));
+
+        // Here the total says why, and the price of one is still worth knowing.
+        var stacks = Row("Wall Lantern", 3, [], new Unresolved(3, UnresolvedReason.OnlyLargerStacks)) with { ToBuy = 450 };
+        Assert.Equal((450, null, "in larger stacks"), (stacks.Each, stacks.Total, stacks.NoTotal.Words));
+    }
+
+    [Fact]
     public void Rows_sort_both_ways_with_the_unknown_last()
     {
         Assert.Equal([Door, Cabinet, Shelf, Dye, Statue, Clock], FurnishingRows.Sorted(Rows, FurnishingSort.Total, down: true));
