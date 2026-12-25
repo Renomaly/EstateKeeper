@@ -19,33 +19,15 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    /// <summary>How much of a place's note there's room for.</summary>
-    private enum NoteRoom
-    {
-        Full,
+    private readonly record struct PlacesLook(int Size, bool ShortNames, float Gap);
 
-        // The lottery's countdown in words, the other notes short.
-        Countdown,
-        Brief,
-        DeadlinesOnly,
-        None,
-    }
-
-    private readonly record struct PlacesLook(int Size, NoteRoom Notes, bool ShortNames, float Gap, float NoteGap);
-
-    // From roomy to tight; the first that fits is drawn, and the first two are only for a wide window. The names always
-    // stay, a countdown says what it counts to for as long as there's room, and a deadline is the last note to go.
+    // From roomy to tight; the first that fits is drawn, and the first two are only for a wide window.
     private static readonly PlacesLook[] PlacesLooks =
     [
-        new(22, NoteRoom.Full, false, 34, 10),
-        new(22, NoteRoom.Full, false, 28, 8),
-        new(18, NoteRoom.Full, false, 18, 7),
-        new(17, NoteRoom.Full, true, 14, 7),
-        new(17, NoteRoom.Countdown, true, 14, 7),
-        new(18, NoteRoom.Brief, false, 18, 7),
-        new(17, NoteRoom.Brief, true, 14, 7),
-        new(17, NoteRoom.DeadlinesOnly, true, 14, 7),
-        new(17, NoteRoom.None, true, 14, 7),
+        new(22, false, 34),
+        new(22, false, 28),
+        new(18, false, 24),
+        new(17, true, 20),
     ];
 
     // The page open now. Alerts, buttons and links set it through Navigate or OpenPage.
@@ -111,32 +93,8 @@ internal sealed partial class MainWindow
     private static string PlaceLabel(MainPlace place, PlacesLook look) =>
         look.ShortNames && place == MainPlace.HouseHunt ? "Hunt" : Places.Name(place);
 
-    // House Hunt's countdown stands in the strip under the picture while its pages are open, so not beside its name as well.
-    private bool noteInStrip;
-
-    private string? NoteText(int index, PlacesLook look) => placeNotes[index] is not { } note || (noteInStrip && index == (int)MainPlace.HouseHunt && note.IsTime) ? null : look.Notes switch
-    {
-        NoteRoom.Full => note.Text,
-        NoteRoom.Countdown => Places.All[index] == MainPlace.HouseHunt ? note.Text : note.Short,
-        NoteRoom.Brief => note.Short,
-        NoteRoom.DeadlinesOnly when note.Tone is NoteTone.Soon or NoteTone.LastDay => note.Short,
-        _ => null,
-    };
-
-    private float PlacesWidth(Lettering pen, PlacesLook look)
-    {
-        var width = look.Gap * (Places.All.Count - 1);
-        for (var i = 0; i < Places.All.Count; i++)
-        {
-            width += pen.Width(PlaceFont(look), PlaceLabel(Places.All[i], look));
-            if (NoteText(i, look) is { } note)
-            {
-                width += look.NoteGap + NoteWidth(pen, note, placeNotes[i]!.Tone);
-            }
-        }
-
-        return width;
-    }
+    private float PlacesWidth(Lettering pen, PlacesLook look) =>
+        (look.Gap * (Places.All.Count - 1)) + Places.All.Sum(p => pen.Width(PlaceFont(look), PlaceLabel(p, look)));
 
     private const float NotePad = 10;
     private const float NoteClock = 5.5f;
@@ -175,13 +133,18 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var white = ImGui.GetColorU32(Theme.Text);
         draw.AddRectFilled(pen.At(x, middle - 12), pen.At(end, middle + 13), ImGui.GetColorU32(Theme.StopFill), 12.5f * scale);
-        var clock = pen.At(x + NotePad + NoteClock - 1, middle + 0.5f);
-        draw.AddCircle(clock, (NoteClock - 0.7f) * scale, white, 0, 1.4f * scale);
-        draw.AddLine(clock, clock - (new Vector2(0, NoteClock * 0.55f) * scale), white, 1.4f * scale);
-        draw.AddLine(clock, clock + (new Vector2(NoteClock * 0.45f, 0) * scale), white, 1.4f * scale);
+        DrawClock(draw, pen.At(x + NotePad + NoteClock - 1, middle + 0.5f), Theme.Text);
         pen.Write(plugin.Fonts.NoteStrong, x + NotePad + (NoteClock * 2) + 3, middle - (line / 2), line, Theme.Text, text);
+    }
+
+    // A small clock around a point on the screen.
+    private static void DrawClock(ImDrawListPtr draw, Vector2 at, Vector4 colour)
+    {
+        var (ink, scale) = (ImGui.GetColorU32(colour), ImGuiHelpers.GlobalScale);
+        draw.AddCircle(at, (NoteClock - 0.7f) * scale, ink, 0, 1.4f * scale);
+        draw.AddLine(at, at - (new Vector2(0, NoteClock * 0.55f) * scale), ink, 1.4f * scale);
+        draw.AddLine(at, at + (new Vector2(NoteClock * 0.45f, 0) * scale), ink, 1.4f * scale);
     }
 
     /// <summary>Works the notes out again, once a second.</summary>

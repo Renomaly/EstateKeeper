@@ -31,16 +31,14 @@ public sealed record SetupAlerts(bool LotteryReminders, bool EntryPeriodBegins, 
 /// <summary>What the wizard sets up from the answers.</summary>
 /// <param name="Start">The page to start on: where the window opens from now on, or the one that suits the answers best.</param>
 /// <param name="Alerts">The alerts to turn on or off.</param>
-/// <param name="Summary">What was set up, in plain words, for the last page.</param>
-/// <param name="SuggestGoal">Whether to suggest creating a housing goal next.</param>
+/// <param name="Summary">What it sets up, in plain words, for the player to look over.</param>
 public sealed record SetupPlan(
     MainTab Start,
     SetupAlerts Alerts,
-    IReadOnlyList<string> Summary,
-    bool SuggestGoal)
+    IReadOnlyList<string> Summary)
 {
     /// <summary>Works out the setup for a player's answers. With no answers, sets up for someone looking for a house.</summary>
-    public static SetupPlan For(SetupAnswers answers, bool hasGoal = false)
+    public static SetupPlan For(SetupAnswers answers)
     {
         ArgumentNullException.ThrowIfNull(answers);
         if (!answers.Any)
@@ -90,7 +88,10 @@ public sealed record SetupPlan(
             var off = wants ? "Demolition warnings are off, since you don't have a house yet."
                 : owns ? "Lottery alerts are off, since you're not after a plot."
                 : "Lottery alerts and demolition warnings are off, since you're not after a plot and don't have a house yet.";
-            summary.Add($"{off} Turn them on any time in Settings › Notifications.{(wants ? string.Empty : " A plot search you save can still alert you.")}");
+            var when = wants ? "They come on when you get one."
+                : owns ? "Reminders of a result, a claim and a refund come on when you enter for one."
+                : "What you need comes on when you enter for a plot or get a house.";
+            summary.Add($"{off} {when}{(wants ? string.Empty : " A plot search you save can still alert you.")}");
         }
 
         if (answers.ManagesFcHouse)
@@ -107,6 +108,6 @@ public sealed record SetupPlan(
             ? "The window opens on the page you had open last."
             : $"The window opens at {Places.Name(Places.Of(Places.OpensOn(answers.Opens, [])))}.");
         var start = answers.Opens == OpensAt.WhereILeftOff ? wants ? MainTab.Overview : MainTab.Estates : Places.OpensOn(answers.Opens, []);
-        return new SetupPlan(start, alerts, summary, SuggestGoal: wants && !hasGoal);
+        return new SetupPlan(start, alerts, summary);
     }
 }

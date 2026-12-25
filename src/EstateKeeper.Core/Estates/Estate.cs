@@ -63,6 +63,12 @@ public sealed class Estate
     /// <summary>Gets or sets an optional name, such as the Free Company's.</summary>
     public string Nickname { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the estate's name as its placard last showed it, or null when it hasn't yet. <see cref="Nickname"/>
+    /// follows it until the player gives the home a name of their own.
+    /// </summary>
+    public string? PlacardName { get; set; }
+
     /// <summary>Gets or sets the world.</summary>
     public string World { get; set; } = string.Empty;
 

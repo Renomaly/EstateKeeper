@@ -216,6 +216,14 @@ internal sealed partial class ShoppingWindow
             var lines = record.Lines.Where(l => item.ItemId != 0 ? l.ItemId == item.ItemId : l.ItemId == 0 && l.Name == item.Name).ToList();
             var last = lines.LastOrDefault(l => l.Bought < l.Wanted) ?? lines.LastOrDefault();
             var had = lines.Sum(l => l.Bought);
+
+            // Why the run stopped is said once, over the list (DalamudQA on PR 129).
+            var why = last?.Reason ?? string.Empty;
+            if (!record.CutOff && record.StoppedBecause is { Length: > 0 } stopped)
+            {
+                why = why == stopped ? string.Empty : why.StartsWith("not reached: ", StringComparison.Ordinal) ? "not reached" : why;
+            }
+
             var where = last is not { Where.Length: > 0 } ? string.Empty
                 : !record.CutOff || last.Bought > 0 ? Places(last.Where)
                 : $"was planned {Places(last.Where)}";
@@ -224,7 +232,7 @@ internal sealed partial class ShoppingWindow
                 item.Name,
                 had > 0 ? $"{had} of {had + item.Quantity} bought" : $"×{item.Quantity}",
                 Theme.Attention,
-                under: [(Capital(last?.Reason ?? string.Empty), Theme.Attention), (Capital(where), Theme.Muted)],
+                under: [(Capital(why), Theme.Attention), (Capital(where), Theme.Muted)],
                 market: true);
         }
     }

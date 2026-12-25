@@ -68,6 +68,43 @@ internal sealed class DeadlineNotifier
         nextCheck = DateTimeOffset.MinValue;
     }
 
+    // Who had no house at setup got no demolition warnings, and never heard of them again once they had one (found
+    // 2026-12-25). The same goes for the reminders about an entry.
+    private void TurnOnWhatIsNeeded(DateTimeOffset now)
+    {
+        if (configuration is { WarnFromFirstHouse: false, RemindFromFirstEntry: false })
+        {
+            return;
+        }
+
+        var waited = (configuration.WarnFromFirstHouse, configuration.RemindFromFirstEntry);
+        var house = store.Estates.All.Any(e => e.CanBeDemolished);
+        configuration.WaitForWhatIsOff(house, store.Data.Entries.Count > 0);
+        var (warnings, reminders) = configuration.TurnOnWhatIsNeeded(house, store.Entries.InCycle(now).Any());
+        if (waited != (configuration.WarnFromFirstHouse, configuration.RemindFromFirstEntry))
+        {
+            plugin.SaveConfiguration();
+        }
+
+        if (warnings)
+        {
+            Say("Your home", "Demolition warnings are on", "You have a house now, so EstateKeeper reminds you to visit it in time.", NavTarget.Open(MainTab.Estates), 1);
+        }
+
+        if (reminders)
+        {
+            Say("Lottery", "Reminders about your entry are on", "EstateKeeper tells you when results are in, and before a claim or a refund runs out.", NavTarget.Open(MainTab.Overview), 0);
+        }
+
+        // In the alerts' own place: a notification of Dalamud's lay over the buttons of one (DalamudQA on PR 129).
+        void Say(string kind, string title, string body, NavTarget target, int tab) => Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Bell, kind, title, body, target)
+        {
+            Buttons = [new AlertButton("Open Settings", () => plugin.OpenNotificationSettings(tab), Primary: true)],
+            Duration = TimeSpan.FromSeconds(15),
+            Key = $"came-on-{tab}",
+        });
+    }
+
     public void Tick(DateTimeOffset now)
     {
         TickSummary(now);
@@ -77,6 +114,7 @@ internal sealed class DeadlineNotifier
         }
 
         nextCheck = now + CheckInterval;
+        TurnOnWhatIsNeeded(now);
 
         // First run: start from now, so installing the plugin does not replay old alerts. Ticks only run while
         // logged in, so anything that came due while the player was away shows at the next login.

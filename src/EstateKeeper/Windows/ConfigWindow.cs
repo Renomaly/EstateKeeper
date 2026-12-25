@@ -139,6 +139,9 @@ internal sealed partial class ConfigWindow : FoldingWindow
     /// <summary>Opens Settings on the Appearance page, from "More in Settings" behind the picture button.</summary>
     internal void OpenAppearance() => Open(Page.Appearance);
 
+    /// <summary>Opens Settings on one of the tabs of Notifications.</summary>
+    internal void OpenNotifications(int tab) => Open(Page.Notifications, tab);
+
     /// <summary>Opens Help and about › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => Open(Page.Help, 2, "Reading the numbers", "help-reading");
 

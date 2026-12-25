@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Windows;
 
@@ -61,7 +62,7 @@ internal sealed class ShoppingBetaWindow : ThemedWindow
         var (title, line) = FromSwitch
             ? ("Read this first", "Before you turn it on")
             : ("Let it shop for you", "New, and off until you turn it on");
-        if (WindowHeader.DrawMarket("shopping-beta", ("Automatic shopping", "BETA", string.Empty), title, line, string.Empty, [WindowHeader.Close]) is not null)
+        if (WindowHeader.DrawMarket("shopping-beta", ("Automatic shopping", "BETA", string.Empty), title, line, string.Empty, EorzeaTime.IsNight(plugin.Configuration.HomeLight, DateTimeOffset.UtcNow) ? 1 : 0, [WindowHeader.Close]) is not null)
         {
             IsOpen = false;
         }

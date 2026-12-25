@@ -1,0 +1,33 @@
+{
+  "name": "merchant-way-blocked",
+  "description": "Nothing leads round what stands about the merchant; the run tries, then stops at once and says where it got stuck.",
+  "inTheWay": [
+    {
+      "x": -62.0,
+      "z": -6.0,
+      "radius": 8.0
+    }
+  ],
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        },
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ]
+    }
+  ]
+}

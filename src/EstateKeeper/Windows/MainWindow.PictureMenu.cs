@@ -357,6 +357,11 @@ internal sealed partial class MainWindow
         }
 
         homeNameDrawn = ImGui.GetFrameCount();
+        if (text.Length == 0 && home.IsHouse && ImGui.IsItemHovered() && !ImGui.IsItemActive())
+        {
+            Widgets.Tooltip(home.PlacardName is { Length: > 0 } sign ? $"On its placard: {sign}" : "Open the home's placard in the game, and it gets the name on it.");
+        }
+
 #if TEST_COMMANDS
         var entered = false;
         var shown = text;

@@ -193,7 +193,7 @@ internal static class WindowHeader
     /// <param name="few">Fewer words, beside the title while the header is low.</param>
     /// <param name="buttons">The window's buttons.</param>
     /// <returns>The button that was clicked, or null.</returns>
-    public static Click? DrawMarket(string window, (string Name, string Tag, string About) name, string title, string line, string few, ReadOnlySpan<Button> buttons)
+    public static Click? DrawMarket(string window, (string Name, string Tag, string About) name, string title, string line, string few, float night, ReadOnlySpan<Button> buttons)
     {
         const float x = 18;
         const float sky = 34;
@@ -204,15 +204,15 @@ internal static class WindowHeader
         var fonts = Theme.Fonts;
         var shape = new ButtonShape(25, 26, 4);
         var start = width - 12 - shape.WidthOf(buttons.Length);
-        var ink = flat ? Theme.Text : Theme.Ink;
+        var ink = flat ? Theme.Text : Vector4.Lerp(Theme.Ink, Vector4.One, night);
         var market = Picture.Market;
         if (tall > 90)
         {
             var words = pen.Fit(fonts.Title, title, width - (2 * x));
             var end = x + pen.Width(fonts.Title, words);
-            land.Sky(Skies.Place, Skies.HomeNight, 0);
+            land.Sky(Skies.Place, Skies.HomeNight, night);
             var from = Math.Max(width * 0.42f, end);
-            land.Place(market, null, 0, (tall - sky) / (market.Height - sky), 0, from, from + 110);
+            land.Place(market, market.AtNight, night, (tall - sky) / (market.Height - sky), 0, from, from + 110);
             var after = pen.Write(fonts.Strong, x, 11, 26, ink, name.Name) + 8;
             var tag = pen.Width(fonts.NoteStrong, name.Tag) + 14;
             ImGui.GetWindowDrawList().AddRectFilled(pen.At(after, 14.5f), pen.At(after + tag, 33.5f), ImGui.GetColorU32(Theme.WithAlpha(ink, 0.16f)), 9.5f * ImGuiHelpers.GlobalScale);
@@ -240,8 +240,8 @@ internal static class WindowHeader
             }
             else
             {
-                land.Sky(Skies.Place, Skies.HomeNight, 0);
-                land.Place(market, null, 0, tall / market.Height, 0, end + 4, end + 64, clouds: false, inset: width - start - 8);
+                land.Sky(Skies.Place, Skies.HomeNight, night);
+                land.Place(market, market.AtNight, night, tall / market.Height, 0, end + 4, end + 64, clouds: false, inset: width - start - 8);
             }
 
             var after = pen.Write(fonts.Heading, x, 11, 26.4f, ink, words);
@@ -251,7 +251,7 @@ internal static class WindowHeader
             }
         }
 
-        var clicked = Buttons(pen, window, start, 11, shape, ink, 0, flat, buttons);
+        var clicked = Buttons(pen, window, start, 11, shape, ink, night, flat, buttons);
         End(tall);
         return clicked;
     }

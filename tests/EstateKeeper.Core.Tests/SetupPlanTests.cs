@@ -16,7 +16,6 @@ public class SetupPlanTests
         Assert.True(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.WatchedPlotOpens);
         Assert.False(plan.Alerts.DemolitionWarnings);
-        Assert.True(plan.SuggestGoal);
     }
 
     [Fact]
@@ -29,13 +28,12 @@ public class SetupPlanTests
         Assert.DoesNotContain(plan.Summary, s => s.StartsWith("House Hunt", StringComparison.Ordinal));
         Assert.False(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.DemolitionWarnings);
-        Assert.False(plan.SuggestGoal);
-        Assert.Contains("Lottery alerts are off, since you're not after a plot. Turn them on any time in Settings › Notifications. A plot search you save can still alert you.", plan.Summary);
+        Assert.Contains("Lottery alerts are off, since you're not after a plot. Reminders of a result, a claim and a refund come on when you enter for one. A plot search you save can still alert you.", plan.Summary);
     }
 
     [Theory]
-    [InlineData(true, false, "Demolition warnings are off, since you don't have a house yet. Turn them on any time in Settings › Notifications.")]
-    [InlineData(false, false, "Lottery alerts and demolition warnings are off, since you're not after a plot and don't have a house yet. Turn them on any time in Settings › Notifications. A plot search you save can still alert you.")]
+    [InlineData(true, false, "Demolition warnings are off, since you don't have a house yet. They come on when you get one.")]
+    [InlineData(false, false, "Lottery alerts and demolition warnings are off, since you're not after a plot and don't have a house yet. What you need comes on when you enter for a plot or get a house. A plot search you save can still alert you.")]
     [InlineData(true, true, null)]
     public void WhatItTurnsOffIsSaid(bool looking, bool owns, string? line)
     {
@@ -57,12 +55,11 @@ public class SetupPlanTests
     [Fact]
     public void RelocatingNeedsBothTheHouseAndThePlotSide()
     {
-        var plan = SetupPlan.For(new SetupAnswers(false, false, false, Relocating: true), hasGoal: true);
+        var plan = SetupPlan.For(new SetupAnswers(false, false, false, Relocating: true));
         Assert.Equal("House Hunt: your goals, the best plot for each of your characters, and your lottery entries.", plan.Summary[0]);
         Assert.Contains(plan.Summary, s => s.StartsWith("Homes", StringComparison.Ordinal));
         Assert.True(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.DemolitionWarnings);
-        Assert.False(plan.SuggestGoal);
     }
 
     [Fact]
@@ -85,7 +82,6 @@ public class SetupPlanTests
         Assert.True(plan.Alerts.PriceDrops);
         Assert.False(plan.Alerts.LotteryReminders);
         Assert.False(plan.Alerts.DemolitionWarnings);
-        Assert.False(plan.SuggestGoal);
     }
 
     [Fact]

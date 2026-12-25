@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
@@ -18,6 +19,10 @@ internal sealed partial class MainWindow
 {
     // How wide the list's rows are, at 100% UI scale.
     private const float EntrantsWide = 370;
+
+    // The card whose list is open, and the one whose icon was clicked meanwhile.
+    private string? cardEntrants;
+    private string? nextEntrants;
 
     // The characters in the open list, worked out again with the page.
     private (string Plot, long At, IReadOnlyList<(EntrantOption Who, HuntRead Read)> List) plotEntrants = (string.Empty, long.MinValue, []);
@@ -112,6 +117,54 @@ internal sealed partial class MainWindow
         {
             Navigate(NavTarget.Goal(goal.Id));
         }
+    }
+
+    /// <summary>Gets the start of the entry period a card's plot can be entered in, or null when who enters for it can't change.</summary>
+    private DateTimeOffset? CardPeriodOf(Opportunity o, DateTimeOffset now) =>
+        huntFrom is null ? null : PlotEntrants.PeriodOf(StatusOf(o, now), plugin.Store.Clock.StateAt(now));
+
+    /// <summary>
+    /// Who enters, on a plot's card: an icon that opens the same list as in its details (Renomaly chose "Only an icon",
+    /// 2026-12-25). The card's badge says who it is.
+    /// </summary>
+    /// <param name="live">The plot.</param>
+    /// <param name="period">The start of the entry period it can be entered in.</param>
+    /// <param name="key">The plot's key.</param>
+    /// <param name="size">How large the button is, at 100% UI scale.</param>
+    /// <param name="now">The time.</param>
+    private void DrawCardEntrants(LivePlot live, DateTimeOffset period, string key, Vector2 size, DateTimeOffset now)
+    {
+        var said = HuntWords.Enters(plotTies.GetValueOrDefault(PlotSpot.Of(live).HuntKey) ?? []);
+        var clicked = DrawPlotIcon(ImGui.GetCursorScreenPos(), $"card-enters-{key}", said is null ? FontAwesomeIcon.UserPlus : FontAwesomeIcon.UserCheck, size, Theme.Text, false);
+        var (from, to) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+        Widgets.HoverTip(said is { } who ? $"{who.Words}\nClick to change who enters here." : "Who enters here\nPick the characters who enter for this plot, and see the odds.");
+
+
+        // A click beside an open list only closes it, and ImGui does that at the end of the frame. One on another card's icon
+        // opens the list of that card in the next frame.
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.IsMouseHoveringRect(from, to) && !ImGui.IsPopupOpen("##enters")
+            && cardEntrants is { } other && other != key && ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopup) && ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByPopup))
+        {
+            nextEntrants = key;
+        }
+        else if (clicked || (nextEntrants == key && !ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
+        {
+            nextEntrants = null;
+            ImGui.OpenPopup("##enters");
+        }
+
+        cardEntrants = ImGui.IsPopupOpen("##enters") ? key : cardEntrants == key ? null : cardEntrants;
+
+        // The list ends where its button does, under it, or over it where the screen ends first.
+        var scale = ImGuiHelpers.GlobalScale;
+        var screen = ImGui.GetWindowViewport();
+        var below = screen.WorkPos.Y + screen.WorkSize.Y - to.Y;
+        var above = from.Y - screen.WorkPos.Y;
+        var up = below < 420 * scale && above > below;
+        var wide = (EntrantsWide * scale) + (ImGui.GetStyle().WindowPadding.X * 2);
+        var right = Math.Max(to.X, screen.WorkPos.X + wide + (8 * scale));
+        ImGui.SetNextWindowPos(new Vector2(right, up ? from.Y - (6 * scale) : to.Y + (6 * scale)), ImGuiCond.Appearing, new Vector2(1, up ? 1 : 0));
+        DrawPlotEntrants(live, period, now);
     }
 
     /// <summary>A character in the list: a tick, the name with how they stand under it, and their own chance. Returns true when it's clicked.</summary>

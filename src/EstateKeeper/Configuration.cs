@@ -1,3 +1,4 @@
+using System.Numerics;
 using Dalamud.Configuration;
 using EstateKeeper.Core.Look;
 
@@ -271,8 +272,71 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether to warn at 44 days without a visit.</summary>
     public bool DemolitionWarn44 { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether setup left demolition warnings off because the player had no house yet. They
+    /// come on with the first one. Null until it's known: setup didn't say in versions before Release 17.
+    /// </summary>
+    public bool? WarnFromFirstHouse { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether setup left the lottery's reminders off because the player wasn't after a plot.
+    /// The ones about an entry come on with the first one. Null until it's known, as above.
+    /// </summary>
+    public bool? RemindFromFirstEntry { get; set; }
+
+    /// <summary>
+    /// Has what is off wait for the first house or entry, for who went through setup in a version that didn't say. Who has
+    /// one already keeps what they have: they may have turned it off themselves.
+    /// </summary>
+    /// <param name="house">Whether the player has a house that can be demolished.</param>
+    /// <param name="entered">Whether one of their characters has ever entered in a lottery.</param>
+    public void WaitForWhatIsOff(bool house, bool entered)
+    {
+        if (SetupDone)
+        {
+            WarnFromFirstHouse ??= !house && !DemolitionWarnings;
+            RemindFromFirstEntry ??= !entered && !RemindsOfEntries;
+        }
+    }
+
+    private bool RemindsOfEntries => AlertResultsOpen || AlertResultsCloseDay || AlertResultsCloseHour || AlertUnclaimedWin || AlertUncollectedRefund;
+
+    /// <summary>Turns on what setup left off for want of a house or an entry, once there is one.</summary>
+    /// <param name="house">Whether the player has a house that can be demolished.</param>
+    /// <param name="entered">Whether one of their characters has entered in this lottery.</param>
+    /// <returns>Whether the demolition warnings came on, and whether the reminders about an entry did.</returns>
+    public (bool Warnings, bool Reminders) TurnOnWhatIsNeeded(bool house, bool entered)
+    {
+        var (warnings, reminders) = (false, false);
+        if (house && WarnFromFirstHouse == true)
+        {
+            WarnFromFirstHouse = false;
+            if (!DemolitionWarnings && (DemolitionWarn30 || DemolitionWarn40 || DemolitionWarn44))
+            {
+                DemolitionWarnings = warnings = true;
+            }
+        }
+
+        if (entered && RemindFromFirstEntry == true)
+        {
+            RemindFromFirstEntry = false;
+            if (!RemindsOfEntries)
+            {
+                AlertResultsOpen = AlertResultsCloseDay = AlertResultsCloseHour = AlertUnclaimedWin = AlertUncollectedRefund = reminders = true;
+            }
+        }
+
+        return (warnings, reminders);
+    }
+
     /// <summary>Gets or sets a value indicating whether the first-time setup wizard was finished or dismissed.</summary>
     public bool SetupDone { get; set; }
+
+    /// <summary>
+    /// Gets or sets how far from the right and the top of each window its bar was put when the player minimised it, at 100%
+    /// UI scale. ImGui keeps where the bar is, but not that, so the window would open a little aside in the next session.
+    /// </summary>
+    public Dictionary<string, Vector2> BarPlaces { get; set; } = [];
 
     /// <summary>Gets or sets how many lottery cycles All dates shows (2 to 8).</summary>
     public int ScheduleCycles { get; set; } = 3;

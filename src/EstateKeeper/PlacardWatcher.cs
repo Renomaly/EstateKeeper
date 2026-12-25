@@ -46,6 +46,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
     // What the game last sent for a placard: its house id and the estate's name, owner and type.
     private SignboardDetails? signboard;
+    private bool signboardNew;
 
     private long nextAddressScan;
 
@@ -94,6 +95,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                     ReadText(packet + 0x17, 21),
                     ReadText(packet + 0xEF, 31),
                     System.Runtime.InteropServices.Marshal.ReadByte(packet + 0x16));
+                signboardNew = true;
             }
         }
         catch (Exception ex)
@@ -159,6 +161,15 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     /// </summary>
     private void DrawAddressLink()
     {
+        if (signboardNew)
+        {
+            signboardNew = false;
+            if (signboard is { } sign && Core.Estates.HouseAddress.Decode(sign.HouseId) is { } place)
+            {
+                TakeName(OwnedPlacardWorld((place.District, place.Ward, place.Plot)), place, sign.Name);
+            }
+        }
+
         var addon = Plugin.GameGui.GetAddonByName(PlacardAddon);
         if (addon.Address == nint.Zero)
         {
@@ -339,6 +350,26 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Content = text,
         Type = NotificationType.Success,
     });
+
+    /// <summary>Calls one of the player's homes what its placard does, unless they named it themselves.</summary>
+    /// <param name="world">The world's name.</param>
+    /// <param name="place">Where the placard stands.</param>
+    /// <param name="name">The estate's name on it.</param>
+    internal void TakeName(string world, Core.Estates.HouseAddress place, string name)
+    {
+        if (plugin.Store.Estates.ReadName(world, place, name) is not var (home, was))
+        {
+            return;
+        }
+
+        if (home.Nickname != was)
+        {
+            Core.Estates.DirectoryBook.Rename(plugin.Store.Data, home, was);
+            Notify(was.Length > 0 ? $"{was} is called {home.Nickname} now, as on its placard" : $"Your home is called {home.Nickname} here too, as on its placard");
+        }
+
+        plugin.Store.Save();
+    }
 
     /// <summary>The estate's own name from the placard, else its owner's, else its address.</summary>
     private string PlacardHouseName((string World, ResidentialDistrict District, int Ward, int Plot) h)

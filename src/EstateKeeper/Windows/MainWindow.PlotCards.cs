@@ -63,6 +63,10 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var (side, sort) = (shape.Left, plugin.Store.Data.PlotFilter.Sort);
         List<Opportunity> shown = [.. list.Rows.Select(r => r.Offer!)];
+
+        // The details can be closed elsewhere too, such as with their own Close.
+        var kept = keptCard ?? (openPlot is null && cardsOpen is not null ? seenCard : null);
+        (keptCard, seenCard, cardsOpen) = (null, null, openPlot);
         ImGuiHelpers.ScaledDummy(5f);
         ImGui.Indent(side * scale);
 
@@ -121,6 +125,21 @@ internal sealed partial class MainWindow
         {
             var tall = TallOf(row);
             var x = ImGui.GetCursorPosX();
+            var high = (CardBody + tall + 12 + CardFoot) * scale;
+            if (kept is { } stays && row.Any(o => stays.Plot.Is(PlotSpot.Of(o.Plot))))
+            {
+                KeepCard(stays.Down, high);
+            }
+
+            var down = ImGui.GetCursorScreenPos().Y - ImGui.GetWindowPos().Y;
+            if (down > -high / 2 && down < ImGui.GetWindowHeight() - (high / 2))
+            {
+                // The open one while it can be seen, else the first that can.
+                var open = Array.Find(row, o => openPlot is { } plot && plot.Is(PlotSpot.Of(o.Plot)));
+                seenCard = open is not null || seenCard is null ? (PlotSpot.Of((open ?? row[0]).Plot), down) : seenCard;
+            }
+
+            var before = openPlot;
             for (var i = 0; i < row.Length; i++)
             {
                 if (i > 0)
@@ -128,7 +147,12 @@ internal sealed partial class MainWindow
                     ImGui.SameLine(x + ((width + spacing) * i));
                 }
 
-                DrawOpportunityCard(row[i], CardOf(row[i], sort, half, now).Words, now, width, (CardBody + tall + 12 + CardFoot) * scale, half, tall);
+                DrawOpportunityCard(row[i], CardOf(row[i], sort, half, now).Words, now, width, high, half, tall);
+            }
+
+            if (openPlot != before && (openPlot ?? before) is { } moved)
+            {
+                keptCard = (moved, down);
             }
 
             ImGui.Dummy(new Vector2(0, spacing * 0.25f));
@@ -168,6 +192,23 @@ internal sealed partial class MainWindow
     // That nobody can enter is a badge on a card, so it's no tag there.
     private IEnumerable<PlotTag> CardTagsOf(Opportunity o) => TagsOf(o).Where(t => t.Kind != PlotTagKind.CantEnter);
 
+    // The card whose Details was clicked and how far down it stood: the cards move together when the details open beside
+    // them, and this one stays where the player looks.
+    private (PlotSpot Plot, float Down)? keptCard;
+
+    // The card that stays when the details close in another way, and the plot whose details were open, both as last drawn.
+    private (PlotSpot Plot, float Down)? seenCard;
+    private PlotSpot? cardsOpen;
+
+    /// <summary>Scrolls the cards so that the row that's drawn next stands as far down as a card of it did.</summary>
+    /// <param name="was">How far down that was, in pixels.</param>
+    /// <param name="tall">How tall the row is, in pixels.</param>
+    private static void KeepCard(float was, float tall)
+    {
+        var down = Math.Clamp(was, 0, Math.Max(0, ImGui.GetWindowHeight() - tall));
+        ImGui.SetScrollY(Math.Max(0, ImGui.GetCursorPosY() - down));
+    }
+
     private static string CardId(Opportunity o) => "##plot-card-" + PlotKey(o.Plot);
 
     /// <summary>The highest chance the cards' range bars show. Every card in the list shares it, so bars compare honestly.</summary>
@@ -203,6 +244,9 @@ internal sealed partial class MainWindow
     private static float CardBody => CardStatus + CardStrip + 11;
 
     private const float CardFoot = 65;
+
+    // Between who enters and the star, whose own picture stands well inside its button.
+    private const float CardStarGap = 4;
 
     /// <summary>
     /// One plot card: which plot it is, a strip with its status, what is known about it in that status, and the buttons. The
@@ -472,17 +516,35 @@ internal sealed partial class MainWindow
         draw.AddCircleFilled(new Vector2(dot, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Plain));
     }
 
-    /// <summary>Details (filled while open), Map, Travel and the watch star.</summary>
+    /// <summary>Details (filled while open), Map and Travel, with who enters and the watch star at the end.</summary>
     private void DrawCardActions(Opportunity o, string key, bool shown, PlotAction action, DateTimeOffset now)
     {
         var plot = o.Plot;
+        var look = action == PlotAction.CheckPlacard;
+        var scale = ImGuiHelpers.GlobalScale;
+        var tall = ImGui.GetFrameHeight() / scale;
+        var icon = new Vector2(tall + 4, tall);
+        var room = ImGui.GetContentRegionAvail().X;
 
-        // Buttons run along one line and wrap when a large font leaves too little room, keeping space for the star.
-        void Next(FontAwesomeIcon icon, string text)
+        // Who enters and the star keep their places at the end. The map's word gives way where they leave too little room for
+        // it, and then the buttons stand closer together.
+        var period = CardPeriodOf(o, now);
+        var ends = ImGui.GetFrameHeight() + (period is null ? 0 : (icon.X + CardStarGap) * scale);
+        var go = LifestreamTravel.IsAvailable ? Widgets.IconTextButtonWidth(TravelIcon, look ? CheckPlacard : "Travel") : 0;
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var gaps = go > 0 ? 3 : 2;
+        var free = room - ends - go - Widgets.IconTextButtonWidth(FontAwesomeIcon.ListAlt, "Details");
+        var brief = Widgets.IconTextButtonWidth(FontAwesomeIcon.MapMarkedAlt, "Map") + (gaps * gap) > free;
+        if (brief)
         {
-            ImGui.SameLine();
-            var needed = Widgets.IconTextButtonWidth(icon, text) + ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight();
-            if (ImGui.GetCursorPosX() + needed > ImGui.GetWindowContentRegionMax().X)
+            gap = Math.Clamp((free - (icon.X * scale)) / gaps, 3 * scale, gap);
+        }
+
+        // Buttons run along one line and wrap when a large font leaves too little room.
+        void Next(FontAwesomeIcon picture, string text)
+        {
+            ImGui.SameLine(0, gap);
+            if (ImGui.GetCursorPosX() + Widgets.IconTextButtonWidth(picture, text) + ends > ImGui.GetWindowContentRegionMax().X + scale)
             {
                 ImGui.NewLine();
             }
@@ -498,20 +560,14 @@ internal sealed partial class MainWindow
         }
 
         // Where nobody knows how a plot stands, the way there is to look at its placard, which EstateKeeper then reads.
-        var look = action == PlotAction.CheckPlacard;
         var place = new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot);
         if (!look || LifestreamTravel.IsAvailable)
         {
-            // The map's word gives way where all three don't fit beside the star.
-            var gap = ImGui.GetStyle().ItemSpacing.X;
-            var go = LifestreamTravel.IsAvailable ? Widgets.IconTextButtonWidth(TravelIcon, look ? CheckPlacard : "Travel") + gap : 0;
-            ImGui.SameLine();
-            if (ImGui.GetCursorPosX() + Widgets.IconTextButtonWidth(FontAwesomeIcon.MapMarkedAlt, "Map") + gap + go + ImGui.GetFrameHeight() > ImGui.GetWindowContentRegionMax().X)
+            ImGui.SameLine(0, gap);
+            if (brief)
             {
-                var tall = ImGui.GetFrameHeight() / ImGuiHelpers.GlobalScale;
-                var at = ImGui.GetCursorScreenPos();
                 var open = PlotMap.IsShowing(plot.District, plot.Plot);
-                if (DrawPlotIcon(at, $"card-map-{key}", FontAwesomeIcon.MapMarkedAlt, new Vector2(tall + 4, tall), open ? Theme.OnAccent : Theme.Text, open))
+                if (DrawPlotIcon(ImGui.GetCursorScreenPos(), $"card-map-{key}", FontAwesomeIcon.MapMarkedAlt, icon, open ? Theme.OnAccent : Theme.Text, open))
                 {
                     PlotMap.Toggle(plot.District, plot.Plot);
                 }
@@ -536,7 +592,15 @@ internal sealed partial class MainWindow
             DrawMapButton(plot.District, plot.Plot, $"##card-map-{key}", CheckPlacard, "Opens the district's map with a flag on this plot. Open its placard there, and EstateKeeper reads it.");
         }
 
-        Widgets.SameLineRight(ImGui.GetFrameHeight());
+        if (period is { } start)
+        {
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(ImGui.GetWindowContentRegionMax().X - ends);
+            DrawCardEntrants(plot, start, key, icon, now);
+        }
+
+        ImGui.SameLine();
+        ImGui.SetCursorPosX(ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight());
         var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Text);

@@ -25,6 +25,11 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
 
     private readonly FoldedPlace place = new();
 
+    /// <summary>Gets or sets where the bars were put in their windows, for the next session, and what saves it.</summary>
+    internal static (Dictionary<string, Vector2> Bars, Action Save) Settings { get; set; } = ([], () => { });
+
+    private string SettingsKey => GetType().Name;
+
     // The way from the window to its bar or back, where both are, and what of the last frame was only the window itself.
     private readonly FoldMotion motion = new();
     private (Vector2 At, Vector2 Size) whole;
@@ -100,6 +105,12 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
         }
     }
 
+    // A window that's only just opening takes the focus as it's drawn, so this one takes it back after that.
+    private bool focus;
+
+    /// <summary>Keeps the window in front of another one that opens in this moment.</summary>
+    public void StayInFront() => focus = IsOpen && !Folded;
+
     // However it's opened, it's never a bar that comes up.
     public override void OnOpen() => folds = false;
 
@@ -122,6 +133,12 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     public override void PreDraw()
     {
         base.PreDraw();
+        if (focus)
+        {
+            focus = false;
+            ImGui.SetNextWindowFocus();
+        }
+
         if (!seen)
         {
             FindLeftOver();
@@ -129,7 +146,7 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
 
         // Where a bar was left isn't known until it has been drawn once.
         var toBar = folds || undrawn || (Folded && !CanOpen);
-        var bar = toBar || Folded ? WindowHeader.BarSize(title) : Vector2.Zero;
+        var bar = toBar || Folded || lost ? WindowHeader.BarSize(title) : Vector2.Zero;
         if (toBar != motion.ToBar || lost)
         {
             FindEnds(toBar, bar * ImGuiHelpers.GlobalScale);
@@ -266,15 +283,26 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
         {
             whole = (at, size);
             small = (place.Fold(whole, (BarAt(bar), bar), Screen), bar);
+
+            // From the right, as a window can come up wider or narrower.
+            var put = new Vector2(at.X + size.X - small.At.X, small.At.Y - at.Y) / ImGuiHelpers.GlobalScale;
+            if (!Settings.Bars.TryGetValue(SettingsKey, out var before) || Vector2.Distance(before, put) >= 1)
+            {
+                Settings.Bars[SettingsKey] = put;
+                Settings.Save();
+            }
         }
         else if (!toBar && (Folded || lost))
         {
             small = (at, bar);
             size = WholeSize;
-            if (onlyBar)
+
+            // After the plugin was loaded again, where the bar was put in the window is in the settings, else it's its corner.
+            if (onlyBar || lost)
             {
                 onlyBar = false;
-                place.Belongs(new Vector2(size.X - bar.X, 0));
+                var put = Settings.Bars.TryGetValue(SettingsKey, out var saved) ? saved * ImGuiHelpers.GlobalScale : new Vector2(bar.X, 0);
+                place.Belongs(new Vector2(size.X - put.X, put.Y));
             }
 
             whole = (place.Open(at, size, Screen), size);

@@ -110,6 +110,7 @@ public sealed class Plugin : IDisposable
         loadedAtTicks = Environment.TickCount64;
         codeWarmup = new CodeWarmup();
         ThemedWindow.Ready = codeWarmup.WindowsReady;
+        FoldingWindow.Settings = (Configuration.BarPlaces, SaveConfiguration);
 
         // Both are made a few lines below; these run only later, once they are.
         notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));
@@ -594,8 +595,7 @@ public sealed class Plugin : IDisposable
     {
         shoppingWindow.ShowPlan = false;
         shoppingWindow.Viewing = record;
-        shoppingWindow.IsOpen = true;
-        shoppingWindow.BringToFront();
+        shoppingWindow.OpenWhole();
     }
 
     /// <summary>Opens the main window on a list's Shopping Planner; null is the unsorted wishlist.</summary>
@@ -695,16 +695,14 @@ public sealed class Plugin : IDisposable
     {
         shoppingWindow.Viewing = null;
         shoppingWindow.ShowPlan = false;
-        shoppingWindow.IsOpen = true;
-        shoppingWindow.BringToFront();
+        shoppingWindow.OpenWhole();
     }
 
     /// <summary>Opens the shopping run window on the plan, before the run starts (the card's "View plan").</summary>
     internal void ShowShoppingPlan()
     {
         shoppingWindow.ShowPlan = true;
-        shoppingWindow.IsOpen = true;
-        shoppingWindow.BringToFront();
+        shoppingWindow.OpenWhole();
     }
 
     private ShoppingRun CreateShopping()
@@ -721,8 +719,7 @@ public sealed class Plugin : IDisposable
         run.Started += () =>
         {
             shoppingWindow.ShowPlan = false;
-            shoppingWindow.IsOpen = true;
-            shoppingWindow.BringToFront();
+            shoppingWindow.OpenWhole();
             if (Configuration.ShoppingHideMain)
             {
                 HideMainWindow();
@@ -733,6 +730,9 @@ public sealed class Plugin : IDisposable
             if (mainHiddenByRun && !disposed)
             {
                 ShowMainWindow();
+
+                // The run's report is what the player looks at now (DalamudQA on PR 129: the main window covered it).
+                shoppingWindow.StayInFront();
             }
         };
         return run;
@@ -999,6 +999,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens Settings on the Appearance page.</summary>
     internal void OpenAppearance() => configWindow.OpenAppearance();
 
+    /// <summary>Opens Settings on one of the tabs with what EstateKeeper tells the player: Lottery or Homes.</summary>
+    internal void OpenNotificationSettings(int tab) => configWindow.OpenNotifications(tab);
+
     /// <summary>Opens Settings › Help and about › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => configWindow.OpenPredictionsHelp();
 
@@ -1049,7 +1052,14 @@ public sealed class Plugin : IDisposable
 #endif
         else if (arg.Equals("shop", StringComparison.OrdinalIgnoreCase))
         {
-            shoppingWindow.IsOpen = !shoppingWindow.IsOpen;
+            if (shoppingWindow is { IsOpen: true, Folded: false })
+            {
+                shoppingWindow.IsOpen = false;
+            }
+            else
+            {
+                shoppingWindow.OpenWhole();
+            }
         }
         else if (arg.Equals("shopcheck", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("shopcheck ", StringComparison.OrdinalIgnoreCase))
         {
@@ -1363,6 +1373,7 @@ public sealed class Plugin : IDisposable
             },
             mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName },
             miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
+            runWindow = new { open = shoppingWindow.IsOpen, minimised = shoppingWindow.Folded },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
         };
     }
@@ -1394,6 +1405,7 @@ public sealed class Plugin : IDisposable
             lottery = QaLotteryState(),
             mainWindow = new { open = mainWindow.IsOpen, minimised = mainWindow.Folded, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
+            runWindow = new { open = shoppingWindow.IsOpen, minimised = shoppingWindow.Folded },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
             pointer = Qa.QaStage.Pointer.Where,
             scale = new { shown = Qa.QaStage.DrawnScale, forced = Qa.QaStage.Scale },
@@ -1486,11 +1498,20 @@ public sealed class Plugin : IDisposable
             case "deposit":
                 placards.AskedToDeposit(text);
                 return null;
+            case "name" when text.Split('\n', 2) is [var where, var called] && Core.Housing.PlacardReader.ParseAddress([where]) is { } at:
+                // The placard of one of the player's homes: its address, and the estate's name on the next line.
+                if (Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault(h => h.IsHouse && (h.District, h.Ward, h.Plot) == (at.District, at.Ward, at.Plot)) is not { } house)
+                {
+                    return "none of the homes is there";
+                }
+
+                placards.TakeName(house.World, new Core.Estates.HouseAddress(0, at.District, at.Ward, at.Plot, 0, false, false), called);
+                return null;
             case "log" when uint.TryParse(text, out var id):
                 placards.Logged(id);
                 return null;
             default:
-                return "say open, close, line, gil, prompt, deposit or log";
+                return "say open, close, name, line, gil, prompt, deposit or log";
         }
     }
 
@@ -1668,7 +1689,8 @@ public sealed class Plugin : IDisposable
 
     private void OfferSetup()
     {
-        if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
+        // Nobody waits for it, so it comes once its code is compiled (DalamudQA on PR 129: it held the game up for 132 ms).
+        if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded && (codeWarmup.Done || Environment.TickCount64 - loadedAtTicks > 15_000))
         {
             // First use: offer the setup wizard once per session until it's finished or closed.
             setupOffered = true;

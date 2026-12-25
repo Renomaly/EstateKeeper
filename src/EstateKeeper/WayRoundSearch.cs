@@ -1,15 +1,16 @@
-#if !QA_BUILD
 using System.Numerics;
-using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper;
 
 /// <summary>
 /// Looks for a way past what a walk got stuck on, and walks it. vnavmesh is asked for paths through points beside the
-/// character, and <see cref="WayRound"/> picks one of them.
+/// character, and <see cref="WayRound"/> picks one of them. Plot travel and shopping runs both do.
 /// </summary>
-internal sealed class WayRoundSearch
+/// <param name="find">Asks vnavmesh for the path between two points, or gives null when it can't be asked.</param>
+/// <param name="walk">Has vnavmesh go from point to point. False when it can't.</param>
+/// <param name="leads">Whether a path gets to where the walk goes.</param>
+internal sealed class WayRoundSearch(Func<Vector3, Vector3, Task<List<Vector3>>?> find, Func<List<Vector3>, bool> walk, Func<IReadOnlyList<Vector3>, Vector3, bool> leads)
 {
     // vnavmesh answers all of them within a few frames.
     private const long AnswerMs = 5_000;
@@ -27,6 +28,9 @@ internal sealed class WayRoundSearch
 
     /// <summary>Gets a value indicating whether it's waiting for vnavmesh's answers.</summary>
     public bool Looking => path is not null;
+
+    /// <summary>Gets a value indicating whether the character is on a way round.</summary>
+    public bool Walking => walking is not null;
 
     /// <summary>Gets a value indicating whether it has tried enough at one place.</summary>
     public bool GaveUp { get; private set; }
@@ -46,7 +50,7 @@ internal sealed class WayRoundSearch
     public bool Look(Vector3 me, Vector3 to, long now)
     {
         (from, goal, askedAt, ways) = (me, to, now, null);
-        path = NavmeshWalker.FindPath(me, to);
+        path = find(me, to);
         return Looking;
     }
 
@@ -76,7 +80,7 @@ internal sealed class WayRoundSearch
         if (ways is null)
         {
             // Off the ground it set out on, such as down a bank: no detour leads back up.
-            if (!WardFerry.LeadsTo(plain, goal))
+            if (!leads(plain, goal))
             {
                 GaveUp = true;
                 return End("vnavmesh knows no way there from here");
@@ -130,7 +134,7 @@ internal sealed class WayRoundSearch
         walking = [.. way.There, .. way.Onward];
         Plugin.Log.Information($"[way round] try {tries}: {way.Turn:0} degrees off, through {way.Through}, {WayRound.Length(walking):0} yalms (vnavmesh's own path: {left:0} yalms, {string.Join(" ", plain.Take(5))})");
         (path, ways) = (null, null);
-        return NavmeshWalker.MoveAlong([.. walking]);
+        return walk([.. walking]);
     }
 
     // Asks for the ways through the points about the character.
@@ -140,7 +144,7 @@ internal sealed class WayRoundSearch
         ways = [];
         foreach (var (turn, through) in WayRound.Points(from, plain, tries))
         {
-            if (NavmeshWalker.FindPath(from, through) is { } there && NavmeshWalker.FindPath(through, goal) is { } onward)
+            if (find(from, through) is { } there && find(through, goal) is { } onward)
             {
                 ways.Add((turn, through, there, onward));
             }
@@ -166,4 +170,3 @@ internal sealed class WayRoundSearch
         return [];
     }
 }
-#endif

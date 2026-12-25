@@ -209,6 +209,7 @@ internal sealed partial class MainWindow
             Backdrop.Home when header.Own is not null => 1,
             Backdrop.Lottery or Backdrop.Plot => state.Phase == LotteryPhase.Results ? 1 : 0,
             Backdrop.Home when header.District is not null => EorzeaTime.IsNight(header.Kind == HeaderKind.Home ? HomePageLook().Light : plugin.Configuration.HomeLight, now) ? 1 : 0,
+            Backdrop.Place => EorzeaTime.IsNight(plugin.Configuration.HomeLight, now) ? 1 : 0,
             _ => 0f,
         };
         var over = (header.Backdrop, header.District, header.Own);
@@ -441,7 +442,7 @@ internal sealed partial class MainWindow
 
                 // A shallow picture of a home reaches a little over the edge, so the house stands beside the window's buttons.
                 var inset = header.Kind == HeaderKind.Home && !roomy ? narrow ? -6 : -20 : 0;
-                land.Place(header.Picture, home && header.District is { } at ? Picture.Home(at, night: true) : null, night, size, lower, from, to, inset: inset);
+                land.Place(header.Picture, !home ? header.Picture.AtNight : header.District is { } at ? Picture.Home(at, night: true) : null, night, size, lower, from, to, inset: inset);
                 return;
             case Backdrop.Plot when header.District is { } here:
                 // Its island stands beside the words, or behind their first line in a small window.
@@ -584,14 +585,18 @@ internal sealed partial class MainWindow
         return (0.87f, 8, tall - 159.5f, 76 - ((full - tall) * 0.27f), tall - 140);
     }
 
-    /// <summary>The three places, each with its note, and the window's buttons. Returns the button that was clicked.</summary>
+    /// <summary>
+    /// The three places, the nearest deadline and the window's buttons. The names stand alone, so nothing moves them.
+    /// Returns the button that was clicked.
+    /// </summary>
     private WindowHeader.Click? DrawPlaces(Lettering pen, HeaderShape shape, float width, Vector4 ink, float night, bool flat)
     {
         var narrow = shape.Width != WindowWidth.Wide;
         var (left, top) = narrow ? (18f, 11f) : (32f, 15f);
-        noteInStrip = shape.Strip > 0;
         var (start, pressed) = DrawWindowButtons(pen, narrow, width, top, ink, night, flat);
-        var room = start - 10 - left;
+
+        // A small window keeps room for a deadline's clock, so that the names don't change when one comes up.
+        var room = start - 10 - left - (narrow ? DueClock + 8 : 0);
         var from = narrow ? 2 : 0;
         var look = PlacesLooks.Skip(from).FirstOrDefault(l => PlacesWidth(pen, l) <= room, PlacesLooks[^1]);
         var font = PlaceFont(look);
@@ -605,12 +610,9 @@ internal sealed partial class MainWindow
         {
             var place = Places.All[i];
             var name = PlaceLabel(place, look);
-            var note = NoteText(i, look);
-            var tone = placeNotes[i]?.Tone ?? NoteTone.Plain;
             var nameWidth = pen.Width(font, name);
-            var noteWidth = note is null ? 0 : look.NoteGap + NoteWidth(pen, note, tone);
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
-            var clicked = ImGui.InvisibleButton($"##place-{place}", new Vector2(nameWidth + noteWidth, line + 12) * scale);
+            var clicked = ImGui.InvisibleButton($"##place-{place}", new Vector2(nameWidth, line + 12) * scale);
 #if TEST_COMMANDS
             Qa.TestHook.Press($"places.{Places.Name(place)}", ref clicked, place == open);
 #endif
@@ -642,15 +644,70 @@ internal sealed partial class MainWindow
                 draw.AddRectFilled(pen.At(x, under), pen.At(x + nameWidth, under + (place == open ? narrow ? 2.5f : 3 : 1)), ImGui.GetColorU32(ink));
             }
 
-            if (note is not null)
-            {
-                DrawNote(pen, x + nameWidth + look.NoteGap, top + (line / 2) + (narrow ? 2.7f : 3.5f), note, tone, ink);
-            }
+            x += nameWidth + look.Gap;
+        }
 
-            x += nameWidth + noteWidth + look.Gap;
+        var saidThere = open == MainPlace.HouseHunt && (shape.Strip > 0 || page == MainTab.Overview);
+        if (PlaceNotes.Nearest(placeNotes, hunt: !saidThere, page == MainTab.Decorate ? homePage.Home?.Id : null) is var (at, due))
+        {
+            DrawDeadline(pen, x - look.Gap + (narrow ? 8 : 16), start - (narrow ? 6 : 10), top + (narrow ? 10.5f : 15), at, due);
         }
 
         return pressed;
+    }
+
+    // How wide a deadline is when there's only room for its clock.
+    private const float DueClock = 28;
+
+    /// <summary>The nearest deadline, beside the window's buttons: what is due and how long is left. A click opens it.</summary>
+    /// <param name="from">Where the names end, with some room.</param>
+    /// <param name="end">Where it ends.</param>
+    /// <param name="middle">The middle of its height.</param>
+    /// <param name="place">Where it's due.</param>
+    /// <param name="due">What is due there.</param>
+    private void DrawDeadline(Lettering pen, float from, float end, float middle, MainPlace place, PlaceNote due)
+    {
+        const float half = DueClock / 2;
+        var font = plugin.Fonts.NoteStrong;
+        var words = new[] { due.Text, due.Short }.FirstOrDefault(w => end - Wide(w) >= from);
+        var x = end - (words is null ? DueClock : Wide(words));
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.SetCursorScreenPos(pen.At(x, middle - half));
+        var clicked = ImGui.InvisibleButton("##deadline", new Vector2(end - x, DueClock) * scale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("header.deadline", ref clicked, $"{due.Tone}: {due.Text}");
+#endif
+        var hovered = ImGui.IsItemHovered();
+        var last = due.Tone == NoteTone.LastDay;
+        var colour = last ? Theme.Text : due.Tone == NoteTone.Soon ? Theme.Attention : Theme.Pending;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pen.At(x, middle - half), pen.At(end, middle + half), ImGui.GetColorU32(last ? Theme.StopFill : hovered ? Theme.Surface2 : Theme.Surface), half * scale);
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            draw.AddRect(pen.At(x, middle - half), pen.At(end, middle + half), ImGui.GetColorU32(colour), half * scale, ImDrawFlags.None, scale);
+            Widgets.HeaderTooltip(words == due.Text ? due.Tip : $"{due.Text}\n{due.Tip}", pen.At(x, 0).X, pen.At(0, middle + half).Y);
+        }
+
+        DrawClock(draw, pen.At(x + half, middle), colour);
+        if (words is not null)
+        {
+            pen.Write(font, x + half + NoteClock + 5, middle - 7.2f, 13.5f, colour, words);
+        }
+
+        if (clicked)
+        {
+            if (due.Home is { } home)
+            {
+                OpenHome(home);
+            }
+            else
+            {
+                OpenPage(place == MainPlace.HouseHunt ? MainTab.Overview : MainTab.Estates);
+            }
+        }
+
+        float Wide(string text) => half + NoteClock + 5 + pen.Width(font, text) + 12;
     }
 
     /// <summary>Gets the size of the main window's own buttons, and how far they are from its edge.</summary>

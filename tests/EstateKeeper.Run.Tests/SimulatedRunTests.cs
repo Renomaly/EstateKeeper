@@ -52,6 +52,17 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void Something_in_the_way_to_the_board_is_walked_round()
+    {
+        var t = Run("market-way-round");
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Null(Assert.Single(t.Run.Report!).Problem);
+        Assert.Contains(t.Sim.Actions, a => a.What == "walk along");
+    }
+
+    [Fact]
     public void The_next_plan_does_not_count_on_listings_the_run_bought()
     {
         var t = Run("success");

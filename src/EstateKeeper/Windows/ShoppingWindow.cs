@@ -14,7 +14,7 @@ namespace EstateKeeper.Windows;
 /// is and what it buys while it goes, the question when a purchase is in doubt, and the report when it ends. Closing it
 /// doesn't stop the run; "/estate shop" opens it again.
 /// </summary>
-internal sealed partial class ShoppingWindow : ThemedWindow
+internal sealed partial class ShoppingWindow : FoldingWindow
 {
     private readonly Plugin plugin;
 
@@ -28,8 +28,11 @@ internal sealed partial class ShoppingWindow : ThemedWindow
     // Whether the last row still needs the line under it.
     private bool rowOpen;
 
+    // Whether it asked about a purchase in the last frame.
+    private bool asked;
+
     public ShoppingWindow(Plugin plugin)
-        : base("EstateKeeper · Shopping run###estatekeeper-shopping", WindowHeader.Flags)
+        : base("EstateKeeper · Shopping run###estatekeeper-shopping", "Shopping run", WindowHeader.Flags)
     {
         this.plugin = plugin;
         Size = new Vector2(520, 560);
@@ -85,6 +88,15 @@ internal sealed partial class ShoppingWindow : ThemedWindow
     {
         WindowOptions.Apply(this, plugin.Configuration, WindowHeader.Flags);
         var run = plugin.Shopping;
+
+        // Nothing more is bought until the player answers, so a question opens the minimised window.
+        var asks = run.Unresolved.Count > 0;
+        if (asks && !asked && Folded)
+        {
+            OpenWhole();
+        }
+
+        asked = asks;
         var name = !run.Running && !ShowPlan && Viewing is { } viewing ? viewing.ProjectName
             : !run.Running && ShowPlan && plugin.ShoppingPreview is { } preview ? preview.ProjectName : run.ProjectName;
         // Automatic shopping is a beta (Renomaly, 2026-12-16): the window says so in its title.
@@ -97,9 +109,15 @@ internal sealed partial class ShoppingWindow : ThemedWindow
         base.PreDraw();
     }
 
-    public override void Draw()
+    protected override void DrawWindow()
     {
         using var contentStyle = Theme.PushContent();
+        if (Folded)
+        {
+            DrawBar("shopping-run", EorzeaTime.IsNight(plugin.Configuration.HomeLight, DateTimeOffset.UtcNow));
+            return;
+        }
+
         frame = WindowFrame.Of("shopping-run");
         low = frame.Low;
         row = 0;
@@ -161,13 +179,13 @@ internal sealed partial class ShoppingWindow : ThemedWindow
     /// <param name="about">What the run is for.</param>
     private void DrawHeader(string title, string line, string few, string about = "")
     {
-        ReadOnlySpan<WindowHeader.Button> buttons =
-        [
-            // In place of a checkbox (Renomaly, 2026-12-14).
-            new("main", FontAwesomeIcon.WindowRestore, plugin.MainWindowOpen ? "Hide the main EstateKeeper window" : "Show the main EstateKeeper window", 13),
-            WindowHeader.Close,
-        ];
-        switch (WindowHeader.DrawMarket("shopping-run", ("Shopping run", "BETA", about), title, line, few, buttons)?.Id)
+        // The first is in place of a checkbox (Renomaly, 2026-12-14).
+        var main = new WindowHeader.Button("main", FontAwesomeIcon.WindowRestore, plugin.MainWindowOpen ? "Hide the main EstateKeeper window" : "Show the main EstateKeeper window", 13);
+        ReadOnlySpan<WindowHeader.Button> buttons = CanFold ? [main, MinimiseButton, WindowHeader.Close] : [main, WindowHeader.Close];
+        var night = EorzeaTime.IsNight(plugin.Configuration.HomeLight, DateTimeOffset.UtcNow) ? 1 : 0;
+        var clicked = WindowHeader.DrawMarket("shopping-run", ("Shopping run", "BETA", about), title, line, few, night, buttons);
+        FoldOn(clicked, ImGui.GetCursorPosY() / Scale);
+        switch (clicked?.Id)
         {
             case "main":
                 plugin.ToggleMainWindow();

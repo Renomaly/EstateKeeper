@@ -149,6 +149,8 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool WalkStraight(Vector3 target) => false;
 
+    public bool WalkAlong(List<Vector3> points) => false;
+
     public Vector3? PlotGate => null;
 
     public bool Mounted => false;

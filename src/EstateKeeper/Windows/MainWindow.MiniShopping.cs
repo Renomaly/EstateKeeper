@@ -104,8 +104,11 @@ internal sealed partial class MainWindow
         var next = MiniPicks.NextStop([.. stops.Select(s => (s.Kind == StopKind.Retainers, s.Kind == StopKind.World ? s.Name : null))], view.Current, view.Home);
         if (next < 0)
         {
+            // The planner leaves out what it has no listing for, so the lines themselves say why.
+            var wanted = ticked.SelectMany(s => s.Items.Where(i => !LeftOutOf(s.Project, i.ItemId) && PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0)).ToList();
             var words = !ticked.Exists(s => s.Items.Exists(i => PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0)) ? $"Nothing left to buy{(ticked.Count == 1 ? $" for {ticked[0].Name}" : string.Empty)}"
-                : !ticked.Exists(s => s.Items.Exists(i => !LeftOutOf(s.Project, i.ItemId) && PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0)) ? "Nothing is ticked to buy"
+                : wanted.Count == 0 ? "Nothing is ticked to buy"
+                : wanted.TrueForAll(i => plugin.Plans.Line(i).Unresolved?.Reason == UnresolvedReason.OnlyLargerStacks) ? "For sale only in bigger stacks"
                 : view.PricesFrom is null ? "Waiting for prices"
                 : "None of it is for sale now";
             return [MiniLink(words, "shopping", () => OpenPage(MainTab.Shopping), quiet: true)];
@@ -209,10 +212,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         using var id = ImRaii.PushId(piece.Key);
-        if (MiniOpens(pen, $"piece.{piece.Name}", y, MiniPiece, MiniEnd, out var hovered))
-        {
-            open();
-        }
+        var clicked = MiniOpens(pen, $"piece.{piece.Name}", y, MiniPiece, MiniEnd, out var hovered);
 
         var picture = pen.At(MiniPad, y + ((MiniPiece - Side) / 2));
         Widgets.PiecePicture(IconOf(piece.Item), picture, Side * scale);
@@ -230,19 +230,48 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Note, next + 6, y, MiniPiece, Theme.Muted, words);
         }
 
+        // A click on its name copies it, for the market board's search, as on a plot's address. The rest opens the plan. The
+        // row itself is pointed at, so only the place counts: ImGui says that the window isn't while the row is held down.
+        var onName = hovered && ImGui.IsMouseHoveringRect(pen.At(From, y), pen.At(next, y + MiniPiece));
+        if (clicked && onName)
+        {
+            CopyName(piece.Name);
+        }
+        else if (clicked)
+        {
+            open();
+        }
+
         if (!hovered)
         {
             return;
+        }
+
+        if (onName)
+        {
+            pen.Link(fonts.Body, From, y + ((MiniPiece - 21) / 2), 21, name, hovered: true, quiet: false);
         }
 
         if (OnRow(picture, picture + new Vector2(Side * scale)))
         {
             DrawPiecePreview(piece.Name, IconOf(piece.Item), plugin.Furniture.Find(piece.Item)?.Category ?? plugin.Market.Find(piece.Item)?.Category ?? string.Empty);
         }
-        else if (string.Join('\n', new[] { name != piece.Name ? piece.Name : null, !shown && piece.About.Length > 0 ? $"{Capitalised(piece.About)}." : null, piece.Tip }.OfType<string>()) is { Length: > 0 } tip)
+        else if (string.Join('\n', new[] { name != piece.Name ? piece.Name : null, !shown && piece.About.Length > 0 ? $"{Capitalised(piece.About)}." : null, piece.Tip, onName ? "Click to copy the name." : null }.OfType<string>()) is { Length: > 0 } tip)
         {
             Widgets.Tooltip(tip);
         }
+    }
+
+    /// <summary>Copies a furnishing's name and says so.</summary>
+    private static void CopyName(string name)
+    {
+        ImGui.SetClipboardText(name);
+        Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
+        {
+            Title = "EstateKeeper",
+            Content = $"Copied {name}",
+            Type = Dalamud.Interface.ImGuiNotification.NotificationType.Success,
+        });
     }
 
     /// <summary>The run as it goes: where it is, what it's buying, how far it got, and the two buttons it needs.</summary>
