@@ -309,6 +309,9 @@ internal sealed class EstateStore : IDisposable
             {
                 try
                 {
+#if DEV_BUILD || QA_BUILD
+                    using var watched = LoadWatch.Part("predictions");
+#endif
                     var built = Build(snapshot, shared, performance, now);
                     if (!token.IsCancellationRequested)
                     {

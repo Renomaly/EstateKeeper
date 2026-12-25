@@ -740,6 +740,9 @@ internal sealed class ItemSources
 
     private static void FindInLayouts(HashSet<uint> missing, Dictionary<uint, string> names, Dictionary<uint, Vendor> spots)
     {
+#if DEV_BUILD || QA_BUILD
+        using var watched = LoadWatch.Part("merchants in the layouts");
+#endif
         var started = System.Diagnostics.Stopwatch.StartNew();
         var found = 0;
         var layoutsRead = new HashSet<string>(StringComparer.Ordinal);
