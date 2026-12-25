@@ -156,8 +156,9 @@ internal sealed partial class MainWindow
             Chosen: homePage.Home?.Id == home.Id,
             Aside: visit.Left.Length > 0 ? visit.Left : company ? "FC" : named ? HousingInfo.ShortName(home.District) : HomeText.Brief(home, size),
             Due: visit.Left.Length > 0,
-            Tip: string.Join('\n', new[] { named ? card.Name : null, HomeText.Address(home), HomeText.About(home, size, NameOf) }.OfType<string>()));
-        var (opened, _, _) = DrawSideRow(row, (at, side) => Widgets.Disc(home.District, at, side), () => DrawHomeRowMenu(home));
+            Tip: string.Join('\n', new[] { named ? card.Name : null, HomeText.Address(home), HomeText.About(home, size, NameOf) }.OfType<string>()),
+            Wide: true);
+        var (opened, _, _) = DrawSideRow(row, (at, size) => DrawHomePicture(home, at, size), () => DrawHomeRowMenu(home));
         if (opened)
         {
             OpenHome(home.Id);
@@ -205,10 +206,11 @@ internal sealed partial class MainWindow
             null,
             Chosen: homePage.Home is null && (homePage.Project?.Id ?? UnsortedProject) == id,
             Moves: project is not null,
-            Aside: progress.Needed > 0 ? ProjectText.Percent(progress) : "Empty");
+            Aside: progress.Needed > 0 ? ProjectText.Percent(progress) : "Empty",
+            Wide: true);
         var (opened, _, step) = DrawSideRow(
             row,
-            (at, side) => DrawProjectPicture(project, at, side),
+            (at, picture) => DrawProjectPicture(project, at, picture),
             project is null ? null : () =>
             {
                 if (ImGui.Selectable("Delete project"))
@@ -299,7 +301,7 @@ internal sealed partial class MainWindow
                     _ => saved,
                 };
                 var row = new SideRow($"layout-{layout.Path}", layout.Name, about, null, string.Empty, null, false);
-                if (!DrawSideRow(row, (at, side) => DrawLayoutPicture(project, at, side)).Opened)
+                if (!DrawSideRow(row, (at, picture) => DrawLayoutPicture(project, at, picture.Y * ImGuiHelpers.GlobalScale)).Opened)
                 {
                     continue;
                 }

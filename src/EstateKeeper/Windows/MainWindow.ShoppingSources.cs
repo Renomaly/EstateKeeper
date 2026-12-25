@@ -99,22 +99,23 @@ internal sealed partial class MainWindow
             gil > 0 ? ShortGil(gil) + Lettering.Coin : null,
             Chosen: !past && shoppingOpen == key,
             Ticked: !past && TickedSources().Contains(key),
-            Moves: list);
+            Moves: list,
+            Wide: true);
         var (opened, toggled, step) = DrawSideRow(
             row,
-            (at, side) =>
+            (at, size) =>
             {
                 if (list && items.Count > 0)
                 {
-                    Widgets.PiecePicture(IconOf(items[0].ItemId), at, side);
+                    DrawPiecePicture(IconOf(items[0].ItemId), at, size);
                 }
                 else if (list)
                 {
-                    DrawPaperPicture(FontAwesomeIcon.ListUl, at, side);
+                    DrawPaperPicture(FontAwesomeIcon.ListUl, at, size);
                 }
                 else
                 {
-                    DrawProjectPicture(project, at, side);
+                    DrawProjectPicture(project, at, size);
                 }
             },
             () => DrawSourceMenu(source));

@@ -19,13 +19,14 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
+    private static readonly Vector2 MiniPicture = new(42, 28);
+
     private const float MiniPad = 14;
     private const float MiniEnd = MiniWindow.Wide - MiniPad;
     private const float MiniHead = 36;
     private const float MiniRow = 44;
-    private const float MiniDisc = 28;
     private const float MiniButton = 28;
-    private const float MiniWords = MiniPad + MiniDisc + 10;
+    private const float MiniWords = MiniPad + 42 + 9;
 
     // Under the lines of a place, and under everything.
     private const float MiniUnder = 6;
@@ -264,11 +265,12 @@ internal sealed partial class MainWindow
 
         if (row.Plot is { } spot)
         {
-            Widgets.Disc(spot.District, pen.At(MiniPad, middle - (MiniDisc / 2)), MiniDisc * scale);
+            DrawRowPicture(spot.District, pen.At(MiniPad, middle - (MiniPicture.Y / 2)), MiniPicture);
         }
         else
         {
-            ImGui.GetWindowDrawList().AddCircleFilled(pen.At(MiniPad + (MiniDisc / 2), middle), MiniDisc / 2 * scale, ImGui.GetColorU32(Theme.Surface2), 48);
+            var empty = pen.At(MiniPad, middle - (MiniPicture.Y / 2));
+            ImGui.GetWindowDrawList().AddRectFilled(empty, empty + (MiniPicture * scale), ImGui.GetColorU32(Theme.Surface2), 7 * scale);
         }
 
         // Outside the entry days there's no chance to speak of any more. A button with words takes its room, and so does how
@@ -486,7 +488,7 @@ internal sealed partial class MainWindow
             open();
         }
 
-        Widgets.Disc(home.District, pen.At(MiniPad, middle - (MiniDisc / 2)), MiniDisc * scale);
+        DrawHomePicture(home, pen.At(MiniPad, middle - (MiniPicture.Y / 2)), MiniPicture);
         if (suits)
         {
             DrawMiniTravel(pen, middle, trip!.Place, DoorTip, name);
