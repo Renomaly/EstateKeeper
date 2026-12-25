@@ -25,18 +25,24 @@ public enum NoteTone
     LastDay,
 }
 
-/// <summary>The short line beside a place's name.</summary>
+/// <summary>The short line about what is due in a place.</summary>
 /// <param name="Text">The line, such as "2d 4h to enter", or the number in a badge.</param>
 /// <param name="Short">The line for a narrow window, such as "2d 4h".</param>
 /// <param name="Tone">How it's drawn.</param>
 /// <param name="Tip">What it's about, in full sentences, one a line.</param>
 public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string Tip)
 {
-    /// <summary>Gets a value indicating whether the line says how long is left, not how much there is to do.</summary>
-    public bool IsTime { get; init; }
+    /// <summary>
+    /// Gets how long is left for what the player has to do, or null when nothing is due: a countdown to the next lottery is
+    /// no deadline of theirs.
+    /// </summary>
+    public TimeSpan? DueIn { get; init; }
+
+    /// <summary>Gets the home that has to be visited by then, if it's about one.</summary>
+    public Guid? Home { get; init; }
 }
 
-/// <summary>What is left to enter for in this lottery, for the note beside House Hunt.</summary>
+/// <summary>What is left to enter for in this lottery, for House Hunt's note.</summary>
 /// <param name="Ready">The house goals whose gil is ready and that have no entry this cycle.</param>
 /// <param name="Watched">The watched plots, when the player has no house goal and hasn't entered; otherwise 0.</param>
 /// <param name="Waiting">The entries waiting for this cycle's draw.</param>
@@ -79,14 +85,17 @@ public sealed record LeftToEnter(IReadOnlyList<Budget> Ready, int Watched, int W
 }
 
 /// <summary>
-/// The short lines beside House Hunt, Homes and Shopping. A deadline never moves the player to another place; it shows
-/// here instead: as plain text at first, outlined once three days or less are left, and filled in on the last day
-/// (Renomaly, 2026-12-23: "Urgent deadlines can be signalled through the navigation itself, without unexpectedly changing
-/// where the user lands."). How much there is to do is only a number in a badge, and the tip says of what (Renomaly,
-/// 2026-12-24: "Replace the plain numbers beside navigation labels with subtle badges.").
+/// What is due in House Hunt, Homes and Shopping. A deadline never moves the player to another place (Renomaly, 2026-12-23:
+/// "Urgent deadlines can be signalled through the navigation itself, without unexpectedly changing where the user lands.").
+/// The names stand alone, so that nothing pushes them aside. The nearest deadline is a line at the right of the header
+/// (Renomaly chose "A line at the right", 2026-12-25): light blue in its last week, orange once three days or less are left,
+/// and red on the last day. The names' tips and the mini window say the rest.
 /// </summary>
 public static class PlaceNotes
 {
+    /// <summary>A deadline shows in the header once this much time or less is left.</summary>
+    public static readonly TimeSpan ShownWithin = TimeSpan.FromDays(7);
+
     /// <summary>A deadline is outlined once this much time or less is left.</summary>
     public static readonly TimeSpan SoonWithin = TimeSpan.FromDays(3);
 
@@ -100,6 +109,28 @@ public static class PlaceNotes
     public static NoteTone ToneOf(TimeSpan left) =>
         left <= LastDayWithin ? NoteTone.LastDay : left <= SoonWithin ? NoteTone.Soon : NoteTone.Plain;
 
+    /// <summary>Gets the nearest deadline to show in the header, or null.</summary>
+    /// <param name="notes">What is due in each place, in the places' order.</param>
+    /// <param name="hunt">Whether to count House Hunt's. Its own pages say it already.</param>
+    /// <param name="home">The home whose page is open, which says itself when it has to be visited.</param>
+    public static (MainPlace Place, PlaceNote Note)? Nearest(IReadOnlyList<PlaceNote?> notes, bool hunt = true, Guid? home = null)
+    {
+        ArgumentNullException.ThrowIfNull(notes);
+        (MainPlace Place, PlaceNote Note)? nearest = null;
+        for (var i = 0; i < notes.Count; i++)
+        {
+            if (notes[i] is { DueIn: { } left } note && left <= ShownWithin
+                && (hunt || (MainPlace)i != MainPlace.HouseHunt)
+                && (note.Home is null || note.Home != home)
+                && (nearest is not { } other || left < other.Note.DueIn))
+            {
+                nearest = ((MainPlace)i, note);
+            }
+        }
+
+        return nearest;
+    }
+
     /// <summary>Formats the time left in as few characters as say enough: "12d", "2d 4h", "5h", "40m".</summary>
     public static string Left(TimeSpan span) => span switch
     {
@@ -110,7 +141,7 @@ public static class PlaceNotes
     };
 
     /// <summary>
-    /// The line beside House Hunt: the nearest deadline among what the player still has to do, else what is waiting
+    /// What is due in House Hunt: the nearest deadline among what the player still has to do, else what is waiting
     /// without a deadline in sight, else when the next thing happens in the lottery.
     /// </summary>
     /// <param name="state">The lottery now.</param>
@@ -199,7 +230,7 @@ public static class PlaceNotes
         {
             var (at, what) = due.OrderBy(d => d.At).First();
             var left = at - now;
-            return new PlaceNote($"{Left(left)} {what}", Left(left), ToneOf(left), tip) { IsTime = true };
+            return new PlaceNote($"{Left(left)} {what}", Left(left), ToneOf(left), tip) { DueIn = left };
         }
 
         if (refunds.Count + records.Count is > 0 and var waiting)
@@ -214,13 +245,13 @@ public static class PlaceNotes
         var next = state.Phase == LotteryPhase.Results ? $"Entries open in {remaining}"
             : toEnter.Waiting > 0 ? $"Results in {remaining}"
             : $"{remaining} to enter";
-        return new PlaceNote(next, remaining, NoteTone.Plain, tip) { IsTime = true };
+        return new PlaceNote(next, remaining, NoteTone.Plain, tip);
 
         List<ActionItem> Of(ActionKind kind) => actions.Where(a => a.Kind == kind).OrderBy(a => a.DueAt).ToList();
     }
 
     /// <summary>
-    /// The line beside Homes: the nearest day a home has to be visited by, else how many homes and chores want a look, else
+    /// What is due in Homes: the nearest day a home has to be visited by, else how many homes and chores want a look, else
     /// how many pieces need review, else nothing.
     /// </summary>
     /// <param name="homes">Where each home stands on its demolition timer.</param>
@@ -273,14 +304,14 @@ public static class PlaceNotes
         var left = visit.Remaining;
         if (left <= TimeSpan.Zero)
         {
-            return new PlaceNote("Visit now", "Visit now", NoteTone.LastDay, tip);
+            return new PlaceNote("Visit now", "Visit now", NoteTone.LastDay, tip) { DueIn = TimeSpan.Zero, Home = visit.Estate.Id };
         }
 
         var days = left.TotalDays >= 1 ? $"{(int)left.TotalDays}d" : Left(left);
-        return new PlaceNote($"{days} to visit", days, ToneOf(left), tip);
+        return new PlaceNote($"{days} to visit", days, ToneOf(left), tip) { DueIn = left, Home = visit.Estate.Id };
     }
 
-    /// <summary>The line beside Shopping: how many pieces are still to buy, or nothing.</summary>
+    /// <summary>What is left in Shopping: how many pieces are still to buy, or nothing.</summary>
     /// <param name="pieces">The pieces still to buy.</param>
     /// <param name="sources">The projects and lists they're for.</param>
     public static PlaceNote? Shopping(int pieces, int sources)

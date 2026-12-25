@@ -279,6 +279,30 @@ public class PlacesTests
     }
 
     [Fact]
+    public void TheHeaderShowsTheNearestDeadlineOfTheLastWeek()
+    {
+        var now = Closes.AddHours(-52);
+        var goal = (House("Small house", BuyerType.Personal), NextStepKind.EnterNow);
+        var enter = Hunt(now, [], goals: [goal]);
+        var visit = Home(12, now.AddDays(-41.5));
+        var soon = Note([visit], now)!;
+        var shop = PlaceNotes.Shopping(12, 1);
+        Assert.Equal((MainPlace.HouseHunt, enter), PlaceNotes.Nearest([enter, soon, shop]));
+
+        // House Hunt's own pages say theirs already, and so does the page of the home.
+        Assert.Equal((MainPlace.Homes, soon), PlaceNotes.Nearest([enter, soon, shop], hunt: false));
+        Assert.Null(PlaceNotes.Nearest([enter, soon, shop], hunt: false, visit.Id));
+        Assert.Equal((MainPlace.HouseHunt, enter), PlaceNotes.Nearest([enter, soon, shop], hunt: true, visit.Id));
+
+        // Nothing shows for a lottery the player isn't in, a home with more than a week, or things without a day.
+        Assert.Null(PlaceNotes.Nearest([Hunt(now, []), Note([Home(12, now.AddDays(-35.5))], now), shop]));
+        Assert.Null(PlaceNotes.Nearest([null, Note([], now, chores: 1), null]));
+
+        // Past its last day it stays.
+        Assert.Equal("Visit now", PlaceNotes.Nearest([enter, Note([Home(12, now.AddDays(-46))], now), null])!.Value.Note.Text);
+    }
+
+    [Fact]
     public void HomesWithoutADayToVisitAreCounted()
     {
         var now = Opens;

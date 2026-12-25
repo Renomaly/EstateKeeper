@@ -79,7 +79,7 @@ public class LookTests
                 var contrast = Rgb.Contrast(ink, behind);
                 Assert.True(contrast >= 4.5, $"{ink} on the {name} sky at {height:P0} reads at {contrast:F1}");
 
-                // The badges beside the places stand 22 px down or more, in a header of 254 px at most.
+                // A badge with a number stands 22 px down or more, in a header of 254 px at most.
                 var inBadge = Rgb.Contrast(ink, behind.Mix(ink, Skies.Badge));
                 Assert.True(height < 0.08f || inBadge >= 4.5, $"{ink} in a badge on the {name} sky at {height:P0} reads at {inBadge:F1}");
             }
