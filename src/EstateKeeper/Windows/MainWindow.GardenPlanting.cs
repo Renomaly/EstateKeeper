@@ -16,13 +16,46 @@ internal sealed partial class MainWindow
 {
     private const string FreeBedsLabel = "Free beds get";
 
-    // Only patches: what a flowerpot gets isn't part of the plan.
-    private bool ChoosesFreeBeds(GardenPage page) =>
-        plugin.Gardener.On && plugin.Configuration.GardeningPlants && page.Garden.Planters.Any(p => p.Kind != PlanterKind.Flowerpot);
+    /// <summary>What there is to say about a garden's free beds.</summary>
+    /// <param name="Chooses">Whether the player chooses a crop for them. Only for patches, and not those a crossbreeding plan uses.</param>
+    /// <param name="Cross">Which step the plan is at, such as "Crossbreeding, step 2 of 4", or nothing when it doesn't use the garden.</param>
+    /// <param name="Missing">What the player still needs, such as "No seeds in your bags", or nothing.</param>
+    private readonly record struct FreeBeds(bool Chooses, string Cross, string Missing)
+    {
+        public bool Any => Chooses || Cross.Length > 0;
 
-    // What the player still needs for it, such as "No seeds in your bags", or nothing.
-    private string FreeBedsMiss(GardenPage page) =>
-        ChoosesFreeBeds(page) && Planting.Of(page.Garden, plugin.Gardener.Held)?.Missing(page, plugin.Crops.Name(page.Garden.FreeBedsSoil)) is { Length: > 0 } missing ? HeaderWords.Capital(missing) : string.Empty;
+        // The choice has the first line, and whatever else there is comes under it.
+        public int Lines => (Chooses ? 1 : 0) + (Cross.Length > 0 ? 1 : 0) + (Missing.Length > 0 ? 1 : 0);
+    }
+
+    private FreeBeds FreeBedsOf(Estate home, GardenPage page, DateTimeOffset now)
+    {
+        if (!plugin.Gardener.On || !plugin.Configuration.GardeningPlants)
+        {
+            return default;
+        }
+
+        var held = plugin.Gardener.Held;
+        var progress = plugin.Gardener.Progress(now);
+        var crosses = progress?.In(home, harvests: false, held) ?? CrossTending.None;
+        var chooses = page.Garden.Planters.Any(p => p.Kind != PlanterKind.Flowerpot && !crosses.Patches.Contains(p.Number));
+        var missing = crosses.Lacks != 0 ? $"no {plugin.Crops.Name(crosses.Lacks)} in your bags"
+            : chooses ? Planting.Of(page.Garden, held)?.Missing(page, plugin.Crops.Name(page.Garden.FreeBedsSoil)) ?? string.Empty
+            : string.Empty;
+        return new(chooses, crosses.Patches.Count > 0 ? $"{CrossPage.Title}, {CrossPage.StepOf(progress!)}" : string.Empty, missing.Length > 0 ? HeaderWords.Capital(missing) : string.Empty);
+    }
+
+    // Opens the plan the player uses, whichever they looked at last.
+    private void OpenCrossInUse()
+    {
+        if (plugin.Store.Data.Crossbreeding is { } use)
+        {
+            (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossGoal) = (use.Target, use.Wanted, use.Goal);
+            plugin.SaveConfigurationSoon();
+            crossing = null;
+            OpenPage(MainTab.Crossbreed);
+        }
+    }
 
     private string FreeBedsWords(GardenPage page) => Crops.Find(page.Garden.FreeBedsGet) is { } crop ? plugin.Crops.Name(crop) : "nothing";
 

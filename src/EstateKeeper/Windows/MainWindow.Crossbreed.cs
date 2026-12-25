@@ -83,12 +83,20 @@ internal sealed partial class MainWindow
             CropBook.Supplies.ToDictionary(i => i, OfferOfSeed),
             patches,
             [.. crossWhere.Select(w => (w.Key, w.Value.Home, w.Value.Number))]);
+        // The plan in use stays as it is, whatever prices do.
+        if (plugin.Store.Data.Crossbreeding is { } use && (use.Target, use.Wanted, use.Goal) == (basis.Target, basis.Wanted, basis.Goal)
+            && plugin.Gardener.Progress(now) is { } progress && progress.Plan(plugin.Crops.Crosses, SeedOf, SoilOf) is { } mine)
+        {
+            crossOpen = crossOpen.Step < mine.Steps.Count && crossOpen.Bed < mine.Steps[crossOpen.Step].Beds.Count ? crossOpen : default;
+            return crossing = new Crossing(ticks, basis with { Hour = 0 }, patches, new CrossPage(mine, new GardenClock(now, TimeZoneInfo.Local), c => plugin.Crops.Name(c.Seed), plugin.Crops.Name, progress));
+        }
+
         if (crossing is { } last && last.From.Same(basis))
         {
             return crossing = last with { At = ticks };
         }
 
-        var request = new CrossRequest(basis.Target, basis.Wanted, basis.Goal, patches, c => basis.Offers.GetValueOrDefault(Crops.Find(c)!.Seed) ?? new SeedOffer(), i => basis.Offers.GetValueOrDefault(i) ?? new SeedOffer(), now)
+        var request = new CrossRequest(basis.Target, basis.Wanted, basis.Goal, patches, SeedOf, SoilOf, now)
         {
             Where = crossWhere
                 .Select(w => (Crop: w.Key, Patch: patches.FirstOrDefault(p => (p.Home?.Id, p.Number) == w.Value)))
@@ -98,6 +106,9 @@ internal sealed partial class MainWindow
         var plan = CrossPlanner.Plan(plugin.Crops.Crosses, request);
         crossOpen = plan is not null && crossOpen.Step < plan.Steps.Count && crossOpen.Bed < plan.Steps[crossOpen.Step].Beds.Count ? crossOpen : default;
         return crossing = new Crossing(ticks, basis, patches, plan is null ? null : new CrossPage(plan, new GardenClock(now, TimeZoneInfo.Local), c => plugin.Crops.Name(c.Seed), plugin.Crops.Name));
+
+        SeedOffer SeedOf(int crop) => SoilOf(Crops.Find(crop)!.Seed);
+        SeedOffer SoilOf(uint item) => basis.Offers.GetValueOrDefault(item) ?? new SeedOffer();
     }
 
     private uint[]? crossItems;
@@ -137,7 +148,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var foot = page.Plan.ToGet > 0 || !small ? small ? 52f : 58f : 0;
+        var foot = page.Plan.ToGet > 0 || page.InUse || CanUse(page) || !small ? small ? 52f : 58f : 0;
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (foot * scale);
         var at = ImGui.GetCursorScreenPos();
         var left = small ? width : width - Side - Between;
@@ -147,12 +158,37 @@ internal sealed partial class MainWindow
             var middle = at.X + ((left + Between) * scale);
             ImGui.GetWindowDrawList().AddLine(at with { X = middle }, new Vector2(middle, bottom), ImGui.GetColorU32(Theme.Border), scale);
             ImGui.SetCursorScreenPos(new Vector2(middle + (Between * scale), at.Y));
-            DrawScroll("##cross-patch", bottom, () => DrawCrossPatch(page, now.Patches, Side - Between), (Side - Between) * scale);
+            DrawScroll("##cross-patch", bottom, () => DrawCrossPatch(page, page.InUse ? [] : now.Patches, Side - Between), (Side - Between) * scale);
         }
 
         if (foot > 0)
         {
             DrawCrossFoot(page, foot, small);
+        }
+
+        DrawUndo();
+    }
+
+    // Tend the garden can plant it: all of its patches are there.
+    private bool CanUse(CrossPage page) =>
+        !page.InUse && plugin.Gardener.On && plugin.Configuration.GardeningPlants && page.Plan.Steps.All(s => s.Beds.All(b => b.Patch.Home is not null));
+
+    /// <summary>Uses another plan, or none. The one before can be brought back for a few seconds.</summary>
+    private void UseCross(CrossUse? use, string said)
+    {
+        var before = plugin.Store.Data.Crossbreeding;
+        Put(use);
+        if (before is not null)
+        {
+            OfferUndo(said, () => Put(before));
+        }
+
+        void Put(CrossUse? now)
+        {
+            plugin.Store.Data.Crossbreeding = now;
+            crossing = null;
+            tendWays.Clear();
+            GardenChanged();
         }
     }
 
@@ -551,7 +587,7 @@ internal sealed partial class MainWindow
         PlanCrossAgain();
     }
 
-    /// <summary>When it starts, and the button that puts what's missing on a list.</summary>
+    /// <summary>When it starts or how far it is, the button that uses it, and the one that puts what's missing on a list.</summary>
     private void DrawCrossFoot(CrossPage page, float tall, bool small)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -570,16 +606,35 @@ internal sealed partial class MainWindow
 
         var pen = new Lettering(draw, min);
         var end = width - side;
+        var usable = CanUse(page);
+        List<WindowFrame.Button> buttons = [];
+        if (usable)
+        {
+            buttons.Add(new("use", "Use this plan", () => UseCross(CrossUse.Of(page.Plan, plugin.Configuration.CrossGoal, DateTimeOffset.UtcNow), "You use another plan now."), $"{TendPage.Press} then plants each step when its patch is free, with seeds and soil from your bags.", FontAwesomeIcon.Seedling, Main: true));
+        }
+        else if (page.InUse)
+        {
+            buttons.Add(new("stop", "Stop this plan", () => UseCross(null, "The plan is stopped."), "What's planted stays. Free beds get the crop you chose for them again."));
+        }
+
         if (page.Plan.ToGet is > 0 and var missing)
         {
-            var frame = new WindowFrame("cross", Low: small);
-            using var pad = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, frame.ButtonPad);
-            var button = new WindowFrame.Button("shop", $"Add {Figure(missing)} to Shopping", () => ShopForCross(page), "Puts the seeds and soils you don't have on a shopping list of their own.", FontAwesomeIcon.ShoppingCart, Main: true);
-            end -= WindowFrame.WidthOf(button) / scale;
-            ImGui.SetCursorScreenPos(pen.At(end, (tall - (small ? 28 : 36)) / 2));
-            frame.Draw(button);
-            end -= 24;
+            buttons.Add(new("shop", $"Add {Figure(missing)} to Shopping", () => ShopForCross(page), "Puts the seeds and soils you don't have on a shopping list of their own.", FontAwesomeIcon.ShoppingCart, Main: !usable));
         }
+
+        var frame = new WindowFrame("cross", Low: small);
+        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, frame.ButtonPad))
+        {
+            foreach (var button in buttons)
+            {
+                end -= WindowFrame.WidthOf(button) / scale;
+                ImGui.SetCursorScreenPos(pen.At(end, (tall - (small ? 28 : 36)) / 2));
+                frame.Draw(button);
+                end -= 10;
+            }
+        }
+
+        end -= 14;
 
         if (!small)
         {

@@ -67,7 +67,8 @@ public static class TendPlan
     /// <param name="fertilizer">How many fertilizers are in the player's bags.</param>
     /// <param name="now">The time now.</param>
     /// <param name="planting">What the free beds get, or null for nothing.</param>
-    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null)
+    /// <param name="crosses">What a crossbreeding plan has planted there, or null when none uses the garden.</param>
+    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null, CrossTending? crosses = null)
     {
         ArgumentNullException.ThrowIfNull(garden);
         ArgumentNullException.ThrowIfNull(choices);
@@ -92,10 +93,16 @@ public static class TendPlan
             steps.AddRange(beds.Where(b => b.Reading.State == BedState.Ready).Select(b => Step(b, TendJob.Harvest)));
         }
 
-        // A bed that's harvested on the way is free by then.
+        // A bed that's harvested on the way is free by then. A crossbreeding plan has its patches to itself.
+        if (choices.Plant && !indoors)
+        {
+            steps.AddRange(crosses?.Steps ?? []);
+        }
+
         if (choices.Plant && !indoors && planting is not null)
         {
             steps.AddRange(beds
+                .Where(b => crosses?.Patches.Contains(b.Planter.Number) != true)
                 .Where(b => b.Reading.State == BedState.Empty || (choices.Harvest && b.Reading.State == BedState.Ready))
                 .Take(planting.Beds)
                 .Select(b => new TendStep(b.Planter, b.Bed, TendJob.Plant, planting.Crop, planting.Soil)));

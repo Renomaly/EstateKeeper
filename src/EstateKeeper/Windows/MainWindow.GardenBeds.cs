@@ -146,7 +146,8 @@ internal sealed partial class MainWindow
                 }
 
                 pen.Write(fonts.Stat, middle - (pen.Width(fonts.Stat, name) / 2), from, 22.5f, Theme.Pale, name);
-                pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, about.Words) / 2), from + 22.5f, 18.9f, Theme.Quiet(about.Tone), about.Words);
+                var says = pen.Width(fonts.Note, about.Words) <= wide ? about.Words : about.Brief;
+                pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, says) / 2), from + 22.5f, 18.9f, Theme.Quiet(about.Tone), says);
                 continue;
             }
 
@@ -483,7 +484,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            if (tending is not null || (WateringOf(page).Count == 0 && !ChoosesFreeBeds(page)))
+            if (tending is not null || (WateringOf(page).Count == 0 && !FreeBedsOf(home, page, page.Clock.Now).Any))
             {
                 Widgets.Rule(ImGui.GetCursorScreenPos(), width * scale);
             }

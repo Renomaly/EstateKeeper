@@ -97,21 +97,25 @@ public sealed class TendRun
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
     private readonly IGardenHands hands;
+    private readonly List<TendItem> items;
+    private Func<IReadOnlyList<TendStep>>? then;
     private DateTimeOffset since;
 
     /// <summary>Initializes a new instance of the <see cref="TendRun"/> class.</summary>
     /// <param name="hands">What does the work.</param>
     /// <param name="steps">What there is to do, in order.</param>
-    public TendRun(IGardenHands hands, IReadOnlyList<TendStep> steps)
+    /// <param name="then">Asked once, when all of that is done: what can be planted now, with the seeds that were just harvested.</param>
+    public TendRun(IGardenHands hands, IReadOnlyList<TendStep> steps, Func<IReadOnlyList<TendStep>>? then = null)
     {
         ArgumentNullException.ThrowIfNull(hands);
         ArgumentNullException.ThrowIfNull(steps);
         this.hands = hands;
-        Items = [.. steps.Select(s => new TendItem(s))];
+        this.then = then;
+        items = [.. steps.Select(s => new TendItem(s))];
     }
 
     /// <summary>Gets the steps.</summary>
-    public IReadOnlyList<TendItem> Items { get; }
+    public IReadOnlyList<TendItem> Items => items;
 
     /// <summary>Gets the step that's being done, or that comes next while it's paused. Null once it ended.</summary>
     public TendItem? Current => End != TendEnd.None ? null : Items.FirstOrDefault(i => i.Stand is TendStand.Now) ?? Items.FirstOrDefault(i => i.Stand is TendStand.Waiting);
@@ -185,6 +189,12 @@ public sealed class TendRun
         {
             item.Stand = stand;
             hands.LetGo();
+            if (Current is null && then is { } more)
+            {
+                then = null;
+                items.AddRange(more().Where(s => items.All(i => i.Step.Bed != s.Bed || i.Stand != TendStand.LeftAlone)).Select(s => new TendItem(s)));
+            }
+
             if (Current is null)
             {
                 Finish(TendEnd.Done, now);

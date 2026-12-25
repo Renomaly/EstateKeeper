@@ -9,7 +9,8 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="clock">The time now.</param>
 /// <param name="seedOf">What the game calls a crop's seeds.</param>
 /// <param name="nameOf">What the game calls a crop.</param>
-public sealed class CrossPage(CrossPlan plan, GardenClock clock, Func<Crop, string> seedOf, Func<Crop, string> nameOf)
+/// <param name="progress">How far it is when the player uses it, or null while they only look at it.</param>
+public sealed class CrossPage(CrossPlan plan, GardenClock clock, Func<Crop, string> seedOf, Func<Crop, string> nameOf, CrossProgress? progress = null)
 {
     /// <summary>The page's name.</summary>
     public const string Title = "Crossbreeding";
@@ -36,13 +37,28 @@ public sealed class CrossPage(CrossPlan plan, GardenClock clock, Func<Crop, stri
     public string? AgainBriefly => plan.Rounds == 1 ? null : $"Then {Times}, for all {HeaderWords.Spelled(plan.Wanted)}";
 
     /// <summary>Gets the name of the list with what to get.</summary>
-    public string NeedsTitle => plan.Rounds == 1 ? "What it takes" : "For the first round";
+    public string NeedsTitle => progress is not null ? "What it still takes" : plan.Rounds == 1 ? "What it takes" : "For the first round";
+
+    /// <summary>Gets a value indicating whether it's the plan the player uses.</summary>
+    public bool InUse => progress is not null;
 
     /// <summary>Gets how much of that is still to get.</summary>
     public string ToGet => plan.ToGet == 0 ? "you have it all" : $"{plan.ToGet:N0} to get";
 
-    /// <summary>Gets when the first step can start.</summary>
-    public string Starts => plan.WaitsFor is { } patch ? $"Starts when the last bed {In(patch)} is harvested." : $"Step 1 can start now {In(plan.Steps[0].Beds[0].Patch)}.";
+    /// <summary>Gets when the first step can start, or how far a plan in use is.</summary>
+    public string Starts => progress is { } at ? $"{HeaderWords.Capital(StepOf(at))} {Stands(at)}" : plan.WaitsFor is { } patch ? $"Starts when the last bed {In(patch)} is harvested." : $"Step 1 can start now {In(plan.Steps[0].Beds[0].Patch)}.";
+
+    /// <summary>Gets which step a plan in use is at, such as "step 2 of 4".</summary>
+    public static string StepOf(CrossProgress progress)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        return $"step {progress.Step} of {progress.Steps}";
+    }
+
+    private string Stands(CrossProgress at) =>
+        at.Next is { } home ? $"is next: {TendPage.Press} plants it in {HomeText.Name(home)}."
+        : at.GrowsUntil is { } until && until > clock.Now ? $"grows until {clock.Date(until)}."
+        : "is ready to harvest.";
 
     private string Steps => plan.Steps.Count switch
     {

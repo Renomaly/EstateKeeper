@@ -25,6 +25,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the recorded lottery entries.</summary>
     public List<LotteryEntry> Entries { get; set; } = [];
 
+    /// <summary>Gets or sets the crossbreeding plan the player uses, or null.</summary>
+    public Gardening.CrossUse? Crossbreeding { get; set; }
+
     /// <summary>Gets or sets the plots the player picked for their characters to enter for, in the lottery that's on or the next; null until there are any.</summary>
     public List<PlotChoice>? PlotChoices { get; set; }
 

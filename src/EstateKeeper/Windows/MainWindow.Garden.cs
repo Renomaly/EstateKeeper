@@ -212,7 +212,7 @@ internal sealed partial class MainWindow
                 {
                     DrawLearning(page, width);
                 }
-                else if (width < 740)
+                else if (width < 740 || page.Days.Count == 0)
                 {
                     DrawGardenDays(page, width, page.Days);
                 }
@@ -262,7 +262,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var foot = ChoosesFreeBeds(page) || WateringOf(page).Count > 0 ? GardenFootTall(page) + 2 : 0;
+        var foot = FreeBedsOf(home, page, now).Any || WateringOf(page).Count > 0 ? GardenFootTall(home, page) + 2 : 0;
         DrawScroll("##garden-days", bottom - (foot * scale), () =>
         {
             DrawTendResult(home, page, right, now);
@@ -323,8 +323,8 @@ internal sealed partial class MainWindow
     {
         const float Line = 40;
         var beds = WateringOf(page);
-        var chooses = ChoosesFreeBeds(page);
-        if (beds.Count == 0 && !chooses)
+        var free = FreeBedsOf(home, page, page.Clock.Now);
+        if (beds.Count == 0 && !free.Any)
         {
             return;
         }
@@ -333,19 +333,36 @@ internal sealed partial class MainWindow
         var at = ImGui.GetCursorScreenPos();
         Widgets.Rule(at, width * scale);
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
-        var tall = GardenFootTall(page);
+        var tall = GardenFootTall(home, page);
         var all = "Mark all as watered";
-        if (chooses && FreeBedsWidth(page, pen) + 14 + (Widgets.LinkWidth(all) / scale) > width)
+        if ((free.Chooses ? FreeBedsWidth(page, pen) : pen.Width(plugin.Fonts.Medium, free.Cross)) + 14 + (Widgets.LinkWidth(all) / scale) > width)
         {
             all = "Mark as watered";
         }
 
         var end = beds.Count == 0 ? width : width - (Widgets.LinkWidth(all) / scale);
-        if (chooses)
+        var under = Line - 6;
+        if (free.Chooses)
         {
             DrawFreeBeds(page, pen, Line, end - 14);
-            pen.Write(plugin.Fonts.Note, 0, Line - 6, 18.9f, Theme.Attention, pen.Fit(plugin.Fonts.Note, FreeBedsMiss(page), width));
         }
+
+        if (free.Cross.Length > 0)
+        {
+            ImGui.SetCursorScreenPos(pen.At(0, free.Chooses ? under : (Line - 21) / 2));
+            var opened = Widgets.LinkText(free.Cross, "Opens the crossbreeding plan you use. Tend the garden plants each step when its patch is free.");
+#if TEST_COMMANDS
+            Qa.TestHook.Press("garden.cross", ref opened);
+#endif
+            if (opened)
+            {
+                OpenCrossInUse();
+            }
+
+            under += free.Chooses ? FootLine : 0;
+        }
+
+        pen.Write(plugin.Fonts.Note, 0, under, 18.9f, Theme.Attention, pen.Fit(plugin.Fonts.Note, free.Missing, width));
 
         ImGui.SetCursorScreenPos(at);
         if (beds.Count == 0)
@@ -368,8 +385,10 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(width, tall) * scale);
     }
 
-    // The line, and one more when something is missing for the free beds.
-    private float GardenFootTall(GardenPage page) => FreeBedsMiss(page).Length > 0 ? 57 : 40;
+    private const float FootLine = 19;
+
+    // The first line, and what else there is to say about the free beds.
+    private float GardenFootTall(Estate home, GardenPage page) => 40 + ((Math.Max(1, FreeBedsOf(home, page, page.Clock.Now).Lines) - 1) * FootLine);
 
     /// <summary>The player says that beds have been watered. It can be undone for a few seconds.</summary>
     private void MarkWatered(GardenPage page, IReadOnlyList<BedSpot> beds)

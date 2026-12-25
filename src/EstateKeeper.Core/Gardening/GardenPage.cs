@@ -311,7 +311,9 @@ public sealed class GardenPage
             return new($"{ready} ready", Tone.Good);
         }
 
-        return new(planted == beds.Count ? "All planted" : planted == 0 ? "Nothing planted" : $"{planted} of {beds.Count} planted", Tone.Plain);
+        return planted == 0
+            ? new("Nothing planted", Tone.Plain, Short: "Empty")
+            : new(planted == beds.Count ? "All planted" : $"{planted} of {beds.Count} planted", Tone.Plain, Short: planted == beds.Count ? null : $"{planted} of {beds.Count}");
     }
 
     /// <summary>Gets a kind's name with a capital, such as "Deluxe patch".</summary>
@@ -427,7 +429,7 @@ public sealed class GardenPage
                 Counts.ToWater,
                 "To water",
                 "To water",
-                Counts.ToWater == 0 ? Counts.NextWaterAt is { } water ? $"next {clock.When(clock.Due(water))}" : "none until they're ready"
+                Counts.ToWater == 0 ? Counts.NextWaterAt is { } water ? $"next {clock.When(clock.Due(water))}" : Counts.NextReadyAt is null ? string.Empty : "none until they're ready"
                     : Counts.Wilting == Counts.ToWater ? "wilting now" : "within 6 hours",
                 Counts.ToWater > 0 ? Tone.Attention : Tone.Plain),
             new(

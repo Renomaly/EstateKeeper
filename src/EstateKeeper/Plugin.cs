@@ -99,6 +99,7 @@ public sealed class Plugin : IDisposable
         Store = new EstateStore(configFolder, PluginInterface.Manifest.AssemblyVersion.ToString(), settingsFile);
         Gardener = new GardenTender(this);
         Gardener.Ended += TellOfGardening;
+        Gardener.CrossDone += crop => ChatGui.Print($"Your crossbreeding plan for {Crops.Name(crop.Seed)} is done.", "EstateKeeper");
         if (settingsNotice is not null)
         {
             Store.SaveHealth.Tell(settingsNotice);
