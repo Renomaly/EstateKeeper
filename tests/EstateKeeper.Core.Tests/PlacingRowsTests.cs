@@ -81,12 +81,12 @@ public sealed class PlacingRowsTests
     [Fact]
     public void The_count_of_what_is_placed_says_how_old_it_is()
     {
-        const string Then = "EstateKeeper counts them each time you visit.";
+        const string Then = "EstateKeeper counts them when you open the furnishing list there.";
         Assert.Equal(("94 of 266 pieces are placed, as of today.", Then), PlacingRows.PlacedWords(Pieces(placed: 94, ready: 172), home: true, "today"));
         Assert.Equal(("94 of 266 pieces are placed.", Then), PlacingRows.PlacedWords(Pieces(placed: 94, ready: 172), home: true, null));
         Assert.Equal(("1 of 1 piece is placed, as of yesterday.", Then), PlacingRows.PlacedWords(Pieces(placed: 1), home: true, "yesterday"));
         Assert.Equal(("Nothing is placed yet.", Then), PlacingRows.PlacedWords(Pieces(ready: 12), home: true, "today"));
-        Assert.Equal(("Nothing is placed yet.", "EstateKeeper counts the pieces when you visit."), PlacingRows.PlacedWords(Pieces(ready: 12), home: true, null));
+        Assert.Equal(("Nothing is placed yet.", "EstateKeeper counts the pieces when you open the furnishing list there."), PlacingRows.PlacedWords(Pieces(ready: 12), home: true, null));
         Assert.Equal(("12 dyes are on pieces you own already, so you don't need them.", string.Empty), PlacingRows.PlacedWords(Pieces(dyed: 12), home: false, null));
         Assert.Equal("1 dye is on pieces you own already, so you don't need it.", PlacingRows.PlacedWords(Pieces(dyed: 1), home: false, null).Many);
     }
