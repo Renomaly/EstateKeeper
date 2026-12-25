@@ -1,0 +1,29 @@
+{
+  "name": "market-way-round",
+  "description": "A long hedge vnavmesh does not know stands on the way to the market board; the run goes round it.",
+  "inTheWay": [
+    {
+      "x": -101.7,
+      "z": 6.6,
+      "radius": 4.0
+    }
+  ],
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 1,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 100,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

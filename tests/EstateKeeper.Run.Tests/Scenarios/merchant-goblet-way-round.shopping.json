@@ -1,0 +1,79 @@
+{
+  "name": "merchant-goblet-way-round",
+  "description": "A fence stands between the house and the shard; the run goes round it and takes the shard.",
+  "inTheWay": [
+    {
+      "x": -719.0,
+      "z": -670.4,
+      "radius": 2.5
+    }
+  ],
+  "district": {
+    "territory": 341,
+    "start": {
+      "x": -724.6,
+      "y": -24.0,
+      "z": -635.3,
+      "floor": "subdivision middle"
+    },
+    "shards": [
+      {
+        "row": 1966113,
+        "name": "Goblet Exchange",
+        "x": 7.0,
+        "y": -8.0,
+        "z": -128.0,
+        "floor": "main"
+      },
+      {
+        "row": 1966121,
+        "name": "Goblet Exchange Subdivision",
+        "x": -576.0,
+        "y": -8.0,
+        "z": -711.0,
+        "floor": "subdivision lower"
+      },
+      {
+        "row": 1966124,
+        "name": "The Brimming Heart Subdivision",
+        "x": -713.5,
+        "y": -23.0,
+        "z": -705.5,
+        "floor": "subdivision middle"
+      },
+      {
+        "row": 1966125,
+        "name": "Goblet Southwest Subdivision",
+        "x": -740.0,
+        "y": -36.0,
+        "z": -590.0,
+        "floor": "subdivision low"
+      }
+    ]
+  },
+  "merchants": [
+    {
+      "name": "Housing merchant",
+      "npcId": 1005641,
+      "shopId": 262200,
+      "x": 11.06,
+      "y": 0.0,
+      "z": -87.25,
+      "floor": "main",
+      "alsoAt": [
+        {
+          "x": -616.75,
+          "y": 0.0,
+          "z": -692.94,
+          "floor": "subdivision upper"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        }
+      ]
+    }
+  ]
+}

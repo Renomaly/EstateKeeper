@@ -46,6 +46,7 @@ internal sealed class BellTrip(IShoppingGame game)
     private long nearestAt;
     private long walkedAt;
     private int walks;
+    private readonly WayRoundSearch round = new(game.FindPath, game.WalkAlong, MerchantApproach.Reaches);
 
     private enum Step
     {
@@ -301,13 +302,33 @@ internal sealed class BellTrip(IShoppingGame game)
             (nearest, nearestFrom, nearestAt) = (Math.Min(nearest, left), me, now);
         }
 
-        if (game.NavMoving ? now - nearestAt <= 8_000 : now - walkedAt < 1_000)
+        if (round.Looking)
+        {
+            nearestAt = now;
+            if (round.Tick(now) == false && round.GaveUp)
+            {
+                LeaveOut(bell, $"no way round, {left:0.0} yalms from it");
+            }
+
+            return;
+        }
+
+        if (game.NavMoving ? now - nearestAt <= (round.Walking ? 4_000 : 8_000) : now - walkedAt < 1_000)
         {
             return;
         }
 
-        // It's stuck on something, or vnavmesh ended the walk short of the bell or never began it.
+        // Stuck on something vnavmesh's mesh doesn't know: it goes round, as plot travel and shopping runs do.
+        var pushing = game.NavMoving;
         game.StopWalking();
+        if (pushing && round.Look(me, bell, now))
+        {
+            Plugin.Log.Information($"{Tag} stuck at {me}, {left:0.0} yalms from the bell");
+            return;
+        }
+
+        // Or vnavmesh ended the walk short of the bell or never began it.
+        round.Rejoin();
         if (++walks > 3)
         {
             LeaveOut(bell, $"couldn't get there, {left:0.0} yalms from it");
@@ -354,6 +375,7 @@ internal sealed class BellTrip(IShoppingGame game)
     {
         (target, path, pathKnown) = (null, null, false);
         (nearest, nearestAt, walkedAt, walks) = (float.MaxValue, game.Now, 0, 0);
+        round.Forget();
     }
 
     private void End(string? why, bool problem = true)

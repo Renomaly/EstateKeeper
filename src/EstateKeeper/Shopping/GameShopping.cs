@@ -229,6 +229,9 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public bool WalkStraight(Vector3 target) => NavmeshWalker.MoveStraight(target);
 
     /// <inheritdoc/>
+    public bool WalkAlong(List<Vector3> points) => NavmeshWalker.MoveAlong(points);
+
+    /// <inheritdoc/>
     public Vector3? PlotGate
     {
         get

@@ -86,7 +86,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     // What's under way, by when it lands.
     private (long Until, uint Territory, long CastFrom, uint Fee)? teleport;
     private (long Until, string World, bool Arrives)? worldChange;
-    private (long Start, Vector3 From, Vector3 To, float Range)? walk;
+    private (long Start, List<Vector3> Way, float Range)? walk;
     private (long At, uint ItemId, int Quantity, uint Paid)? slow;
     private (long Until, SimulatedShard Shard)? hop;
     private (long Until, SimulatedShard? Shard)? cityHop;
@@ -602,7 +602,22 @@ internal sealed class SimulatedShopping : IShoppingGame
         Act("walk", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0} within {range:0.0}");
         // Another floor: vnavmesh walks to right below or above it, then pushes against the wall.
         blocked = !SameFloor(target);
-        walk = (Now, Standing, blocked ? NearestReachable(Standing, target) : target, range);
+        walk = (Now, UpToAnything([Standing, blocked ? NearestReachable(Standing, target) : target]), range);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public bool WalkAlong(List<Vector3> points)
+    {
+        Update();
+        if (Scenario is null || BetweenAreasNow || points.Count == 0)
+        {
+            return false;
+        }
+
+        Act("walk along", $"{points.Count} points to {points[^1].X:0.0},{points[^1].Y:0.0},{points[^1].Z:0.0}");
+        blocked = false;
+        walk = (Now, UpToAnything([Standing, .. points]), 0.1f);
         return true;
     }
 
@@ -620,7 +635,7 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         Act("walk straight", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0}");
         blocked = district.GateBlocked;
-        walk = (Now, Standing, blocked ? Vector3.Lerp(Standing, target, 0.3f) : target, 0.1f);
+        walk = (Now, [Standing, blocked ? Vector3.Lerp(Standing, target, 0.3f) : target], 0.1f);
         if (!blocked && Vector3.Distance(gate.At, target) < 1f)
         {
             floor = gate.Floor;
@@ -1112,9 +1127,40 @@ internal sealed class SimulatedShopping : IShoppingGame
             return Standing;
         }
 
-        var distance = Vector3.Distance(w.From, w.To);
-        var travelled = (Now - w.Start) / 1000f * WalkSpeed;
-        return distance <= 0 || travelled >= distance ? w.To : Vector3.Lerp(w.From, w.To, travelled / distance);
+        var left = (Now - w.Start) / 1000f * WalkSpeed;
+        foreach (var (from, to) in w.Way.Zip(w.Way.Skip(1)))
+        {
+            var distance = Vector3.Distance(from, to);
+            if (left < distance)
+            {
+                return Vector3.Lerp(from, to, left / distance);
+            }
+
+            left -= distance;
+        }
+
+        return w.Way[^1];
+    }
+
+    // The part of a way that can be walked: up to the first thing standing in it, where the character then pushes on.
+    private List<Vector3> UpToAnything(List<Vector3> way)
+    {
+        if (Scenario is not { InTheWay: { Count: > 0 } things } || CurrentTerritory != MerchantTerritory)
+        {
+            return way;
+        }
+
+        for (var i = 1; i < way.Count; i++)
+        {
+            var part = things.Min(t => t.PartUpTo(way[i - 1], way[i]));
+            if (part < 1)
+            {
+                blocked = true;
+                return [.. way.Take(i), Vector3.Lerp(way[i - 1], way[i], part)];
+            }
+        }
+
+        return way;
     }
 
     // Lands whatever is due by now. Called before every read, so the model moves with the clock alone.
@@ -1170,7 +1216,7 @@ internal sealed class SimulatedShopping : IShoppingGame
             Act("arrived", h.Shard.Name);
         }
 
-        if (!blocked && walk is { } w && Vector3.Distance(Where(), w.To) <= Math.Max(0.1f, w.Range * 0.5f))
+        if (!blocked && walk is { } w && Vector3.Distance(Where(), w.Way[^1]) <= Math.Max(0.1f, w.Range * 0.5f))
         {
             Standing = Where();
             walk = null;

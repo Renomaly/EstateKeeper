@@ -46,7 +46,7 @@ internal static class WardHop
     private static long mountAt;
     private static long closeMenusUntil;
     private static bool walkStarted;
-    private static readonly WayRoundSearch round = new();
+    private static readonly WayRoundSearch round = new(NavmeshWalker.FindPath, NavmeshWalker.MoveAlong, WardFerry.LeadsTo);
 
     // vnavmesh's path to where the walk goes, asked for before it sets off, and whether that has been settled.
     private static Task<List<Vector3>>? way;

@@ -1,0 +1,33 @@
+{
+  "name": "merchant-way-round",
+  "description": "Something vnavmesh does not know stands between the character and the merchant; the run goes round it and buys.",
+  "inTheWay": [
+    {
+      "x": -71.0,
+      "z": -1.5,
+      "radius": 1.5
+    }
+  ],
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        },
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ]
+    }
+  ]
+}

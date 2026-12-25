@@ -408,6 +408,34 @@ public sealed class MerchantRunTests
     }
 
     [Theory]
+    [InlineData("merchant-way-round")]
+    [InlineData("merchant-goblet-way-round")]
+    public void Something_in_the_way_is_walked_round(string scenario)
+    {
+        // Asked again, vnavmesh answers with the same path, so a run stopped at the first fence its mesh doesn't know.
+        // Plot travel had the way round first (DalamudQA on PR 118, 2026-12-23).
+        var t = Run(scenario, (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Null(Assert.Single(t.Run.Report!).Problem);
+        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk along"), 1, 3);
+        Assert.True(t.Elapsed < 90_000, $"took {t.Elapsed} ms");
+    }
+
+    [Fact]
+    public void With_no_way_round_the_run_stops_and_says_where()
+    {
+        var t = Run("merchant-way-blocked", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk along"), 1, EstateKeeper.Core.Travel.WayRound.MostTries);
+        Assert.StartsWith("got stuck on the way to the merchant", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+        Assert.True(t.Elapsed < 120_000, $"took {t.Elapsed} ms");
+    }
+
+    [Theory]
     [InlineData("merchant-direct")]
     [InlineData("merchant-start-away")]
     [InlineData("merchant-visiting-world")]

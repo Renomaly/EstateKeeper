@@ -133,6 +133,9 @@ internal interface IShoppingGame
     /// </summary>
     bool WalkStraight(System.Numerics.Vector3 target);
 
+    /// <summary>Asks vnavmesh to go from point to point in straight lines. Returns false when it can't.</summary>
+    bool WalkAlong(List<System.Numerics.Vector3> points);
+
     /// <summary>
     /// Gets the spot on the road in front of the plot the player stands on, or null when they aren't on a plot or it
     /// isn't known.

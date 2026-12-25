@@ -71,6 +71,7 @@ internal sealed partial class ShoppingRun
     private float walkBest = float.MaxValue;
     private long walkBestAt;
     private int walkStuck;
+    private readonly WayRoundSearch round;
     private Vector3 walkedFrom;
     private List<MarketStop> market = [];
     private Dictionary<uint, IReadOnlyList<WorldPrice>> alternatives = [];
@@ -114,6 +115,7 @@ internal sealed partial class ShoppingRun
         this.game = game;
         this.host = host;
         this.gate = gate;
+        round = new WayRoundSearch(game.FindPath, WalkAlong, MerchantApproach.Reaches);
         game.ChatLine += OnChatLine;
         aetherytes = game.Aetherytes();
         foreach (var aetheryte in aetherytes)
@@ -1347,6 +1349,7 @@ internal sealed partial class ShoppingRun
             walkBest = float.MaxValue;
             walkBestAt = game.Now;
             walkStuck = 0;
+            round.Forget();
             mountTried = false;
         }
 
@@ -2063,23 +2066,30 @@ internal sealed partial class ShoppingRun
             walkedFrom = game.Position ?? walkedFrom;
         }
 
+        if (round.Looking)
+        {
+            walkBestAt = now;
+            if (round.Tick(now) == false)
+            {
+                NoWayRound(what, distance);
+            }
+
+            return;
+        }
+
         if (game.NavMoving)
         {
-            // No closer for 8 seconds while vnavmesh says it's moving: stuck on something. Stop and path again,
-            // and give up after three tries instead of running into a wall until the step's time limit.
-            if (now - walkBestAt > 8_000)
+            // No closer for 8 seconds while vnavmesh says it's moving: stuck on something its mesh doesn't know. Asked
+            // again it answers with the same path, so look for a way round it, as plot travel does (Renomaly,
+            // 2026-12-25). On a way round there's no path left to work out, so standing still shows sooner.
+            if (now - walkBestAt > (round.Walking ? 4_000 : 8_000))
             {
                 StopWalking();
                 walkBestAt = now;
-                Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, try {walkStuck + 1}");
-                if (++walkStuck >= 3)
+                Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, at {game.Position}");
+                if (game.Position is not { } here || !round.Look(here, target, now))
                 {
-                    if (TryAnotherShardToWalkTo() || TryAnotherShard() || TryAnotherBell())
-                    {
-                        return;
-                    }
-
-                    Stop($"got stuck on the way to {what}, {distance:0} yalms away. Walk there yourself, then start the run again.");
+                    NoWayRound(what, distance);
                 }
             }
 
@@ -2091,6 +2101,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        round.Rejoin();
         Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms, territory {game.Territory}, navmesh ready {game.NavReady})");
         if (game.WalkTo(target, range))
         {
@@ -2102,6 +2113,25 @@ internal sealed partial class ShoppingRun
         if (++walkRefusals >= 3)
         {
             Stop($"vnavmesh couldn't find a way to {what}. Check that it's up to date.");
+        }
+    }
+
+    private bool WalkAlong(List<Vector3> points) => !Refused(AutomatedAction.Walk) && game.WalkAlong(points);
+
+    // It's stuck and there's no way round. When every way was tried, it takes another shard or bell at once. When vnavmesh
+    // didn't answer, it walks the same path again first. After three times it gives up instead of running into a wall.
+    private void NoWayRound(string what, float distance)
+    {
+        walkStuck++;
+        if ((round.GaveUp || walkStuck >= 3) && (TryAnotherShardToWalkTo() || TryAnotherShard() || TryAnotherBell()))
+        {
+            round.Forget();
+            return;
+        }
+
+        if (walkStuck >= 3)
+        {
+            Stop($"got stuck on the way to {what}, {distance:0} yalms away. Walk there yourself, then start the run again.");
         }
     }
 

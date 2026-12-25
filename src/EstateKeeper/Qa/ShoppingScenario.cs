@@ -1,5 +1,6 @@
 // Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
 #if QA_BUILD
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -93,6 +94,12 @@ internal sealed class ShoppingScenario
     /// Gets or sets the city the merchants stand in instead of Limsa, in a zone only its aethernet leads to, or null.
     /// </summary>
     public SimulatedCity? City { get; set; }
+
+    /// <summary>
+    /// Gets or sets what stands in the way in the merchants' zone without vnavmesh knowing, such as a fence: a walk ends
+    /// where it touches one, and has to go round.
+    /// </summary>
+    public List<SimulatedObstacle> InTheWay { get; set; } = [];
 
     /// <summary>Gets or sets the currencies held (Poetics, scrips), by currency item id.</summary>
     public Dictionary<uint, long> Currencies { get; set; } = [];
@@ -221,6 +228,30 @@ internal sealed class SimulatedCity
 
     /// <summary>Gets or sets the shards in the merchants' zone; the row is the shard's Aetheryte row.</summary>
     public List<SimulatedShard> Shards { get; set; } = [];
+}
+
+/// <summary>Something round that a walk can't go through and vnavmesh knows nothing about.</summary>
+internal sealed class SimulatedObstacle
+{
+    /// <summary>Gets or sets where its middle is.</summary>
+    public float X { get; set; }
+
+    /// <summary>Gets or sets where its middle is.</summary>
+    public float Z { get; set; }
+
+    /// <summary>Gets or sets how far it reaches from there, in yalms.</summary>
+    public float Radius { get; set; } = 1.5f;
+
+    /// <summary>Gets how much of a straight walk leads up to it: 1 when the walk goes past.</summary>
+    /// <param name="from">Where the walk begins.</param>
+    /// <param name="to">Where it goes.</param>
+    public float PartUpTo(Vector3 from, Vector3 to)
+    {
+        var (way, off) = (new Vector2(to.X - from.X, to.Z - from.Z), new Vector2(from.X - X, from.Z - Z));
+        var (length, towards) = (way.LengthSquared(), Vector2.Dot(off, way));
+        var root = (towards * towards) - (length * (off.LengthSquared() - (Radius * Radius)));
+        return towards >= 0 || root <= 0.001f * length ? 1 : Math.Clamp((-towards - MathF.Sqrt(root)) / length, 0, 1);
+    }
 }
 
 /// <summary>A place in a scenario's housing district. There is no way to walk between two floors.</summary>
