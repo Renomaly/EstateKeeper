@@ -138,7 +138,9 @@ internal sealed partial class MainWindow
     /// <summary>One of the homes: its name, where it is and whether somebody has to visit it.</summary>
     private void DrawHomeRow(Estate home, DateTimeOffset now)
     {
-        var visit = HomeText.Visit(plugin.Store.Estates.Status(home, now), now, TimeZoneInfo.Local);
+        var status = plugin.Store.Estates.Status(home, now);
+        var visit = HomeText.Visit(status, now, TimeZoneInfo.Local);
+        var gone = status.State == DemolitionState.NoMembers;
         var size = HouseSize(home);
         var named = home.Nickname is { Length: > 0 };
         var company = home is { Kind: EstateKind.FreeCompanyHouse, Shared: false };
@@ -154,10 +156,11 @@ internal sealed partial class MainWindow
             string.Empty,
             null,
             Chosen: homePage.Home?.Id == home.Id,
-            Aside: visit.Left.Length > 0 ? visit.Left : company ? "FC" : named ? HousingInfo.ShortName(home.District) : HomeText.Brief(home, size),
+            Aside: gone ? null : visit.Left.Length > 0 ? visit.Left : company ? "FC" : named ? HousingInfo.ShortName(home.District) : HomeText.Brief(home, size),
             Due: visit.Left.Length > 0,
-            Tip: string.Join('\n', new[] { named ? card.Name : null, HomeText.Address(home), HomeText.About(home, size, NameOf) }.OfType<string>()),
-            Wide: true);
+            Tip: string.Join('\n', new[] { gone ? $"{visit.Line}." : null, named ? card.Name : null, HomeText.Address(home), HomeText.About(home, size, NameOf) }.OfType<string>()),
+            Wide: true,
+            Mark: gone ? FontAwesomeIcon.UsersSlash : null);
         var (opened, _, _) = DrawSideRow(row, (at, size) => DrawHomePicture(home, at, size), () => DrawHomeRowMenu(home));
         if (opened)
         {

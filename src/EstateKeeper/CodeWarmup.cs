@@ -113,6 +113,7 @@ internal sealed class CodeWarmup : IDisposable
             }
 
 #if DEV_BUILD || QA_BUILD
+            using var watched = LoadWatch.Part("code warm-up");
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
             warmer.Prepare(Wanted());

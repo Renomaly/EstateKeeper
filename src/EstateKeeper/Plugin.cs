@@ -64,6 +64,10 @@ public sealed class Plugin : IDisposable
     private ulong lastObservedContentId;
     private WorldDirectory? worlds;
 
+#if DEV_BUILD || QA_BUILD
+    private readonly LoadWatch loadWatch = new();
+
+#endif
     /// <summary>Initializes a new instance of the <see cref="Plugin"/> class.</summary>
     public Plugin()
     {
@@ -225,6 +229,19 @@ public sealed class Plugin : IDisposable
             try
             {
                 var started = Environment.TickCount64;
+#if DEV_BUILD || QA_BUILD
+                using (LoadWatch.Part("recipes and shops"))
+                {
+                    _ = Sources;
+                }
+
+                using (LoadWatch.Part("items to buy"))
+                {
+                    _ = Market;
+                }
+
+                using var merchants = LoadWatch.Part("merchants");
+#endif
                 _ = Market;
                 Sources.EnsureVendors();
                 Log.Information($"Shopping catalogs ready in {Environment.TickCount64 - started} ms (built in the background).");
@@ -752,6 +769,9 @@ public sealed class Plugin : IDisposable
         Safely(WardHop.Shutdown);
 #endif
         Safely(() => Framework.Update -= OnFrameworkUpdate);
+#if DEV_BUILD || QA_BUILD
+        Safely(loadWatch.Dispose);
+#endif
         Safely(() => ClientState.Logout -= OnLogout);
         Safely(codeWarmup.Dispose);
         Safely(capture.Dispose);
@@ -1669,6 +1689,9 @@ public sealed class Plugin : IDisposable
 
     private void OnFrameworkUpdate(IFramework framework)
     {
+#if DEV_BUILD || QA_BUILD
+        loadWatch.Frame();
+#endif
 #if QA_BUILD
         if (Qa.QaMode.CheckHalted(PluginInterface))
         {
