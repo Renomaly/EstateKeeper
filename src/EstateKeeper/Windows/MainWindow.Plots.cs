@@ -250,6 +250,9 @@ internal sealed partial class MainWindow
         };
     }
 
+    // The list that was last shown: watched plots or not, the cycle and the world.
+    private (bool Watching, PlotCycle Cycle, string World) plotsShown;
+
     /// <summary>The rows or cards under the toolbar, which scroll, over the line that says where they come from.</summary>
     private void DrawPlotResults(Vector2 at, Vector2 room, PlotsList list, PlotSpot? open, bool beside, DateTimeOffset now)
     {
@@ -265,6 +268,14 @@ internal sealed partial class MainWindow
         {
             if (results)
             {
+                // Another list starts at its top, not as far down as the one before it (DalamudQA on PR 129).
+                var listed = (plotsWatching, plugin.Store.Data.PlotFilter.Cycle, plugin.Configuration.PlotsWorld ?? string.Empty);
+                if (listed != plotsShown)
+                {
+                    plotsShown = listed;
+                    ImGui.SetScrollY(0);
+                }
+
                 var start = ImGui.GetCursorScreenPos();
                 if (list.Rows.Count == 0)
                 {

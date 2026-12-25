@@ -729,6 +729,9 @@ public sealed class Plugin : IDisposable
             if (mainHiddenByRun && !disposed)
             {
                 ShowMainWindow();
+
+                // The run's report is what the player looks at now (DalamudQA on PR 129: the main window covered it).
+                shoppingWindow.StayInFront();
             }
         };
         return run;
@@ -1682,7 +1685,8 @@ public sealed class Plugin : IDisposable
 
     private void OfferSetup()
     {
-        if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
+        // Nobody waits for it, so it comes once its code is compiled (DalamudQA on PR 129: it held the game up for 132 ms).
+        if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded && (codeWarmup.Done || Environment.TickCount64 - loadedAtTicks > 15_000))
         {
             // First use: offer the setup wizard once per session until it's finished or closed.
             setupOffered = true;

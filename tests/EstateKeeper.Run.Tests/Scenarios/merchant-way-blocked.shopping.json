@@ -1,6 +1,6 @@
 {
   "name": "merchant-way-blocked",
-  "description": "Nothing leads round what stands about the merchant; the run tries, then stops and says where it got stuck.",
+  "description": "Nothing leads round what stands about the merchant; the run tries, then stops at once and says where it got stuck.",
   "inTheWay": [
     {
       "x": -62.0,

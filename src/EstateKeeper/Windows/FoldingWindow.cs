@@ -100,6 +100,12 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
         }
     }
 
+    // A window that's only just opening takes the focus as it's drawn, so this one takes it back after that.
+    private bool focus;
+
+    /// <summary>Keeps the window in front of another one that opens in this moment.</summary>
+    public void StayInFront() => focus = IsOpen && !Folded;
+
     // However it's opened, it's never a bar that comes up.
     public override void OnOpen() => folds = false;
 
@@ -122,6 +128,12 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     public override void PreDraw()
     {
         base.PreDraw();
+        if (focus)
+        {
+            focus = false;
+            ImGui.SetNextWindowFocus();
+        }
+
         if (!seen)
         {
             FindLeftOver();
@@ -129,7 +141,7 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
 
         // Where a bar was left isn't known until it has been drawn once.
         var toBar = folds || undrawn || (Folded && !CanOpen);
-        var bar = toBar || Folded ? WindowHeader.BarSize(title) : Vector2.Zero;
+        var bar = toBar || Folded || lost ? WindowHeader.BarSize(title) : Vector2.Zero;
         if (toBar != motion.ToBar || lost)
         {
             FindEnds(toBar, bar * ImGuiHelpers.GlobalScale);

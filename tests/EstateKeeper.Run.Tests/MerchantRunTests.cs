@@ -432,7 +432,10 @@ public sealed class MerchantRunTests
         Assert.Empty(t.Buys);
         Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk along"), 1, EstateKeeper.Core.Travel.WayRound.MostTries);
         Assert.StartsWith("got stuck on the way to the merchant", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
-        Assert.True(t.Elapsed < 120_000, $"took {t.Elapsed} ms");
+
+        // It doesn't go on pushing after the last way it tried (DalamudQA on PR 129: 25 s).
+        var pushed = t.Elapsed - t.Sim.Actions.Last(a => a.What == "walk along").AtMs;
+        Assert.True(pushed < 8_000, $"stopped {pushed} ms after the last way it tried");
     }
 
     [Theory]

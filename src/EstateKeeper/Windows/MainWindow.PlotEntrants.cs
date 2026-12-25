@@ -20,6 +20,10 @@ internal sealed partial class MainWindow
     // How wide the list's rows are, at 100% UI scale.
     private const float EntrantsWide = 370;
 
+    // The card whose list is open, and the one whose icon was clicked meanwhile.
+    private string? cardEntrants;
+    private string? nextEntrants;
+
     // The characters in the open list, worked out again with the page.
     private (string Plot, long At, IReadOnlyList<(EntrantOption Who, HuntRead Read)> List) plotEntrants = (string.Empty, long.MinValue, []);
 
@@ -134,10 +138,22 @@ internal sealed partial class MainWindow
         var clicked = DrawPlotIcon(ImGui.GetCursorScreenPos(), $"card-enters-{key}", said is null ? FontAwesomeIcon.UserPlus : FontAwesomeIcon.UserCheck, size, Theme.Text, false);
         var (from, to) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         Widgets.HoverTip(said is { } who ? $"{who.Words}\nClick to change who enters here." : "Who enters here\nPick the characters who enter for this plot, and see the odds.");
-        if (clicked)
+
+
+        // A click beside an open list only closes it, and ImGui does that at the end of the frame. One on another card's icon
+        // opens the list of that card in the next frame.
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && ImGui.IsMouseHoveringRect(from, to) && !ImGui.IsPopupOpen("##enters")
+            && cardEntrants is { } other && other != key && ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopup) && ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByPopup))
         {
+            nextEntrants = key;
+        }
+        else if (clicked || (nextEntrants == key && !ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
+        {
+            nextEntrants = null;
             ImGui.OpenPopup("##enters");
         }
+
+        cardEntrants = ImGui.IsPopupOpen("##enters") ? key : cardEntrants == key ? null : cardEntrants;
 
         // The list ends where its button does, under it, or over it where the screen ends first.
         var scale = ImGuiHelpers.GlobalScale;

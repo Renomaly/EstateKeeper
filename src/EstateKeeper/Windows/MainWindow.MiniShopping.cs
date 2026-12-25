@@ -106,6 +106,7 @@ internal sealed partial class MainWindow
         {
             var words = !ticked.Exists(s => s.Items.Exists(i => PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0)) ? $"Nothing left to buy{(ticked.Count == 1 ? $" for {ticked[0].Name}" : string.Empty)}"
                 : !ticked.Exists(s => s.Items.Exists(i => !LeftOutOf(s.Project, i.ItemId) && PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0)) ? "Nothing is ticked to buy"
+                : view.Route?.Gaps is { Count: > 0 } gaps && gaps.All(g => g.OnlyLargerStacks) ? "For sale only in bigger stacks"
                 : view.PricesFrom is null ? "Waiting for prices"
                 : "None of it is for sale now";
             return [MiniLink(words, "shopping", () => OpenPage(MainTab.Shopping), quiet: true)];
@@ -227,13 +228,14 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Note, next + 6, y, MiniPiece, Theme.Muted, words);
         }
 
-        // A click on its name copies it, for the market board's search, as on a plot's address. The rest opens the plan.
-        var onName = hovered && OnRow(pen.At(From, y), pen.At(next, y + MiniPiece));
-        if (onName && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        // A click on its name copies it, for the market board's search, as on a plot's address. The rest opens the plan. The
+        // row itself is pointed at, so only the place counts: ImGui says that the window isn't while the row is held down.
+        var onName = hovered && ImGui.IsMouseHoveringRect(pen.At(From, y), pen.At(next, y + MiniPiece));
+        if (clicked && onName)
         {
             CopyName(piece.Name);
         }
-        else if (clicked && !onName)
+        else if (clicked)
         {
             open();
         }

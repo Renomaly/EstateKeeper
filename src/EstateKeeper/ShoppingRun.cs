@@ -2118,18 +2118,21 @@ internal sealed partial class ShoppingRun
 
     private bool WalkAlong(List<Vector3> points) => !Refused(AutomatedAction.Walk) && game.WalkAlong(points);
 
-    // It's stuck and there's no way round. When every way was tried, it takes another shard or bell at once. When vnavmesh
-    // didn't answer, it walks the same path again first. After three times it gives up instead of running into a wall.
+    // It's stuck and there's no way round. When every way was tried, it takes another shard or bell at once, and stops when
+    // there is none. When vnavmesh didn't answer, it walks the same path again first, three times at most.
     private void NoWayRound(string what, float distance)
     {
         walkStuck++;
-        if ((round.GaveUp || walkStuck >= 3) && (TryAnotherShardToWalkTo() || TryAnotherShard() || TryAnotherBell()))
+        if (!round.GaveUp && walkStuck < 3)
         {
-            round.Forget();
             return;
         }
 
-        if (walkStuck >= 3)
+        if (TryAnotherShardToWalkTo() || TryAnotherShard() || TryAnotherBell())
+        {
+            round.Forget();
+        }
+        else
         {
             Stop($"got stuck on the way to {what}, {distance:0} yalms away. Walk there yourself, then start the run again.");
         }

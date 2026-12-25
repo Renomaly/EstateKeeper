@@ -535,6 +535,7 @@ internal sealed partial class MainWindow
     private void OpenAllPlots(bool next = false)
     {
         plugin.Store.Data.PlotFilter.Cycle = next ? PlotCycle.Next : PlotCycle.This;
+        plotsShown = default;
         Navigate(NavTarget.Open(MainTab.Plots));
     }
 
