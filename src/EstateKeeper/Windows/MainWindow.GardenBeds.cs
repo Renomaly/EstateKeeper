@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Look;
@@ -158,8 +159,14 @@ internal sealed partial class MainWindow
         return y + ((beds.Length + across - 1) / across * (tall + Gap)) - Gap;
     }
 
+    /// <summary>Gets what a bed says, and its sign: how it's doing, or what's being done to it.</summary>
+    private (StatusText Text, FontAwesomeIcon? Sign, bool Busy) SayOf(Estate home, GardenPage page, BedSpot spot) =>
+        TendingAt(home, page, page.Clock.Now)?.Page.RowOf(spot) is { } row
+            ? (new StatusText(TendPage.NoteOf(row), row.Stand switch { TendStand.Now => Tone.Pick, TendStand.LeftAlone => Tone.Attention, _ => Tone.Plain }, Short: HeaderWords.Capital(row.Word)), TendSign(row).Sign, row.Stand == TendStand.Now)
+            : (page.NoteOf(spot), SignOf(spot.Reading), false);
+
     /// <summary>What a bed or flowerpot does under the mouse and the keyboard, and the tile it stands on.</summary>
-    private void DrawBedTile(Estate home, GardenPage page, BedSpot spot, Vector2 min, Vector2 max, bool quick)
+    private void DrawBedTile(Estate home, GardenPage page, BedSpot spot, Vector2 min, Vector2 max, bool quick, bool busy)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
@@ -208,7 +215,11 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (open)
+        if (busy)
+        {
+            draw.AddRect(min, max, ImGui.GetColorU32(Theme.Accent), round, ImDrawFlags.None, 2 * scale);
+        }
+        else if (open)
         {
             draw.AddRect(min, max, ImGui.GetColorU32(Theme.Plain), round, ImDrawFlags.None, 2 * scale);
         }
@@ -222,8 +233,8 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var (min, max) = (pen.At(x, y), pen.At(x + width, y + tall));
-        DrawBedTile(home, page, spot, min, max, quick);
-        var note = page.NoteOf(spot);
+        var (note, sign, busy) = SayOf(home, page, spot);
+        DrawBedTile(home, page, spot, min, max, quick, busy);
         var middle = x + (width / 2);
         var bed = page.NameOf(spot);
         if (spot.Reading.State is BedState.Empty or BedState.Unknown)
@@ -242,7 +253,13 @@ internal sealed partial class MainWindow
             Widgets.PiecePicture(IconOf(spot), pen.At(middle - (Picture / 2), y + 8), Picture * scale);
             var brief = note with { Words = note.Brief };
             var wide = 17 + pen.Width(note.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong, brief.Words);
-            DrawSign(pen, Math.Max(x + 4, middle - (wide / 2)), y + 8 + Picture + 5, 18.9f, width - 8, SignOf(spot.Reading), brief, brief: true);
+            if (wide > width - 8 && note.Tone == Tone.Plain)
+            {
+                // The time matters more than its sign, which only a coloured one needs.
+                (sign, wide) = (null, wide - 17);
+            }
+
+            DrawSign(pen, Math.Max(x + 4, middle - (wide / 2)), y + 8 + Picture + 5, 18.9f, width - 8, sign, brief, brief: true);
             if (ImGui.IsMouseHoveringRect(min, max) && ImGui.IsWindowHovered())
             {
                 Widgets.Tooltip($"{page.CropOf(spot)}, {bed.ToLowerInvariant()}\n{note.Words}");
@@ -272,14 +289,15 @@ internal sealed partial class MainWindow
             DrawMeter(pen, x + Edge, foot - 9, width - (2 * Edge), 5, grown, Theme.Background, spot.Reading.State == BedState.Ready ? Theme.Good : Theme.Pale);
         }
 
-        DrawSign(pen, x + Edge, foot, 18.9f, width - Edge - 4, SignOf(spot.Reading), note);
+        DrawSign(pen, x + Edge, foot, 18.9f, width - Edge - 4, sign, note);
     }
 
     private void DrawPot(Estate home, GardenPage page, BedSpot spot, Lettering pen, float x, float y, float width, float tall, bool quick)
     {
         const float Side = 36;
         var fonts = plugin.Fonts;
-        DrawBedTile(home, page, spot, pen.At(x, y), pen.At(x + width, y + tall), quick);
+        var (note, sign, busy) = SayOf(home, page, spot);
+        DrawBedTile(home, page, spot, pen.At(x, y), pen.At(x + width, y + tall), quick, busy);
         var name = page.NameOf(spot);
         if (spot.Reading.State is BedState.Empty or BedState.Unknown)
         {
@@ -298,7 +316,7 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Note, after, top, 18, Theme.Muted, name);
         }
 
-        DrawSign(pen, from, top + 18, 18.9f, end - from, SignOf(spot.Reading), page.NoteOf(spot));
+        DrawSign(pen, from, top + 18, 18.9f, end - from, sign, note);
     }
 
     /// <summary>Draws a dashed line around a tile with round corners.</summary>
@@ -350,13 +368,12 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The beds without pictures: a table in a wide window, and a list in a small one.</summary>
-    private void DrawGardenRows(Estate home, GardenPage page)
+    private void DrawGardenRows(Estate home, GardenPage page, float bottom, TendPage? tending)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var width = ImGui.GetContentRegionAvail().X / scale;
         var wide = width >= 700;
-        var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight();
         var tall = wide ? 28f : 33f;
         var among = page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) > 1;
 
@@ -402,6 +419,7 @@ internal sealed partial class MainWindow
                 var number = spot.Pot ? page.NameOf(spot).Replace("Flowerpot", "Pot", StringComparison.Ordinal) : among ? $"{spot.Planter.Number}, {spot.Bed.Number}" : $"{spot.Bed.Number}";
                 pen.Write(fonts.Note, 0, 0, tall, Theme.Muted, number);
                 var none = spot.Reading.State is BedState.Empty or BedState.Unknown;
+                var busy = tending?.RowOf(spot);
                 if (!none)
                 {
                     Widgets.PiecePicture(IconOf(spot), pen.At(at[1], (tall - 22) / 2), 22 * scale);
@@ -412,13 +430,13 @@ internal sealed partial class MainWindow
                 var font = none ? fonts.Body : fonts.Medium;
                 if (!wide)
                 {
-                    var note = page.NoteOf(spot);
+                    var note = busy is null ? page.NoteOf(spot) : new StatusText(TendPage.NoteOf(busy), busy.Stand == TendStand.Now ? Tone.Pick : Tone.Plain);
                     var noted = note.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong;
                     var from = none ? width : width - pen.Width(noted, note.Words) - 17;
                     pen.Write(font, at[2], 0, tall, ink, pen.Fit(font, name, from - at[2] - 10));
                     if (!none)
                     {
-                        DrawSign(pen, from, 0, tall, width - from, SignOf(spot.Reading), note);
+                        DrawSign(pen, from, 0, tall, width - from, busy is null ? SignOf(spot.Reading) : TendSign(busy).Sign, note);
                     }
                 }
                 else
@@ -427,7 +445,9 @@ internal sealed partial class MainWindow
                     if (!none)
                     {
                         var row = page.RowOf(spot);
-                        Column(row.Water.Words.Length > 0 ? row.Water : new StatusText("Not needed again", Tone.Plain), at[3], at[4], Theme.Muted);
+                        Column(busy is not null ? new StatusText(TendPage.NoteOf(busy), busy.Stand == TendStand.Now ? Tone.Pick : Tone.Plain)
+                            : row.Water.Words.Length > 0 ? row.Water
+                            : new StatusText("Not needed again", Tone.Plain), at[3], at[4], Theme.Muted);
                         Column(row.Ready, at[4], at[5], Theme.Text);
                         Column(new StatusText(page.LastWatered(spot), Tone.Plain), at[5], at[6], Theme.Muted);
                         if ((spot.Reading.State == BedState.Ready ? 1 : spot.Reading.Grown) is { } grown)
@@ -451,7 +471,10 @@ internal sealed partial class MainWindow
                 Widgets.Rule(ImGui.GetCursorScreenPos(), width * scale);
             }
 
-            DrawGardenFoot(home, page, width);
+            if (tending is null)
+            {
+                DrawGardenFoot(home, page, width);
+            }
             ImGui.Dummy(new Vector2(width, 12) * scale);
         });
     }

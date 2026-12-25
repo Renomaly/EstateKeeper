@@ -7,7 +7,7 @@ using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Settings › Housing: the worlds and the characters EstateKeeper follows, and the lottery's schedule.</summary>
+/// <summary>Settings › Housing: the worlds and the characters EstateKeeper follows, the lottery's schedule, and automatic gardening.</summary>
 internal sealed partial class ConfigWindow
 {
     private static readonly (string Key, string Label)[] WorldRegions =
@@ -23,7 +23,32 @@ internal sealed partial class ConfigWindow
         {
             case 0: DrawWorlds(); break;
             case 1: DrawCharacters(); break;
+            case GardenTab when TendsGardens: DrawAutomaticGardening(); break;
             default: DrawSchedule(); break;
+        }
+    }
+
+    private const int GardenTab = 3;
+
+    private bool TendsGardens => plugin.Gardener.Possible && HasGardens;
+
+    /// <summary>What EstateKeeper may do in the garden, and when (Renomaly approved the mock-up, 2026-12-24).</summary>
+    private void DrawAutomaticGardening()
+    {
+        var on = Config.AutomaticGardening;
+        var changed = SwitchRow("Automatic gardening", "Tend the garden walks to your beds and does the work. Square Enix doesn't allow automation and can suspend an account for it.", on, v => Config.AutomaticGardening = v, note: on ? "does the work when you're in the yard" : "off: EstateKeeper only keeps track and reminds you");
+        if (on)
+        {
+            changed |= SwitchRow("Water", "Waters every crop that would wilt before it's ready.", Config.GardeningWaters, v => Config.GardeningWaters = v, note: "every crop that would wilt before it's ready");
+            changed |= SwitchRow("Harvest", "Harvests every crop that's ready, while your bags have room.", Config.GardeningHarvests, v => Config.GardeningHarvests = v, note: "every crop that's ready");
+            var meal = plugin.Crops.Name(Core.Gardening.TendPlan.Fertilizer);
+            changed |= SwitchRow("Fertilize", $"Uses up {meal}: each one takes about 1% off the time that's left, once an hour.", Config.GardeningFertilizes, v => Config.GardeningFertilizes = v, note: $"with {meal} from your bags, once an hour");
+            changed |= PickRow("Start", "It never starts at anyone else's home. Move your character to take over at any time.", ["When I press Tend the garden", "As soon as I'm in the yard"], (int)Config.GardeningStarts, v => Config.GardeningStarts = (Core.Gardening.TendStart)v, note: Config.GardeningStarts == Core.Gardening.TendStart.InYard && !plugin.Gardener.Agreed ? "once you've pressed Tend the garden a first time" : null);
+        }
+
+        if (changed)
+        {
+            plugin.SaveConfiguration();
         }
     }
 

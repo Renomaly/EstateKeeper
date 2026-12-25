@@ -96,6 +96,27 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets where the garden button sits on screen, or null for beside the Address Book's.</summary>
     public System.Numerics.Vector2? GardenButtonPosition { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether EstateKeeper may water, harvest and fertilize for the player (Renomaly, 2026-12-24: on, with a switch).</summary>
+    public bool AutomaticGardening { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether automatic gardening waters.</summary>
+    public bool GardeningWaters { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether automatic gardening harvests.</summary>
+    public bool GardeningHarvests { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether automatic gardening fertilizes, which uses up Fish Meal.</summary>
+    public bool GardeningFertilizes { get; set; }
+
+    /// <summary>Gets or sets when automatic gardening starts.</summary>
+    public Core.Gardening.TendStart GardeningStarts { get; set; }
+
+    /// <summary>Gets or sets when the player let EstateKeeper garden for them, after reading its notice. Null until then.</summary>
+    public DateTimeOffset? GardeningAcknowledgedAt { get; set; }
+
+    /// <summary>Gets what automatic gardening may do.</summary>
+    public Core.Gardening.TendChoices GardeningChoices() => new(GardeningWaters, GardeningHarvests, GardeningFertilizes);
+
     /// <summary>Gets or sets a value indicating whether to alert when an entry period begins.</summary>
     public bool AlertEntryOpens { get; set; }
 

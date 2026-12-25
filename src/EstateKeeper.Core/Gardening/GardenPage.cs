@@ -174,6 +174,9 @@ public sealed class GardenPage
     /// <summary>Gets a bed's crop as the game calls it.</summary>
     public string CropOf(BedSpot spot) => spot.Bed.Growing is { } crop ? nameOf(crop) : spot.Reading.State is BedState.Empty ? "Empty" : spot.Reading.State is BedState.Unknown ? "Not seen yet" : "Unknown crop";
 
+    /// <summary>Gets a crop's name in the game.</summary>
+    public string NameOf(Crop crop) => nameOf(crop);
+
     /// <summary>Gets a bed's name in its patch, such as "Bed 3" or "Pot 1".</summary>
     public string NameOf(BedSpot spot) => !spot.Pot ? $"Bed {spot.Bed.Number}" : pots == 1 ? "Flowerpot" : $"Pot {spot.Planter.Number}";
 

@@ -133,6 +133,7 @@ internal sealed partial class MainWindow
         }
 
         DrawScroll("##gardens", ImGui.GetWindowPos().Y + ImGui.GetWindowHeight(), () => DrawGardenGroups(shape));
+        DrawTendQuestion(TendQuestionHere);
         DrawUndo();
     }
 
@@ -310,7 +311,9 @@ internal sealed partial class MainWindow
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         using var low = new Widgets.Buttons(28);
         var trip = Trip.For(home);
-        var end = trip is null ? shape.Width : shape.Width - (Widgets.TravelButtonWidth(TravelIcon) / scale) - 14;
+        var way = trip is null ? null : TendWayOf(home, DateTimeOffset.UtcNow);
+        var words = way?.Words ?? "Travel";
+        var end = trip is null ? shape.Width : shape.Width - ((way is null ? Widgets.TravelButtonWidth(TravelIcon, words) : TendButtonWidth(way)) / scale) - 14;
         float x;
         if (Theme.Display == DisplayOption.Minimal)
         {
@@ -349,7 +352,14 @@ internal sealed partial class MainWindow
         if (trip is not null)
         {
             ImGui.SetCursorScreenPos(pen.At(end + 14, (Tall - 28) / 2));
-            DrawTravel(trip.Place, $"##gardens-travel-{home.Id}", main ? TravelLook.Filled : TravelLook.Plain);
+            if (way is { Trip: null })
+            {
+                DrawTendButton(home, way, $"##gardens-tend-{home.Id}", TendQuestionHere, main);
+            }
+            else
+            {
+                DrawTravel(trip.Place, $"##gardens-travel-{home.Id}", main ? TravelLook.Filled : TravelLook.Plain, words: words, instead: way is null ? null : () => PressTend(home, way, TendQuestionHere));
+            }
         }
 
         if (clicked)

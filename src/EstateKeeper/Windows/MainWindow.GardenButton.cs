@@ -61,7 +61,11 @@ internal sealed partial class MainWindow
 
 #endif
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
-    private (Estate Home, GardenPage Page, bool Outside)? GardenHere(DateTimeOffset now)
+    private (Estate Home, GardenPage Page, bool Outside)? GardenHere(DateTimeOffset now) =>
+        GardenStanding() is { } at && GardenOf(at.Home, now) is { } page ? (at.Home, page, at.Outside) : null;
+
+    /// <summary>Gets the home with a garden the player stands at, without what there is to say about it.</summary>
+    internal (Estate Home, bool Outside)? GardenStanding()
     {
         var ticks = Environment.TickCount64;
         if (standing.At == long.MinValue || ticks - standing.At >= StandingAgainMs)
@@ -77,7 +81,7 @@ internal sealed partial class MainWindow
 #endif
         }
 
-        return standing.Home is { } home && GardenOf(home, now) is { } page ? (home, page, standing.Outside) : null;
+        return standing.Home is { Garden.Planters.Count: > 0 } home ? (home, standing.Outside) : null;
     }
 
     /// <summary>Draws the garden button and, when it's open, its window. Hooked to the UI draw every frame.</summary>
@@ -162,11 +166,15 @@ internal sealed partial class MainWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
-        DrawFloatingHead(GardenFloating, here is { } there ? HomeText.Card(there.Home, HouseSize(there.Home)).Name : "Your gardens");
+        var now = DateTimeOffset.UtcNow;
+        var tending = here is { } mine ? TendingAt(mine.Home, mine.Page, now) : null;
+        var name = here is { } there ? HomeText.Card(there.Home, HouseSize(there.Home)).Name : "Your gardens";
+        DrawFloatingHead(GardenFloating, tending?.Page.Title ?? name);
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var width = ImGui.GetContentRegionAvail().X / scale;
         var foot = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (QuickFoot * scale);
-        var about = here is { Home: var at } ? at.Nickname is { Length: > 0 } ? HomeText.Address(at) : HomeText.About(at, HouseSize(at), NameOf)
+        var about = tending is { } work ? work.Page.LineAt(name)
+            : here is { Home: var at } ? at.Nickname is { Length: > 0 } ? HomeText.Address(at) : HomeText.About(at, HouseSize(at), NameOf)
             : all.Homes.Count > 1 ? $"{HeaderWords.Capital(HeaderWords.Spelled(all.Homes.Count))} homes, the most urgent first"
             : string.Empty;
         pen.Write(fonts.Note, 0, -4, QuickAddress, Theme.Muted, pen.Fit(fonts.Note, about, width));
@@ -174,9 +182,10 @@ internal sealed partial class MainWindow
         DrawScroll("##quick-garden", foot, () =>
         {
             var from = ImGui.GetCursorScreenPos().Y;
-            if (here is { } mine)
+            if (here is { } at)
             {
-                DrawQuickBeds(mine.Home, mine.Page, mine.Outside, width);
+                DrawQuickBeds(at.Home, at.Page, at.Outside, width);
+                DrawQuickTend(at.Home, tending, width, now);
             }
             else
             {
@@ -185,6 +194,7 @@ internal sealed partial class MainWindow
 
             quickGardenTall = ImGui.GetCursorScreenPos().Y - from;
         });
+        DrawTendQuestion(TendQuestionQuick);
         DrawQuickGardenFoot(here, all, new Lettering(ImGui.GetWindowDrawList(), new Vector2(pen.At(0, 0).X, foot)), width);
     }
 
@@ -237,7 +247,9 @@ internal sealed partial class MainWindow
         {
             var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
             var trip = Trip.For(home);
-            var end = trip is null ? width : width - (Widgets.TravelButtonWidth(TravelIcon) / scale) - 10;
+            var way = trip is null ? null : TendWayOf(home, DateTimeOffset.UtcNow);
+            var words = way?.Words ?? "Travel";
+            var end = trip is null ? width : width - (Widgets.TravelButtonWidth(TravelIcon, words) / scale) - 10;
             var (min, max) = (pen.At(0, 0), pen.At(end, Tall));
             var clicked = ImGui.InvisibleButton($"##quick-garden-{home.Id}", max - min);
 #if TEST_COMMANDS
@@ -261,7 +273,7 @@ internal sealed partial class MainWindow
             if (trip is not null)
             {
                 ImGui.SetCursorScreenPos(pen.At(end + 10, (Tall - 28) / 2));
-                DrawTravel(trip.Place, $"##quick-garden-travel-{home.Id}", first && say.Tone != Tone.Plain ? TravelLook.Filled : TravelLook.Plain);
+                DrawTravel(trip.Place, $"##quick-garden-travel-{home.Id}", first && say.Tone != Tone.Plain ? TravelLook.Filled : TravelLook.Plain, words: words, instead: way is null ? null : () => PressTend(home, way, TendQuestionQuick));
             }
 
             if (clicked)

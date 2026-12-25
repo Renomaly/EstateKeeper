@@ -97,6 +97,8 @@ public sealed class Plugin : IDisposable
         }
 
         Store = new EstateStore(configFolder, PluginInterface.Manifest.AssemblyVersion.ToString(), settingsFile);
+        Gardener = new GardenTender(this);
+        Gardener.Ended += TellOfGardening;
         if (settingsNotice is not null)
         {
             Store.SaveHealth.Tell(settingsNotice);
@@ -374,6 +376,9 @@ public sealed class Plugin : IDisposable
     internal ShoppingPlanner Planner => planner ??= new ShoppingPlanner(this);
 
     internal CropBook Crops { get; } = new();
+
+    /// <summary>Gets what tends the garden for the player.</summary>
+    internal GardenTender Gardener { get; }
 
     internal FurnitureCatalog Furniture => furniture.Value;
 
@@ -1483,6 +1488,7 @@ public sealed class Plugin : IDisposable
             pretends = qaGarden.Pretends,
             standing = qaGarden.Standing,
             button = Configuration.GardenButton.ToString(),
+            tending = Gardener.Last is var (_, run) ? new { working = Gardener.Working, end = run.End.ToString(), paused = run.Paused, steps = run.Items.Select(i => $"{i.Step.Job} {i.Step.Bed.Number}: {i.Stand}") } : null,
             homes = Store.Estates.All.Concat(Store.Estates.Shared).Where(h => h.Garden is not null).Select(h => new
             {
                 home = Core.Estates.HomeText.Name(h), counts = Core.Gardening.GardenCounts.Of(h.Garden!, now),
@@ -1512,7 +1518,19 @@ public sealed class Plugin : IDisposable
 
         if (request.Op == "garden")
         {
-            var no = request.Id == "stand" ? qaGarden.Stand(request.Text) : qaGarden.Put(request.Id, DateTimeOffset.UtcNow);
+            var no = request.Id switch
+            {
+                "stand" => qaGarden.Stand(request.Text),
+                "hinder" => qaGarden.Hands.Hinder(request.Text),
+                _ => qaGarden.Put(request.Id, DateTimeOffset.UtcNow),
+            };
+            if (request.Id is not ("stand" or "hinder"))
+            {
+                // The pretend gardener works in the pretend gardens, and never in the game.
+                Gardener.Stop(DateTimeOffset.UtcNow);
+                Gardener.Hands = qaGarden.Pretends ? qaGarden.Hands : null;
+            }
+
             mainWindow.QaStanding = qaGarden is { Standing: { } where, First: { } first } ? (where == "away" ? null : first, where == "yard") : null;
             mainWindow.QaGardenChanged();
             return no;
@@ -1572,6 +1590,8 @@ public sealed class Plugin : IDisposable
     private void EndQaGarden()
     {
         mainWindow.QaStanding = null;
+        Gardener.Stop(DateTimeOffset.UtcNow);
+        Gardener.Hands = null;
         if (qaGarden.PutBack())
         {
             mainWindow.QaGardenChanged();
@@ -1671,6 +1691,13 @@ public sealed class Plugin : IDisposable
             TripStopper.Tick();
         }),
 #endif
+        new("garden", 1, now =>
+        {
+            if (Gardener.Possible)
+            {
+                Gardener.Tick(mainWindow.GardenStanding(), now);
+            }
+        }),
         new("prices", 0, _ =>
         {
             if (Environment.TickCount64 >= liveTickAt)
@@ -1753,6 +1780,22 @@ public sealed class Plugin : IDisposable
         }
 
         everyFrame.Run(frame, DateTimeOffset.UtcNow);
+    }
+
+    // The page and the garden button's window say what was done. Chat says what the player has to do themselves, because
+    // they may have both closed.
+    private void TellOfGardening(Guid id, Core.Gardening.TendRun run)
+    {
+        if (Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault(h => h.Id == id) is not { Garden: { } garden } home)
+        {
+            return;
+        }
+
+        var page = new Core.Gardening.GardenPage(garden, DateTimeOffset.UtcNow, TimeZoneInfo.Local, Crops.Name);
+        if (new Core.Gardening.TendPage(run, page).Trouble is { Length: > 0 } trouble)
+        {
+            ChatGui.Print($"{Core.Estates.HomeText.Name(home)}'s garden: {trouble}", "EstateKeeper");
+        }
     }
 
     private void OfferSetup()

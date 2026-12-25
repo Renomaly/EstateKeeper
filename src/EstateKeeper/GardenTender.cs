@@ -1,0 +1,168 @@
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+using FFXIVClientStructs.FFXIV.Client.Game;
+
+namespace EstateKeeper;
+
+/// <summary>
+/// Automatic gardening (Renomaly, 2026-12-24: "EstateKeeper should water, plant or harvest for you", with a switch to turn
+/// it off). It works at the player's own homes and those shared with them, in the yard or in the room they stand in.
+/// </summary>
+/// <param name="plugin">The plugin.</param>
+internal sealed class GardenTender(Plugin plugin)
+{
+    // How long after pressing Travel and tend the work still starts by itself.
+    private static readonly TimeSpan TravelsAtMost = TimeSpan.FromMinutes(10);
+
+    // How long a home's page still says what was done there.
+    private static readonly TimeSpan Remembers = TimeSpan.FromMinutes(30);
+
+    private (Guid Home, DateTimeOffset At)? travelled;
+
+    // The place whose work was started by itself, or that needed none, on this visit.
+    private (Guid Home, bool Outside)? visited;
+
+    /// <summary>Gets or sets what does the work, or null while EstateKeeper can't garden: then nothing about it is shown.</summary>
+    public IGardenHands? Hands { get; set; }
+
+    /// <summary>Gets a value indicating whether it can garden at all.</summary>
+    public bool Possible => Hands is not null;
+
+    /// <summary>Gets a value indicating whether it can, and the player lets it.</summary>
+    public bool On => Possible && plugin.Configuration.AutomaticGardening;
+
+    /// <summary>Gets a value indicating whether the player has read the notice and agreed.</summary>
+    public bool Agreed => plugin.Configuration.GardeningAcknowledgedAt is not null;
+
+    /// <summary>Gets the work at a home: what's going on, or what was done a moment ago.</summary>
+    public (Guid Home, TendRun Run)? Last { get; private set; }
+
+    /// <summary>Gets a value indicating whether it's at work, or paused.</summary>
+    public bool Working => Last is { Run.End: TendEnd.None };
+
+    /// <summary>Gets the work at a home, or null when there is none and none was done lately.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="now">The time now.</param>
+    public TendRun? At(Estate home, DateTimeOffset now) =>
+        Last is { } last && last.Home == home.Id && !(now - last.Run.EndedAt > Remembers) ? last.Run : null;
+
+    /// <summary>Gets what there is to do at a home, or nothing when none of it is due.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="indoors">Whether the player is inside, or null for both, when they're somewhere else.</param>
+    /// <param name="now">The time now.</param>
+    public IReadOnlyList<TendStep> ToDo(Estate home, bool? indoors, DateTimeOffset now)
+    {
+        if (!On || home.Garden is not { } garden)
+        {
+            return [];
+        }
+
+        var choices = plugin.Configuration.GardeningChoices();
+        var held = choices.Fertilize ? InBags(TendPlan.Fertilizer) : 0;
+        List<TendStep> steps = [];
+        foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
+        {
+            var there = TendPlan.For(garden, inside, choices, held, now);
+            steps.AddRange(TendPlan.Due(there, now) ? there : []);
+        }
+
+        return steps;
+    }
+
+    /// <summary>Starts on what there is to do where the player stands.</summary>
+    public void Start(Estate home, bool indoors, DateTimeOffset now) => Start(home, ToDo(home, indoors, now));
+
+    /// <summary>Starts on some beds.</summary>
+    public void Start(Estate home, IReadOnlyList<TendStep> steps)
+    {
+        if (!On || !Agreed || Working || steps.Count == 0)
+        {
+            return;
+        }
+
+        travelled = null;
+        Last = (home.Id, new TendRun(Hands!, steps));
+        Plugin.Log.Information($"[garden] starts on {steps.Count} beds: {TendPlan.Promise(steps)}");
+    }
+
+    /// <summary>Starts once the player gets to a home they're travelling to.</summary>
+    public void StartAfterTravel(Estate home, DateTimeOffset now) => travelled = (home.Id, now);
+
+    /// <summary>Forgets that it should start once the player gets somewhere.</summary>
+    public void ForgetTravel() => travelled = null;
+
+    /// <summary>Stops at once.</summary>
+    public void Stop(DateTimeOffset now) => Last?.Run.Stop(now);
+
+    /// <summary>Goes on with the work. Called every frame.</summary>
+    /// <param name="here">The home with a garden the player stands at and whether that's in its yard, or null.</param>
+    /// <param name="now">The time now.</param>
+    public void Tick((Estate Home, bool Outside)? here, DateTimeOffset now)
+    {
+        if (Working)
+        {
+            Work(now);
+            return;
+        }
+
+        if (here is not { } at)
+        {
+            visited = null;
+            return;
+        }
+
+        // The player pressed Travel and tend, and got here.
+        if (travelled is { } trip)
+        {
+            if (now - trip.At > TravelsAtMost)
+            {
+                travelled = null;
+            }
+            else if (trip.Home == at.Home.Id && !LifestreamTravel.Travelling)
+            {
+                visited = (at.Home.Id, at.Outside);
+                Start(at.Home, !at.Outside, now);
+                return;
+            }
+        }
+
+        // By itself once for each time the player comes here, so that Stop is the end of it.
+        if (visited != (at.Home.Id, at.Outside))
+        {
+            visited = (at.Home.Id, at.Outside);
+            if (plugin.Configuration.GardeningStarts == TendStart.InYard)
+            {
+                Start(at.Home, !at.Outside, now);
+            }
+        }
+    }
+
+    private void Work(DateTimeOffset now)
+    {
+        var (home, run) = Last!.Value;
+        if (!On)
+        {
+            run.Stop(now);
+        }
+
+        run.Tick(now);
+        if (run.End == TendEnd.None)
+        {
+            return;
+        }
+
+        plugin.Store.Save();
+        var alone = run.Items.Count(i => i.Stand == TendStand.LeftAlone);
+        Plugin.Log.Information($"[garden] {run.End}: {run.Items.Count(i => i.Stand == TendStand.Done)} of {run.Items.Count} done, {alone} left alone");
+        Ended?.Invoke(home, run);
+    }
+
+    /// <summary>Raised when the work ends, for whatever reason.</summary>
+    public event Action<Guid, TendRun>? Ended;
+
+    private static unsafe int InBags(uint item)
+    {
+        var inventory = Plugin.PlayerState.IsLoaded ? InventoryManager.Instance() : null;
+        return inventory == null ? 0 : inventory->GetInventoryItemCount(item) + inventory->GetInventoryItemCount(item, true);
+    }
+}

@@ -43,7 +43,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
     // The words about a page show when the mouse is over its name, and beside the title of a page without tabs.
     private static readonly (string Name, FontAwesomeIcon Icon, string About, string[] Tabs)[] Pages =
     [
-        ("Housing", FontAwesomeIcon.Home, "Your worlds, your characters and the lottery's schedule", ["Worlds", "Characters", "Schedule"]),
+        ("Housing", FontAwesomeIcon.Home, "Your worlds, your characters and the lottery's schedule", ["Worlds", "Characters", "Schedule", "Garden"]),
         ("Notifications", FontAwesomeIcon.Bell, "What EstateKeeper tells you about, and how", ["Lottery", "Homes", "Delivery"]),
         ("Homes", FontAwesomeIcon.Couch, "How projects count what you own", []),
         ("Shopping", FontAwesomeIcon.ShoppingCart, "What every shopping run starts with. A run's own plan can change some of it.", ["Purchasing", "Travel", "Retainers", "Pricing"]),
@@ -315,6 +315,14 @@ internal sealed partial class ConfigWindow : FoldingWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         var (name, _, about, labels) = Pages[(int)page];
+
+        // Its last tab is only there for players whose garden EstateKeeper can tend.
+        if (page == Page.Housing && !TendsGardens)
+        {
+            labels = labels[..GardenTab];
+            Tab = Math.Min(Tab, GardenTab - 1);
+        }
+
         about = page == Page.Appearance ? "Any home can have its own, from the picture button" : about;
         var fonts = plugin.Fonts;
         var (font, high, below, between) = room switch

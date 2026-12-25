@@ -74,9 +74,15 @@ internal sealed partial class MainWindow
         var page = GardenOf(home, now)!;
         var small = SmallPage;
         var plain = Theme.Display == DisplayOption.Minimal;
-        if (!page.Learning && !(small && plain))
+        var tending = TendingAt(home, page, now);
+        var way = TendWayOf(home, now);
+        if (tending is { } work && !(small && plain))
         {
-            DrawGardenCounts(page);
+            DrawTendWork(work.Run, work.Page);
+        }
+        else if (!page.Learning && !(small && plain))
+        {
+            DrawGardenCounts(home, page, small ? null : way);
         }
         else if (page.Learning)
         {
@@ -88,21 +94,30 @@ internal sealed partial class MainWindow
             return;
         }
 
+        // A small window has the button in a bar of its own at the foot.
+        var foot = small && (tending is not null || way is not null) ? TendFoot * ImGuiHelpers.GlobalScale : 0;
+        var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - foot;
         if (plain)
         {
-            DrawGardenRows(home, page);
+            DrawGardenRows(home, page, bottom, tending?.Page);
         }
         else
         {
-            DrawGardenBeds(home, page);
+            DrawGardenBeds(home, page, bottom, tending?.Page, now);
         }
 
+        if (foot > 0)
+        {
+            DrawTendFoot(home, way, tending);
+        }
+
+        DrawTendQuestion(TendQuestionHere);
         DrawBedPopups(home, page, now);
         DrawUndo();
     }
 
-    /// <summary>How many beds need something, as a bar and as numbers. Leaves the cursor under them.</summary>
-    private void DrawGardenCounts(GardenPage page)
+    /// <summary>How many beds need something, as a bar and as numbers, and the button that does it. Leaves the cursor under them.</summary>
+    private void DrawGardenCounts(Estate home, GardenPage page, TendWay? way)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
@@ -137,6 +152,17 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (way is not null)
+        {
+            using var low = new Widgets.Buttons(big ? 36 : 28);
+            var wide = TendButtonWidth(way) / scale;
+            var promise = big ? TendPlan.Promise(way.Steps) : string.Empty;
+            ImGui.SetCursorScreenPos(pen.At(width - wide, big ? top - 1 : top + ((letters - 28) / 2)));
+            DrawTendButton(home, way, "##tend-page", TendQuestionHere);
+            pen.Right(fonts.Note, width, top + 39, 18.9f, Theme.Muted, promise);
+            width -= Math.Max(wide, pen.Width(fonts.Note, promise)) + 24;
+        }
+
         var between = big ? 34f : 40f;
         var needs = cells.Select(c => Math.Max(pen.Width(number, Figure(c.Count)) + 8 + pen.Width(fonts.Strong, c.Name), big ? pen.Width(fonts.Note, c.Note) : 0)).ToList();
         between = cells.Count > 1 ? Math.Clamp((width - needs.Sum()) / (cells.Count - 1), 12, between) : between;
@@ -161,13 +187,12 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The patches and flowerpots, with what there is to do beside them, or under them where there's no room.</summary>
-    private void DrawGardenBeds(Estate home, GardenPage page)
+    private void DrawGardenBeds(Estate home, GardenPage page, float bottom, TendPage? tending, DateTimeOffset now)
     {
         const float Gap = 32;
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;
-        var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight();
         var patches = page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot);
         if (width < 740 || patches > 1)
         {
@@ -176,6 +201,13 @@ internal sealed partial class MainWindow
             {
                 DrawPlanters(home, page, width);
                 ImGui.Dummy(new Vector2(0, 16 * scale));
+                if (tending is not null)
+                {
+                    DrawTendList(tending, width);
+                    return;
+                }
+
+                DrawTendResult(home, page, width, now);
                 if (page.Learning)
                 {
                     DrawLearning(page, width);
@@ -213,6 +245,12 @@ internal sealed partial class MainWindow
 
         const float Foot = 42;
         ImGui.SetCursorScreenPos(at + new Vector2((left + Gap) * scale, 0));
+        if (tending is not null)
+        {
+            DrawScroll("##garden-tending", bottom, () => DrawTendList(tending, right), right * scale);
+            return;
+        }
+
         if (OpenBed(home, page) is { } open)
         {
             DrawScroll("##garden-bed", bottom, () => DrawBedAbout(home, page, open, right, (bottom - at.Y) / scale), right * scale);
@@ -226,7 +264,11 @@ internal sealed partial class MainWindow
         }
 
         var foot = WateringOf(page).Count > 0 ? Foot : 0;
-        DrawScroll("##garden-days", bottom - (foot * scale), () => DrawGardenDays(page, right, page.Days), right * scale);
+        DrawScroll("##garden-days", bottom - (foot * scale), () =>
+        {
+            DrawTendResult(home, page, right, now);
+            DrawGardenDays(page, right, page.Days);
+        }, right * scale);
         ImGui.SetCursorScreenPos(new Vector2(at.X + ((left + Gap) * scale), bottom - (foot * scale)));
         DrawGardenFoot(home, page, right);
     }

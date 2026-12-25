@@ -115,6 +115,20 @@ internal sealed partial class MainWindow
         if (WateringOf(page).Contains(spot))
         {
             ImGui.SetCursorScreenPos(pen.At(0, y));
+            if (GardenStanding() is { } here && here.Home.Id == home.Id && here.Outside != spot.Pot && plugin.Gardener is { On: true, Working: false })
+            {
+                var now = Widgets.PrimaryButton(spot.Pot ? "Water this flowerpot" : "Water this bed", icon: FontAwesomeIcon.Tint);
+#if TEST_COMMANDS
+                Qa.TestHook.Press("garden.water-bed", ref now);
+#endif
+                if (now)
+                {
+                    PressTend(home, new TendWay([new TendStep(spot.Planter, spot.Bed, TendJob.Water, spot.Bed.Growing)], null), TendQuestionHere);
+                }
+
+                ImGui.SameLine(0, 10 * scale);
+            }
+
             var watered = Widgets.IconTextButton(FontAwesomeIcon.Tint, "Mark as watered");
 #if TEST_COMMANDS
             Qa.TestHook.Press("garden.watered", ref watered);

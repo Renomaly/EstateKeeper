@@ -20,7 +20,8 @@ internal sealed partial class ConfigWindow
     /// <param name="Fold">The fold it's in, or null.</param>
     /// <param name="Row">The row's own label where that says too little away from its page.</param>
     /// <param name="Garden">Whether the row is only there for a player with a garden.</param>
-    private sealed record SearchEntry(string Label, Page Page, int Tab, string Words = "", string? Fold = null, string? Row = null, bool Garden = false);
+    /// <param name="Tends">Whether it's only there when EstateKeeper can tend that garden.</param>
+    private sealed record SearchEntry(string Label, Page Page, int Tab, string Words = "", string? Fold = null, string? Row = null, bool Garden = false, bool Tends = false);
 
     // Keep in step with the rows: the label, or the row's own, must match the row's exactly for the flash to find it.
     private static readonly SearchEntry[] SearchIndex =
@@ -32,6 +33,8 @@ internal sealed partial class ConfigWindow
         new("Characters", Page.Housing, 1, "account label service account alt forget remove eligibility"),
         new("Phases switch at", Page.Housing, 2, "schedule lottery cycle time daylight saving timezone"),
         new("Cycles shown", Page.Housing, 2, "schedule all dates cycles"),
+        new("Automatic gardening", Page.Housing, GardenTab, "garden tend water harvest fertilize automation gardening", Tends: true),
+        new("Start", Page.Housing, GardenTab, "automatic garden tend yard gardening", Tends: true),
         new("Entries", Page.Notifications, 0, "reminder entry period open close lottery"),
         new("Results", Page.Notifications, 0, "reminder results period"),
         new("Don't miss", Page.Notifications, 0, "unclaimed win uncollected refund forfeit"),
@@ -137,9 +140,9 @@ internal sealed partial class ConfigWindow
             return [];
         }
 
-        var gardens = HasGardens;
+        var (gardens, tends) = (HasGardens, TendsGardens);
         return SearchIndex
-            .Where(e => gardens || !e.Garden)
+            .Where(e => (gardens || !e.Garden) && (tends || !e.Tends))
             .Select(e => (Entry: e, Text: $"{e.Label} {Pages[(int)e.Page].Name} {TabName(e)} {e.Words}".ToLowerInvariant()))
             .Where(e => words.All(w => e.Text.Contains(w, StringComparison.Ordinal)))
             .OrderByDescending(e => e.Entry.Label.Contains(words[0], StringComparison.OrdinalIgnoreCase))

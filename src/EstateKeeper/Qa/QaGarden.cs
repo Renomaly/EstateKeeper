@@ -22,6 +22,9 @@ internal sealed class QaGarden(EstateBook estates)
     /// <summary>Gets where the player is taken to stand: in the first home's "yard", "inside" it, or "away". Null is where they are.</summary>
     public string? Standing { get; private set; }
 
+    /// <summary>Gets the pretend gardener that tends them.</summary>
+    public QaGardenHands Hands { get; } = new();
+
     /// <summary>Gets the home <see cref="Standing"/> is about.</summary>
     public Estate? First => Homes.FirstOrDefault();
 
@@ -39,7 +42,7 @@ internal sealed class QaGarden(EstateBook estates)
     {
         if (which is not ("mixed" or "fresh" or "large" or "none"))
         {
-            return "say mixed, fresh, large, none, stand or remind";
+            return "say mixed, fresh, large, none, stand, hinder or remind";
         }
 
         List<Estate> homes = [.. Homes];
@@ -147,6 +150,7 @@ internal sealed class QaGarden(EstateBook estates)
     public bool PutBack()
     {
         Standing = null;
+        Hands.Hinder(null);
         if (setAside is not { } before)
         {
             return false;
