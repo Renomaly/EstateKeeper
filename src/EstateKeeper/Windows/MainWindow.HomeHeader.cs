@@ -44,6 +44,12 @@ internal sealed partial class MainWindow
         /// <summary>Gets or sets the arrow after the name, by its middle.</summary>
         public (float X, float Y, float Size)? Arrow { get; set; }
 
+        /// <summary>Gets a value indicating whether a pencil after the name renames it.</summary>
+        public bool Renames { get; init; }
+
+        /// <summary>Gets or sets the pencil after the name: where its button starts, and how large it is.</summary>
+        public (float X, float Size)? Pencil { get; set; }
+
         /// <summary>Gets or sets the clock before a visit that's due, by its middle.</summary>
         public (float X, float Y, float Size)? Clock { get; set; }
 
@@ -102,7 +108,7 @@ internal sealed partial class MainWindow
         var narrow = shape.Width != WindowWidth.Wide;
         var tiny = shape.Width == WindowWidth.Smallest;
         var says = SaysOf(look, brief: narrow, now);
-        var head = new HomeHead();
+        var head = new HomeHead { Renames = homePage is { Home: null, Project: not null } };
         return look.Display == DisplayOption.Minimal ? LayOutHomeStrip(pen, head, says, width, narrow)
             : narrow ? LayOutSmallHome(pen, head, says, shape.Roomy, width, tiny)
             : LayOutWideHome(pen, head, says, shape.Roomy, width);
@@ -112,7 +118,9 @@ internal sealed partial class MainWindow
     private static float AddName(Lettering pen, HomeHead head, IFontHandle font, IReadOnlyList<string> names, float x, float top, float line, float room, (float Gap, float Size) arrow, bool opens, Vector4? ink = null)
     {
         var after = opens ? arrow.Gap + arrow.Size : 0;
-        var shown = pen.Fit(font, names, Math.Max(60, room - after));
+        var pencil = MathF.Round(line * 0.36f);
+        var beside = head.Renames ? pencil + 18 : 0;
+        var shown = pen.Fit(font, names, Math.Max(60, room - after - beside));
         head.Runs.Add(new Run(font, x, top + pen.Foot(font, line), shown, ink));
         var end = x + pen.Width(font, shown);
         if (opens)
@@ -122,7 +130,12 @@ internal sealed partial class MainWindow
 
         head.Name = (x, top, end + after - x, line);
         head.Whole = shown == names[0] ? null : names[0];
-        return end + after;
+        if (head.Renames)
+        {
+            head.Pencil = (end + after + 4, pencil);
+        }
+
+        return end + after + beside;
     }
 
     private static float AddWords(Lettering pen, HomeHead head, IFontHandle font, string words, float x, float top, float line, Vector4? ink = null)
@@ -330,6 +343,11 @@ internal sealed partial class MainWindow
             }
 
             DrawSideMenu(pen.At(x - 6, top + height + 5));
+        }
+
+        if (head.Pencil is { } pencil && homePage.Project is { } named)
+        {
+            DrawPencil(pen, named, pencil.X, top, height, pencil.Size, flat ? Theme.Pale : ink, pen.At(x - 6, top + height + 5));
         }
 
         if (head.Button is not { } button)

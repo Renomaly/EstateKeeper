@@ -18,7 +18,6 @@ internal sealed partial class MainWindow
     private static readonly Guid UnsortedProject = Guid.Empty;
     private readonly FileDialogManager fileDialog = new();
     private string newProjectName = string.Empty;
-    private string renameProject = string.Empty;
 
     /// <summary>
     /// The projects that count towards a goal of the Plan page, with how far each is and what it still costs (Renomaly,
