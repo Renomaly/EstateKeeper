@@ -92,6 +92,84 @@ public class PlacedFurnishingsTests
         Assert.True(gate.Accept(stocks, "estate:x:placed", empty, t + PlaceReadGate.EmptyFor));
     }
 
+    private const string Placed = "estate:x:placed";
+
+    private static List<FurnishingStock> Remembered(Dictionary<uint, int> items) =>
+        [new() { Key = Placed, Place = StockPlace.PlacedIndoors, EstateId = Guid.NewGuid(), Items = items }];
+
+    [Fact]
+    public void AVisitWithoutOpeningTheFurnishingListForgetsNothing()
+    {
+        var stocks = Remembered(new() { [5] = 297, [8831] = 14 });
+        var gate = new PlaceReadGate();
+        gate.At(Guid.NewGuid(), Now);
+
+        // The list stays empty the whole visit, though the walls on partitions can be read.
+        for (var t = 10; t < 3600; t += 5)
+        {
+            Assert.False(gate.AcceptList(stocks, Placed, new Dictionary<uint, int> { [8831] = 14 }, listed: false, Now.AddSeconds(t)));
+            Assert.False(gate.AcceptList(stocks, Placed, new Dictionary<uint, int>(), listed: false, Now.AddSeconds(t)));
+        }
+
+        Assert.True(gate.WaitsForList(stocks, Placed));
+    }
+
+    [Fact]
+    public void OnceTheListIsOpenWhatWasTakenAwayGoes()
+    {
+        var stocks = Remembered(new() { [5] = 3, [6] = 1 });
+        var gate = new PlaceReadGate();
+        gate.At(Guid.NewGuid(), Now);
+        var t = Now + PlaceReadGate.Settle;
+
+        // The list arrives in parts: the first one doesn't count yet.
+        Assert.False(gate.AcceptList(stocks, Placed, new Dictionary<uint, int> { [5] = 1 }, listed: true, t));
+        Assert.True(gate.AcceptList(stocks, Placed, new Dictionary<uint, int> { [5] = 3, [6] = 1 }, listed: true, t.AddSeconds(5)));
+        Assert.False(gate.WaitsForList(stocks, Placed));
+
+        // From then on a piece that's picked up goes at once, and the last one after a while.
+        Assert.True(gate.AcceptList(stocks, Placed, new Dictionary<uint, int> { [5] = 3 }, listed: true, t.AddSeconds(10)));
+        Assert.False(gate.AcceptList(stocks, Placed, new Dictionary<uint, int>(), listed: false, t.AddSeconds(15)));
+        Assert.True(gate.AcceptList(stocks, Placed, new Dictionary<uint, int>(), listed: false, t.AddSeconds(15) + PlaceReadGate.EmptyFor));
+    }
+
+    [Fact]
+    public void APieceTakenAwayBetweenVisitsGoesOnceTheListKeepsSayingSo()
+    {
+        var stocks = Remembered(new() { [5] = 3, [6] = 1 });
+        var gate = new PlaceReadGate();
+        gate.At(Guid.NewGuid(), Now);
+        var t = Now + PlaceReadGate.Settle;
+        var fewer = new Dictionary<uint, int> { [5] = 3 };
+
+        Assert.False(gate.AcceptList(stocks, Placed, fewer, listed: true, t));
+        Assert.True(gate.AcceptList(stocks, Placed, fewer, listed: true, t.AddSeconds(5)));
+    }
+
+    [Fact]
+    public void ANewVisitWaitsForTheListAgain()
+    {
+        var stocks = Remembered(new() { [5] = 2 });
+        var home = Guid.NewGuid();
+        var gate = new PlaceReadGate();
+        gate.At(home, Now);
+        Assert.True(gate.AcceptList(stocks, Placed, new Dictionary<uint, int> { [5] = 2 }, listed: true, Now.AddSeconds(10)));
+
+        gate.At(null, Now.AddMinutes(1));
+        gate.At(home, Now.AddMinutes(2));
+        Assert.True(gate.WaitsForList(stocks, Placed));
+        Assert.False(gate.AcceptList(stocks, Placed, new Dictionary<uint, int>(), listed: false, Now.AddMinutes(3)));
+        Assert.False(gate.AcceptList(stocks, Placed, new Dictionary<uint, int>(), listed: false, Now.AddMinutes(5)));
+    }
+
+    [Fact]
+    public void AHomeSeenForTheFirstTimeIsRememberedAtOnce()
+    {
+        var gate = new PlaceReadGate();
+        gate.At(Guid.NewGuid(), Now);
+        Assert.True(gate.AcceptList([], Placed, new Dictionary<uint, int> { [5] = 2 }, listed: true, Now + PlaceReadGate.Settle));
+    }
+
     [Fact]
     public void LeavingAndComingBackSettlesAgain()
     {
