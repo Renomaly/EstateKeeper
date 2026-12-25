@@ -104,9 +104,11 @@ internal sealed partial class MainWindow
         var next = MiniPicks.NextStop([.. stops.Select(s => (s.Kind == StopKind.Retainers, s.Kind == StopKind.World ? s.Name : null))], view.Current, view.Home);
         if (next < 0)
         {
+            // The planner leaves out what it has no listing for, so the lines themselves say why.
+            var wanted = ticked.SelectMany(s => s.Items.Where(i => !LeftOutOf(s.Project, i.ItemId) && PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0)).ToList();
             var words = !ticked.Exists(s => s.Items.Exists(i => PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0)) ? $"Nothing left to buy{(ticked.Count == 1 ? $" for {ticked[0].Name}" : string.Empty)}"
-                : !ticked.Exists(s => s.Items.Exists(i => !LeftOutOf(s.Project, i.ItemId) && PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0)) ? "Nothing is ticked to buy"
-                : view.Route?.Gaps is { Count: > 0 } gaps && gaps.All(g => g.OnlyLargerStacks) ? "For sale only in bigger stacks"
+                : wanted.Count == 0 ? "Nothing is ticked to buy"
+                : wanted.TrueForAll(i => plugin.Plans.Line(i).Unresolved?.Reason == UnresolvedReason.OnlyLargerStacks) ? "For sale only in bigger stacks"
                 : view.PricesFrom is null ? "Waiting for prices"
                 : "None of it is for sale now";
             return [MiniLink(words, "shopping", () => OpenPage(MainTab.Shopping), quiet: true)];

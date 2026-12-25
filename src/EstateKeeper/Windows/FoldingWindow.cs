@@ -25,6 +25,11 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
 
     private readonly FoldedPlace place = new();
 
+    /// <summary>Gets or sets where the bars were put in their windows, for the next session, and what saves it.</summary>
+    internal static (Dictionary<string, Vector2> Bars, Action Save) Settings { get; set; } = ([], () => { });
+
+    private string SettingsKey => GetType().Name;
+
     // The way from the window to its bar or back, where both are, and what of the last frame was only the window itself.
     private readonly FoldMotion motion = new();
     private (Vector2 At, Vector2 Size) whole;
@@ -278,17 +283,26 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
         {
             whole = (at, size);
             small = (place.Fold(whole, (BarAt(bar), bar), Screen), bar);
+
+            // From the right, as a window can come up wider or narrower.
+            var put = new Vector2(at.X + size.X - small.At.X, small.At.Y - at.Y) / ImGuiHelpers.GlobalScale;
+            if (!Settings.Bars.TryGetValue(SettingsKey, out var before) || Vector2.Distance(before, put) >= 1)
+            {
+                Settings.Bars[SettingsKey] = put;
+                Settings.Save();
+            }
         }
         else if (!toBar && (Folded || lost))
         {
             small = (at, bar);
             size = WholeSize;
 
-            // Where the bar stands in the window isn't known after the plugin was loaded again: in its corner, as always.
+            // After the plugin was loaded again, where the bar was put in the window is in the settings, else it's its corner.
             if (onlyBar || lost)
             {
                 onlyBar = false;
-                place.Belongs(new Vector2(size.X - bar.X, 0));
+                var put = Settings.Bars.TryGetValue(SettingsKey, out var saved) ? saved * ImGuiHelpers.GlobalScale : new Vector2(bar.X, 0);
+                place.Belongs(new Vector2(size.X - put.X, put.Y));
             }
 
             whole = (place.Open(at, size, Screen), size);

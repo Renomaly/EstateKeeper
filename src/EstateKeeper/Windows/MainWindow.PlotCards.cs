@@ -63,6 +63,10 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var (side, sort) = (shape.Left, plugin.Store.Data.PlotFilter.Sort);
         List<Opportunity> shown = [.. list.Rows.Select(r => r.Offer!)];
+
+        // The details can be closed elsewhere too, such as with their own Close.
+        var kept = keptCard ?? (openPlot is null && cardsOpen is not null ? seenCard : null);
+        (keptCard, seenCard, cardsOpen) = (null, null, openPlot);
         ImGuiHelpers.ScaledDummy(5f);
         ImGui.Indent(side * scale);
 
@@ -121,8 +125,20 @@ internal sealed partial class MainWindow
         {
             var tall = TallOf(row);
             var x = ImGui.GetCursorPosX();
-            KeepCard(row, (CardBody + tall + 12 + CardFoot) * scale);
+            var high = (CardBody + tall + 12 + CardFoot) * scale;
+            if (kept is { } stays && row.Any(o => stays.Plot.Is(PlotSpot.Of(o.Plot))))
+            {
+                KeepCard(stays.Down, high);
+            }
+
             var down = ImGui.GetCursorScreenPos().Y - ImGui.GetWindowPos().Y;
+            if (down > -high / 2 && down < ImGui.GetWindowHeight() - (high / 2))
+            {
+                // The open one while it can be seen, else the first that can.
+                var open = Array.Find(row, o => openPlot is { } plot && plot.Is(PlotSpot.Of(o.Plot)));
+                seenCard = open is not null || seenCard is null ? (PlotSpot.Of((open ?? row[0]).Plot), down) : seenCard;
+            }
+
             var before = openPlot;
             for (var i = 0; i < row.Length; i++)
             {
@@ -131,7 +147,7 @@ internal sealed partial class MainWindow
                     ImGui.SameLine(x + ((width + spacing) * i));
                 }
 
-                DrawOpportunityCard(row[i], CardOf(row[i], sort, half, now).Words, now, width, (CardBody + tall + 12 + CardFoot) * scale, half, tall);
+                DrawOpportunityCard(row[i], CardOf(row[i], sort, half, now).Words, now, width, high, half, tall);
             }
 
             if (openPlot != before && (openPlot ?? before) is { } moved)
@@ -180,17 +196,16 @@ internal sealed partial class MainWindow
     // them, and this one stays where the player looks.
     private (PlotSpot Plot, float Down)? keptCard;
 
-    /// <summary>Scrolls the cards so that the one whose details were opened or closed stands as far down as it did.</summary>
-    /// <param name="tall">How tall its row is, in pixels.</param>
-    private void KeepCard(IEnumerable<Opportunity> row, float tall)
-    {
-        if (keptCard is not { } kept || !row.Any(o => kept.Plot.Is(PlotSpot.Of(o.Plot))))
-        {
-            return;
-        }
+    // The card that stays when the details close in another way, and the plot whose details were open, both as last drawn.
+    private (PlotSpot Plot, float Down)? seenCard;
+    private PlotSpot? cardsOpen;
 
-        keptCard = null;
-        var down = Math.Clamp(kept.Down, 0, Math.Max(0, ImGui.GetWindowHeight() - tall));
+    /// <summary>Scrolls the cards so that the row that's drawn next stands as far down as a card of it did.</summary>
+    /// <param name="was">How far down that was, in pixels.</param>
+    /// <param name="tall">How tall the row is, in pixels.</param>
+    private static void KeepCard(float was, float tall)
+    {
+        var down = Math.Clamp(was, 0, Math.Max(0, ImGui.GetWindowHeight() - tall));
         ImGui.SetScrollY(Math.Max(0, ImGui.GetCursorPosY() - down));
     }
 

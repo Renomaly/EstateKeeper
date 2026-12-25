@@ -273,6 +273,7 @@ internal sealed partial class MainWindow
                 if (listed != plotsShown)
                 {
                     plotsShown = listed;
+                    (keptCard, seenCard, cardsOpen) = (null, null, null);
                     ImGui.SetScrollY(0);
                 }
 

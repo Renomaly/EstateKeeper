@@ -110,6 +110,7 @@ public sealed class Plugin : IDisposable
         loadedAtTicks = Environment.TickCount64;
         codeWarmup = new CodeWarmup();
         ThemedWindow.Ready = codeWarmup.WindowsReady;
+        FoldingWindow.Settings = (Configuration.BarPlaces, SaveConfiguration);
 
         // Both are made a few lines below; these run only later, once they are.
         notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));
@@ -997,6 +998,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Opens Settings on the Appearance page.</summary>
     internal void OpenAppearance() => configWindow.OpenAppearance();
+
+    /// <summary>Opens Settings on one of the tabs with what EstateKeeper tells the player: Lottery or Homes.</summary>
+    internal void OpenNotificationSettings(int tab) => configWindow.OpenNotifications(tab);
 
     /// <summary>Opens Settings › Help and about › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => configWindow.OpenPredictionsHelp();
