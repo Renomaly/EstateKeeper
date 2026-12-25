@@ -189,6 +189,39 @@ public class TendingTests
     }
 
     [Fact]
+    public void AWholePatchIsWateredExceptCropsWithMoreThanADayLeft()
+    {
+        // Onions wilt a day after watering, Curiel Root and Krakka Root after two.
+        var garden = new Garden();
+        var beds = garden.Planter(PlanterKind.Deluxe, 1).Beds;
+        beds.ForEach(b => b.Clear(Now));
+        Grow(beds[0], ThavnairianOnion, 50, 20);
+        Grow(beds[1], CurielRoot, 30, 23.9);
+        Grow(beds[2], CurielRoot, 30, 24);
+        Grow(beds[3], ThavnairianOnion, 50, 2);
+
+        // Ready in five hours: watered with its patch all the same.
+        Grow(beds[4], CurielRoot, 115, 30);
+        Grow(beds[5], CurielRoot, 115, 10);
+        Assert.Equal("W1 W3 W4 W5", Order(TendPlan.For(garden, false, All, 0, Now)));
+
+        // Alone in a patch it's no reason to water, and neither is it for the patch beside it.
+        beds[0].Clear(Now);
+        beds[2].Clear(Now);
+        beds[3].Clear(Now);
+        Grow(garden.Planter(PlanterKind.Round, 2).Beds[0], ThavnairianOnion, 50, 20);
+        Assert.Equal(2, Assert.Single(TendPlan.For(garden, false, All, 0, Now)).Planter.Number);
+
+        // Nobody knows when it was last watered: it may wilt any time.
+        beds[0].See(BedLook.Well, Crops.Find(CurielRoot), Now.AddHours(-2));
+        Assert.Contains(TendPlan.For(garden, false, All, 0, Now), s => s.Planter.Number == 1 && s.Bed.Number == 1);
+
+        // A bed that's to be left alone stays dry.
+        beds[4].Rule = TendRule.LeaveAlone;
+        Assert.DoesNotContain(TendPlan.For(garden, false, All, 0, Now), s => s.Bed == beds[4]);
+    }
+
+    [Fact]
     public void ACropThatShouldBeDeadIsLookedAtAndOneSeenDeadIsLeft()
     {
         var garden = new Garden();

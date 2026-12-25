@@ -39,7 +39,7 @@ internal sealed partial class ConfigWindow
         var changed = SwitchRow("Automatic gardening", "Tend the garden walks to your beds and does the work. Square Enix doesn't allow automation and can suspend an account for it.", on, v => Config.AutomaticGardening = v, note: on ? "does the work when you're in the yard" : "off: EstateKeeper only keeps track and reminds you");
         if (on)
         {
-            changed |= SwitchRow("Water", "Waters every crop that would wilt before it's ready.", Config.GardeningWaters, v => Config.GardeningWaters = v, note: "every crop that would wilt before it's ready");
+            changed |= SwitchRow("Water", "Waters the whole patch when a crop in it needs water. Crops with more than 24 hours left are skipped.", Config.GardeningWaters, v => Config.GardeningWaters = v, note: "the whole patch, except crops with over 24 hours left");
             changed |= SwitchRow("Harvest", "Harvests every crop that's ready, while your bags have room.", Config.GardeningHarvests, v => Config.GardeningHarvests = v, note: "every crop that's ready");
             changed |= SwitchRow("Plant", "Plants beds that are free, with seeds and soil from your bags. Choose the crop on a home's Garden page. It never removes a crop.", Config.GardeningPlants, v => Config.GardeningPlants = v, note: "free beds, with the crop you chose");
             var meal = plugin.Crops.Name(Core.Gardening.TendPlan.Fertilizer);

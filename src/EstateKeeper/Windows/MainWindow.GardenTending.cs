@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        Question.Tell("It walks to your beds, waters what would wilt, harvests what's ready and plants the free beds you chose a crop for.");
+        Question.Tell("It walks to your beds, waters the patches that need it, harvests what's ready and plants the free beds you chose a crop for.");
         ImGuiHelpers.ScaledDummy(2f);
         Question.Tell("Square Enix doesn't allow automation and can suspend an account for it. You can turn this off at any time in Settings, Housing, Garden.");
         if (Question.Answers(("Only keep track", Answer.Plain), (TendPage.Press, Answer.Next)) is not { } answer)

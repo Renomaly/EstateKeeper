@@ -98,6 +98,11 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
             bed.PlantedAt is { } planted && ready is { } end && end > planted ? (float)Math.Clamp((now - planted) / (end - planted), 0, 1) : null);
     }
 
+    /// <summary>
+    /// The earliest the crop in a bed can start to wilt, also when it's ready before that. Null when nothing in it can wilt.
+    /// </summary>
+    public static DateTimeOffset? DryAt(Bed bed) => bed.Look is BedLook.Unseen or BedLook.Empty or BedLook.Dead or BedLook.Ready ? null : Wilt(bed).From;
+
     /// <summary>The earliest and the latest the crop starts to wilt. They're the same when its last watering is known.</summary>
     private static (DateTimeOffset? From, DateTimeOffset? By) Wilt(Bed bed)
     {

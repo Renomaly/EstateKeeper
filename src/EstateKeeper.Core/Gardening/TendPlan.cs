@@ -30,7 +30,7 @@ public enum TendJob
 }
 
 /// <summary>What the player lets EstateKeeper do in the garden.</summary>
-/// <param name="Water">Water every crop that would wilt before it's ready.</param>
+/// <param name="Water">Water the whole patch, except crops with more than <see cref="TendPlan.WatersAlong"/> left.</param>
 /// <param name="Harvest">Harvest every crop that's ready.</param>
 /// <param name="Plant">Plant the crop they chose in free beds, with what's in their bags.</param>
 /// <param name="Fertilize">Fertilize with what's in the player's bags.</param>
@@ -57,6 +57,12 @@ public static class TendPlan
     /// <summary>The fertilizer it uses, as an item: Fish Meal.</summary>
     public const uint Fertilizer = 7767;
 
+    /// <summary>
+    /// How soon a crop has to wilt to be watered with its patch: "When watering, water the entire patch unless there's more
+    /// than 24 hours left on the timer of the plant" (Renomaly, 2026-12-26).
+    /// </summary>
+    public static readonly TimeSpan WatersAlong = TimeSpan.FromHours(24);
+
     // A crop that was watered a moment ago isn't watered again.
     private static readonly TimeSpan JustWatered = TimeSpan.FromHours(1);
 
@@ -78,11 +84,14 @@ public static class TendPlan
             .SelectMany(p => p.Beds.Select(b => (Planter: p, Bed: b, Reading: BedReading.Of(b, now))))
             .ToList();
 
+        // A patch that's watered is watered whole, with the crops that would be ready before they wilt.
+        var watered = beds.Where(b => Allowed(b, TendJob.Water) && Thirsty(b.Bed, b.Reading, now)).Select(b => b.Planter).ToHashSet();
+
         // What wilts first, by when it dies. The rest patch by patch, to walk less.
         List<TendStep> steps =
         [
             .. beds
-                .Where(b => Allowed(b, TendJob.Water) && Thirsty(b.Bed, b.Reading, now))
+                .Where(b => Allowed(b, TendJob.Water) && (Thirsty(b.Bed, b.Reading, now) || (watered.Contains(b.Planter) && Along(b.Bed, b.Reading, now))))
                 .OrderBy(b => b.Reading.State switch { BedState.Wilting => 0, BedState.WaterSoon => 1, BedState.Growing => 2, _ => 3 })
                 .ThenBy(b => b.Reading.State == BedState.Wilting ? b.Reading.DiesAt ?? DateTimeOffset.MinValue : DateTimeOffset.MaxValue)
                 .ThenBy(b => (b.Planter.Number, b.Bed.Number))
@@ -126,7 +135,7 @@ public static class TendPlan
         static TendStep Step((Planter Planter, Bed Bed, BedReading Reading) at, TendJob job) => new(at.Planter, at.Bed, job, at.Bed.Growing);
     }
 
-    /// <summary>Whether something needs doing now. Crops that wilt tomorrow are watered on the way, but are no reason to start.</summary>
+    /// <summary>Whether something needs doing now. Crops that wilt within a day are watered along, but are no reason to start.</summary>
     /// <param name="steps">What there is to do.</param>
     /// <param name="now">The time now.</param>
     public static bool Due(IReadOnlyList<TendStep> steps, DateTimeOffset now)
@@ -145,12 +154,16 @@ public static class TendPlan
         static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", _ => "fertilizes" };
     }
 
-    // It would wilt before it's ready. One that should be dead by now may have been watered by someone else, so it's looked at.
+    // One that should be dead by now may have been watered by someone else, so it's looked at.
     private static bool Thirsty(Bed bed, BedReading reading, DateTimeOffset now) => reading.State switch
     {
         BedState.Wilting or BedState.WaterSoon => true,
-        BedState.Growing => reading.WaterBy is not null && !(now - bed.WateredAt < JustWatered),
+        BedState.Growing => reading.WaterBy is not null && Along(bed, reading, now),
         BedState.Dead => !reading.Seen,
         _ => false,
     };
+
+    // It can wilt within a day, whether or not it's ready before that.
+    private static bool Along(Bed bed, BedReading reading, DateTimeOffset now) =>
+        reading.State == BedState.Growing && BedReading.DryAt(bed) - now <= WatersAlong && !(now - bed.WateredAt < JustWatered);
 }
