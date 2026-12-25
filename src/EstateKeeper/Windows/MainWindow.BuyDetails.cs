@@ -63,6 +63,12 @@ internal sealed partial class MainWindow
         }
 
 #endif
+        // The row shows how many are left to buy, so what the player has already is said here.
+        if (plugin.Plans.Line(item).Availability is { Counted: > 0 } have)
+        {
+            y = part.Note(y - 1, have.Missing > 0 ? $"You have {Figure(have.Counted)}, so {Figure(have.Missing)} to buy." : "You have them all.") + 5;
+        }
+
         if (market?.CanBeHq == true)
         {
             Field("Quality");

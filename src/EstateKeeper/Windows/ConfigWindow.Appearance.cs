@@ -69,17 +69,10 @@ internal sealed partial class ConfigWindow
             note: "can't be moved by accident");
         changed |= SwitchRow(
             "Click through",
-            "Clicks pass through EstateKeeper's window and the shopping run's to the game. Turn it off here when you want to use them again.",
+            "Clicks pass through EstateKeeper's window and the shopping run's to the game. Turn it off here when you want to use them again.\n\nSettings itself always takes clicks. Open it any time with /estate config.",
             Config.WindowsClickThrough,
             v => Config.WindowsClickThrough = v,
-            note: "clicks reach the game");
-        if (Config.WindowsClickThrough)
-        {
-            // Only the main and shopping run windows let clicks through. Settings always takes them.
-            Note("Click through is on. Settings itself always takes clicks; open it any time with /estate config.", Theme.Attention);
-            ImGuiHelpers.ScaledDummy(2f);
-        }
-
+            note: Config.WindowsClickThrough ? "on, /estate config opens Settings" : "clicks reach the game");
         changed |= SolidRow("Background", "How solid EstateKeeper's window and the shopping run's are. Lower it to see the game through them.", Config.WindowOpacity, v => Config.WindowOpacity = v);
         changed |= DrawMiniWindow();
 

@@ -79,6 +79,36 @@ public class DemolitionTests
         Assert.Equal(DemolitionState.NoMembers, book.Status(house, Now.AddMinutes(11)).State);
     }
 
+    // What is saved is read again at the next start, and the finder came back as a member then (DalamudQA on PR 128).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACompanyHouseEverybodyLeftStaysWithoutMembersAfterAStart(bool listedBefore)
+    {
+        var house = new Estate { Kind = EstateKind.FreeCompanyHouse, OwnerCharacterId = 1, World = "Adamantoise", District = Fc.District, Ward = Fc.Ward, Plot = Fc.Plot, AddedAt = Now, LastVisitAt = Now };
+        List<Estate> saved = [house];
+        var book = new EstateBook(saved);
+        Assert.Equal([1UL], house.Members);
+        if (listedBefore)
+        {
+            book.Reconcile(1, [Listed(EstateKind.FreeCompanyHouse, Fc)], Now);
+        }
+
+        for (var i = 1; i <= EstateBook.MissesBeforeGone; i++)
+        {
+            book.Reconcile(1, [None(EstateKind.FreeCompanyHouse)], Now.AddMinutes(2 * i));
+        }
+
+        Assert.Empty(house.Members);
+        var next = new EstateBook(saved);
+        Assert.Empty(house.Members);
+        Assert.Equal(DemolitionState.NoMembers, next.Status(house, Now.AddDays(1)).State);
+
+        // Back in the company, the game lists it again.
+        next.Reconcile(1, [Listed(EstateKind.FreeCompanyHouse, Fc)], Now.AddDays(1));
+        Assert.Equal([1UL], house.Members);
+    }
+
     [Fact]
     public void JoiningAnotherCompanyWithAHouseEndsMembershipAtOnce()
     {

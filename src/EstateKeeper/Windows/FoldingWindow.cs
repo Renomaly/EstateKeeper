@@ -156,6 +156,7 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
         else if (Placed)
         {
             ImGui.SetNextWindowPos(whole.At);
+            ImGui.SetNextWindowSize(whole.Size);
             if (Folded)
             {
                 SizeConstraints = limits;
@@ -164,6 +165,10 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
 
         turned |= Placed;
         (Folded, lost) = (motion.Small, false);
+
+        // Dalamud fades a closed window out in a window of the same name, as large as it was. For a bar that would become the
+        // size ImGui keeps, and the window would open again as small as it can be (DalamudQA on PR 128).
+        DisableFadeInFadeOut = Folded;
         if (Folded)
         {
             SizeConstraints = new WindowSizeConstraints { MinimumSize = bar, MaximumSize = bar };

@@ -56,7 +56,7 @@ public sealed record PlotReading(StatusText Status, StatusText? Doubt, PlotActio
         (PlotAvailabilityStatus.TakingEntries, _) => null,
         (PlotAvailabilityStatus.InDraw, { Count.Reported: not null }) => plot.Phase == LottoPhase.Results ? null
             : Outdated(Tone.Plain, "Nobody has opened its placard since entries closed, so more may have come in."),
-        _ => new("Check placard to confirm", Tone.Plain, "Nobody has seen how it stands now. Its placard says so.", "Check its placard"),
+        _ => new("Check placard to confirm", Tone.Plain, "Nobody has checked how it stands now. Its placard says so.", "Check its placard"),
     };
 
     // It's only something to look at while it can still change where the player enters.

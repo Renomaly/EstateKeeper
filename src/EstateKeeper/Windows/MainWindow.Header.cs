@@ -324,8 +324,8 @@ internal sealed partial class MainWindow
         {
             if (!words.Counts)
             {
-                var (font, high) = narrow ? (fonts.Heading, 26.4f) : (fonts.Number, 40.8f);
-                Add(font, x, (narrow ? 58 : 66) + pen.Foot(font, high), pen.Fit(font, $"{words.Title} {words.Line}", room));
+                var (font, high) = narrow ? (fonts.Heading, 26.4f) : (fonts.Hero, 31.4f);
+                Add(font, x, (narrow ? 58 : 71) + pen.Foot(font, high), pen.Fit(font, $"{words.Title} {words.Line}", room));
                 return runs;
             }
 

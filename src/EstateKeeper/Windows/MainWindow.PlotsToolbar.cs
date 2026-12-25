@@ -133,7 +133,7 @@ internal sealed partial class MainWindow
         List<string?> counts = [.. cycles.Select(Count), Figure(plugin.Store.Watchlist.All.Count)];
         string[] tips =
         [
-            results ? "The plots being drawn now" : "Plots taking entries now, plots expected to that nobody has seen yet, and unconfirmed plots that may still be open",
+            results ? "The plots being drawn now" : "Plots taking entries now, plots expected to that nobody has checked yet, and unconfirmed plots that may still be open",
             results ? "Plots that join the lottery when entries open again" : "Plots you can only enter when entries open again",
             "Every listed plot, including ones not open to buy",
             "The plots with a star, also while they aren't for sale",

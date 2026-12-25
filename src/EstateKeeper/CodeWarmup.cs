@@ -37,6 +37,9 @@ internal sealed class CodeWarmup : IDisposable
         thread = Start(Run, ThreadPriority.Lowest);
     }
 
+    /// <summary>Gets a value indicating whether the code is compiled, or won't be.</summary>
+    public bool Done => ready;
+
     /// <summary>Asks whether a window that is open can be drawn now. Until it can, the code is compiled without waiting.</summary>
     public bool WindowsReady()
     {
@@ -135,9 +138,9 @@ internal sealed class CodeWarmup : IDisposable
     {
         var core = typeof(Core.Planning.Opportunities).Assembly;
         return CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "EstateKeeper.Windows")
-            .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" ? 0 : 1)
+            .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" or "SetupWindow" ? 0 : 1)
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look"))
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core").Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector")))
-            .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore)]);
+            .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore), typeof(DeadlineNotifier)]);
     }
 }

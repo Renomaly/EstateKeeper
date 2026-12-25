@@ -168,7 +168,8 @@ public sealed record PlotStatus(
 
     /// <summary>
     /// Gets what is known about a plot that isn't in this lottery, in one line, such as "61 previous entries · May have been
-    /// claimed" (Renomaly's words, 2026-12-24).
+    /// claimed" (Renomaly's words, 2026-12-24). It speaks of the placard, because the plot itself may have been seen on the
+    /// ward's list hours ago.
     /// </summary>
     public string Brief => Reason switch
     {
@@ -176,8 +177,8 @@ public sealed record PlotStatus(
         AvailabilityReason.NoEntriesLastDraw => "No previous entries · Likely taking entries again",
         AvailabilityReason.StillForSale => "Not claimed after the last lottery · Likely taking entries again",
         AvailabilityReason.ProbablyWon when LastEntries is { } n => $"{n.ToString("N0", CultureInfo.InvariantCulture)} previous {(n == 1 ? "entry" : "entries")} · May have been claimed",
-        AvailabilityReason.DrawUnscanned => "Not seen in this lottery · May have been claimed",
-        _ => "Not seen since the last lottery · May have been claimed",
+        AvailabilityReason.DrawUnscanned => "Placard not checked in this lottery · May have been claimed",
+        _ => "Placard not checked since the last lottery · May have been claimed",
     };
 }
 

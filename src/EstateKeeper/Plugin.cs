@@ -937,6 +937,9 @@ public sealed class Plugin : IDisposable
         else
         {
             OpenMainUi();
+
+            // Run again from Settings, it isn't covered either (DalamudQA on PR 128).
+            setup.StayInFront();
         }
     }
 
@@ -1599,7 +1602,15 @@ public sealed class Plugin : IDisposable
             SeedWatchedWorlds();
         }),
         new("setup", 0, _ => OfferSetup()),
-        new("notifier", 3, WhenLoggedIn(notifier.Tick)),
+
+        // Its first check took 111 ms while its code was being compiled (DalamudQA on PR 128), and it can wait for that.
+        new("notifier", 3, WhenLoggedIn(now =>
+        {
+            if (codeWarmup.Done)
+            {
+                notifier.Tick(now);
+            }
+        })),
         new("price drops", 8, WhenLoggedIn(now => priceDrops.Tick(now, notifier.SummaryPending, notifier.Present))),
         new("quiet hours", 9, WhenLoggedIn(quiet.Tick)),
         new("live plots", 1, now => live.Tick(now, mainWindow.IsOpen)),

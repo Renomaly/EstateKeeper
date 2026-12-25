@@ -154,6 +154,9 @@ public sealed record BuyRow
     /// <summary>Gets what all pieces there are to buy cost in gil, with tax, also those this trip leaves out.</summary>
     public long Whole { get; init; }
 
+    /// <summary>Gets how many of those pieces have no price, so <see cref="Whole"/> leaves them out.</summary>
+    public int WholeUnpriced { get; init; }
+
     /// <summary>Gets where it's bought.</summary>
     public BuyPlace Place { get; init; }
 

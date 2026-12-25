@@ -170,8 +170,8 @@ public partial class OutlookTests
     [InlineData(AvailabilityReason.UnavailableEnded, null, "Last lottery", "Unavailable", "Likely taking entries now", "Unavailable in the last lottery · Likely taking entries now")]
     [InlineData(AvailabilityReason.ProbablyWon, 61, "Previous entries", "61", "May have been claimed", "61 previous entries · May have been claimed")]
     [InlineData(AvailabilityReason.ProbablyWon, 1, "Previous entries", "1", "May have been claimed", "1 previous entry · May have been claimed")]
-    [InlineData(AvailabilityReason.DrawUnscanned, null, "This lottery", "Not seen", "May have been claimed", "Not seen in this lottery · May have been claimed")]
-    [InlineData(AvailabilityReason.NoRecentScan, null, "Last lottery", "Not seen", "May have been claimed", "Not seen since the last lottery · May have been claimed")]
+    [InlineData(AvailabilityReason.DrawUnscanned, null, "This lottery", "Not checked", "May have been claimed", "Placard not checked in this lottery · May have been claimed")]
+    [InlineData(AvailabilityReason.NoRecentScan, null, "Last lottery", "Not checked", "May have been claimed", "Placard not checked since the last lottery · May have been claimed")]
     public void APlotNobodyHasSeenSaysWhatIsKnown(AvailabilityReason reason, int? last, string label, string figure, string line, string brief)
     {
         var expected = reason is AvailabilityReason.NoEntriesLastDraw or AvailabilityReason.StillForSale or AvailabilityReason.UnavailableEnded;

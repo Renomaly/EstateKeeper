@@ -85,6 +85,10 @@ internal sealed partial class MainWindow
         ];
     }
 
+    // The pieces of a line that are to buy, but have no price right now.
+    private static int WithoutPrice(AcquisitionLine line) =>
+        line.Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.OnlyLargerStacks or UnresolvedReason.NotEnoughListings } gap ? gap.Quantity : 0;
+
     private BuyRow MakeBuyRow(List<(SourceItems Source, WishlistItem Item)> lines, ShoppingPlanner.View view)
     {
         var itemId = lines[0].Item.ItemId;
@@ -112,8 +116,9 @@ internal sealed partial class MainWindow
             ToBuy = toBuy,
             Later = plans.Sum(p => SplitOf(p.Source.Project, plugin.Plans.Line(p.Item)).Buy) - toBuy,
             Buys = leftOut ? 0 : toBuy,
-            Unpriced = leftOut ? 0 : plans.Sum(p => p.Line.Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.OnlyLargerStacks or UnresolvedReason.NotEnoughListings } gap ? gap.Quantity : 0),
+            Unpriced = leftOut ? 0 : plans.Sum(p => WithoutPrice(p.Line)),
             Whole = lines.Sum(l => plugin.Plans.Line(l.Item).Cost),
+            WholeUnpriced = lines.Sum(l => WithoutPrice(plugin.Plans.Line(l.Item))),
             LeftOut = leftOut,
         };
 
@@ -131,6 +136,7 @@ internal sealed partial class MainWindow
                 Buys = 0,
                 Unpriced = leftOut ? 0 : toBuy,
                 Whole = 0,
+                WholeUnpriced = needs.Buy,
                 Place = BuyPlace.NoPrice,
                 Where = $"Last seen at {Figure(old.Price)}{Lettering.Coin} on {old.World}, {Ago(DateTimeOffset.UtcNow - old.Seen)}",
                 About = "Prices this old are often gone, so the trip leaves it out. Refresh the prices, or let it use older ones under Plan, More.",

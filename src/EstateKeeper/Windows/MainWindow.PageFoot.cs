@@ -178,7 +178,9 @@ internal sealed partial class MainWindow
             (first.Words, second.Words) = brief;
         }
 
-        if (first.Words.Length + second.Words.Length == 0)
+        // Beside two amounts there may be room for no more than a few letters, which say nothing.
+        var crumbs = total.Beside is not null && room < 110 && (Cut(first.Words) || Cut(second.Words));
+        if (crumbs || first.Words.Length + second.Words.Length == 0)
         {
             return;
         }
@@ -235,10 +237,13 @@ internal sealed partial class MainWindow
         string[] ofAll = [$"Total remaining, {PiecesOf(remaining)}", $"Total remaining, {Figure(remaining)}", "Total remaining", "Remaining"];
         string[] ofTrip = selected > 0 ? [$"Selected, {PiecesOf(selected)}", $"Selected, {Figure(selected)}", "Selected"] : ["Nothing selected"];
         var whole = BuyRows.Whole(buyRows);
+        var open = buyRows.Sum(r => r.WholeUnpriced);
         var comes = new PageTotal(total, (more.Words.First, string.Empty), (more.Words.Second, string.Empty), Tip: tip, Brief: more.Brief, Labels: ofAll);
         if (selected < remaining)
         {
-            comes = comes with { Labels = ofTrip, Beside = (ofAll, whole == 0 && InCurrencies(own) is { Length: > 0 } others ? others : Figure(whole) + Lettering.Coin) };
+            // What isn't in the second amount is said beside it as well.
+            string[] rest = open > 0 ? [$"{ofAll[0]}, {Figure(open)} without a price", $"{ofAll[1]}, {Figure(open)} without a price", .. ofAll] : ofAll;
+            comes = comes with { Labels = ofTrip, Beside = (rest, whole == 0 && InCurrencies(own) is { Length: > 0 } others ? others : Figure(whole) + Lettering.Coin) };
         }
 
         if (run.Running)

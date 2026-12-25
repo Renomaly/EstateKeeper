@@ -143,7 +143,7 @@ internal sealed partial class MainWindow
         var top = first ? 2 : 14f;
         pen.Icon(FontAwesomeIcon.QuestionCircle, 8, top + 13, 15, Theme.Attention);
         var after = pen.Write(plugin.Fonts.Lead, 24, top, 26, Theme.Attention, $"{count} unconfirmed");
-        pen.Write(plugin.Fonts.Note, after + 12, top + 1.5f, 26, Theme.Muted, pen.Fit(plugin.Fonts.Note, ["Nobody has seen these since the last lottery, so they may have been claimed. Check a placard to confirm.", "They may have been claimed. Check a placard to confirm.", "They may have been claimed."], width - after - 12));
+        pen.Write(plugin.Fonts.Note, after + 12, top + 1.5f, 26, Theme.Muted, pen.Fit(plugin.Fonts.Note, ["Nobody has checked these since the last lottery, so they may have been claimed. Check a placard to confirm.", "They may have been claimed. Check a placard to confirm.", "They may have been claimed."], width - after - 12));
         ImGui.Dummy(new Vector2(1, (top + 32) * scale));
     }
 

@@ -168,8 +168,8 @@ public sealed record PlotCard(PlotReading Reading, PlotCardPart Left, PlotCardPa
             AvailabilityReason.StillForSale => new("Last lottery", "Not claimed", false, [open]),
             AvailabilityReason.UnavailableEnded => new("Last lottery", "Unavailable", false, [Quiet("Likely taking entries now", "Likely open now")]),
             AvailabilityReason.ProbablyWon when status.LastEntries is { } entries => new("Previous entries", Number(entries), false, [claimed]),
-            AvailabilityReason.DrawUnscanned => new("This lottery", "Not seen", false, [claimed]),
-            _ => new("Last lottery", "Not seen", false, [claimed]),
+            AvailabilityReason.DrawUnscanned => new("This lottery", "Not checked", false, [claimed]),
+            _ => new("Last lottery", "Not checked", false, [claimed]),
         };
     }
 

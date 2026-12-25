@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
@@ -748,7 +749,7 @@ internal sealed partial class MainWindow
         var expected = nextPlots.Plots == 0 ? string.Empty
             : nextPlots.Watched == 0 ? $" {Figure(nextPlots.Plots)} plot{(nextPlots.Plots == 1 ? string.Empty : "s")} expected."
             : $" {Figure(nextPlots.Plots)} plot{(nextPlots.Plots == 1 ? string.Empty : "s")} expected, {Figure(nextPlots.Watched)} of them on your watchlist.";
-        var words = $"Entries open again {opens}.{expected}";
+        var words = $"Entries open again {opens}.{PlannedNext(state)}{expected}";
         var middle = tall > 0 ? tall / 2 : 19.5f;
         var end = DrawStripName(pen, width, side, middle, Name, "See them", "next-plots", () => OpenAllPlots(next: true));
         if (tall > 0)
@@ -764,6 +765,24 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Note, side, y, 18.9f, Theme.Muted, line);
             y += 18.9f;
         }
+    }
+
+    // Where the player's characters go when entries open again, as set in Plan or on a plot.
+    private string PlannedNext(LotteryState state)
+    {
+        List<(TrackedCharacter Who, PlotChoice Plot)> planned =
+        [
+            .. from choice in plugin.Store.Choices.In(PlotChoices.PeriodFor(state))
+               let who = plugin.Store.Characters.Find(choice.CharacterId)
+               where who is not null
+               select (who, choice),
+        ];
+        return planned switch
+        {
+            [] => string.Empty,
+            [var (who, plot)] => $" {who.Name.Split(' ')[0]}'s plot is {HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot)}.",
+            _ => $" {planned.Count} characters have a plot planned.",
+        };
     }
 
     /// <summary>The line at the page's foot: past lotteries, all dates, and a way to record an entry by hand.</summary>

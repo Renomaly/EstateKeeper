@@ -591,6 +591,10 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
             Widgets.Stepper("entry-plot", ref d.Plot, 1, HousingInfo.PlotsPerWard, inForm: true);
 
+            // Tab goes from the plot to the deposit within this frame, and a field keeps the words it had when it was entered
+            // (DalamudQA on PR 128). So its new price has to be there before it's drawn.
+            FillFromPlot(d);
+
             FormLabel("Size", labelWidth);
             ImGui.SetNextItemWidth(half);
             if (Widgets.BeginCombo("##size", d.Size.ToString()))
