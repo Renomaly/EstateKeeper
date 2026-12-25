@@ -85,8 +85,8 @@ internal static class Question
     private static bool Recent(int frame) => ImGui.GetFrameCount() - frame <= 1;
 
     /// <summary>
-    /// Starts a question that <see cref="Open"/> opened. It stands in the middle of the screen, and moves back there when it
-    /// grows: some measure a list in their first frame.
+    /// Starts a question that <see cref="Open"/> opened. It stands over the middle of the window that asks, all of it on the
+    /// screen, and moves back there when it grows: some measure a list in their first frame.
     /// </summary>
     /// <param name="id">The name it was opened with.</param>
     /// <param name="title">Its title.</param>
@@ -113,12 +113,20 @@ internal static class Question
         var room = screen.Size - new Vector2(24 * scale);
         var size = Vector2.Min(new Vector2(width, tallest) * scale, room);
         ImGui.SetNextWindowSizeConstraints(size with { Y = 0 }, size);
-        ImGui.SetNextWindowPos(screen.GetCenter(), last.Grew ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f));
+        var middle = asking.Pos + (asking.Size / 2);
+        if (asking.ViewportId == screen.ID)
+        {
+            var edge = (screen.Size - room + new Vector2(size.X, Math.Min(last.Tall, size.Y))) / 2;
+            middle = Vector2.Clamp(middle, screen.Pos + edge, screen.Pos + screen.Size - edge);
+        }
+
+        ImGui.SetNextWindowPos(middle, last.Grew ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f));
         using (ImRaii.PushColor(ImGuiCol.WindowBg, ImGui.GetColorU32(ImGuiCol.PopupBg)))
         {
             ImGui.Begin($"##question-{name}", Still | ImGuiWindowFlags.AlwaysAutoResize);
         }
 
+        BelongTo(asking);
         KeepOnTop(asking, cover);
         var tall = ImGui.GetWindowHeight();
         last = (tall, tall != last.Tall);
@@ -161,6 +169,10 @@ internal static class Question
         ImGui.End();
         return cover;
     }
+
+    // While the question has the keyboard, the window that asks counts as having it, as with ImGui's own pop-ups. Dalamud
+    // keeps Escape from the game only for a window that has it, and the game opened its menu as well (DalamudQA, 2026-12-25).
+    private static void BelongTo(ImGuiWindowPtr asking) => ImGuiP.GetCurrentWindow().RootWindowPopupTree = asking.RootWindowPopupTree;
 
     // A click on the cover brings it in front of the question, and a command can bring the window that asks in front of
     // both. Then all three come to the front again, in their order.
