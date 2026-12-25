@@ -416,8 +416,8 @@ internal sealed class EstateStore : IDisposable
             }
             catch (Exception ex)
             {
-                // Only the exception type is logged: messages can contain full paths with the local user name.
-                Plugin.Log.Error($"Could not save the lottery history: {ex.GetType().Name}");
+                // Only the exception type and file name are logged: messages can contain full paths with the local user name.
+                Plugin.Log.Error($"Could not save the lottery history: {JsonFileStore<LotteryHistoryData>.Describe(ex)}");
                 SaveHealth.Failed(SavedFile.History, SaveHealth.ReasonFor(ex), DateTimeOffset.UtcNow);
                 return false;
             }
@@ -638,8 +638,8 @@ internal sealed class EstateStore : IDisposable
         }
         catch (Exception ex)
         {
-            // Only the exception type is logged: messages can contain full paths with the local user name.
-            Plugin.Log.Error($"Could not save EstateKeeper data: {ex.GetType().Name}");
+            // Only the exception type and file name are logged: messages can contain full paths with the local user name.
+            Plugin.Log.Error($"Could not save EstateKeeper data: {JsonFileStore<EstateData>.Describe(ex)}");
             SaveHealth.Failed(SavedFile.Main, SaveHealth.ReasonFor(ex), DateTimeOffset.UtcNow);
             return false;
         }
