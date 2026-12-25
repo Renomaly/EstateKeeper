@@ -271,7 +271,9 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
         {
             small = (at, bar);
             size = WholeSize;
-            if (onlyBar)
+
+            // Where the bar stands in the window isn't known after the plugin was loaded again: in its corner, as always.
+            if (onlyBar || lost)
             {
                 onlyBar = false;
                 place.Belongs(new Vector2(size.X - bar.X, 0));
