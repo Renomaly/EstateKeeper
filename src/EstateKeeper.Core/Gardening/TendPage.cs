@@ -4,16 +4,16 @@ using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Core.Gardening;
 
-/// <summary>One bed in the list of what automatic gardening does.</summary>
+/// <summary>One bed in the list of what automatic gardening does, or the beds that get the same crop.</summary>
 /// <param name="Step">What's done to it.</param>
 /// <param name="Name">The bed, such as "Bed 3".</param>
-/// <param name="Crop">The crop in it.</param>
+/// <param name="Crop">The crop in it, or the one it gets.</param>
 /// <param name="Stand">How far it is.</param>
 /// <param name="Word">The same in a word, such as "watered", or nothing while it's still to come.</param>
 public sealed record TendRow(TendStep Step, string Name, string Crop, TendStand Stand, string Word);
 
 /// <summary>The beds the same is done to.</summary>
-/// <param name="Name">"Water", "Harvest" or "Fertilize".</param>
+/// <param name="Name">"Water", "Harvest", "Plant" or "Fertilize".</param>
 /// <param name="Rows">The beds, in order.</param>
 public sealed record TendGroup(string Name, IReadOnlyList<TendRow> Rows);
 
@@ -21,7 +21,14 @@ public sealed record TendGroup(string Name, IReadOnlyList<TendRow> Rows);
 /// <param name="Name">When it ended, such as "Done at 7:22 PM".</param>
 /// <param name="Why">Why it ended early, or nothing.</param>
 /// <param name="Jobs">What it did.</param>
-public sealed record TendResult(string Name, string Why, IReadOnlyList<GardenJob> Jobs);
+public sealed record TendResult(string Name, string Why, IReadOnlyList<TendDeed> Jobs);
+
+/// <summary>One thing automatic gardening did, or left alone.</summary>
+/// <param name="Crop">The first crop it was about, for its picture.</param>
+/// <param name="Title">What it did, such as "Watered beds 3 and 8".</param>
+/// <param name="About">The crops, or what the player has to do.</param>
+/// <param name="Tone">What it means for the player.</param>
+public sealed record TendDeed(Crop? Crop, string Title, string About, Tone Tone);
 
 /// <summary>
 /// What the pages say while EstateKeeper gardens and after it, in the words of the mock-ups Renomaly approved on 24
@@ -29,7 +36,8 @@ public sealed record TendResult(string Name, string Why, IReadOnlyList<GardenJob
 /// </summary>
 /// <param name="run">The work.</param>
 /// <param name="page">What there is to say about the garden.</param>
-public sealed class TendPage(TendRun run, GardenPage page)
+/// <param name="held">How many of an item are in the player's bags, or null to leave that out.</param>
+public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held = null)
 {
     /// <summary>The button that starts it.</summary>
     public const string Press = "Tend the garden";
@@ -82,7 +90,7 @@ public sealed class TendPage(TendRun run, GardenPage page)
     /// <summary>Gets the beds, by what's done to them.</summary>
     public IReadOnlyList<TendGroup> Groups => [.. run.Items
         .GroupBy(i => i.Step.Job)
-        .Select(g => new TendGroup(Order(g.Key), [.. g.Select(i => new TendRow(i.Step, NameOf(i.Step), CropOf(i.Step), i.Stand, Word(i)))]))];
+        .Select(g => new TendGroup(Order(g.Key), g.Key == TendJob.Plant ? Planted(g) : [.. g.Select(Row)]))];
 
     /// <summary>Gets what it did, or null while it works.</summary>
     public TendResult? Result
@@ -94,16 +102,16 @@ public sealed class TendPage(TendRun run, GardenPage page)
                 return null;
             }
 
-            List<GardenJob> jobs = [];
+            List<TendDeed> jobs = [];
             foreach (var group in run.Items.Where(i => i.Stand == TendStand.Done).GroupBy(i => i.Step.Job))
             {
                 var beds = group.Select(i => i.Step).ToList();
-                jobs.Add(new(Spots(beds), $"{HeaderWords.Capital(Did(group.Key))} {WhereOf(beds)}", CropsOf(beds), new(string.Empty, Tone.Plain)));
+                jobs.Add(new(beds[0].Crop, $"{HeaderWords.Capital(Did(group.Key))} {WhereOf(beds)}", CropsOf(beds), Tone.Plain));
             }
 
             if (Alone is { Count: > 0 } alone)
             {
-                jobs.Add(new(Spots(alone), $"Left {WhereOf(alone)} alone", HaveALook(alone), new(string.Empty, Tone.Attention)));
+                jobs.Add(new(alone[0].Crop, $"Left {WhereOf(alone)} alone", HaveALook(alone), Tone.Attention));
             }
 
             return new($"{(end == TendEnd.Done ? "Done" : "Stopped")} {page.Clock.When(at)}", Why(end), jobs);
@@ -129,7 +137,7 @@ public sealed class TendPage(TendRun run, GardenPage page)
         ArgumentNullException.ThrowIfNull(spot);
         return run.End != TendEnd.None ? null : run.Items
             .Where(i => i.Step.Bed == spot.Bed && i.Stand != TendStand.Waiting)
-            .Select(i => new TendRow(i.Step, NameOf(i.Step), CropOf(i.Step), i.Stand, Word(i)))
+            .Select(Row)
             .LastOrDefault();
     }
 
@@ -145,11 +153,11 @@ public sealed class TendPage(TendRun run, GardenPage page)
         };
     }
 
-    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", _ => "Fertilizing" };
+    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", _ => "Fertilizing" };
 
-    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", _ => "Fertilize" };
+    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", _ => "Fertilize" };
 
-    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", _ => "fertilized" };
+    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", _ => "fertilized" };
 
     private static string Word(TendItem item) => item.Stand switch
     {
@@ -170,6 +178,19 @@ public sealed class TendPage(TendRun run, GardenPage page)
     };
 
     private static string HaveALook(List<TendStep> alone) => $"{(alone.Count == 1 ? "It wasn't" : "They weren't")} as expected. Have a look at {(alone.Count == 1 ? "it" : "them")}.";
+
+    private TendRow Row(TendItem item) => new(item.Step, NameOf(item.Step), CropOf(item.Step), item.Stand, Word(item));
+
+    // The beds that get the same crop stand together, with the seeds that are left for those still to come.
+    private IReadOnlyList<TendRow> Planted(IEnumerable<TendItem> items) =>
+    [
+        .. from item in items
+           group item by (item.Step.Crop, item.Stand) into same
+           let first = same.First()
+           let steps = same.Select(i => i.Step).ToList()
+           let seeds = first is { Stand: TendStand.Waiting, Step.Crop: { } crop } ? held?.Invoke(crop.Seed) : null
+           select new TendRow(first.Step, HeaderWords.Capital(WhereOf(steps)), CropOf(first.Step) + (seeds is { } count ? $", {HeaderWords.Counted(count, "seed")} in your bags" : string.Empty), first.Stand, Word(first)),
+    ];
 
     private string NameOf(TendStep step) => page.NameOf(Spots([step])[0]) + (page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) > 1 && !step.Pot ? $", patch {step.Planter.Number}" : string.Empty);
 

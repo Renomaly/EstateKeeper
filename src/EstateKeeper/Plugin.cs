@@ -1529,6 +1529,7 @@ public sealed class Plugin : IDisposable
                 // The pretend gardener works in the pretend gardens, and never in the game.
                 Gardener.Stop(DateTimeOffset.UtcNow);
                 Gardener.Hands = qaGarden.Pretends ? qaGarden.Hands : null;
+                Gardener.Held = qaGarden.Pretends ? qaGarden.Hands.Held : GardenTender.InBags;
             }
 
             mainWindow.QaStanding = qaGarden is { Standing: { } where, First: { } first } ? (where == "away" ? null : first, where == "yard") : null;
@@ -1591,7 +1592,7 @@ public sealed class Plugin : IDisposable
     {
         mainWindow.QaStanding = null;
         Gardener.Stop(DateTimeOffset.UtcNow);
-        Gardener.Hands = null;
+        (Gardener.Hands, Gardener.Held) = (null, GardenTender.InBags);
         if (qaGarden.PutBack())
         {
             mainWindow.QaGardenChanged();

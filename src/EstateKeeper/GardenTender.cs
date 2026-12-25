@@ -25,6 +25,9 @@ internal sealed class GardenTender(Plugin plugin)
     /// <summary>Gets or sets what does the work, or null while EstateKeeper can't garden: then nothing about it is shown.</summary>
     public IGardenHands? Hands { get; set; }
 
+    /// <summary>Gets or sets how many of an item are in the player's bags. A test has pretend bags.</summary>
+    public Func<uint, int> Held { get; set; } = InBags;
+
     /// <summary>Gets a value indicating whether it can garden at all.</summary>
     public bool Possible => Hands is not null;
 
@@ -58,11 +61,12 @@ internal sealed class GardenTender(Plugin plugin)
         }
 
         var choices = plugin.Configuration.GardeningChoices();
-        var held = choices.Fertilize ? InBags(TendPlan.Fertilizer) : 0;
+        var fertilizer = choices.Fertilize ? Held(TendPlan.Fertilizer) : 0;
+        var planting = choices.Plant ? Planting.Of(garden, Held) : null;
         List<TendStep> steps = [];
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
-            var there = TendPlan.For(garden, inside, choices, held, now);
+            var there = TendPlan.For(garden, inside, choices, fertilizer, now, planting);
             steps.AddRange(TendPlan.Due(there, now) ? there : []);
         }
 
@@ -160,7 +164,8 @@ internal sealed class GardenTender(Plugin plugin)
     /// <summary>Raised when the work ends, for whatever reason.</summary>
     public event Action<Guid, TendRun>? Ended;
 
-    private static unsafe int InBags(uint item)
+    /// <summary>Gets how many of an item are really in the player's bags.</summary>
+    internal static unsafe int InBags(uint item)
     {
         var inventory = Plugin.PlayerState.IsLoaded ? InventoryManager.Instance() : null;
         return inventory == null ? 0 : inventory->GetInventoryItemCount(item) + inventory->GetInventoryItemCount(item, true);

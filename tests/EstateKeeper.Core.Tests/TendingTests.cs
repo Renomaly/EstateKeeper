@@ -10,7 +10,7 @@ public class TendingTests
 
     private static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(11), "test", "test");
     private static readonly DateTimeOffset Now = new(2026, 12, 28, 19, 20, 0, TimeSpan.FromHours(11));
-    private static readonly TendChoices All = new(Water: true, Harvest: true, Fertilize: false);
+    private static readonly TendChoices All = new(Water: true, Harvest: true, Plant: true, Fertilize: false);
 
     private static string NameOf(Crop crop) => crop.Id switch
     {
@@ -46,6 +46,8 @@ public class TendingTests
         return garden;
     }
 
+    private static Planting Krakka(int seeds, int soils = 99) => new(Crops.Find(KrakkaRoot)!, Soils.Potting, seeds, soils);
+
     private static string Order(IEnumerable<TendStep> steps) => string.Join(" ", steps.Select(s => $"{s.Job.ToString()[0]}{s.Bed.Number}"));
 
     [Fact]
@@ -71,7 +73,7 @@ public class TendingTests
         var garden = Amberdome();
         Assert.Equal("H5", Order(TendPlan.For(garden, false, All with { Water = false }, 9, Now)));
         Assert.Equal("W8 W3 W4 W6", Order(TendPlan.For(garden, false, All with { Harvest = false }, 9, Now)));
-        Assert.Empty(TendPlan.For(garden, false, new(false, false, false), 9, Now));
+        Assert.Empty(TendPlan.For(garden, false, new(false, false, false, false), 9, Now, Krakka(9)));
         Assert.Equal(string.Empty, TendPlan.Promise([]));
     }
 
@@ -79,13 +81,96 @@ public class TendingTests
     public void FertilizerGoesAsFarAsTheBagsDoAndOnceAnHour()
     {
         var garden = Amberdome();
-        var choices = new TendChoices(false, false, Fertilize: true);
+        var choices = new TendChoices(false, false, false, Fertilize: true);
         Assert.Equal("F1 F2 F3", Order(TendPlan.For(garden, false, choices, 3, Now)));
         garden.Planters[0].Beds[0].Fertilize(Now.AddMinutes(-20));
 
         // Not the ripe one in bed 5, nor the empty bed 7.
         Assert.Equal("F2 F3 F4 F6 F8", Order(TendPlan.For(garden, false, choices, 99, Now)));
         Assert.Empty(TendPlan.For(garden, false, choices, 0, Now));
+    }
+
+    [Fact]
+    public void FreeBedsGetTheChosenCropAsFarAsSeedsAndSoilGo()
+    {
+        // Bed 5 is free once it's harvested, and bed 7 is free now.
+        var garden = Amberdome();
+        var steps = TendPlan.For(garden, false, All, 0, Now, Krakka(6));
+        Assert.Equal("W8 W3 W4 W6 H5 P5 P7", Order(steps));
+        Assert.Equal("Waters 4, harvests 1, plants 2", TendPlan.Promise(steps));
+        Assert.All(steps.Where(s => s.Job == TendJob.Plant), s => Assert.Equal((KrakkaRoot, Soils.Potting), (s.Crop!.Id, s.Soil)));
+
+        // Without harvesting, bed 5 stays as it is.
+        Assert.Equal("P7", Order(TendPlan.For(garden, false, All with { Water = false, Harvest = false }, 0, Now, Krakka(6))));
+        Assert.Equal("H5 P5", Order(TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(1))));
+        Assert.Equal("H5 P5", Order(TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(6, 1))));
+        Assert.Equal("H5", Order(TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(6, 0))));
+        Assert.Equal("H5", Order(TendPlan.For(garden, false, All with { Water = false, Plant = false }, 0, Now, Krakka(6))));
+        Assert.DoesNotContain(TendPlan.For(garden, true, All, 0, Now, Krakka(6)), s => s.Job == TendJob.Plant);
+        Assert.True(TendPlan.Due([.. steps.Where(s => s.Job == TendJob.Plant)], Now));
+    }
+
+    [Fact]
+    public void WhatFreeBedsGetIsChosenForEachGardenFromWhatsInTheBags()
+    {
+        Dictionary<uint, int> bags = new() { [8182] = 6, [14007] = 3, [Soils.Potting] = 2, [7763] = 5 };
+        var garden = Amberdome();
+        Assert.Null(Planting.Of(garden, Held));
+
+        // Oldrose seeds only grow in a flowerpot.
+        Assert.Equal([(KrakkaRoot, 6)], Planting.Choices(garden, Held).Select(c => (c.Crop.Id, c.Seeds)));
+        Assert.Equal([(Soils.Potting, 2), (7763u, 5)], Planting.SoilChoices(garden, Held));
+
+        garden.FreeBedsGet = Glazenut;
+        var none = Planting.Of(garden, Held)!;
+        Assert.Equal((0, 2, 0), (none.Seeds, none.Soils, none.Beds));
+        Assert.Equal("no seeds in your bags", none.Missing(Page(garden), "Potting Soil"));
+        Assert.Equal([(Glazenut, 0), (KrakkaRoot, 6)], Planting.Choices(garden, Held).Select(c => (c.Crop.Id, c.Seeds)));
+
+        (garden.FreeBedsGet, bags[Soils.Potting]) = (KrakkaRoot, 0);
+        Assert.Equal("no Potting Soil in your bags", Planting.Of(garden, Held)!.Missing(Page(garden), "Potting Soil"));
+        garden.FreeBedsSoil = 7763;
+        Assert.Equal(5, Planting.Of(garden, Held)!.Beds);
+        Assert.Equal(string.Empty, Planting.Of(garden, Held)!.Missing(Page(garden), "Grade 3 Shroud Topsoil"));
+
+        // With every bed planted nothing is missing.
+        Grow(garden.Planters[0].Beds[6], Glazenut, 1, 1);
+        garden.FreeBedsGet = Glazenut;
+        Assert.Equal(string.Empty, Planting.Of(garden, Held)!.Missing(Page(garden), "Potting Soil"));
+
+        int Held(uint item) => bags.GetValueOrDefault(item);
+    }
+
+    [Fact]
+    public void PlantingStandsTogetherInTheListAndSaysWhatItUses()
+    {
+        var garden = Amberdome();
+        var hands = new Hands { Reply = TendReply.Done };
+        var run = new TendRun(hands, TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(6)));
+        var page = new TendPage(run, Page(garden), _ => 6);
+        Assert.Equal(["Beds 5 and 7: Krakka Root, 6 seeds in your bags"], page.Groups[1].Rows.Select(r => $"{r.Name}: {r.Crop}"));
+        run.Tick(Now);
+        run.Tick(Now);
+        garden.Planters[0].Beds[4].Clear(Now);
+        run.Tick(Now);
+        page = new TendPage(run, Page(garden), _ => 6);
+        Assert.Equal("Planting bed 5", page.Title);
+        Assert.Equal(["Bed 5 now", "Bed 7 "], page.Groups[1].Rows.Select(r => $"{r.Name} {r.Word}"));
+        Assert.Equal("Planting now", TendPage.NoteOf(page.RowOf(Page(garden).Spots[4])!));
+        Finish(run);
+        var result = new TendPage(run, Page(garden)).Result!;
+        Assert.Equal(["Harvested bed 5: Krakka Root", "Planted beds 5 and 7: Krakka Root"], result.Jobs.Select(j => $"{j.Title}: {j.About}"));
+    }
+
+    [Fact]
+    public void NothingIsPlantedInABedThatWasLeftAlone()
+    {
+        var garden = Amberdome();
+        var hands = new Hands { Reply = TendReply.Done, NotAsExpected = 5 };
+        var run = new TendRun(hands, TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(6)));
+        Finish(run);
+        Assert.Equal("H5 P7", Order(hands.Begun));
+        Assert.Equal(["Planted bed 7", "Left bed 5 alone"], new TendPage(run, Page(garden)).Result!.Jobs.Select(j => j.Title));
     }
 
     [Fact]

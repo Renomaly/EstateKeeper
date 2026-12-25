@@ -33,7 +33,7 @@ internal sealed partial class ConfigWindow
         new("Characters", Page.Housing, 1, "account label service account alt forget remove eligibility"),
         new("Phases switch at", Page.Housing, 2, "schedule lottery cycle time daylight saving timezone"),
         new("Cycles shown", Page.Housing, 2, "schedule all dates cycles"),
-        new("Automatic gardening", Page.Housing, GardenTab, "garden tend water harvest fertilize automation gardening", Tends: true),
+        new("Automatic gardening", Page.Housing, GardenTab, "garden tend water harvest plant seed soil fertilize automation gardening", Tends: true),
         new("Start", Page.Housing, GardenTab, "automatic garden tend yard gardening", Tends: true),
         new("Entries", Page.Notifications, 0, "reminder entry period open close lottery"),
         new("Results", Page.Notifications, 0, "reminder results period"),

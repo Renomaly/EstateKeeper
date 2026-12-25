@@ -10,7 +10,7 @@ using EstateKeeper.Core.Travel;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Tend the garden (Renomaly approved the mock-ups, 2026-12-24): the button that has EstateKeeper water and harvest, what
+/// Tend the garden (Renomaly approved the mock-ups, 2026-12-24): the button that has EstateKeeper water, harvest and plant, what
 /// it's doing meanwhile with Stop and Pause, and what it did. Anywhere else the button travels to the garden first.
 /// </summary>
 internal sealed partial class MainWindow
@@ -56,7 +56,7 @@ internal sealed partial class MainWindow
 
     /// <summary>Gets what automatic gardening is doing at a home, or null when it isn't.</summary>
     private (TendRun Run, TendPage Page)? TendingAt(Estate home, GardenPage page, DateTimeOffset now) =>
-        plugin.Gardener.At(home, now) is { End: TendEnd.None } run ? (run, new TendPage(run, page)) : null;
+        plugin.Gardener.At(home, now) is { End: TendEnd.None } run ? (run, new TendPage(run, page, plugin.Gardener.Held)) : null;
 
     /// <summary>Starts, or asks first when it's the first time.</summary>
     /// <param name="question">The window's own question.</param>
@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        Question.Tell("It walks to your beds, waters what would wilt and harvests what's ready.");
+        Question.Tell("It walks to your beds, waters what would wilt, harvests what's ready and plants the free beds you chose a crop for.");
         ImGuiHelpers.ScaledDummy(2f);
         Question.Tell("Square Enix doesn't allow automation and can suspend an account for it. You can turn this off at any time in Settings, Housing, Garden.");
         if (Question.Answers(("Only keep track", Answer.Plain), (TendPage.Press, Answer.Next)) is not { } answer)
@@ -320,9 +320,8 @@ internal sealed partial class MainWindow
         foreach (var job in result.Jobs)
         {
             Widgets.Rule(pen.At(0, y), width * scale);
-            var step = run.Items.First(i => i.Step.Bed == job.Beds[0].Bed).Step;
-            Widgets.PiecePicture(step.Crop is { } crop ? plugin.Crops.Icon(crop) : 0, pen.At(0, y + ((tall - Picture) / 2)), Picture * scale);
-            pen.Write(fonts.Strong, Indent, y + ((tall - 37.5f) / 2), 19.5f, job.When.Tone == Tone.Plain ? Theme.Text : Theme.Of(job.When.Tone), pen.Fit(fonts.Strong, job.Title, width - Indent));
+            Widgets.PiecePicture(job.Crop is { } crop ? plugin.Crops.Icon(crop) : 0, pen.At(0, y + ((tall - Picture) / 2)), Picture * scale);
+            pen.Write(fonts.Strong, Indent, y + ((tall - 37.5f) / 2), 19.5f, job.Tone == Tone.Plain ? Theme.Text : Theme.Of(job.Tone), pen.Fit(fonts.Strong, job.Title, width - Indent));
             pen.Write(fonts.Note, Indent, y + ((tall - 37.5f) / 2) + 19.5f, 18, Theme.Muted, pen.Fit(fonts.Note, job.About, width - Indent));
             y += tall;
         }

@@ -32,7 +32,8 @@ internal sealed class QaGarden(EstateBook estates)
 
     /// <summary>Puts gardens on the homes.</summary>
     /// <param name="which">
-    /// "mixed": the first home has a deluxe patch with beds in every state and two flowerpots, the next ones a round patch
+    /// "mixed": the first home has a deluxe patch with beds in every state and two flowerpots, and its free beds get Krakka
+    /// Root, the next ones a round patch
     /// that's ready, an oblong one that grows and two flowerpots. "fresh": the first has a patch and pots nobody has clicked
     /// yet. "large": it has three deluxe patches. "none": no home has a garden.
     /// </param>
@@ -53,6 +54,7 @@ internal sealed class QaGarden(EstateBook estates)
 
         setAside ??= homes.ToDictionary(h => h.Id, h => h.Garden is null ? null : JsonSerializer.Serialize(h.Garden));
         homes.ForEach(h => h.Garden = null);
+        Hands.FillBags();
         if (which == "none")
         {
             return null;
@@ -78,6 +80,7 @@ internal sealed class QaGarden(EstateBook estates)
             Grow(beds[i], mixed[i].Crop, mixed[i].Planted, mixed[i].Watered);
         }
 
+        first.FreeBedsGet = KrakkaRoot;
         Grow(first.Planter(PlanterKind.Flowerpot, 1).Beds[0], Tulip, 9.8, 9.8);
         Grow(first.Planter(PlanterKind.Flowerpot, 2).Beds[0], Viola, 9.8, 9.8);
         if (which == "large")

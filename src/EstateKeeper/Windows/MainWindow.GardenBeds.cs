@@ -162,8 +162,12 @@ internal sealed partial class MainWindow
     /// <summary>Gets what a bed says, and its sign: how it's doing, or what's being done to it.</summary>
     private (StatusText Text, FontAwesomeIcon? Sign, bool Busy) SayOf(Estate home, GardenPage page, BedSpot spot) =>
         TendingAt(home, page, page.Clock.Now)?.Page.RowOf(spot) is { } row
-            ? (new StatusText(TendPage.NoteOf(row), row.Stand switch { TendStand.Now => Tone.Pick, TendStand.LeftAlone => Tone.Attention, _ => Tone.Plain }, Short: HeaderWords.Capital(row.Word)), TendSign(row).Sign, row.Stand == TendStand.Now)
+            ? (Told(row), TendSign(row).Sign, row.Stand == TendStand.Now)
             : (page.NoteOf(spot), SignOf(spot.Reading), false);
+
+    // What's being done to a bed, or just was.
+    private static StatusText Told(TendRow row) =>
+        new(TendPage.NoteOf(row), row.Stand switch { TendStand.Now => Tone.Pick, TendStand.LeftAlone => Tone.Attention, _ => Tone.Plain }, Short: HeaderWords.Capital(row.Word));
 
     /// <summary>What a bed or flowerpot does under the mouse and the keyboard, and the tile it stands on.</summary>
     private void DrawBedTile(Estate home, GardenPage page, BedSpot spot, Vector2 min, Vector2 max, bool quick, bool busy)
@@ -242,6 +246,15 @@ internal sealed partial class MainWindow
             var unknown = spot.Reading.State == BedState.Unknown;
             var (first, under) = unknown ? ("?", small ? bed : pen.Fit(fonts.Note, [$"{bed}, not seen yet", bed], width - 8)) : ("Empty", bed);
             var top = y + ((tall - 39.9f) / 2);
+            if (note.Tone != Tone.Plain)
+            {
+                // It's being planted, or was left alone.
+                var said = small ? note with { Words = note.Brief } : note;
+                pen.Write(fonts.Medium, middle - (pen.Width(fonts.Medium, bed) / 2), top, 21, Theme.Text, bed);
+                DrawSign(pen, Math.Max(x + 4, middle - ((17 + pen.Width(fonts.NoteStrong, said.Words)) / 2)), top + 21, 18.9f, width - 8, sign, said, brief: small);
+                return;
+            }
+
             pen.Write(fonts.Medium, middle - (pen.Width(fonts.Medium, first) / 2), top, 21, unknown ? Theme.Muted : Theme.Text, first);
             pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, under) / 2), top + 21, 18.9f, Theme.Muted, under);
             return;
@@ -430,11 +443,11 @@ internal sealed partial class MainWindow
                 var font = none ? fonts.Body : fonts.Medium;
                 if (!wide)
                 {
-                    var note = busy is null ? page.NoteOf(spot) : new StatusText(TendPage.NoteOf(busy), busy.Stand == TendStand.Now ? Tone.Pick : Tone.Plain);
+                    var note = busy is null ? page.NoteOf(spot) : Told(busy);
                     var noted = note.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong;
-                    var from = none ? width : width - pen.Width(noted, note.Words) - 17;
+                    var from = none && busy is null ? width : width - pen.Width(noted, note.Words) - 17;
                     pen.Write(font, at[2], 0, tall, ink, pen.Fit(font, name, from - at[2] - 10));
-                    if (!none)
+                    if (!none || busy is not null)
                     {
                         DrawSign(pen, from, 0, tall, width - from, busy is null ? SignOf(spot.Reading) : TendSign(busy).Sign, note);
                     }
@@ -442,10 +455,14 @@ internal sealed partial class MainWindow
                 else
                 {
                     pen.Write(font, at[2], 0, tall, ink, pen.Fit(font, name, at[3] - at[2] - 10));
-                    if (!none)
+                    if (none && busy is not null)
+                    {
+                        Column(Told(busy), at[3], at[4], Theme.Muted);
+                    }
+                    else if (!none)
                     {
                         var row = page.RowOf(spot);
-                        Column(busy is not null ? new StatusText(TendPage.NoteOf(busy), busy.Stand == TendStand.Now ? Tone.Pick : Tone.Plain)
+                        Column(busy is not null ? Told(busy)
                             : row.Water.Words.Length > 0 ? row.Water
                             : new StatusText("Not needed again", Tone.Plain), at[3], at[4], Theme.Muted);
                         Column(row.Ready, at[4], at[5], Theme.Text);
@@ -466,7 +483,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            if (WateringOf(page).Count == 0)
+            if (tending is not null || (WateringOf(page).Count == 0 && !ChoosesFreeBeds(page)))
             {
                 Widgets.Rule(ImGui.GetCursorScreenPos(), width * scale);
             }

@@ -49,6 +49,12 @@ public sealed class Garden
     /// <summary>Gets or sets when the player was last told to water it, so that one round of watering is told once.</summary>
     public DateTimeOffset? WaterToldAt { get; set; }
 
+    /// <summary>Gets or sets the crop (<see cref="Crop.Id"/>) the player wants in the patches' free beds, or 0 for nothing.</summary>
+    public int FreeBedsGet { get; set; }
+
+    /// <summary>Gets or sets the soil item it's planted in. The better ones are only used up when the player picks them.</summary>
+    public uint FreeBedsSoil { get; set; } = Soils.Potting;
+
     /// <summary>Gets a patch or flowerpot, and adds it when it isn't known yet or is another kind than it was.</summary>
     /// <param name="kind">The kind.</param>
     /// <param name="number">Its number as the game counts them, from 1. Patches and flowerpots are counted apart.</param>

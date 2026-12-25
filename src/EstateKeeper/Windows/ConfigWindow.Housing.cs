@@ -41,6 +41,7 @@ internal sealed partial class ConfigWindow
         {
             changed |= SwitchRow("Water", "Waters every crop that would wilt before it's ready.", Config.GardeningWaters, v => Config.GardeningWaters = v, note: "every crop that would wilt before it's ready");
             changed |= SwitchRow("Harvest", "Harvests every crop that's ready, while your bags have room.", Config.GardeningHarvests, v => Config.GardeningHarvests = v, note: "every crop that's ready");
+            changed |= SwitchRow("Plant", "Plants beds that are free, with seeds and soil from your bags. Choose the crop on a home's Garden page. It never removes a crop.", Config.GardeningPlants, v => Config.GardeningPlants = v, note: "free beds, with the crop you chose");
             var meal = plugin.Crops.Name(Core.Gardening.TendPlan.Fertilizer);
             changed |= SwitchRow("Fertilize", $"Uses up {meal}: each one takes about 1% off the time that's left, once an hour.", Config.GardeningFertilizes, v => Config.GardeningFertilizes = v, note: $"with {meal} from your bags, once an hour");
             changed |= PickRow("Start", "It never starts at anyone else's home. Move your character to take over at any time.", ["When I press Tend the garden", "As soon as I'm in the yard"], (int)Config.GardeningStarts, v => Config.GardeningStarts = (Core.Gardening.TendStart)v, note: Config.GardeningStarts == Core.Gardening.TendStart.InYard && !plugin.Gardener.Agreed ? "once you've pressed Tend the garden a first time" : null);

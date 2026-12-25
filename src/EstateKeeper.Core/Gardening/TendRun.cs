@@ -151,6 +151,13 @@ public sealed class TendRun
             return;
         }
 
+        // Nothing is planted in a bed that turned out to be another than expected.
+        if (item.Step.Job == TendJob.Plant && Items.Any(i => i.Step.Bed == item.Step.Bed && i.Stand == TendStand.LeftAlone))
+        {
+            Next(TendStand.LeftAlone);
+            return;
+        }
+
         if (item.Stand == TendStand.Waiting)
         {
             (item.Stand, since) = (TendStand.Now, now);

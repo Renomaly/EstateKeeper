@@ -22,6 +22,9 @@ public enum TendJob
     /// <summary>It's harvested.</summary>
     Harvest,
 
+    /// <summary>A crop is planted in it.</summary>
+    Plant,
+
     /// <summary>It gets fertilizer.</summary>
     Fertilize,
 }
@@ -29,15 +32,17 @@ public enum TendJob
 /// <summary>What the player lets EstateKeeper do in the garden.</summary>
 /// <param name="Water">Water every crop that would wilt before it's ready.</param>
 /// <param name="Harvest">Harvest every crop that's ready.</param>
+/// <param name="Plant">Plant the crop they chose in free beds, with what's in their bags.</param>
 /// <param name="Fertilize">Fertilize with what's in the player's bags.</param>
-public sealed record TendChoices(bool Water, bool Harvest, bool Fertilize);
+public sealed record TendChoices(bool Water, bool Harvest, bool Plant, bool Fertilize);
 
 /// <summary>One thing to do to one bed.</summary>
 /// <param name="Planter">Its patch or flowerpot.</param>
 /// <param name="Bed">The bed.</param>
 /// <param name="Job">What to do.</param>
-/// <param name="Crop">The crop in it when the work was planned, or null when it isn't known.</param>
-public sealed record TendStep(Planter Planter, Bed Bed, TendJob Job, Crop? Crop)
+/// <param name="Crop">The crop in it when the work was planned, or the one to plant. Null when it isn't known.</param>
+/// <param name="Soil">The soil item to plant it in.</param>
+public sealed record TendStep(Planter Planter, Bed Bed, TendJob Job, Crop? Crop, uint Soil = 0)
 {
     /// <summary>Gets a value indicating whether it's a flowerpot.</summary>
     public bool Pot => Planter.Kind == PlanterKind.Flowerpot;
@@ -61,7 +66,8 @@ public static class TendPlan
     /// <param name="choices">What the player allows.</param>
     /// <param name="fertilizer">How many fertilizers are in the player's bags.</param>
     /// <param name="now">The time now.</param>
-    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now)
+    /// <param name="planting">What the free beds get, or null for nothing.</param>
+    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null)
     {
         ArgumentNullException.ThrowIfNull(garden);
         ArgumentNullException.ThrowIfNull(choices);
@@ -84,6 +90,15 @@ public static class TendPlan
         if (choices.Harvest)
         {
             steps.AddRange(beds.Where(b => b.Reading.State == BedState.Ready).Select(b => Step(b, TendJob.Harvest)));
+        }
+
+        // A bed that's harvested on the way is free by then.
+        if (choices.Plant && !indoors && planting is not null)
+        {
+            steps.AddRange(beds
+                .Where(b => b.Reading.State == BedState.Empty || (choices.Harvest && b.Reading.State == BedState.Ready))
+                .Take(planting.Beds)
+                .Select(b => new TendStep(b.Planter, b.Bed, TendJob.Plant, planting.Crop, planting.Soil)));
         }
 
         // Flowerpots take pomace, which colours the flowers and saves no time.
@@ -109,14 +124,14 @@ public static class TendPlan
         return steps.Any(s => s.Job != TendJob.Water || BedReading.Of(s.Bed, now).State != BedState.Growing);
     }
 
-    /// <summary>Says what will be done, such as "Waters 4, harvests 1".</summary>
+    /// <summary>Says what will be done, such as "Waters 4, harvests 1, plants 2".</summary>
     public static string Promise(IReadOnlyList<TendStep> steps)
     {
         ArgumentNullException.ThrowIfNull(steps);
         var words = string.Join(", ", steps.GroupBy(s => s.Job).OrderBy(g => g.Key).Select(g => $"{Verb(g.Key)} {g.Count()}"));
         return words.Length == 0 ? string.Empty : HeaderWords.Capital(words);
 
-        static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", _ => "fertilizes" };
+        static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", _ => "fertilizes" };
     }
 
     // It would wilt before it's ready. One that should be dead by now may have been watered by someone else, so it's looked at.

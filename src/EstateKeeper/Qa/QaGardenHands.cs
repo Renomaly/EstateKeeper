@@ -13,6 +13,7 @@ internal sealed class QaGardenHands : IGardenHands
 {
     private static readonly TimeSpan EachBed = TimeSpan.FromSeconds(1.5);
 
+    private readonly Dictionary<uint, int> bags = [];
     private readonly Stopwatch since = new();
     private TendStep? step;
     private string hinder = string.Empty;
@@ -32,6 +33,16 @@ internal sealed class QaGardenHands : IGardenHands
 
         hinder = how ?? string.Empty;
         return null;
+    }
+
+    /// <summary>Gets how many of an item are in the pretend bags.</summary>
+    public int Held(uint item) => bags.GetValueOrDefault(item);
+
+    /// <summary>Fills the pretend bags again: seeds of two crops, two soils and some fertilizer.</summary>
+    public void FillBags()
+    {
+        bags.Clear();
+        (bags[8182], bags[8183], bags[Soils.Potting], bags[Soils.Best.Item], bags[TendPlan.Fertilizer]) = (6, 1, 12, 4, 5);
     }
 
     /// <inheritdoc/>
@@ -65,7 +76,15 @@ internal sealed class QaGardenHands : IGardenHands
             case TendJob.Water:
                 step.Bed.Water(now);
                 break;
+            case TendJob.Plant when step.Crop is { } crop && step.Bed.Look == BedLook.Empty && Held(crop.Seed) > 0 && Held(step.Soil) > 0:
+                bags[crop.Seed]--;
+                bags[step.Soil]--;
+                step.Bed.Plant(crop, step.Soil, now);
+                break;
+            case TendJob.Plant:
+                return TendReply.NotAsExpected;
             default:
+                bags[TendPlan.Fertilizer] = Math.Max(0, Held(TendPlan.Fertilizer) - 1);
                 step.Bed.Fertilize(now);
                 break;
         }

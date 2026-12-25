@@ -243,7 +243,6 @@ internal sealed partial class MainWindow
             ImGui.Dummy(new Vector2(0, 14 * scale));
         }, left * scale);
 
-        const float Foot = 42;
         ImGui.SetCursorScreenPos(at + new Vector2((left + Gap) * scale, 0));
         if (tending is not null)
         {
@@ -263,7 +262,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var foot = WateringOf(page).Count > 0 ? Foot : 0;
+        var foot = ChoosesFreeBeds(page) || WateringOf(page).Count > 0 ? GardenFootTall(page) + 2 : 0;
         DrawScroll("##garden-days", bottom - (foot * scale), () =>
         {
             DrawTendResult(home, page, right, now);
@@ -319,13 +318,13 @@ internal sealed partial class MainWindow
     private static List<BedSpot> WateringOf(GardenPage page) =>
         [.. page.Spots.Where(s => s.Reading is { State: BedState.Wilting } or { State: BedState.Growing or BedState.WaterSoon, WaterBy: not null } or { State: BedState.Dead, Seen: false })];
 
-    /// <summary>The line under what there is to do.</summary>
+    /// <summary>The line under what there is to do: what free beds get, and Mark all as watered.</summary>
     private void DrawGardenFoot(Estate home, GardenPage page, float width)
     {
-        const string All = "Mark all as watered";
-        const float Tall = 40;
+        const float Line = 40;
         var beds = WateringOf(page);
-        if (beds.Count == 0)
+        var chooses = ChoosesFreeBeds(page);
+        if (beds.Count == 0 && !chooses)
         {
             return;
         }
@@ -333,8 +332,30 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         Widgets.Rule(at, width * scale);
-        ImGui.SetCursorScreenPos(at + new Vector2((width * scale) - Widgets.LinkWidth(All), (Tall - 21) / 2 * scale));
-        var clicked = Widgets.LinkText(All, "For when you watered them yourself. EstateKeeper then counts from now.");
+        var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+        var tall = GardenFootTall(page);
+        var all = "Mark all as watered";
+        if (chooses && FreeBedsWidth(page, pen) + 14 + (Widgets.LinkWidth(all) / scale) > width)
+        {
+            all = "Mark as watered";
+        }
+
+        var end = beds.Count == 0 ? width : width - (Widgets.LinkWidth(all) / scale);
+        if (chooses)
+        {
+            DrawFreeBeds(page, pen, Line, end - 14);
+            pen.Write(plugin.Fonts.Note, 0, Line - 6, 18.9f, Theme.Attention, pen.Fit(plugin.Fonts.Note, FreeBedsMiss(page), width));
+        }
+
+        ImGui.SetCursorScreenPos(at);
+        if (beds.Count == 0)
+        {
+            ImGui.Dummy(new Vector2(width, tall) * scale);
+            return;
+        }
+
+        ImGui.SetCursorScreenPos(at + new Vector2(end, (Line - 21) / 2) * scale);
+        var clicked = Widgets.LinkText(all, "For when you watered them yourself. EstateKeeper then counts from now.");
 #if TEST_COMMANDS
         Qa.TestHook.Press("garden.watered-all", ref clicked);
 #endif
@@ -344,8 +365,11 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetCursorScreenPos(at);
-        ImGui.Dummy(new Vector2(width, Tall) * scale);
+        ImGui.Dummy(new Vector2(width, tall) * scale);
     }
+
+    // The line, and one more when something is missing for the free beds.
+    private float GardenFootTall(GardenPage page) => FreeBedsMiss(page).Length > 0 ? 57 : 40;
 
     /// <summary>The player says that beds have been watered. It can be undone for a few seconds.</summary>
     private void MarkWatered(GardenPage page, IReadOnlyList<BedSpot> beds)
