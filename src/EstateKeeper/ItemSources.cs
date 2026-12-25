@@ -740,11 +740,57 @@ internal sealed class ItemSources
 
     private static void FindInLayouts(HashSet<uint> missing, Dictionary<uint, string> names, Dictionary<uint, Vendor> spots)
     {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var file = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), MerchantPlaces.FileName);
+        var game = string.Join(", ", Plugin.DataManager.GameData.Repositories.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key} {r.Value.Version?.Trim()}"));
+        var kept = MerchantPlaces.Load(file, game, missing);
+        var complete = false;
+        var places = kept ?? ReadLayouts(missing, out complete);
+        if (complete && !MerchantPlaces.Save(file, game, missing, places))
+        {
+            Plugin.Log.Information("Couldn't keep where merchants stand. The layouts are read again at the next load.");
+        }
+
+        var found = 0;
+        foreach (var spot in places)
+        {
+            var key = (spot.Npc, spot.Territory);
+            if (!AllSpots.TryGetValue(key, out var all))
+            {
+                AllSpots[key] = all = [];
+            }
+
+            all.Add(spot.At);
+            if (spots.ContainsKey(spot.Npc) || Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(spot.Territory) is not { } territory
+                || !territory.PlaceName.IsValid || !territory.Map.IsValid)
+            {
+                continue;
+            }
+
+            var place = territory.PlaceName.Value.Name.ToString();
+            var map = territory.Map.Value;
+            var scale = map.SizeFactor / 100f;
+            if (place.Length == 0 || scale <= 0)
+            {
+                continue;
+            }
+
+            float Coord(float value, short offset) => (41f / scale * (((value + offset) * scale) + 1024f) / 2048f) + 1f;
+            spots[spot.Npc] = new Vendor(names[spot.Npc], place, territory.RowId, map.RowId, spot.X, spot.Z, $"X {Coord(spot.X, map.OffsetX):0.0}, Y {Coord(spot.Z, map.OffsetY):0.0}", spot.Npc, spot.Y);
+            found++;
+        }
+
+        Plugin.Log.Information($"Found {found} of {missing.Count} merchants without a map spot {(kept is null ? "in the layouts" : "in the file from an earlier load")} ({started.ElapsedMilliseconds} ms).");
+    }
+
+    // Slow, and it makes the game stand still, so it's done once for each version of the game: see MerchantPlaces.
+    private static List<MerchantSpot> ReadLayouts(HashSet<uint> missing, out bool complete)
+    {
 #if DEV_BUILD || QA_BUILD
         using var watched = LoadWatch.Part("merchants in the layouts");
 #endif
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        var found = 0;
+        complete = true;
+        var places = new List<MerchantSpot>();
         var layoutsRead = new HashSet<string>(StringComparer.Ordinal);
         foreach (var territory in Plugin.DataManager.GetExcelSheet<TerritoryType>())
         {
@@ -768,16 +814,13 @@ internal sealed class ItemSources
                 }
                 catch (Exception ex)
                 {
+                    // A file that can't be opened now may open next time. One that makes no sense won't.
+                    complete &= ex is not IOException or FileNotFoundException;
                     Plugin.Log.Debug(ex, $"Couldn't read the {file} layout of territory {territory.RowId}.");
                     continue;
                 }
 
-                if (layout is null)
-                {
-                    continue;
-                }
-
-                foreach (var layer in layout.Layers)
+                foreach (var layer in layout?.Layers ?? [])
                 {
                     if (layer.FestivalID != 0)
                     {
@@ -786,48 +829,19 @@ internal sealed class ItemSources
 
                     foreach (var instance in layer.InstanceObjects)
                     {
-                        if (instance.AssetType != Lumina.Data.Parsing.Layer.LayerEntryType.EventNPC
-                            || instance.Object is not Lumina.Data.Parsing.Layer.LayerCommon.ENPCInstanceObject npc)
+                        if (instance.AssetType == Lumina.Data.Parsing.Layer.LayerEntryType.EventNPC
+                            && instance.Object is Lumina.Data.Parsing.Layer.LayerCommon.ENPCInstanceObject npc
+                            && missing.Contains(npc.ParentData.ParentData.BaseId))
                         {
-                            continue;
+                            var at = instance.Transform.Translation;
+                            places.Add(new MerchantSpot(npc.ParentData.ParentData.BaseId, territory.RowId, at.X, at.Y, at.Z));
                         }
-
-                        var id = npc.ParentData.ParentData.BaseId;
-                        if (!missing.Contains(id))
-                        {
-                            continue;
-                        }
-
-                        var at = instance.Transform.Translation;
-                        var key = (id, territory.RowId);
-                        if (!AllSpots.TryGetValue(key, out var places))
-                        {
-                            AllSpots[key] = places = [];
-                        }
-
-                        places.Add(new System.Numerics.Vector3(at.X, at.Y, at.Z));
-                        if (spots.ContainsKey(id))
-                        {
-                            continue;
-                        }
-
-                        var place = territory.PlaceName.Value.Name.ToString();
-                        var map = territory.Map.Value;
-                        var scale = map.SizeFactor / 100f;
-                        if (place.Length == 0 || scale <= 0)
-                        {
-                            continue;
-                        }
-
-                        float Coord(float value, short offset) => (41f / scale * (((value + offset) * scale) + 1024f) / 2048f) + 1f;
-                        spots[id] = new Vendor(names[id], place, territory.RowId, map.RowId, at.X, at.Z, $"X {Coord(at.X, map.OffsetX):0.0}, Y {Coord(at.Z, map.OffsetY):0.0}", id, at.Y);
-                        found++;
                     }
                 }
             }
         }
 
-        Plugin.Log.Information($"Found {found} of {missing.Count} merchants without a map spot in the layouts ({started.ElapsedMilliseconds} ms).");
+        return places;
     }
 
     private static void Resolve(uint handler, uint npc, Dictionary<uint, HashSet<uint>> shopNpcs, int depth, bool inInclusion = false)

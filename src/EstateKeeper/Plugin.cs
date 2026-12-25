@@ -769,6 +769,9 @@ public sealed class Plugin : IDisposable
         Safely(WardHop.Shutdown);
 #endif
         Safely(() => Framework.Update -= OnFrameworkUpdate);
+#if DEV_BUILD || QA_BUILD
+        Safely(loadWatch.Dispose);
+#endif
         Safely(() => ClientState.Logout -= OnLogout);
         Safely(codeWarmup.Dispose);
         Safely(capture.Dispose);

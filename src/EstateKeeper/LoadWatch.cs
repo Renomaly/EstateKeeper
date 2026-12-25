@@ -1,6 +1,7 @@
 #if DEV_BUILD || QA_BUILD
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.Tracing;
 
 namespace EstateKeeper;
 
@@ -9,7 +10,7 @@ namespace EstateKeeper;
 /// .NET cleaning memory up, and what EstateKeeper was doing in the background (DalamudQA on PR 130: 220 to 490 ms, once or
 /// twice after every load, and nothing in the log to tell why).
 /// </summary>
-internal sealed class LoadWatch
+internal sealed class LoadWatch : IDisposable
 {
     private static readonly ConcurrentDictionary<string, byte> Doing = new();
     private static readonly TimeSpan Watched = TimeSpan.FromSeconds(20);
@@ -20,6 +21,11 @@ internal sealed class LoadWatch
     private TimeSpan cleaned = GC.GetTotalPauseDuration();
     private (int First, int Second, int Third) times = Times();
     private string before = string.Empty;
+    private Reasons? reasons = new();
+
+    /// <summary>Initializes a new instance of the <see cref="LoadWatch"/> class.</summary>
+    public LoadWatch() =>
+        Plugin.Log.Information($"[perf] memory clean-up: {System.Runtime.GCSettings.LatencyMode}, {string.Join(", ", GC.GetConfigurationVariables().Where(v => v.Value is not string).OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key} {v.Value}"))}");
 
     /// <summary>Notes one of the things EstateKeeper does in the background, and logs what it took when it's done.</summary>
     /// <param name="name">What the log calls it. It has to stay on one thread.</param>
@@ -31,6 +37,7 @@ internal sealed class LoadWatch
     {
         if (Stopwatch.GetElapsedTime(loaded) > Watched)
         {
+            Dispose();
             return;
         }
 
@@ -46,11 +53,54 @@ internal sealed class LoadWatch
         (last, cleaned, times, before) = (Stopwatch.GetTimestamp(), pauses, counts, doing);
     }
 
+    /// <summary>Stops listening. A plugin that still listens can't be unloaded.</summary>
+    public void Dispose()
+    {
+        reasons?.Dispose();
+        reasons = null;
+    }
+
     private static string Or(string doing) => doing.Length > 0 ? doing : "nothing";
 
     // How often each generation was cleaned on its own: the counts of the lower ones include the higher ones.
     private static (int First, int Second, int Third) Times() =>
         (GC.CollectionCount(0) - GC.CollectionCount(1), GC.CollectionCount(1) - GC.CollectionCount(2), GC.CollectionCount(2));
+
+    // Hears from .NET why each clean-up began. It says so a moment later, so these lines come after the one about the frame.
+    private sealed class Reasons : EventListener
+    {
+        private const EventKeywords CleanUps = (EventKeywords)1;
+        private readonly DateTime loaded = DateTime.UtcNow;
+
+        protected override void OnEventSourceCreated(EventSource eventSource)
+        {
+            if (eventSource.Name == "Microsoft-Windows-DotNETRuntime")
+            {
+                EnableEvents(eventSource, EventLevel.Informational, CleanUps);
+            }
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs eventData)
+        {
+            if (eventData.EventName?.StartsWith("GCStart", StringComparison.Ordinal) == true && eventData.Payload is { Count: > 3 } said)
+            {
+                Plugin.Log.Information($"[perf] memory clean-up {said[0]}, {(eventData.TimeStamp.ToUniversalTime() - loaded).TotalSeconds:F2} s after loading: generation {said[1]}, {(said[3] is 1u ? "in the background" : "with everything stopped")}, because of {Reason(said[2])}");
+            }
+        }
+
+        // The names in .NET's own list of reasons.
+        private static string Reason(object? number) => number switch
+        {
+            0u => "small objects",
+            1u => "a request",
+            2u => "low memory",
+            4u => "large objects",
+            5u => "no room for small objects",
+            6u => "no room for large objects",
+            7u => "a request that can wait",
+            _ => $"reason {number}",
+        };
+    }
 
     private sealed class Work : IDisposable
     {
