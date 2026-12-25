@@ -163,3 +163,52 @@ public sealed record HolidayPlan(IReadOnlyList<HolidayBed> Beds, HolidayLater? B
 /// <param name="LeavesAt">When the player would leave.</param>
 /// <param name="Lost">How many crops they'd lose then.</param>
 public sealed record HolidayLater(DateTimeOffset LeavesAt, int Lost);
+
+/// <summary>A house the game may demolish while the player is away, because nobody goes inside for 45 days.</summary>
+/// <param name="House">The house.</param>
+/// <param name="DemolishedAt">The earliest it can be demolished if nobody goes there from now on.</param>
+/// <param name="VisitFirst">Whether going inside on the day the player leaves helps: they're back in time then, or it gives the house at least another week.</param>
+/// <param name="OthersCount">Whether a visit by another member of the Free Company counts too.</param>
+public sealed record HolidayHouse(Estate House, DateTimeOffset DemolishedAt, bool VisitFirst, bool OthersCount)
+{
+    /// <summary>How long before that the player should be back. A holiday that ends closer to it than this is worth a warning.</summary>
+    public static readonly TimeSpan Spare = TimeSpan.FromDays(5);
+
+    private static readonly TimeSpan WorthAVisit = TimeSpan.FromDays(7);
+
+    /// <summary>Gets when the player should be back at the latest if they don't go there before.</summary>
+    public DateTimeOffset BackBy => DemolishedAt - Spare;
+
+    /// <summary>
+    /// Gets the houses in danger, the first to go in front. Homes without a garden are among them, because losing a house is
+    /// worse than losing a crop (Renomaly approved it, 2026-12-26).
+    /// </summary>
+    /// <param name="homes">The player's own homes.</param>
+    /// <param name="pauses">When the game doesn't demolish houses.</param>
+    /// <param name="holiday">When the player is away.</param>
+    /// <param name="now">The time now.</param>
+    public static IReadOnlyList<HolidayHouse> InDanger(IEnumerable<Estate> homes, IReadOnlyList<DemolitionPause> pauses, Holiday holiday, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(homes);
+        ArgumentNullException.ThrowIfNull(pauses);
+        ArgumentNullException.ThrowIfNull(holiday);
+        if (now >= holiday.BackAt)
+        {
+            return [];
+        }
+
+        // One that's gone from the game's list, or that none of the player's characters can visit, has a warning of its own.
+        var safeFrom = holiday.BackAt + Spare;
+        return
+        [
+            .. from home in homes
+               let status = DemolitionClock.StatusOf(home, pauses, now)
+               where status.State is not (DemolitionState.Exempt or DemolitionState.NotListed or DemolitionState.NoMembers) && status.EarliestAt < safeFrom
+               let gone = status.EarliestAt!.Value
+               let visited = DemolitionClock.WhenCounted(holiday.LeavesAt, pauses.Where(p => p.Covers(home.DataCentre)), Estate.DemolitionAfter)
+               let helps = now < holiday.LeavesAt && (visited is null || visited >= safeFrom || visited - gone >= WorthAVisit)
+               orderby gone
+               select new HolidayHouse(home, gone, helps, home.Kind == EstateKind.FreeCompanyHouse),
+        ];
+    }
+}

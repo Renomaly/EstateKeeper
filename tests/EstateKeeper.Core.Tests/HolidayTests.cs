@@ -224,6 +224,48 @@ public class HolidayTests
     }
 
     [Fact]
+    public void WarnsOfHousesThatCouldBeDemolished()
+    {
+        Estate cottage = House("Cottage", 31), lantern = House("Frostlantern", 2), company = House("Amberdome", 0);
+        (company.Kind, company.Members) = (EstateKind.FreeCompanyHouse, [1]);
+        Estate room = House("Apartment", 90), gone = House("Gone", 90);
+        (room.Kind, gone.NotListedSince) = (EstateKind.Apartment, Now);
+        Estate[] homes = [company, lantern, cottage, room, gone];
+
+        // Sixteen days from now the cottage has had 47 days without a visit. One on the last day is enough to save it.
+        var short1 = Assert.Single(Danger());
+        Assert.Equal((cottage, Now.AddDays(14), Now.AddDays(9), true, false), (short1.House, short1.DemolishedAt, short1.BackBy, short1.VisitFirst, short1.OthersCount));
+
+        // On a holiday this long a visit still helps the cottage, but for the others only coming back earlier does.
+        holiday.BackAt = Now.AddDays(55);
+        Assert.Equal([("Cottage", 14, true, false), ("Frostlantern", 43, false, false), ("Amberdome", 45, false, true)], Danger().Select(h => (h.House.Nickname, (h.DemolishedAt - Now).Days, h.VisitFirst, h.OthersCount)));
+
+        // Back five days before it could happen is early enough, and an hour later isn't.
+        homes = [company];
+        holiday.BackAt = Now.AddDays(40);
+        Assert.Empty(Danger());
+        holiday.BackAt = Now.AddDays(40).AddHours(1);
+        var late = Assert.Single(Danger());
+
+        // Going there on the last day moves it past the holiday.
+        Assert.True(late.VisitFirst);
+        Assert.False(Assert.Single(Danger(Leaves)).VisitFirst);
+        Assert.Empty(Danger(holiday.BackAt));
+
+        // While the game has stopped demolishing houses, nothing can happen.
+        Assert.Empty(Danger(pause: new() { From = Now.AddDays(-1) }));
+        Assert.Empty(Danger(pause: new() { From = Now, Until = Now.AddDays(10) }));
+
+        // The game's own date counts more than EstateKeeper's.
+        company.GameDeadline = Now.AddDays(6);
+        Assert.Equal(Now.AddDays(6), Assert.Single(Danger()).DemolishedAt);
+
+        IReadOnlyList<HolidayHouse> Danger(DateTimeOffset? at = null, DemolitionPause? pause = null) => HolidayHouse.InDanger(homes, pause is null ? [] : [pause], holiday, at ?? Now);
+
+        static Estate House(string name, int days) => new() { Nickname = name, LastVisitAt = Now.AddDays(-days), LastVisitSource = VisitSource.Seen, AddedAt = Now.AddDays(-100) };
+    }
+
+    [Fact]
     public void IsSavedWithTheGardens()
     {
         holiday.Watered.Add(home.Id);
