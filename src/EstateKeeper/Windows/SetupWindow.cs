@@ -335,6 +335,8 @@ internal sealed class SetupWindow : ThemedWindow
         config.AlertWatchedOpens = a.WatchedPlotOpens;
         config.AlertWatchedFavourable = a.FavourableOpportunity;
         config.DemolitionWarnings = a.DemolitionWarnings;
+        config.WarnFromFirstHouse = !a.DemolitionWarnings && !plugin.Store.Estates.All.Any(e => e.CanBeDemolished);
+        config.RemindFromFirstEntry = !a.LotteryReminders && plugin.Store.Data.Entries.Count == 0;
         config.PriceDropAlerts |= a.PriceDrops;
         config.OpensAt = (OpensAt)opens;
         config.SetupDone = true;

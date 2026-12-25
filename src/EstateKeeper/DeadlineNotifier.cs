@@ -68,6 +68,34 @@ internal sealed class DeadlineNotifier
         nextCheck = DateTimeOffset.MinValue;
     }
 
+    // Who had no house at setup got no demolition warnings, and never heard of them again once they had one (found
+    // 2026-12-25). The same goes for the reminders about an entry.
+    private void TurnOnWhatIsNeeded(DateTimeOffset now)
+    {
+        if (configuration is { WarnFromFirstHouse: false, RemindFromFirstEntry: false })
+        {
+            return;
+        }
+
+        var waited = (configuration.WarnFromFirstHouse, configuration.RemindFromFirstEntry);
+        var said = configuration.TurnOnWhatIsNeeded(store.Estates.All.Any(e => e.CanBeDemolished), store.Entries.InCycle(now).Any());
+        if (waited != (configuration.WarnFromFirstHouse, configuration.RemindFromFirstEntry))
+        {
+            plugin.SaveConfiguration();
+        }
+
+        if (said is not null)
+        {
+            Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
+            {
+                Title = "EstateKeeper",
+                Content = $"{said} Settings › Notifications has a switch for each.",
+                Type = Dalamud.Interface.ImGuiNotification.NotificationType.Info,
+                InitialDuration = TimeSpan.FromSeconds(15),
+            });
+        }
+    }
+
     public void Tick(DateTimeOffset now)
     {
         TickSummary(now);
@@ -77,6 +105,7 @@ internal sealed class DeadlineNotifier
         }
 
         nextCheck = now + CheckInterval;
+        TurnOnWhatIsNeeded(now);
 
         // First run: start from now, so installing the plugin does not replay old alerts. Ticks only run while
         // logged in, so anything that came due while the player was away shows at the next login.

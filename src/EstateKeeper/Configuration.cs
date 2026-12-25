@@ -271,6 +271,48 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether to warn at 44 days without a visit.</summary>
     public bool DemolitionWarn44 { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether setup left demolition warnings off because the player had no house yet. They
+    /// come on with the first one.
+    /// </summary>
+    public bool WarnFromFirstHouse { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether setup left the lottery's reminders off because the player wasn't after a plot.
+    /// The ones about an entry come on with the first one.
+    /// </summary>
+    public bool RemindFromFirstEntry { get; set; }
+
+    /// <summary>Turns on what setup left off for want of a house or an entry, once there is one.</summary>
+    /// <param name="house">Whether the player has a house that can be demolished.</param>
+    /// <param name="entered">Whether one of their characters has entered in this lottery.</param>
+    /// <returns>What came on, for the player to read, or null when nothing did.</returns>
+    public string? TurnOnWhatIsNeeded(bool house, bool entered)
+    {
+        string? said = null;
+        if (house && WarnFromFirstHouse)
+        {
+            WarnFromFirstHouse = false;
+            if (!DemolitionWarnings && (DemolitionWarn30 || DemolitionWarn40 || DemolitionWarn44))
+            {
+                DemolitionWarnings = true;
+                said = "Demolition warnings are on now that you have a house.";
+            }
+        }
+
+        if (entered && RemindFromFirstEntry)
+        {
+            RemindFromFirstEntry = false;
+            if (!(AlertResultsOpen || AlertResultsCloseDay || AlertResultsCloseHour || AlertUnclaimedWin || AlertUncollectedRefund))
+            {
+                AlertResultsOpen = AlertResultsCloseDay = AlertResultsCloseHour = AlertUnclaimedWin = AlertUncollectedRefund = true;
+                said = (said is null ? string.Empty : said + " ") + "Reminders of the result, the claim and the refund are on now that you've entered for a plot.";
+            }
+        }
+
+        return said;
+    }
+
     /// <summary>Gets or sets a value indicating whether the first-time setup wizard was finished or dismissed.</summary>
     public bool SetupDone { get; set; }
 

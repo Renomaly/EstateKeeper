@@ -88,7 +88,10 @@ public sealed record SetupPlan(
             var off = wants ? "Demolition warnings are off, since you don't have a house yet."
                 : owns ? "Lottery alerts are off, since you're not after a plot."
                 : "Lottery alerts and demolition warnings are off, since you're not after a plot and don't have a house yet.";
-            summary.Add($"{off} Turn them on any time in Settings › Notifications.{(wants ? string.Empty : " A plot search you save can still alert you.")}");
+            var when = wants ? "They come on when you get one."
+                : owns ? "Reminders of a result, a claim and a refund come on when you enter for one."
+                : "What you need comes on when you enter for a plot or get a house.";
+            summary.Add($"{off} {when}{(wants ? string.Empty : " A plot search you save can still alert you.")}");
         }
 
         if (answers.ManagesFcHouse)
