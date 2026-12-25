@@ -59,7 +59,8 @@ internal sealed partial class MainWindow
     /// <param name="Due">Whether those words say that something is due.</param>
     /// <param name="Tip">What it says when it's pointed at, or null for what doesn't fit on it.</param>
     /// <param name="Wide">Whether its picture is as wide as a house's. Minimal keeps the small ones.</param>
-    private readonly record struct SideRow(string Key, string Name, string About, string? Brief, string Figure, string? Gil, bool Chosen, bool? Ticked = null, bool Moves = false, string? Aside = null, bool Due = false, string? Tip = null, bool Wide = false);
+    /// <param name="Mark">An icon at its right in place of words that would cut its name off. Its tip has to say what it means.</param>
+    private readonly record struct SideRow(string Key, string Name, string About, string? Brief, string Figure, string? Gil, bool Chosen, bool? Ticked = null, bool Moves = false, string? Aside = null, bool Due = false, string? Tip = null, bool Wide = false, FontAwesomeIcon? Mark = null);
 
     /// <summary>A row with only a name and a number, such as a page at the end of the list.</summary>
     /// <param name="Name">What it's called.</param>
@@ -465,11 +466,16 @@ internal sealed partial class MainWindow
         var end = width - 10;
         string shown;
         var about = row.About;
+        const float First = 19.2f, Second = 17.6f;
+        var top = (tall - First - Second) / 2;
+        if (row.Mark is { } mark)
+        {
+            pen.Icon(mark, end - 9, two ? top + (First / 2) + 1 : tall / 2, 14, Theme.Attention);
+        }
+
         if (two)
         {
-            const float First = 19.2f, Second = 17.6f;
-            var top = (tall - First - Second) / 2;
-            var figure = pen.Right(fonts.Strong, end, top, First, Theme.Text, row.Figure);
+            var figure = row.Mark is null ? pen.Right(fonts.Strong, end, top, First, Theme.Text, row.Figure) : end - 18;
             var gil = row.Gil is { } amount ? pen.Right(fonts.Note, end, top + First, Second, Theme.Muted, amount) : end;
             if (row is { Due: true, Aside: { } due })
             {
@@ -488,7 +494,8 @@ internal sealed partial class MainWindow
         }
         else
         {
-            var figure = row.Aside is { } aside
+            var figure = row.Mark is not null ? end - 18
+                : row.Aside is { } aside
                 ? pen.Right(fonts.Note, end, 0, tall, row.Due ? Theme.Attention : Theme.Muted, aside)
                 : pen.Right(fonts.Strong, end, 0, tall, Theme.Text, row.Figure);
             shown = pen.Fit(name, row.Name, figure - x - 8);
