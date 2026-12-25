@@ -161,7 +161,8 @@ internal sealed class SimulatedShopping : IShoppingGame
     public string HomeWorld => Scenario?.HomeWorld ?? string.Empty;
 
     /// <inheritdoc/>
-    public bool InCombat => Scenario is { CombatAtMs: { } at } s && Now - loadedAt >= at && Now - loadedAt < at + s.CombatForMs;
+    public bool InCombat => (Scenario is { CombatAtMs: { } at } s && Now - loadedAt >= at && Now - loadedAt < at + s.CombatForMs)
+        || (Scenario?.CombatAfterPurchases is { } sent && purchaseIndex >= sent);
 
     /// <inheritdoc/>
     public bool InDuty => false;

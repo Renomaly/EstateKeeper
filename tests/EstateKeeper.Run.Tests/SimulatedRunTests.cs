@@ -464,6 +464,33 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_purchase_that_landed_just_before_Stop_is_in_the_record()
+    {
+        var t = Begin("success");
+        t.AdvanceUntil(() => t.Buys.Count == 1);
+        Assert.Equal(1, t.Sim.Held(Camise)); // Landed at once in this scenario.
+        t.Run.Stop();
+        t.Advance(70_000);
+        var spent = 1_000_000 - t.Sim.Gil;
+        var record = t.Run.LastRecord!;
+        Assert.True((record.Bought, record.Spent) == (1, spent), $"ledger {t.Host.Data.ActiveRun!.Confirmed} gil confirmed, purse {spent} gil lighter, record {record.Bought} pieces and {record.Spent} gil");
+    }
+
+    [Fact]
+    public void Combat_right_after_a_purchase_stops_the_run_and_the_report_has_the_piece()
+    {
+        var t = Run("combat-after-purchase");
+
+        Assert.False(t.Run.Running);
+        Assert.Single(t.Buys);
+        Assert.Equal(1, t.Sim.Held(Camise));
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal((3, 1, 1_000_000L - t.Sim.Gil), (line.Wanted, line.Bought, line.Spent));
+        Assert.Equal((1, line.Spent), (t.Run.LastRecord!.Bought, t.Run.LastRecord.Spent));
+        Assert.Equal(2, Assert.Single(t.Run.LastRecord.Unresolved()).Quantity);
+    }
+
+    [Fact]
     public void A_scenario_starts_with_only_its_own_bags()
     {
         var trial = new Trial();
