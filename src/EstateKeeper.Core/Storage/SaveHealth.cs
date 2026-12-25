@@ -17,16 +17,23 @@ public enum SavedFile
 public sealed record SaveNotice(string Title, string Body, bool IsError);
 
 /// <summary>
-/// Keeps track of failed saves so the player is told, instead of finding out later that changes were lost. A failure is
-/// announced at once, repeated every <see cref="RemindEvery"/> while it lasts, and a working save afterwards is
-/// announced too. Saves can fail on a background thread, so everything here is locked.
+/// Keeps track of failed saves so the player is told, instead of finding out later that changes were lost. A failure that
+/// is gone at the next try stays quiet: another program can hold the file for a moment (seen in game, 2026-12-26). One
+/// that still fails after <see cref="QuietFor"/> is announced, repeated every <see cref="RemindEvery"/> while it lasts,
+/// and a working save afterwards is announced too. Saves can fail on a background thread, so everything here is locked.
 /// </summary>
 public sealed class SaveHealth
 {
     /// <summary>How often to remind the player while saving still fails.</summary>
     public static readonly TimeSpan RemindEvery = TimeSpan.FromMinutes(30);
 
-    /// <summary>How often to try saving the main data again while it fails.</summary>
+    /// <summary>How long saving has to keep failing before the player is told, at the first failed try after that.</summary>
+    public static readonly TimeSpan QuietFor = TimeSpan.FromSeconds(5);
+
+    /// <summary>How often to try saving the main data again before the player is told.</summary>
+    public static readonly TimeSpan FirstRetryEvery = TimeSpan.FromSeconds(2);
+
+    /// <summary>How often to try saving the main data again once the player has been told.</summary>
     public static readonly TimeSpan RetryEvery = TimeSpan.FromMinutes(1);
 
     private readonly object gate = new();
@@ -35,26 +42,26 @@ public sealed class SaveHealth
     private DateTimeOffset lastReminder;
     private DateTimeOffset lastRetry;
 
-    /// <summary>Gets a value indicating whether any file is failing to save.</summary>
+    /// <summary>Gets a value indicating whether the player has been told that a file is failing to save.</summary>
     public bool HasProblem
     {
         get
         {
             lock (gate)
             {
-                return failures.Count > 0;
+                return failures.Values.Any(f => f.Announced);
             }
         }
     }
 
-    /// <summary>Gets the files failing now, with when they first failed and why.</summary>
+    /// <summary>Gets the failing files the player has been told about, with when they first failed and why.</summary>
     public IReadOnlyList<(SavedFile File, DateTimeOffset Since, string Reason)> Problems
     {
         get
         {
             lock (gate)
             {
-                return failures.OrderBy(f => f.Key).Select(f => (f.Key, f.Value.Since, f.Value.Reason)).ToList();
+                return failures.Where(f => f.Value.Announced).OrderBy(f => f.Key).Select(f => (f.Key, f.Value.Since, f.Value.Reason)).ToList();
             }
         }
     }
@@ -72,7 +79,7 @@ public sealed class SaveHealth
     /// <summary>Turns a save exception into a plain reason.</summary>
     public static string ReasonFor(Exception ex) => ex switch
     {
-        UnauthorizedAccessException => "Windows didn't allow EstateKeeper to write to its settings folder",
+        UnauthorizedAccessException => "another program may be using the file, or Windows didn't allow EstateKeeper to write to its settings folder",
         IOException io when io.HResult is unchecked((int)0x80070070) or unchecked((int)0x80070027) => "the disk is full",
         IOException => "the file may be open in another program, or the disk is busy or full",
         _ => "something unexpected went wrong (details are in the Dalamud log)",
@@ -83,14 +90,22 @@ public sealed class SaveHealth
     {
         lock (gate)
         {
-            if (failures.TryGetValue(file, out var existing))
+            if (!failures.TryGetValue(file, out var failure))
             {
-                existing.Reason = reason;
-                existing.Count++;
+                failures[file] = failure = new Failure { Since = now };
+                if (file == SavedFile.Main)
+                {
+                    lastRetry = now;
+                }
+            }
+
+            failure.Reason = reason;
+            if (failure.Announced || now - failure.Since < QuietFor)
+            {
                 return;
             }
 
-            failures[file] = new Failure { Since = now, Reason = reason, Count = 1 };
+            failure.Announced = true;
             lastReminder = now;
             pending.Enqueue(new SaveNotice(
                 "EstateKeeper couldn't save",
@@ -104,7 +119,7 @@ public sealed class SaveHealth
     {
         lock (gate)
         {
-            if (failures.Remove(file))
+            if (failures.Remove(file, out var failure) && failure.Announced)
             {
                 pending.Enqueue(new SaveNotice("EstateKeeper is saving again", $"{Capitalise(NameOf(file))} saved successfully. Nothing more was lost.", false));
             }
@@ -131,10 +146,10 @@ public sealed class SaveHealth
                 return pending.Dequeue();
             }
 
-            if (failures.Count > 0 && now - lastReminder >= RemindEvery)
+            if (failures.Count > 0 && now - lastReminder >= RemindEvery && failures.Values.Any(f => f.Announced))
             {
                 lastReminder = now;
-                var first = failures.OrderBy(f => f.Value.Since).First();
+                var first = failures.Where(f => f.Value.Announced).OrderBy(f => f.Value.Since).First();
                 return new SaveNotice(
                     "EstateKeeper still can't save",
                     $"Saving {NameOf(first.Key)} has failed since {(int)(now - first.Value.Since).TotalMinutes} minutes ago: {first.Value.Reason}. Open EstateKeeper to try again.",
@@ -150,7 +165,7 @@ public sealed class SaveHealth
     {
         lock (gate)
         {
-            if (!failures.ContainsKey(SavedFile.Main) || now - lastRetry < RetryEvery)
+            if (!failures.TryGetValue(SavedFile.Main, out var failure) || now - lastRetry < (failure.Announced ? RetryEvery : FirstRetryEvery))
             {
                 return false;
             }
@@ -168,6 +183,6 @@ public sealed class SaveHealth
 
         public string Reason { get; set; } = string.Empty;
 
-        public int Count { get; set; }
+        public bool Announced { get; set; }
     }
 }

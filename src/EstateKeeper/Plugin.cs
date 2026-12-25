@@ -1771,8 +1771,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets a value indicating whether the shopping catalogs are built, so asking for prices and sources is quick.</summary>
     internal bool CatalogsReady => catalogsReady;
 
-    // Saving can fail (a full disk, the file open in another program, no permission). Tell the player straight away,
-    // keep retrying, remind them while it lasts, and say when it works again: unsaved entries and visits would be lost.
+    // Saving can fail (a full disk, the file open in another program, no permission). Keep retrying, tell the player
+    // when it isn't over in a few seconds, remind them while it lasts, and say when it works again: unsaved entries and
+    // visits would be lost.
     private void WatchSaving(DateTimeOffset now)
     {
         var health = Store.SaveHealth;
