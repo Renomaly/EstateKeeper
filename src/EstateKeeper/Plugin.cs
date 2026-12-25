@@ -1039,6 +1039,10 @@ public sealed class Plugin : IDisposable
         {
             Dev.DevMode.RequestCopy();
         }
+        else if (arg.Equals(Dev.PlacedPiecesProbe.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print(new Dev.PlacedPiecesProbe(this).Run(), "EstateKeeper Dev");
+        }
 #endif
         else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
         {
