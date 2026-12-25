@@ -204,7 +204,7 @@ internal sealed partial class ShoppingWindow
         var why = record.StoppedBecause is { Length: > 0 } reason && !reason.Contains("cut off", StringComparison.OrdinalIgnoreCase) && reason != ShoppingHistory.UnknownInterruption
             ? $"{Capital(reason).TrimEnd('.')}."
             : "Why it was interrupted wasn't recorded, which usually means a crash or a lost connection.";
-        Say(Theme.Caution, record.ContinuedAt is { } again ? $"{why} Continued {When(again, capital: false)}." : why);
+        Say(Theme.Attention, record.ContinuedAt is { } again ? $"{why} Continued {When(again, capital: false)}." : why);
         Gap(-7);
     }
 
@@ -223,8 +223,8 @@ internal sealed partial class ShoppingWindow
                 item.ItemId,
                 item.Name,
                 had > 0 ? $"{had} of {had + item.Quantity} bought" : $"×{item.Quantity}",
-                Theme.Caution,
-                under: [(Capital(last?.Reason ?? string.Empty), Theme.Caution), (Capital(where), Theme.Muted)],
+                Theme.Attention,
+                under: [(Capital(last?.Reason ?? string.Empty), Theme.Attention), (Capital(where), Theme.Muted)],
                 market: true);
         }
     }
@@ -246,8 +246,8 @@ internal sealed partial class ShoppingWindow
                 piece.ItemId,
                 piece.Name,
                 all ? $"×{piece.Bought}" : $"{piece.Bought} of {piece.Wanted}",
-                all ? null : Theme.Caution,
-                under: [(piece.Where, Theme.Muted), (all ? string.Empty : Capital(piece.Reason ?? string.Empty), Theme.Caution)]);
+                all ? null : Theme.Attention,
+                under: [(piece.Where, Theme.Muted), (all ? string.Empty : Capital(piece.Reason ?? string.Empty), Theme.Attention)]);
         }
     }
 

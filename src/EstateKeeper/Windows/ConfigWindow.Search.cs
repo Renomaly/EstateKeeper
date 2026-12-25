@@ -12,9 +12,16 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class ConfigWindow
 {
-    private sealed record SearchEntry(string Label, Page Page, int Tab, string Words = "", string? Fold = null);
+    /// <summary>A setting the search finds.</summary>
+    /// <param name="Label">What the list calls the row.</param>
+    /// <param name="Page">The page it's on.</param>
+    /// <param name="Tab">The tab it's on.</param>
+    /// <param name="Words">More words that find it.</param>
+    /// <param name="Fold">The fold it's in, or null.</param>
+    /// <param name="Row">The row's own label where that says too little away from its page.</param>
+    private sealed record SearchEntry(string Label, Page Page, int Tab, string Words = "", string? Fold = null, string? Row = null);
 
-    // Keep in step with the rows: the label must match the row's label exactly for the flash to find it.
+    // Keep in step with the rows: the label, or the row's own, must match the row's exactly for the flash to find it.
     private static readonly SearchEntry[] SearchIndex =
     [
         new("Watching", Page.Housing, 0, "watched worlds remove world"),
@@ -77,6 +84,11 @@ internal sealed partial class ConfigWindow
         new("Lock position and size", Page.Appearance, 0, "window lock move resize"),
         new("Click through", Page.Appearance, 0, "window clickthrough mouse"),
         new("Background", Page.Appearance, 0, "window transparency opacity alpha see through"),
+        new("Show the mini window", Page.Appearance, 0, "small compact overlay hud while playing"),
+        new("Mini window in duties", Page.Appearance, 0, "show hide duty dungeon raid", Row: "Show it in duties"),
+        new("Lock the mini window", Page.Appearance, 0, "move position place", Row: "Lock its place"),
+        new("Click through the mini window", Page.Appearance, 0, "clickthrough clicks mouse", Row: "Let clicks through it"),
+        new("Background of the mini window", Page.Appearance, 0, "transparency opacity alpha see through", Row: "Its background"),
         new("PaissaDB", Page.Integrations, 0, "live data connection reconnect plots entry counts paissa"),
         new("Universalis", Page.Integrations, 0, "prices market board live feed"),
         new("PaissaHouse", Page.Integrations, 1, "plugin companion install paissa"),
@@ -98,6 +110,7 @@ internal sealed partial class ConfigWindow
         new("Lottery schedule reference", Page.DataPrivacy, 2, "schedule anchor reference date corrected", "diag-schedule"),
         new("Version", Page.Help, 0, "about version channel testing stable release licence developer"),
         new("Run setup again", Page.Help, 1, "setup wizard getting started"),
+        new("What the colours mean", Page.Help, 1, "color green blue lilac orange red yellow status legend"),
         new("Reading the numbers", Page.Help, 2, "predictions odds chance confidence competing entries", "help-reading"),
         new("Early vs late in the lottery", Page.Help, 2, "predictions early late", "help-early"),
         new("Choosing a plot", Page.Help, 2, "predictions opportunities ranking sort icons rating favourite backup odds calculator plan", "help-opportunities"),
@@ -134,7 +147,7 @@ internal sealed partial class ConfigWindow
 
     private void Go(SearchEntry e)
     {
-        Open(e.Page, e.Tab, e.Label, e.Fold);
+        Open(e.Page, e.Tab, e.Row ?? e.Label, e.Fold);
         search = string.Empty;
     }
 

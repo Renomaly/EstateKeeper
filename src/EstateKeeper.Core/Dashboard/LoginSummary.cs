@@ -3,6 +3,7 @@ using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Watchlist;
 
@@ -31,16 +32,16 @@ public enum SummarySections
     All = Lottery | Watchlist | Homes | Shopping,
 }
 
-/// <summary>How a summary row is coloured, which is also its order: red first, then amber, watchlist, chores, shopping.</summary>
+/// <summary>How much a summary row matters, which is also the rows' order.</summary>
 public enum DigestTone
 {
-    /// <summary>Costs gil or a home if missed (red).</summary>
+    /// <summary>Costs gil or a home if missed.</summary>
     Urgent,
 
-    /// <summary>Has a deadline worth knowing (amber).</summary>
+    /// <summary>Has a deadline worth knowing.</summary>
     Soon,
 
-    /// <summary>A watched plot changed, or a result to record (accent).</summary>
+    /// <summary>A watched plot changed, or a result to record.</summary>
     Watch,
 
     /// <summary>A home chore that is due.</summary>
@@ -48,6 +49,20 @@ public enum DigestTone
 
     /// <summary>The shopping run.</summary>
     Shopping,
+}
+
+/// <summary>What the summary's rows mean, in the tones everything has.</summary>
+public static class DigestTones
+{
+    /// <summary>Gets that for a row.</summary>
+    /// <param name="tone">How much it matters.</param>
+    public static Tone Meaning(this DigestTone tone) => tone switch
+    {
+        DigestTone.Urgent => Tone.Lost,
+        DigestTone.Soon or DigestTone.Chore => Tone.Attention,
+        DigestTone.Shopping => Tone.Pending,
+        _ => Tone.Plain,
+    };
 }
 
 /// <summary>What a summary row is about.</summary>

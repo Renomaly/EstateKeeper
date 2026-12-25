@@ -5,6 +5,7 @@ using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Planning;
 using Xunit;
 
@@ -189,13 +190,13 @@ public class PlanningTests
         var move = new RelocationPlan { FromSize = PlotSize.Medium, IndoorItems = 400, OutdoorItems = 40 };
         Assert.Empty(MoveWords.Before(move, PlotSize.Medium, freeCompany: false));
         Assert.Equal(
-            ("It can only move to a plot open to Free Companies, and by a member who may buy and give up land.", HuntTone.Plain),
+            ("It can only move to a plot open to Free Companies, and by a member who may buy and give up land.", Tone.Plain),
             Assert.Single(MoveWords.Before(move, PlotSize.Medium, freeCompany: true)));
 
         // Too much inside and outside, into a smaller house.
         (move.IndoorItems, move.OutdoorItems) = (450, 52);
         var words = MoveWords.Before(move, PlotSize.Small, freeCompany: false);
-        Assert.Equal([HuntTone.Ask, HuntTone.Ask, HuntTone.Plain], words.Select(w => w.Tone));
+        Assert.Equal([Tone.Attention, Tone.Attention, Tone.Plain], words.Select(w => w.Tone));
         Assert.StartsWith("Take out 50 inside and 12 outside first.", words[0].Text, StringComparison.Ordinal);
         Assert.StartsWith("The storeroom of a small house holds 200 pieces inside and 20 outside.", words[1].Text, StringComparison.Ordinal);
         Assert.StartsWith("From medium to small,", words[2].Text, StringComparison.Ordinal);

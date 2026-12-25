@@ -117,7 +117,7 @@ public class SavingPlanTests
                 "Needs 3.9M, and 2.4M is left after the two goals above",
             ],
             plan.Goals.Select(GoalWords.Note));
-        Assert.Equal(["Ready", "Ready", "1.5M to go"], plan.Goals.Select(g => GoalWords.State(g).Text));
+        Assert.Equal(["Ready", "Ready", "1.5M to go"], plan.Goals.Select(g => GoalWords.State(g).Words));
         Assert.Equal("Kai, Rho and Ari", GoalWords.Holders(plan.Purses));
         Assert.Equal("Rho's deposit, back if Rho loses", GoalWords.InDraw(plan.InDraw, Three, drawn: false));
     }
@@ -194,13 +194,13 @@ public class SavingPlanTests
         var goal = House("FC", PlotSize.Medium, BuyerType.FreeCompany, 16_000_000, permit: 1_000_000);
         var waiting = Plan([goal], [Has(Rho, 1_000_000)], [Entry(Rho, 16_000_000)]).Goals[0];
         Assert.Equal((GoalState.InDraw, 0, 16_000_000), (waiting.State, waiting.ToGo, waiting.InDraw));
-        Assert.Equal(("In the lottery", "Needs 17M, and 16M of it is in the lottery"), (GoalWords.State(waiting).Text, GoalWords.Note(waiting)));
+        Assert.Equal(("In the lottery", "Needs 17M, and 16M of it is in the lottery"), (GoalWords.State(waiting).Words, GoalWords.Note(waiting)));
         Assert.Equal(NextStepKind.WaitForDraw, GoalNextStep.For(waiting, LotteryPhase.Entry));
 
         // It lost, so the deposit is at the placard.
         var back = Plan([goal], [Has(Rho, 1_000_000)], [Entry(Rho, 16_000_000, EntryOutcome.Lost)], now: Drawn);
         Assert.Equal((GoalState.ToCollect, 16_000_000), (back.Goals[0].State, back.Goals[0].ToCollect));
-        Assert.Equal(("16M to collect", "Needs 17M, and 16M of it waits at the placard"), (GoalWords.State(back.Goals[0]).Text, GoalWords.Note(back.Goals[0])));
+        Assert.Equal(("16M refund to collect", "Needs 17M, and 16M of it waits at the placard"), (GoalWords.State(back.Goals[0]).Words, GoalWords.Note(back.Goals[0])));
         Assert.Equal(NextStepKind.CollectRefunds, GoalNextStep.For(back.Goals[0], LotteryPhase.Results));
         Assert.Equal("Rho's deposit, until 29 Mar", GoalWords.ToCollect(back.ToCollect, Three, _ => new DateTimeOffset(2027, 3, 29, 0, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc));
 
@@ -239,12 +239,12 @@ public class SavingPlanTests
         var won = Entry(Rho, 16_000_000, EntryOutcome.Won);
         var stand = Plan([goal], [Has(Rho, 3_000_000)], [won], furnishing: _ => 500_000, now: Drawn).Goals[0];
         Assert.Equal((GoalState.Won, 1_500_000, 0), (stand.State, stand.Cost.Total, stand.InDraw));
-        Assert.Equal(("Won", "Rho won Goblet W9 P12. It still needs the 1M permit and 500,000 to furnish"), (GoalWords.State(stand).Text, GoalWords.Note(stand)));
+        Assert.Equal(("Won", "Rho won Goblet W9 P12. It still needs the 1M permit and 500,000 to furnish"), (GoalWords.State(stand).Words, GoalWords.Note(stand)));
         Assert.Equal(NextStepKind.FinishGoal, GoalNextStep.For(stand, LotteryPhase.Results));
 
         // The permit can still be missing.
         var poor = Plan([goal], [Has(Rho, 400_000)], [won], now: Drawn).Goals[0];
-        Assert.Equal((GoalState.ToGo, "600,000 to go"), (poor.State, GoalWords.State(poor).Text));
+        Assert.Equal((GoalState.ToGo, "600,000 to go"), (poor.State, GoalWords.State(poor).Words));
 
         // Claimed, and the next lottery is open: the goal still has its house.
         goal.Progress = [new GoalProgressPoint { Day = Current.EntryStartsAt.AddDays(-30), Available = 1 }];

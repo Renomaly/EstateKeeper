@@ -5,6 +5,7 @@ using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using Xunit;
@@ -132,7 +133,7 @@ public partial class OutlookTests
         var row = HuntBoard.Build(Sources([goal], plots: [(FcPlot(12), 4), (FcPlot(14), 9)], choices: choices)).Rows.Single();
 
         Assert.Equal((HuntStep.ToEnter, 14, false), (row.Step, row.Plot!.Number, row.Suggested));
-        Assert.Equal(("playing now", HuntTone.Next), HuntWords.Status(row));
+        Assert.Equal(("not entered yet, playing now", Tone.Plain), HuntWords.Status(row).Say());
 
         // A second pick replaces the first, and a pick for the next lottery stands beside it.
         choices.Choose(Kai, FcPlot(12), goal.Id, Current.EntryStartsAt, Moment);
@@ -151,7 +152,7 @@ public partial class OutlookTests
         var row = HuntBoard.Build(Sources([goal], choices: choices)).Rows.Single();
         Assert.Equal("Mist, Ward 1, Plot 14", row.Plot!.Address);
         Assert.Null(row.Plot.Live);
-        Assert.Equal(("needs another plot", HuntTone.Ask), HuntWords.Status(row));
+        Assert.Equal(("needs another plot", Tone.Attention), HuntWords.Status(row).Say());
     }
 
     [Fact]
@@ -258,7 +259,7 @@ public partial class OutlookTests
         // With none of those for sale there's no goal to blame.
         var none = HuntBoard.Build(Sources([], plots: [(FcPlot(12), 2)]));
         Assert.Null(none.Groups.Single().Goal);
-        Assert.Equal((HuntStep.NoPlot, "nothing fits right now"), (none.Rows.Single().Step, HuntWords.Status(none.Rows.Single()).Text));
+        Assert.Equal((HuntStep.NoPlot, "nothing fits right now"), (none.Rows.Single().Step, HuntWords.Status(none.Rows.Single()).Words));
         var row = none.Rows.Single();
         Assert.Equal("No personal plot is for sale", HuntWords.NoPlot(row, none.Groups.Single().Goal is not null));
         Assert.Equal("Nothing for sale fits this goal. New plots show here as soon as someone sees them.", HuntWords.NoPlotYet(row, forGoal: true));
@@ -274,24 +275,52 @@ public partial class OutlookTests
         choices.Choose(Rho, FcPlot(12), goal.Id, Current.EntryStartsAt, Moment);
         HuntSources from = Sources([goal], choices: choices) with { News = world => world == "Alpha" ? news : PlotNews.Known };
         var (rho, kai) = (HuntBoard.Build(from).Rows.Single(r => r.CharacterId == Rho), HuntBoard.Build(from).Rows.Single(r => r.CharacterId == Kai));
-        Assert.Equal((HuntStep.NoPlot, "no plot chosen"), (kai.Step, HuntWords.Status(kai).Text));
+        Assert.Equal((HuntStep.NoPlot, "no plot chosen"), (kai.Step, HuntWords.Status(kai).Words));
         Assert.Equal((brief, full), (HuntWords.NoPlot(kai, forGoal: true), HuntWords.NoPlotYet(kai, forGoal: true)));
 
         // A chosen plot isn't called sold for that either.
-        Assert.Equal((HuntStep.ToEnter, "not entered yet"), (rho.Step, HuntWords.Status(rho).Text));
+        Assert.Equal((HuntStep.ToEnter, "not entered yet"), (rho.Step, HuntWords.Status(rho).Words));
         var known = HuntBoard.Build(Sources([goal], choices: choices)).Rows.Single(r => r.CharacterId == Rho);
-        Assert.Equal("needs another plot", HuntWords.Status(known).Text);
+        Assert.Equal("needs another plot", HuntWords.Status(known).Words);
         Assert.Null(HuntWords.Unknown(known.News, known.World));
     }
 
     [Theory]
-    [InlineData(EntryOutcome.Refunded, "not this time", HuntTone.Plain)]
-    [InlineData(EntryOutcome.Lost, "not this time", HuntTone.Plain)]
-    [InlineData(EntryOutcome.Claimed, "claimed", HuntTone.Done)]
-    public void ARowSaysHowItWentInAFewWords(EntryOutcome outcome, string words, HuntTone tone)
+    [InlineData(EntryOutcome.Refunded, "not won", Tone.Plain)]
+    [InlineData(EntryOutcome.Lost, "not won", Tone.Plain)]
+    [InlineData(EntryOutcome.Claimed, "claimed", Tone.Good)]
+    public void ARowSaysHowItWentInAFewWords(EntryOutcome outcome, string words, Tone tone)
     {
         var row = HuntBoard.Build(Sources([ForFc()], [Entered(Kai, FcPlot(12), outcome: outcome)], now: Night)).Rows.Single();
-        Assert.Equal((words, tone), HuntWords.Status(row));
+        Assert.Equal((words, tone), HuntWords.Status(row).Say());
+    }
+
+    [Fact]
+    public void WhereThereIsLittleRoomTheSameIsSaidInFewerWords()
+    {
+        var goal = ForFc();
+        var row = HuntBoard.Build(Sources([goal], [Entered(Kai, FcPlot(12), number: 7)], [(FcPlot(12), 4)])).Rows.Single(r => r.CharacterId == Kai);
+        Assert.Equal("entered, number 7", HuntWords.Status(row).Words);
+        Assert.Equal("entered", HuntWords.Status(row).Brief);
+        Assert.Equal("not entered", HuntWords.Status(row with { Step = HuntStep.ToEnter, Playing = false }).Brief);
+
+        // None of them is longer than what has to be done about a refund.
+        HuntRow[] ways =
+        [
+            .. Enum.GetValues<HuntStep>().Select(s => row with { Step = s, Playing = false }),
+            row with { Step = HuntStep.NoPlot, Plot = null },
+            row with { Step = HuntStep.ToEnter, Plot = row.Plot! with { Live = null } },
+            row with { Step = HuntStep.ToEnter, Short = 1_500_000 },
+            row with { Step = HuntStep.ToEnter, Collect = 1_500_000 },
+            row with { Step = HuntStep.ToEnter, Playing = true },
+            row with { Step = HuntStep.ToEnter, Playing = false, Elsewhere = true },
+        ];
+        foreach (var way in ways)
+        {
+            var status = HuntWords.Status(way);
+            Assert.InRange(status.Brief.Length, 3, Math.Min("refund to collect".Length, status.Words.Length));
+            Assert.Equal(status.Words, status.Ways[0]);
+        }
     }
 
     [Fact]
@@ -310,11 +339,11 @@ public partial class OutlookTests
         choices.Choose(Ari, dear, goal.Id, Current.EntryStartsAt, Moment);
         var row = HuntBoard.Build(Sources([goal], plots: [(dear, 4), (cheap, 12)], gil: gil, choices: choices)).Rows.Single();
         Assert.Equal(1_500_000, row.Short);
-        Assert.Equal(("needs 1.5M¤ more", HuntTone.Ask), HuntWords.Status(row));
+        Assert.Equal(("needs 1.5M¤ more", Tone.Attention), HuntWords.Status(row).Say());
     }
 
     [Theory]
-    [InlineData(2_000_000, 16_000_000, 0, 16_000_000, "collect 16M¤ first")]
+    [InlineData(2_000_000, 16_000_000, 0, 16_000_000, "16M¤ refund to collect first")]
     [InlineData(2_000_000, 40_000_000, 22_000_000, 0, "needs 22M¤ more")]
     [InlineData(17_000_000, 16_000_000, 0, 0, "not entered yet")]
     public void SomeoneWhoseDepositWaitsIsToldToCollectItFirst(long carries, long price, long missing, long collect, string words)
@@ -328,12 +357,15 @@ public partial class OutlookTests
         var board = HuntBoard.Build(from);
         var row = board.Rows.Single(r => r.CharacterId == Ari);
         Assert.Equal((missing, collect), (row.Short, row.Collect));
-        Assert.Equal((words, HuntTone.Ask), HuntWords.Status(row));
+        Assert.Equal((words, missing + collect > 0 ? Tone.Attention : Tone.Plain), HuntWords.Status(row).Say());
+
+        // There are days to enter, so that only stands out on the last one.
+        Assert.Equal(Tone.Attention, HuntWords.Status(row with { LastDay = true }).Tone);
 
         // The same on the plot's own list, and the plan counts it as gil they have.
         var here = PlotEntrants.For(from, plot, Current.EntryStartsAt).Single(w => w.CharacterId == Ari);
         Assert.Equal((missing, collect), (here.Short, here.Collect));
-        Assert.Equal(missing + collect > 0 ? words : "enters here", HuntWords.Stand(here).Text);
+        Assert.Equal(missing + collect > 0 ? words : "enters here", HuntWords.Stand(here).Words);
         var (_, table) = TableOf(from, goal);
         var ari = table.Entrants.Single(e => e.Character?.ContentId == Ari);
         Assert.Equal((carries + 16_000_000, missing), (ari.Gil, ari.ShortFor(ari.Chosen!)));
@@ -349,9 +381,9 @@ public partial class OutlookTests
         var choices = new PlotChoices([]);
         choices.Choose(Ari, plot, goal.Id, Current.EntryStartsAt, Moment);
         var row = HuntBoard.Build(Sources([goal], plots: [(plot, 5)], choices: choices, characters: characters)).Rows.Single();
-        Assert.Equal(("on another world", HuntTone.Ask), HuntWords.Status(row));
+        Assert.Equal(("not entered yet, on another world", Tone.Plain), HuntWords.Status(row).Say());
         var entered = HuntBoard.Build(Sources([goal], [Entered(Ari, plot, BuyerType.Personal, number: 7)], characters: characters)).Rows.Single();
-        Assert.Equal(("entered, number 7", HuntTone.Done), HuntWords.Status(entered));
+        Assert.Equal(("entered, number 7", Tone.Pending), HuntWords.Status(entered).Say());
     }
 
     [Fact]
@@ -395,7 +427,7 @@ public partial class OutlookTests
         var utc = TimeZoneInfo.Utc;
 
         Assert.Equal([HuntStep.Won, HuntStep.NotWon, HuntStep.ToCheck], rows.Select(r => r.Step));
-        Assert.Equal(["won", "not this time", "result not checked"], rows.Select(r => HuntWords.Status(r).Text));
+        Assert.Equal(["won", "not won", "result not checked"], rows.Select(r => HuntWords.Status(r).Words));
         Assert.Equal("Claim it at the placard. Miss it and you lose the plot and 8M¤.", HuntWords.ToDo(rows[0], utc));
         Assert.StartsWith("Collect 16M¤ back at the placard, any time before ", HuntWords.ToDo(rows[1], utc), StringComparison.Ordinal);
         Assert.StartsWith("Collect 16M¤ by ", HuntWords.ToDoShort(rows[1], utc), StringComparison.Ordinal);

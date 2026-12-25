@@ -52,7 +52,17 @@ internal sealed class WhatsNewWindow : ThemedWindow
         BringToFront();
     }
 
-    public override void OnOpen() => WindowOptions.Centre(this, movedOnly || !plugin.Configuration.KnowsWhatMoved ? MovedSize : FirstSize);
+    public override void OnOpen()
+    {
+        WindowOptions.Centre(this, movedOnly || !plugin.Configuration.KnowsWhatMoved ? MovedSize : FirstSize);
+        if (plugin.MainWindowPlace is { } main && Size is { } size)
+        {
+            // Beside the pages it's about.
+            var scale = ImGuiHelpers.GlobalScale;
+            var screen = ImGui.GetMainViewport();
+            Position = WindowPlace.Beside(main, size * scale, (screen.WorkPos, screen.WorkSize), 8 * scale);
+        }
+    }
 
     public override void OnClose()
     {

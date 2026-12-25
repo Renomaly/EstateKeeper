@@ -1,4 +1,5 @@
 using System.Globalization;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Prediction;
 
@@ -30,6 +31,9 @@ public sealed record PlotOutlook
 
     /// <summary>Gets how old the count is, when there is one.</summary>
     public TimeSpan? CountAge { get; init; }
+
+    /// <summary>Gets how long entries are still open, or null once they have closed.</summary>
+    public TimeSpan? ClosesIn { get; init; }
 
     /// <summary>Gets the player's entries used for odds.</summary>
     public required YourEntries Yours { get; init; }
@@ -177,6 +181,7 @@ public sealed record PlotOutlook
             Count = count,
             Freshness = freshness,
             CountAge = age,
+            ClosesIn = TimeSpan.FromHours(hoursLeft),
             Yours = yours,
             OthersNow = othersNow,
             OthersAtClose = others,
@@ -217,7 +222,7 @@ public sealed record PlotOutlook
         }
         else if (freshness == CountFreshness.Stale && age is { } a)
         {
-            notes.Add($"Recent observations are unavailable: the latest count was read {OddsFormat.Ago(a)}.");
+            notes.Add($"Recent observations are unavailable: the latest count is from {OddsFormat.Ago(a)}.");
         }
 
         if (p is null)
@@ -262,6 +267,10 @@ public sealed record PlotOutlook
         Popularity.VeryQuiet => "Very quiet",
         _ => "Not enough historical data",
     };
+
+    /// <summary>Gets what a bidding trend means for the player: fewer entries than expected are good news.</summary>
+    /// <param name="trend">The trend.</param>
+    public static Tone ToneOf(BiddingTrend trend) => trend == BiddingTrend.SlowerThanExpected ? Tone.Good : Tone.Plain;
 
     /// <summary>Gets the plain label for a bidding trend.</summary>
     public static string Label(BiddingTrend trend) => trend switch
@@ -313,7 +322,7 @@ public sealed record PlotOutlook
 
             if (Freshness == CountFreshness.Stale && CountAge is { } age)
             {
-                return $"The last count was read {OddsFormat.Ago(age)}. The real count is probably higher, so the current chance is likely a best case.";
+                return $"The last count was observed {OddsFormat.Ago(age)}. The real count is probably higher, so the current chance is likely a best case.";
             }
 
             return Trend switch

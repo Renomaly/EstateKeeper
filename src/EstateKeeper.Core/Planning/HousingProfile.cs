@@ -2,6 +2,7 @@ using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Core.Planning;
@@ -26,6 +27,19 @@ public sealed record PlotEligibility(EligibilityStatus Status, string Reason)
 {
     /// <summary>Plainly eligible (the reason may still note something, such as a win being a relocation).</summary>
     public static readonly PlotEligibility Yes = new(EligibilityStatus.Eligible, string.Empty);
+
+    /// <summary>
+    /// Gets whether the player can enter, as every window says it. Why they can't always comes with it (Renomaly,
+    /// 2026-12-24: "with a tooltip explaining why").
+    /// </summary>
+    public StatusText Text => Status switch
+    {
+        EligibilityStatus.Eligible => new("Can enter", Tone.Good, Sentence(string.Empty)),
+        EligibilityStatus.Ineligible => new("Can't enter", Tone.Lost, Sentence("None of your characters can enter for this plot")),
+        _ => new("Not sure you can enter", Tone.Plain, Sentence(string.Empty)),
+    };
+
+    private string Sentence(string otherwise) => (Reason.Length > 0 ? Reason : otherwise) is { Length: > 0 } words ? words + "." : string.Empty;
 }
 
 /// <summary>Whether a plot fits the gil the player has.</summary>
@@ -33,7 +47,22 @@ public sealed record PlotEligibility(EligibilityStatus Status, string Reason)
 /// <param name="Available">The gil it was compared with, or null.</param>
 /// <param name="Cost">What the plot would cost the player (after a relocation refund when this is a relocation).</param>
 /// <param name="Source">What the gil belongs to, such as a goal's name, or "your characters on Adamantoise".</param>
-public sealed record BudgetFit(bool? Fits, long? Available, long Cost, string Source);
+public sealed record BudgetFit(bool? Fits, long? Available, long Cost, string Source)
+{
+    /// <summary>
+    /// Gets whether the player has the gil for the plot, as every window says it. Too little is something to do, not
+    /// something lost, so it isn't red.
+    /// </summary>
+    public StatusText Text => this switch
+    {
+        { Fits: true } => new("Affordable", Tone.Good, Compared),
+        { Fits: false, Available: { } have } when Cost > have => new($"Needs {Gil.Short(Cost - have)} more", Tone.Attention, Compared),
+        { Fits: false } => new("Not enough gil", Tone.Attention, Compared),
+        _ => new("Gil not known yet", Tone.Plain, "Log in with your characters (and set a housing goal) so EstateKeeper can compare prices with your gil."),
+    };
+
+    private string Compared => $"Compared with the gil for {Source}. Lottery deposits you've already placed aren't counted as spendable.";
+}
 
 /// <summary>A plot that could replace one of the player's houses.</summary>
 /// <param name="Estate">The house that would move.</param>

@@ -273,6 +273,24 @@ public static class PriceDrops
         };
     }
 
+    /// <summary>
+    /// Gets the price an item is planned with while none of its listings are known: the one in the list, or the cheaper one
+    /// that was seen since.
+    /// </summary>
+    /// <param name="line">The wishlist line.</param>
+    /// <param name="allowed">The worlds its list may buy on, or null for every world.</param>
+    /// <returns>The price for one before tax, where it was and when it was seen, or null when there's none.</returns>
+    public static (long Price, string World, DateTimeOffset? Seen)? Saved(WishlistItem line, IReadOnlySet<string>? allowed = null)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line.PriceDrop is { Price: > 0, World: { Length: > 0 } world } drop
+            && (allowed is null || allowed.Contains(world))
+            && (line.EstimatedPrice <= 0 || drop.Price < line.EstimatedPrice)
+                ? (drop.Price, world, drop.SeenAt)
+            : line is { EstimatedPrice: > 0, PriceWorld: { Length: > 0 } on } ? (line.EstimatedPrice, on, line.PriceFetchedAt)
+            : null;
+    }
+
     /// <summary>Writes the cheaper price into the list ("Use this price"). The tag goes, since the list now matches.</summary>
     /// <param name="line">The wishlist line.</param>
     /// <param name="now">When.</param>

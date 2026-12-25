@@ -38,7 +38,7 @@ This file is test documentation only. It doesn't ship.
 2. The Status column reads "Partly owned", with "N to retrieve" when it fits and on hover when it doesn't.
 3. Retrieval view: group by place and by item, "+ N more" per card, notes such as "still needed here" and "already in this house", and the other-characters footnote.
 4. "Retrieval · all projects" counts each piece once across projects.
-5. "Shop for N missing ›" opens Shopping To buy with the project. Item details › "Compare prices in Shopping ›" opens and scrolls to that item's row.
+5. "Shop for N" opens the project's trip plan in Shopping. Item details › "Compare prices in Shopping ›" opens and scrolls to that item's row.
 6. These still work: Re:MakePlace import, crafting materials and Artisan export, the goal budget link, and Furnishings you own.
 
 ## E. Deep links and run state

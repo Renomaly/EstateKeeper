@@ -3,7 +3,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
-using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Shopping;
 
@@ -64,10 +63,21 @@ internal sealed partial class MainWindow
         }
 
 #endif
+        // The row shows how many are left to buy, so what the player has already is said here.
+        if (plugin.Plans.Line(item).Availability is { Counted: > 0 } have)
+        {
+            y = part.Note(y - 1, have.Missing > 0 ? $"You have {Figure(have.Counted)}, so {Figure(have.Missing)} to buy." : "You have them all.") + 5;
+        }
+
         if (market?.CanBeHq == true)
         {
             Field("Quality");
             using var combo = Widgets.PlainCombo("##quality", QualityNames[(int)item.Quality]);
+            if (!combo && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(AboutQuality);
+            }
+
 #if QA_BUILD
             Qa.QaProbe.MarkItem("buy.quality");
 #endif
@@ -185,24 +195,47 @@ internal sealed partial class MainWindow
             at = part.Fact(at, "Wanted", Figure(held.Required));
             at = held.Counted > 0 ? part.Fact(at, "Yours already", Figure(held.Counted)) : at;
             at = part.Fact(at, "Still missing", Figure(held.Missing));
-            at = held.ToRetrieve > 0 ? part.Fact(at, "To collect", Figure(held.ToRetrieve), Theme.Of(Meanings.Away), tip: "Some of yours are with a retainer or in a storeroom.") : at;
+            at = row.Later > 0 ? part.Fact(at, "On this trip", Figure(row.Amount)) : at;
+            at = held.ToRetrieve > 0 ? part.Fact(at, "To retrieve", Figure(held.ToRetrieve), Theme.Pending, tip: "Some of yours are with a retainer or in a storeroom.") : at;
             return held.InFlight > 0 ? part.Fact(at, "Being bought now", Figure(held.InFlight), CurrencyBlue) : at;
         }
 
         var y = part.Name("Who needs it");
-        foreach (var (source, line) in row.Lines)
+        foreach (var line in row.Lines)
         {
-            var quality = plugin.ShoppingQuality(line) is { } q and not ItemQuality.Any ? $", {QualityNames[(int)q]}" : string.Empty;
-            y = part.Fact(y, $"{source.Name}{quality}", Figure(plugin.Plans.Left(line)));
+            var quality = plugin.ShoppingQuality(line.Item) is { } q and not ItemQuality.Any ? $", {QualityNames[(int)q]}" : string.Empty;
+            y = DrawNeed(y, line, line.Source.Name + quality);
         }
 
         if (QualitySplit(row.ItemId, row.Lines, view) is { NqShort: var nq, HqShort: var hq } && nq + hq > 0)
         {
             var gaps = string.Join(" and ", new[] { (nq, "NQ"), (hq, "HQ") }.Where(g => g.Item1 > 0).Select(g => $"{Figure(g.Item1)} {g.Item2}"));
-            y = part.Note(y + 2, $"Nobody sells {gaps} yet, so this trip can't buy {(nq + hq == 1 ? "it" : "them")}.", Theme.Caution);
+            y = part.Note(y + 2, $"Nobody sells {gaps} yet, so this trip can't buy {(nq + hq == 1 ? "it" : "them")}.", Theme.Attention);
         }
 
         return part.Note(y + 2, "What you own counts once: first for lists that want one quality only, then in the order of the lists.");
+
+        // Each has an amount of its own, that a click opens for a new one.
+        float DrawNeed(float top, (SourceItems Source, WishlistItem Item) line, string name)
+        {
+            var (now, all) = AmountsOf(line);
+            if (all == 0)
+            {
+                return part.Fact(top, name, Figure(plugin.Plans.Left(line.Item)));
+            }
+
+            const float Tall = 28;
+            var font = plugin.Fonts.Body;
+            var (start, _) = DrawLineAmount($"buy.amount.{row.Name}.{line.Source.Name}", line, now, all, part.Pen, font, new(part.X + part.Width, true, top + (Tall / 2), 24, 40, Theme.Text));
+            var fits = part.Pen.Fit(font, name, start - 10 - part.X);
+            var end = part.Pen.Write(font, part.X, top, Tall, Theme.Text, fits);
+            if (fits != name && OnRow(part.Pen.At(part.X, top), part.Pen.At(end, top + Tall)))
+            {
+                Widgets.Tooltip(name);
+            }
+
+            return top + Tall;
+        }
     }
 
     /// <summary>What it costs: on the worlds where it's cheapest, at merchants and at an exchange.</summary>

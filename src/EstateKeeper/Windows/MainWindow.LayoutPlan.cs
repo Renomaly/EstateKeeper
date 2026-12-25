@@ -37,7 +37,8 @@ internal sealed partial class MainWindow
     /// <summary>Opens a project's layout.</summary>
     /// <param name="project">The project.</param>
     /// <param name="item">A furnishing to point out, or null.</param>
-    private void OpenLayout(DecorProject project, uint? item)
+    /// <param name="beside">The window it's opened from, or null for this one.</param>
+    private void OpenLayout(DecorProject project, uint? item, (Vector2 At, Vector2 Size)? beside = null)
     {
         if (plugin.Layouts.Of(project) is not { } layout)
         {
@@ -47,7 +48,7 @@ internal sealed partial class MainWindow
         layoutStoodOn = StandsOn(project, layout.Plan)?.Floor;
         var part = item is { } wanted ? FloorPlan.PartWith(layout.Plan, wanted) : null;
         part ??= FloorPlan.OpensOn(layout.Plan, LayoutRows(project).Where(r => r.Value.Have.At(ProjectStep.Ready) > 0).Select(r => r.Key).ToHashSet(), layoutStoodOn);
-        Layout.Open(project.Id, item ?? 0, part.Value.Floor, Bounds);
+        Layout.Open(project.Id, item ?? 0, part.Value.Floor, beside ?? Bounds);
     }
 
     private Palette LayoutColours(Guid project) =>
@@ -214,14 +215,14 @@ internal sealed partial class MainWindow
             var half = new Vector2((big ? Math.Max(side, 20) + 4 : side) / 2 * scale);
             var middle = On(spot.X, spot.Y);
             Widgets.PiecePicture(known[spot.ItemId].Icon, middle - half, half.X * 2);
-            draw.AddRect(middle - half, middle + half, ImGui.GetColorU32(big ? ink : Theme.Of(Meanings.Here)), Math.Min(11 * scale, (4 * scale) + (half.X / 4)), ImDrawFlags.None, (big ? 2.5f : 1.5f) * scale);
+            draw.AddRect(middle - half, middle + half, ImGui.GetColorU32(big ? ink : Theme.Here), Math.Min(11 * scale, (4 * scale) + (half.X / 4)), ImDrawFlags.None, (big ? 2.5f : 1.5f) * scale);
         }
 
         if (floor is not null && StandsOn(project, plan) is { } stands && stands.Floor == floor)
         {
             var here = On(stands.East, stands.South);
             draw.AddCircleFilled(here, 7.5f * scale, ImGui.GetColorU32(Theme.Of(new Rgb(255, 255, 255))));
-            draw.AddCircleFilled(here, 5.5f * scale, ImGui.GetColorU32(Theme.Of(Meanings.Here)));
+            draw.AddCircleFilled(here, 5.5f * scale, ImGui.GetColorU32(Theme.Here));
             if (hovered && near.Count == 0 && Vector2.Distance(here, mouse) <= 9 * scale)
             {
                 Widgets.Tooltip("You're here");

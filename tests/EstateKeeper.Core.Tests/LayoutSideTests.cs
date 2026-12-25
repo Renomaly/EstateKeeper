@@ -114,10 +114,14 @@ public class LayoutSideTests
         Assert.All(wishlist, w => Assert.Null(w.InLayout));
         (wishlist[0].InLayout, wishlist[1].InLayout, wishlist[2].InLayout) = (2, 3, 8);
 
+        // An amount for one trip stays with a line that goes to one side as a whole.
+        wishlist.ForEach(w => w.ThisTrip = new TripAmount { Buy = 1 });
+
         var exterior = LayoutSides.Split([project], wishlist, [], project, IsDye, new Dictionary<uint, int> { [Dye] = 3 });
 
         Assert.Equal([(1u, 2, (int?)2), (Dye, 7, 5)], wishlist.Where(w => w.ProjectId == project.Id).Select(w => (w.ItemId, w.Quantity, w.InLayout)));
         Assert.Equal([(2u, 3, (int?)3), (Dye, 3, 3)], wishlist.Where(w => w.ProjectId == exterior.Id).Select(w => (w.ItemId, w.Quantity, w.InLayout)));
+        Assert.All(wishlist, w => Assert.Equal(w.ItemId == Dye ? null : 1, w.ThisTrip?.Buy));
     }
 
     [Fact]

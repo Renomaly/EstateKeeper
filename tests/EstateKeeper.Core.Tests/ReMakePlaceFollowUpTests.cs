@@ -25,6 +25,22 @@ public class ReMakePlaceFollowUpTests
         Assert.Equal([6000u], ReMakePlaceLayout.Parse(Layout).Select(i => i.ItemId));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FixturesThatAreLeftOutAreKnown(bool exterior)
+    {
+        // DalamudQA on PR 127, 2026-12-24: an older project's walls and floors were "No longer in the design".
+        var left = ReMakePlaceLayout.LeftFixtures(Layout, exterior);
+
+        Assert.NotEmpty(left);
+        Assert.All(left, f => Assert.True(f.Fixture));
+        Assert.Equal(!exterior, left.Any(f => f.ItemId == 7002));
+        Assert.Equal(!exterior, left.Any(f => f.Outdoor));
+        Assert.DoesNotContain(left, f => f.Name == "District");
+        Assert.DoesNotContain(ReMakePlaceLayout.Parse(Layout, exterior), i => i.ItemId != 0 && left.Any(f => f.ItemId == i.ItemId && f.Outdoor == i.Outdoor));
+    }
+
     [Fact]
     public void OnlyExteriorFixturesComeInWhenAsked()
     {

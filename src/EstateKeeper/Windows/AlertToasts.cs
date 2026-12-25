@@ -6,23 +6,39 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
 
 /// <summary>What an alert is about, which sets its icon's colour.</summary>
 internal enum AlertTone
 {
-    /// <summary>Good news about a plot (green).</summary>
+    /// <summary>Good news about a plot.</summary>
     Opportunity,
 
-    /// <summary>A lottery deadline or a change worth a look (amber).</summary>
+    /// <summary>A lottery deadline or a change worth a look.</summary>
     Deadline,
 
-    /// <summary>A risk to the player's home (red).</summary>
+    /// <summary>A risk to the player's home.</summary>
     Risk,
 
-    /// <summary>Everything else (yellow).</summary>
+    /// <summary>Everything else.</summary>
     Info,
+}
+
+/// <summary>What the colours of alerts mean.</summary>
+internal static class AlertTones
+{
+    /// <summary>Gets what an alert's colour says.</summary>
+    public static Tone Meaning(this AlertTone tone) => tone switch
+    {
+        AlertTone.Opportunity => Tone.Good,
+        AlertTone.Deadline => Tone.Attention,
+        AlertTone.Risk => Tone.Lost,
+        _ => Tone.Plain,
+    };
 }
 
 /// <summary>The plot an alert is about: its address over what it is, and one figure at the right.</summary>
@@ -35,17 +51,17 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     /// <summary>Gets its price, said after <see cref="Detail"/> when there's room.</summary>
     public string? Price { get; init; }
 
-    /// <summary>Gets who can buy it, said after its price when there's room.</summary>
-    public string? Buyers { get; init; }
+    /// <summary>Gets who can buy it, shown after its price when there's room.</summary>
+    public (bool Personal, bool Company) Buyers { get; init; }
 
     /// <summary>Gets its entries.</summary>
     public int? Entries { get; init; }
 
-    /// <summary>Gets how long ago its entries were read ("2h ago"), or null.</summary>
-    public string? Age { get; init; }
+    /// <summary>Gets when its entries were observed, in fewer and fewer words, or nothing.</summary>
+    public IReadOnlyList<string> Seen { get; init; } = [];
 
-    /// <summary>Gets the colour of <see cref="Age"/> when that's too long ago, or null.</summary>
-    public Vector4? AgeColour { get; init; }
+    /// <summary>Gets what there is to doubt about them because of that.</summary>
+    public Tone SeenTone { get; init; }
 
     /// <summary>Gets the figure at the right (a chance, a time left), or null for none.</summary>
     public string? Value { get; init; }
@@ -62,13 +78,8 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     /// <summary>Gets a plot that's for sale, with its size, its price and who can buy it.</summary>
     public static AlertPlot ForSale(PlacardInfo plot) => new(plot.District, plot.Ward, plot.Plot, plot.Size.ToString())
     {
-        Price = $"{Gil.Short(plot.Price)}{Lettering.Coin}",
-        Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
-        {
-            (true, false) => "Personal",
-            (false, true) => "Free Company",
-            _ => "Anyone",
-        },
+        Price = Gil.Short(plot.Price),
+        Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany),
     };
 }
 
@@ -238,7 +249,7 @@ internal sealed class AlertToasts
     {
         var toast = live.Toast;
         var scale = ImGuiHelpers.GlobalScale;
-        var colour = ToneColour(toast.Tone);
+        var colour = Theme.Of(toast.Tone.Meaning());
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing
             | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.AlwaysAutoResize;
 
@@ -455,34 +466,44 @@ internal sealed class AlertToasts
         var address = HousingInfo.Address(plot.District, plot.Ward, plot.Plot);
         address = pen.Width(fonts.Strong, address) <= above - words ? address : HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot);
         pen.Stand(fonts.Strong, words, first, Theme.Text, pen.Fit(fonts.Strong, address, above - words));
-        pen.Stand(words, second, DetailOf(pen, plot, under - words));
+        DrawDetail(pen, plot, words, second, under - words);
     }
 
-    /// <summary>Gets what a plot is and its entries. Who can buy it and its price are left out first when they don't fit.</summary>
-    private Lettering.Words[] DetailOf(Lettering pen, AlertPlot plot, float room)
+    /// <summary>
+    /// Writes what a plot is, who can buy it and its entries. Who can buy it and its price are left out first when they don't
+    /// fit, after the longer words for when its entries were observed.
+    /// </summary>
+    private void DrawDetail(Lettering pen, AlertPlot plot, float x, float foot, float room)
     {
-        var font = plugin.Fonts.Note;
-        foreach (var kept in new[] { new[] { plot.Price, plot.Buyers }, [plot.Price], [] })
+        const float Beside = 9, Line = 18.9f;
+        var fonts = plugin.Fonts;
+        var font = fonts.Note;
+        var count = plot.Entries is { } entries ? PlotCard.EntriesOf(entries) : null;
+        foreach (var (price, buyers) in new[] { (true, true), (true, false), (false, false) })
         {
-            List<Lettering.Words> line = [new(font, Theme.Muted, string.Join(", ", kept.Prepend(plot.Detail).Where(w => w is not null)))];
-            if (plot.Entries is { } entries)
+            var what = price && plot.Price is { } costs ? $"{plot.Detail}, {costs}" : plot.Detail;
+            var icons = buyers ? Buyers.Width(plot.Buyers.Personal, plot.Buyers.Company) : 0;
+            foreach (var seen in plot.Seen.Count > 0 ? plot.Seen : [string.Empty])
             {
-                line.Add(new(font, Theme.Muted, ", "));
-                line.Add(new(plugin.Fonts.NoteStrong, Theme.Text, entries == 1 ? "1 entry" : $"{entries.ToString(CultureInfo.InvariantCulture)} entries"));
-            }
+                Lettering.Words[] rest = count is null ? []
+                    : [new(font, Theme.Muted, icons > 0 ? string.Empty : ", "), new(fonts.NoteStrong, Theme.Text, count), new(font, Theme.Quiet(plot.SeenTone), seen.Length > 0 ? $", {seen}" : string.Empty)];
+                if (pen.Width(font, what) + (icons > 0 ? icons + (Beside * (count is null ? 1 : 2)) : 0) + pen.Width(rest) > room)
+                {
+                    continue;
+                }
 
-            if (plot.Age is { } age)
-            {
-                line.Add(new(font, plot.AgeColour ?? Theme.Muted, $", {age}"));
-            }
+                x = pen.Stand(font, x, foot, Theme.Muted, what);
+                if (icons > 0)
+                {
+                    x = Buyers.Draw(pen, x + Beside, foot - pen.Foot(font, Line) + (Line / 2), plot.Buyers.Personal, plot.Buyers.Company, Theme.Muted) + Beside;
+                }
 
-            if (pen.Width([.. line]) <= room)
-            {
-                return [.. line];
+                pen.Stand(x, foot, rest);
+                return;
             }
         }
 
-        return [new(font, Theme.Muted, pen.Fit(font, plot.Detail, room))];
+        pen.Stand(font, x, foot, Theme.Muted, pen.Fit(font, plot.Detail, room));
     }
 
     /// <summary>A piece: its picture, its title over its details, and the figure over its note at the right.</summary>
@@ -532,7 +553,7 @@ internal sealed class AlertToasts
 
         var phase = summary.Phase;
         var (line, room) = Strip(36);
-        ImGui.GetWindowDrawList().AddCircleFilled(line.At(StripPad + 4, 18), 4 * scale, ImGui.GetColorU32(Theme.PhaseColor(phase.Phase)));
+        ImGui.GetWindowDrawList().AddCircleFilled(line.At(StripPad + 4, 18), 4 * scale, ImGui.GetColorU32(Theme.Of(LotteryPhases.ToneOf(phase.Phase))));
         var next = line.Write(fonts.Strong, StripPad + 17, 0, 36, Theme.Text, phase.Countdown) + 10;
         if (phase.Progress is { } progress)
         {
@@ -547,7 +568,7 @@ internal sealed class AlertToasts
             for (var i = 0; i < summary.Shown.Count; i++)
             {
                 var row = summary.Shown[i];
-                var colour = SummaryColour(row.Tone);
+                var colour = Theme.Of(row.Tone.Meaning());
                 var at = ImGui.GetCursorScreenPos();
                 var pen = new Lettering(draw, at);
                 if (ImGui.InvisibleButton($"##summary-row-{id}-{i}", new Vector2(width, tall * scale)))
@@ -589,15 +610,6 @@ internal sealed class AlertToasts
         }
     }
 
-    private static Vector4 SummaryColour(DigestTone tone) => tone switch
-    {
-        DigestTone.Urgent => Theme.Danger,
-        DigestTone.Soon => Theme.Results,
-        DigestTone.Shopping => Theme.Shop,
-        DigestTone.Chore => Theme.Results,
-        _ => Theme.Accent,
-    };
-
     private static FontAwesomeIcon SummaryIcon(SummaryRowKind kind) => kind switch
     {
         SummaryRowKind.Claim => FontAwesomeIcon.ExclamationCircle,
@@ -616,14 +628,6 @@ internal sealed class AlertToasts
     };
 
     private void Close(Live live) => shown.Remove(live);
-
-    private static Vector4 ToneColour(AlertTone tone) => tone switch
-    {
-        AlertTone.Opportunity => Theme.Good,
-        AlertTone.Deadline => Theme.Caution,
-        AlertTone.Risk => Theme.Bad,
-        _ => Theme.Accent,
-    };
 
     /// <summary>"2h ago" for a scan age.</summary>
     internal static string Ago(TimeSpan age) =>

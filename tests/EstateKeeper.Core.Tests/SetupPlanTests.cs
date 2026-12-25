@@ -30,7 +30,19 @@ public class SetupPlanTests
         Assert.False(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.DemolitionWarnings);
         Assert.False(plan.SuggestGoal);
-        Assert.Contains(plan.Summary, s => s.Contains("Lottery alerts are off", StringComparison.Ordinal));
+        Assert.Contains("Lottery alerts are off, since you're not after a plot. Turn them on any time in Settings › Notifications. A plot search you save can still alert you.", plan.Summary);
+    }
+
+    [Theory]
+    [InlineData(true, false, "Demolition warnings are off, since you don't have a house yet. Turn them on any time in Settings › Notifications.")]
+    [InlineData(false, false, "Lottery alerts and demolition warnings are off, since you're not after a plot and don't have a house yet. Turn them on any time in Settings › Notifications. A plot search you save can still alert you.")]
+    [InlineData(true, true, null)]
+    public void WhatItTurnsOffIsSaid(bool looking, bool owns, string? line)
+    {
+        // DalamudQA on PR 127, 2026-12-24.
+        var plan = SetupPlan.For(new SetupAnswers(looking, owns, false, false, Decorating: true));
+
+        Assert.Equal(line, plan.Summary.SingleOrDefault(s => s.Contains(" off", StringComparison.Ordinal)));
     }
 
     [Fact]

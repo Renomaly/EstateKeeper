@@ -111,7 +111,7 @@ internal sealed partial class MainWindow
         }
 
         DrawSplitItem(project);
-        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Bad))
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Lost))
         {
             if (ProjectLine("Delete project"))
             {

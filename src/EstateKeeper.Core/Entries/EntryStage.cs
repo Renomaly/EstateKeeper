@@ -43,7 +43,7 @@ public enum DepositState
 
 /// <summary>
 /// Splits an entry's stored outcome into the draw result and what happened to the deposit, so the pages can show
-/// "Not won" and "Refunded" in their own columns (Renomaly's refinement plan, 2026-12-20). Nothing is stored differently:
+/// "Not won" and "Collected" in their own columns (Renomaly's refinement plan, 2026-12-20). Nothing is stored differently:
 /// <see cref="EntryOutcome"/> stays the saved field.
 /// </summary>
 public static class EntryStage

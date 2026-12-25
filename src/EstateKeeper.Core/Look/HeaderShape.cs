@@ -23,13 +23,13 @@ public enum HeaderKind
     /// <summary>A page's title and a line about it.</summary>
     Title,
 
-    /// <summary>The place's pages, then a title and a line about it.</summary>
+    /// <summary>A title and a line about it, over the place's pages.</summary>
     PagesAndTitle,
 
-    /// <summary>The place's pages and a single line, over the lottery's five days.</summary>
+    /// <summary>A large number and what it counts, over the place's pages.</summary>
     PagesAndLine,
 
-    /// <summary>The place's pages and the time left in large numbers, over the lottery's five days.</summary>
+    /// <summary>The time left in large numbers, over the place's pages.</summary>
     Countdown,
 
     /// <summary>The Settings window's title.</summary>
@@ -49,6 +49,9 @@ public enum HeaderKind
 
     /// <summary>The title over all the homes, a little lower than <see cref="Title"/> so the homes get the room.</summary>
     Homes,
+
+    /// <summary>The way back to the page this one was opened from, then a title and a line about it.</summary>
+    Behind,
 }
 
 /// <summary>How wide the window is, which decides how much fits on a line.</summary>
@@ -82,6 +85,15 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
     private const float IslandsWidth = 980;
     private const float IslandsHeight = 720;
 
+    /// <summary>
+    /// Gets how much of the height is a strip under the picture for the place's pages and the lottery's days (Renomaly chose
+    /// "Pages on their own strip", 2026-12-25), or 0 for a header without one.
+    /// </summary>
+    public float Strip { get; init; }
+
+    /// <summary>Gets the picture's height.</summary>
+    public float Picture => Height - Strip;
+
     /// <summary>Gets how wide a window is.</summary>
     public static WindowWidth WidthOf(float width) =>
         width < 520 ? WindowWidth.Smallest : width < WideWidth ? WindowWidth.Small : WindowWidth.Wide;
@@ -112,24 +124,33 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
     {
         var size = WidthOf(width);
         var tall = At(Heights(kind, option), width);
+        var strip = StripOf(kind, option);
         if (option != DisplayOption.Immersive)
         {
-            return new HeaderShape(tall, false, size);
+            return new HeaderShape(tall, false, size) { Strip = strip };
         }
 
         if (kind == HeaderKind.Islands)
         {
             // As high as the page under it leaves room for: the goals, the characters and a line about the watchlist.
             return HasRoomForIslands(option, width, height)
-                ? new HeaderShape(Math.Clamp(height - 340, 380, 446), true, size)
+                ? new HeaderShape(Math.Clamp(height - 340, 380, 446), true, size) { Strip = strip }
                 : For(HeaderKind.Countdown, option, width, height);
         }
 
         // Never lower than Compact, which has room for the words on fewer lines.
         var least = At(Heights(kind, DisplayOption.Compact), width);
         tall = MathF.Min(tall, MathF.Max(least, height * LargestShare(kind)));
-        return new HeaderShape(tall, tall >= Needed(kind, size), size);
+        return new HeaderShape(tall, tall >= Needed(kind, size), size) { Strip = strip };
     }
+
+    // Minimal has no picture to keep the pages off.
+    private static float StripOf(HeaderKind kind, DisplayOption option) => (kind, option) switch
+    {
+        (_, DisplayOption.Minimal) => 0,
+        (HeaderKind.PagesAndTitle or HeaderKind.PagesAndLine or HeaderKind.Countdown or HeaderKind.LowCountdown or HeaderKind.Islands, _) => option == DisplayOption.Compact ? 34 : 40,
+        _ => 0,
+    };
 
     // The approved heights in a wide, a first-size and the smallest window.
     private static (float Wide, float First, float Smallest) Heights(HeaderKind kind, DisplayOption option) => (kind, option) switch
@@ -148,10 +169,12 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Settings, _) => (52, 48, 44),
         (HeaderKind.Countdown, DisplayOption.Immersive) => (300, 246, 128),
         (HeaderKind.LowCountdown, DisplayOption.Immersive) => (246, 246, 128),
-        (HeaderKind.PagesAndTitle, DisplayOption.Immersive) => (212, 150, 128),
+        (HeaderKind.PagesAndTitle, DisplayOption.Immersive) => (212, 146, 138),
+        (HeaderKind.Behind, DisplayOption.Immersive) => (212, 150, 128),
+        (HeaderKind.Behind or HeaderKind.Plot, DisplayOption.Compact) => (128, 108, 102),
         (HeaderKind.Plot, DisplayOption.Immersive) => (212, 206, 190),
-        (HeaderKind.PagesAndLine, DisplayOption.Immersive) => (148, 118, 110),
-        (_, DisplayOption.Compact) => (128, 108, 102),
+        (HeaderKind.PagesAndLine, DisplayOption.Immersive) => (166, 146, 138),
+        (_, DisplayOption.Compact) => (118, 108, 104),
         _ => (100, 84, 84),
     };
 
@@ -159,7 +182,7 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
     private static float LargestShare(HeaderKind kind) => kind switch
     {
         HeaderKind.Countdown or HeaderKind.LowCountdown => 0.38f,
-        HeaderKind.PagesAndTitle => 0.28f,
+        HeaderKind.PagesAndTitle or HeaderKind.Behind => 0.28f,
         HeaderKind.Plot => 0.31f,
         HeaderKind.Home => 0.34f,
         HeaderKind.Settings => 0.17f,
@@ -172,7 +195,9 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Title, WindowWidth.Wide) => 152,
         (HeaderKind.Title, _) => 108,
         (HeaderKind.PagesAndTitle, WindowWidth.Wide) => 178,
-        (HeaderKind.PagesAndTitle, _) => 118,
+        (HeaderKind.PagesAndTitle, _) => 137,
+        (HeaderKind.Behind, WindowWidth.Wide) => 178,
+        (HeaderKind.Behind, _) => 118,
         (HeaderKind.Plot, WindowWidth.Wide) => 192,
         (HeaderKind.Plot, _) => 170,
         (HeaderKind.Homes, WindowWidth.Wide) => 150,
@@ -180,8 +205,8 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Home, WindowWidth.Wide) => 208,
         (HeaderKind.Home, WindowWidth.Small) => 148,
         (HeaderKind.Home, _) => 106,
-        (HeaderKind.PagesAndLine, WindowWidth.Wide) => 144,
-        (HeaderKind.PagesAndLine, _) => 117,
+        (HeaderKind.PagesAndLine, WindowWidth.Wide) => 160,
+        (HeaderKind.PagesAndLine, _) => 137,
         (HeaderKind.Countdown or HeaderKind.LowCountdown, WindowWidth.Wide) => 222,
         (HeaderKind.Countdown or HeaderKind.LowCountdown, WindowWidth.Small) => 160,
         (HeaderKind.Countdown or HeaderKind.LowCountdown, _) => 124,

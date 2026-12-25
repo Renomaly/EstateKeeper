@@ -78,6 +78,15 @@ internal sealed partial class MainWindow
         ? $"{Figure(MarketRun.WithTax(drop.Price))} gil each{(drop.World is { } world ? $" on {world}" : string.Empty)}, with the market's 5% tax. Seen {Ago(DateTimeOffset.UtcNow - drop.SeenAt)}."
         : string.Empty;
 
+    /// <summary>The same with the price in the list beside it, for Shopping, where the row can take the new one over.</summary>
+    private static string AboutCheaper(WishlistItem item)
+    {
+        var listed = item.EstimatedPrice > 0
+            ? $"\nThe price in your list is {Figure(MarketRun.WithTax(item.EstimatedPrice))} gil{(item.PriceWorld is { Length: > 0 } world ? $" on {world}" : string.Empty)}. Open the row to use the new one."
+            : string.Empty;
+        return CheaperTip(item) + listed;
+    }
+
     /// <summary>The box for an item's own alert price. Pointed at, it says when it alerts.</summary>
     private void DrawPriceAlertBox(WishlistItem item, float width)
     {

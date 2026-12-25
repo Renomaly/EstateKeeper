@@ -32,7 +32,7 @@ public static class AlertMessages
             DeadlineKind.EntryOpens =>
                 $"A new entry period began {when}. Entries are open for 5 days.",
             DeadlineKind.ResultsOpen =>
-                $"The results period began {when}. Check your placards: winners have 4 days to claim, and losing entries can be refunded.",
+                $"The results period began {when}. Check your placards: winners have 4 days to claim, and everybody else can collect their deposit.",
             _ => $"Deadline in {lead} ({when}).",
         };
     }

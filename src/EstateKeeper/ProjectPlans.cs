@@ -20,6 +20,7 @@ internal sealed class ProjectPlans
     private readonly Dictionary<Guid, Entry> cache = [];
     private readonly Dictionary<Guid, Entry> alone = [];
     private readonly Dictionary<Guid, Entry> bought = [];
+    private readonly Dictionary<Guid, Entry> trips = [];
 
     // Invalidate bumps this: every line built before it is rebuilt when next asked for, whatever the budget.
     private long generation;
@@ -80,6 +81,31 @@ internal sealed class ProjectPlans
     {
         return together.Count <= 1 ? Line(item) : Get(alone, item, i => Alone(() => Build(i)));
     }
+
+    /// <summary>
+    /// Gets an item's plan line for the next trip: the same line, unless the player wants fewer pieces on it than are missing.
+    /// </summary>
+    public AcquisitionLine TripLine(WishlistItem item)
+    {
+        var line = Line(item);
+        return HeldBack(item, line) is > 0 and var later ? Get(trips, item, i => Build(i, crafts: true, later)) : line;
+    }
+
+    /// <summary>Forgets the amounts the player typed for one trip once that trip's pieces are there.</summary>
+    public void SettleTrips()
+    {
+        if (TripAmount.Settle(plugin.Store.Data.Wishlist, i => LineAlone(i).Availability))
+        {
+            plugin.Store.Save();
+            Invalidate();
+        }
+    }
+
+    // How many of an item's missing pieces the next trip leaves out. The player's choice is only for what is bought.
+    private int HeldBack(WishlistItem item, AcquisitionLine line) =>
+        item.ThisTrip is not null && TripAmount.Of(item, LineAlone(item).Availability) is { } left && left < line.Split().Buy
+            ? line.Availability.Missing - left
+            : 0;
 
     /// <summary>Gets what one piece of an item costs to buy, also while the player crafts it, or null when no price is known.</summary>
     public long? PriceToBuy(WishlistItem item)
@@ -154,7 +180,7 @@ internal sealed class ProjectPlans
         }
 
         prunedAt = now;
-        foreach (var lines in new[] { cache, alone, bought })
+        foreach (var lines in new[] { cache, alone, bought, trips })
         {
             foreach (var id in lines.Where(p => now - p.Value.UsedAt > 10_000).Select(p => p.Key).ToList())
             {
@@ -339,7 +365,8 @@ internal sealed class ProjectPlans
     /// <summary>Plans an item.</summary>
     /// <param name="item">The item.</param>
     /// <param name="crafts">Whether the player may have chosen to craft it. Without that, it says what buying it takes.</param>
-    private AcquisitionLine Build(WishlistItem item, bool crafts)
+    /// <param name="later">How many of the missing pieces it leaves out.</param>
+    private AcquisitionLine Build(WishlistItem item, bool crafts, int later = 0)
     {
         var config = plugin.Configuration;
         var project = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
@@ -349,6 +376,7 @@ internal sealed class ProjectPlans
 
         // Pieces the player marked as got by hand still count, as they always have.
         availability = availability.AtLeast(item.Acquired);
+        availability = later > 0 ? availability with { Required = availability.Required - later } : availability;
 
         var name = item.ItemId != 0 ? ItemSources.Name(item.ItemId) : item.Name;
         if (item.ItemId == 0)
@@ -416,7 +444,7 @@ internal sealed class ProjectPlans
 
         if (book.Market(item.ItemId, acquisition.Scope) is null)
         {
-            book = SavedPriceBook(item, acquisition.Scope, availability.Missing, dropCounts: !shoppingList);
+            book = SavedPriceBook(item, acquisition.Scope, availability.Missing, acquisition.AllowedWorlds);
         }
 
         // The list's own age limit for market prices applies to its plan lines too, so the planner and the
@@ -449,14 +477,11 @@ internal sealed class ProjectPlans
 
     // Before Universalis has been asked this session, the saved price stands in as one listing for what's missing, so
     // totals keep using it as an estimate. Its age doesn't hide it here: a run refreshes prices before it buys. A cheaper
-    // price seen since then counts instead, for a project: a shopping list may not visit that world.
-    private static PriceBook SavedPriceBook(WishlistItem item, string scope, int missing, bool dropCounts)
+    // price seen since then counts instead, for a shopping list only on a world it visits.
+    private static PriceBook SavedPriceBook(WishlistItem item, string scope, int missing, IReadOnlySet<string>? allowed)
     {
         var book = new PriceBook { Rules = new FreshnessRules(TimeSpan.MaxValue, TimeSpan.MaxValue, TimeSpan.MaxValue) };
-        var (price, on, seen) = dropCounts && item.PriceDrop is { Price: > 0, World.Length: > 0 } drop && !(item.EstimatedPrice > 0 && item.EstimatedPrice <= drop.Price)
-            ? (drop.Price, drop.World, drop.SeenAt)
-            : (item.EstimatedPrice, item.PriceWorld, item.PriceFetchedAt);
-        if (price > 0 && on is { Length: > 0 } world && missing > 0)
+        if (missing > 0 && PriceDrops.Saved(item, allowed) is var (price, world, seen))
         {
             var at = seen ?? DateTimeOffset.UtcNow;
             book.Add(
@@ -465,7 +490,7 @@ internal sealed class ProjectPlans
                 {
                     ItemId = item.ItemId,
                     Scope = scope,
-                    Listings = [new MarketListing(world, missing, price, false, 0, at)],
+                    Listings = [new MarketListing(world, missing, price, item.Quality == Core.Shopping.ItemQuality.HqOnly, 0, at)],
                     ListingsCount = 1,
                     LastUpload = at,
                     FetchedAt = at,

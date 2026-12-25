@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -10,7 +11,7 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// Puts words and icons on a header's picture or a row. Every size here is at 100% UI scale, counted from its top left
-/// corner. A <see cref="Coin"/> among the words is drawn as a gil coin.
+/// corner. A <see cref="Coin"/> among the words is drawn as a gil coin, and a mark of <see cref="Buyers"/> as its icons.
 /// </summary>
 /// <param name="draw">What to draw on.</param>
 /// <param name="origin">The top left corner on the screen.</param>
@@ -18,6 +19,11 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
 {
     /// <summary>The mark that stands for a gil coin after an amount.</summary>
     public const char Coin = Gil.Coin;
+
+    // The marks that are drawn as icons, what stands for no mark, and the room before the buyers' icons.
+    private static readonly SearchValues<char> Marks = SearchValues.Create([Coin, Buyers.Personal, Buyers.Company, Buyers.Both]);
+    private const char None = '\0';
+    private const float BeforeBuyers = 11;
 
     private readonly float scale = ImGuiHelpers.GlobalScale;
 
@@ -36,7 +42,8 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
             var wide = 0f;
             foreach (var part in new Parts(text))
             {
-                wide += (part.Words.Length > 0 ? ImGui.CalcTextSize(part.Words).X / scale : 0) + (part.Coin ? gap + size : 0);
+                wide += part.Words.Length > 0 ? ImGui.CalcTextSize(part.Words).X / scale : 0;
+                wide += part.Mark switch { None => 0, Coin => gap + size, var buyers => BeforeBuyers + Buyers.Width(buyers) };
             }
 
             return wide;
@@ -81,11 +88,16 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
                     x += ImGui.CalcTextSize(part.Words).X / scale;
                 }
 
-                if (part.Coin)
+                // In the middle of the digits, which are about 0.71 of the letters' size.
+                var middle = foot - (LettersOf(font) * 0.355f);
+                if (part.Mark == Coin)
                 {
-                    // In the middle of the digits, which are about 0.71 of the letters' size.
-                    Widgets.Coin(draw, At(x + gap, foot - (((LettersOf(font) * 0.71f) + size) / 2)), size * scale);
+                    Widgets.Coin(draw, At(x + gap, middle - (size / 2)), size * scale);
                     x += gap + size;
+                }
+                else if (part.Mark != None)
+                {
+                    x = Buyers.Draw(this, x + BeforeBuyers, middle, part.Mark, ink);
                 }
             }
 
@@ -108,6 +120,27 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
     /// <summary>Draws words on a line of a height, and returns where they end.</summary>
     public float Write(IFontHandle font, float x, float top, float line, Vector4 ink, string text) =>
         Stand(font, x, top + Foot(font, line), ink, text);
+
+    /// <summary>Draws a link's words with the thin line under them, and returns where they end.</summary>
+    /// <param name="font">Their typeface.</param>
+    /// <param name="x">Where they start.</param>
+    /// <param name="top">The line's top.</param>
+    /// <param name="line">The line's height.</param>
+    /// <param name="text">The words.</param>
+    /// <param name="hovered">Whether the link is pointed at.</param>
+    /// <param name="quiet">Whether it looks like a note until then, for something that is hardly ever needed.</param>
+    public float Link(IFontHandle font, float x, float top, float line, string text, bool hovered, bool quiet = false)
+    {
+        var foot = top + Foot(font, line);
+        var ink = hovered ? Theme.Text : quiet ? Theme.Muted : Theme.Link;
+        var end = Stand(font, x, foot, ink, text);
+        if (hovered || !quiet)
+        {
+            draw.AddLine(At(x, foot + 3), At(end, foot + 3), ImGui.GetColorU32(Theme.WithAlpha(ink, hovered ? 1 : 0.4f)), scale);
+        }
+
+        return end;
+    }
 
     /// <summary>Draws words that end at a place, on a line of a height, and returns where they start.</summary>
     public float Right(IFontHandle font, float end, float top, float line, Vector4 ink, string text)
@@ -151,9 +184,9 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
         }
     }
 
-    /// <summary>Gets the first of several ways to say something that fits, or the last one shortened.</summary>
+    /// <summary>Gets the first of several ways to say something that fits, or the last one shortened. Nothing to say stays empty.</summary>
     public string Fit(IFontHandle font, IReadOnlyList<string> ways, float width) =>
-        ways.FirstOrDefault(w => Width(font, w) <= width) ?? Fit(font, ways[^1], width);
+        ways.Count == 0 ? string.Empty : ways.FirstOrDefault(w => Width(font, w) <= width) ?? Fit(font, ways[^1], width);
 
     /// <summary>Leaves out what comes after the last comma, and the one before it, until words fit.</summary>
     public string FitParts(IFontHandle font, string text, float width)
@@ -243,12 +276,12 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
     /// <summary>Some of a line's words, in one typeface and colour.</summary>
     internal readonly record struct Words(IFontHandle Font, Vector4 Ink, string Text);
 
-    // Words with the coins between them.
+    // Words with the marks between them.
     private ref struct Parts(string text)
     {
         private int next;
 
-        public (string Words, bool Coin) Current { get; private set; }
+        public (string Words, char Mark) Current { get; private set; }
 
         public readonly Parts GetEnumerator() => this;
 
@@ -259,9 +292,9 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
                 return false;
             }
 
-            var coin = text.IndexOf(Coin, next);
-            Current = coin < 0 ? (next == 0 ? text : text[next..], false) : (text[next..coin], true);
-            next = coin < 0 ? text.Length : coin + 1;
+            var mark = text.AsSpan(next).IndexOfAny(Marks);
+            Current = mark < 0 ? (next == 0 ? text : text[next..], None) : (text.Substring(next, mark), text[next + mark]);
+            next = mark < 0 ? text.Length : next + mark + 1;
             return true;
         }
     }

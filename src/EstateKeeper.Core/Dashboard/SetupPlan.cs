@@ -83,9 +83,14 @@ public sealed record SetupPlan(
         {
             summary.Add("Alerts: when entry periods open and close, results and claim deadlines, refunds to collect, and when a watched plot opens or becomes a good opportunity.");
         }
-        else
+
+        // What it turns off is said too, and that a search the player saved still speaks up (DalamudQA on PR 127, 2026-12-24).
+        if (!wants || !owns)
         {
-            summary.Add("Lottery alerts are off, since you're not after a plot. Turn them on any time in Settings › Notifications.");
+            var off = wants ? "Demolition warnings are off, since you don't have a house yet."
+                : owns ? "Lottery alerts are off, since you're not after a plot."
+                : "Lottery alerts and demolition warnings are off, since you're not after a plot and don't have a house yet.";
+            summary.Add($"{off} Turn them on any time in Settings › Notifications.{(wants ? string.Empty : " A plot search you save can still alert you.")}");
         }
 
         if (answers.ManagesFcHouse)

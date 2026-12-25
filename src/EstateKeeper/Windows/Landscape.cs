@@ -265,11 +265,12 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
     /// <param name="marks">Where the days are, as shares of the period.</param>
     /// <param name="ink">The line's colour.</param>
     /// <param name="dark">How far night has come, 0 to 1: the sun turns into the moon.</param>
-    public void SunLine(float y, float share, IReadOnlyList<float> marks, Vector4 ink, float dark)
+    /// <param name="left">Where it starts.</param>
+    /// <param name="right">Where it ends.</param>
+    public void SunLine(float y, float share, IReadOnlyList<float> marks, Vector4 ink, float dark, float left, float right)
     {
-        const float inset = 32;
-        var from = origin + (new Vector2(inset, y) * scale);
-        var full = (width - (2 * inset)) * scale;
+        var from = origin + (new Vector2(left, y) * scale);
+        var full = (right - left) * scale;
         var now = from + new Vector2(full * Math.Clamp(share, 0, 1), 0);
         var line = ImGui.GetColorU32(ink);
         var faint = ImGui.GetColorU32(Theme.WithAlpha(ink, ink.W * 0.55f));
@@ -446,6 +447,52 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
     }
 
+    // The light that falls on what's drawn, and which of the lower corners are round although the picture doesn't fill the
+    // window. Only the view at a page's foot has these.
+    private Vector4 shade = Vector4.One;
+    private ImDrawFlags round;
+
+    /// <summary>Draws a quiet view for a page's foot: a painting at the right, or the islands of the districts on the sea.</summary>
+    /// <param name="painting">The painting, or null for the islands.</param>
+    /// <param name="strength">How much of it shows, from 0 to 1.</param>
+    /// <param name="light">The light on it.</param>
+    /// <param name="corners">Which of its lower corners are the window's.</param>
+    public void FootView(Picture? painting, float strength, Vector4 light, ImDrawFlags corners)
+    {
+        (shade, round) = (light, corners);
+        if (painting is { } home)
+        {
+            // Its left side gives way to the page.
+            var size = height / (home.Height - 2);
+            var (wide, tall) = (home.Width * size, home.Height * size);
+            var left = width - wide;
+            Draw(home, left, height - tall, wide, tall, strength, (Math.Max(0, left), Math.Max(0, left) + (width * 0.35f)));
+        }
+        else
+        {
+            const float Sea = 46;
+            Draw(Picture.Sea("night"), 0, height - Sea, Math.Max(width, 900), Sea, strength);
+
+            // As many islands as there's room for without crowding them.
+            var size = Math.Min(0.52f, (height - 20) / 200);
+            ReadOnlySpan<ResidentialDistrict> row = (width / (405 * size)) switch
+            {
+                >= 4.6f => [ResidentialDistrict.Mist, ResidentialDistrict.LavenderBeds, ResidentialDistrict.Goblet, ResidentialDistrict.Shirogane, ResidentialDistrict.Empyreum],
+                >= 3.7f => [ResidentialDistrict.Mist, ResidentialDistrict.LavenderBeds, ResidentialDistrict.Goblet, ResidentialDistrict.Empyreum],
+                >= 2.7f => [ResidentialDistrict.Mist, ResidentialDistrict.Goblet, ResidentialDistrict.Empyreum],
+                _ => [ResidentialDistrict.Mist, ResidentialDistrict.Goblet],
+            };
+            for (var i = 0; i < row.Length; i++)
+            {
+                var isle = Picture.Island(row[i], night: true);
+                var middle = width * (0.04f + (0.92f * (i + 0.5f) / row.Length));
+                Draw(isle, middle - (isle.Width * size / 2), height - 14 - (isle.Height * size * 0.86f), isle.Width * size, isle.Height * size, strength);
+            }
+        }
+
+        (shade, round) = (Vector4.One, ImDrawFlags.None);
+    }
+
     private void Draw(Picture picture, float x, float y, float wide, float tall, float alpha, (float From, float To)? start = null, (float From, float To)? end = null)
     {
         if (alpha > 0)
@@ -470,7 +517,7 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             return;
         }
 
-        var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, alpha));
+        var tint = ImGui.GetColorU32(shade with { W = alpha });
         // The soft side at the left, the middle, and the soft side at the right. They meet between two pixels, or a
         // thin line would show there.
         var (left, right) = (from.X, to.X);
@@ -504,7 +551,7 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             var before = draw.VtxBuffer.Size;
             var (uvFrom, uvTo) = Widgets.WithoutEdge(wrap, (new Vector2(a, from.Y) - min) / size, (new Vector2(b, to.Y) - min) / size);
             draw.AddImage(wrap.Handle, new Vector2(a, from.Y), new Vector2(b, to.Y), uvFrom, uvTo, tint);
-            Recolour(before, p => ImGui.GetColorU32(new Vector4(1, 1, 1, alpha * Math.Clamp((p.X - none) / (all - none), 0, 1))));
+            Recolour(before, p => ImGui.GetColorU32(shade with { W = alpha * Math.Clamp((p.X - none) / (all - none), 0, 1) }));
         }
     }
 
@@ -518,10 +565,11 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             corners |= to.X >= End.X ? ImDrawFlags.RoundCornersTopRight : ImDrawFlags.None;
         }
 
-        if (Whole && to.Y >= End.Y)
+        if (to.Y >= End.Y)
         {
-            corners |= from.X <= origin.X ? ImDrawFlags.RoundCornersBottomLeft : ImDrawFlags.None;
-            corners |= to.X >= End.X ? ImDrawFlags.RoundCornersBottomRight : ImDrawFlags.None;
+            var lower = Whole ? ImDrawFlags.RoundCornersBottom : round;
+            corners |= from.X <= origin.X ? lower & ImDrawFlags.RoundCornersBottomLeft : ImDrawFlags.None;
+            corners |= to.X >= End.X ? lower & ImDrawFlags.RoundCornersBottomRight : ImDrawFlags.None;
         }
 
         var (uvFrom, uvTo) = Widgets.WithoutEdge(wrap, (from - min) / size, (to - min) / size);

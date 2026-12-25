@@ -64,8 +64,9 @@ public sealed class EstateBook
             estate.Members ??= [];
             estate.DataCentre ??= string.Empty;
 
-            // Before membership was tracked, the character who found a company house is the one known member.
-            if (estate.Kind == EstateKind.FreeCompanyHouse && estate.Members.Count == 0 && estate.OwnerCharacterId != 0)
+            // Before membership was tracked, the character who found a company house is the one known member. One the game
+            // has listed since then has no members because they left (DalamudQA on PR 128).
+            if (estate.Kind == EstateKind.FreeCompanyHouse && estate.Members.Count == 0 && estate.OwnerCharacterId != 0 && estate.LastListedAt is null)
             {
                 estate.Members.Add(estate.OwnerCharacterId);
             }
@@ -324,7 +325,7 @@ public sealed class EstateBook
                     // In a company that owns a different house: definitely not a member of any other.
                     foreach (var other in estates.Where(e => e.Kind == EstateKind.FreeCompanyHouse && e != estate))
                     {
-                        other.Members.Remove(characterId);
+                        Leave(other, characterId);
                     }
                 }
 
@@ -341,7 +342,7 @@ public sealed class EstateBook
             {
                 foreach (var house in estates.Where(e => e.Kind == EstateKind.FreeCompanyHouse))
                 {
-                    house.Members.Remove(characterId);
+                    Leave(house, characterId);
                 }
             }
             else
@@ -354,6 +355,15 @@ public sealed class EstateBook
         }
 
         return found;
+    }
+
+    // A house from before listings were kept gets the day it was found, so that it's known to have had members.
+    private static void Leave(Estate house, ulong characterId)
+    {
+        if (house.Members.Remove(characterId))
+        {
+            house.LastListedAt ??= house.AddedAt;
+        }
     }
 
     /// <summary>Removes a home, one of the player's or one that's shared with them.</summary>

@@ -23,6 +23,7 @@ internal sealed partial class MainWindow
     private long buyPlans = -1;
     private long buyStarted;
     private int buyPieces;
+    private MissingPieces buyMissing;
     private HashSet<string> buyHome = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Keeps the rows up to date: at once after an edit or when other lists are ticked, else a few each frame.</summary>
@@ -36,6 +37,7 @@ internal sealed partial class MainWindow
         var atOnce = others || (buyPlans != plans && now - buyStarted >= 100);
         if (atOnce || (buyDraft is null && now - buyStarted >= BuyRowsMs))
         {
+            buyOrderKept &= !others;
             buyFor = [.. sources.Select(s => s.Source)];
             buyPlans = plans;
             buyStarted = now;
@@ -62,6 +64,9 @@ internal sealed partial class MainWindow
         buyRows = buyDraft;
         buyDraft = null;
         buyPieces = buyRows.Sum(r => r.Buys);
+
+        // Homes also counts what the game has no item for. That has no row here.
+        buyMissing = sources.SelectMany(s => s.Items).Where(i => i.ItemId == 0).Aggregate(BuyRows.Missing(buyRows), (sum, i) => sum + plugin.Plans.Line(i).Split());
     }
 
     // A project shows what is missing, and a list also what it has. Several together show each item once.
@@ -80,14 +85,19 @@ internal sealed partial class MainWindow
         ];
     }
 
+    // The pieces of a line that are to buy, but have no price right now.
+    private static int WithoutPrice(AcquisitionLine line) =>
+        line.Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.OnlyLargerStacks or UnresolvedReason.NotEnoughListings } gap ? gap.Quantity : 0;
+
     private BuyRow MakeBuyRow(List<(SourceItems Source, WishlistItem Item)> lines, ShoppingPlanner.View view)
     {
         var itemId = lines[0].Item.ItemId;
         var market = plugin.Market.Find(itemId);
         var leftOut = lines.TrueForAll(l => LeftOutOf(l.Source.Project, itemId));
-        var plans = lines.Where(l => leftOut || !LeftOutOf(l.Source.Project, itemId)).Select(l => (l.Source, l.Item, Line: plugin.Plans.Line(l.Item))).ToList();
+        var plans = lines.Where(l => leftOut || !LeftOutOf(l.Source.Project, itemId)).Select(l => (l.Source, l.Item, Line: plugin.Plans.TripLine(l.Item))).ToList();
         var missing = plans.Sum(p => p.Line.Availability.Missing);
-        var buys = plans.Sum(p => PiecesToBuy(p.Source.Project, p.Item, p.Line));
+        var toBuy = plans.Sum(p => SplitOf(p.Source.Project, p.Line).Buy);
+        var needs = lines.Aggregate(default(MissingPieces), (sum, l) => sum + SplitOf(l.Source.Project, plugin.Plans.Line(l.Item)));
 
         // The qualities of the lines that still miss pieces; an item wanted both ways shows how many of each.
         var asked = plans.Where(p => p.Line.Availability.Missing > 0).Select(p => plugin.ShoppingQuality(p.Item)).OfType<ItemQuality>().ToList();
@@ -101,8 +111,14 @@ internal sealed partial class MainWindow
             Icon = IconOf(itemId),
             Kind = plugin.Furniture.Find(itemId)?.Category ?? market?.Category ?? string.Empty,
             Quality = split is { } two ? $"NQ {two.Nq:N0}, HQ {two.Hq:N0}" : quality == ItemQuality.Any ? null : QualityNames[(int)quality],
-            Amount = buys > 0 ? buys : missing,
-            Buys = leftOut ? 0 : buys,
+            Split = needs,
+            Amount = toBuy > 0 ? toBuy : missing,
+            ToBuy = toBuy,
+            Later = plans.Sum(p => SplitOf(p.Source.Project, plugin.Plans.Line(p.Item)).Buy) - toBuy,
+            Buys = leftOut ? 0 : toBuy,
+            Unpriced = leftOut ? 0 : plans.Sum(p => WithoutPrice(p.Line)),
+            Whole = lines.Sum(l => plugin.Plans.Line(l.Item).Cost),
+            WholeUnpriced = lines.Sum(l => WithoutPrice(plugin.Plans.Line(l.Item))),
             LeftOut = leftOut,
         };
 
@@ -117,6 +133,10 @@ internal sealed partial class MainWindow
         {
             return row with
             {
+                Buys = 0,
+                Unpriced = leftOut ? 0 : toBuy,
+                Whole = 0,
+                WholeUnpriced = needs.Buy,
                 Place = BuyPlace.NoPrice,
                 Where = $"Last seen at {Figure(old.Price)}{Lettering.Coin} on {old.World}, {Ago(DateTimeOffset.UtcNow - old.Seen)}",
                 About = "Prices this old are often gone, so the trip leaves it out. Refresh the prices, or let it use older ones under Plan, More.",
@@ -124,26 +144,9 @@ internal sealed partial class MainWindow
         }
 
         var price = BuyPrice.Of(plans.SelectMany(p => p.Line.Lines));
-        if (plans.Select(p => p.Item).FirstOrDefault(IsCheaperNow) is { PriceDrop: { } drop } dropped)
+        if (plans.Select(p => p.Item).FirstOrDefault(IsCheaperNow) is { } cheaper)
         {
-            row = row with { Cheaper = CheaperTag(dropped) };
-
-            // The confirmed cheaper price, so the row agrees with its tag (Renomaly's QA check, 2026-12-18).
-            var now = MarketRun.WithTax(drop.Price);
-            if (price is null || now < price.Each)
-            {
-                var world = drop.World ?? "the market board";
-                return AtHome(row with
-                {
-                    Place = BuyPlace.Market,
-                    Where = world,
-                    Parts = [new BuyPart(BuyPlace.Market, world, row.Amount, now * row.Amount)],
-                    Each = now,
-                    Total = now * row.Amount,
-                    About = $"Seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}."
-                        + (dropped.EstimatedPrice > 0 ? $" The price in your list is {Figure(MarketRun.WithTax(dropped.EstimatedPrice))} gil{(dropped.PriceWorld is { Length: > 0 } listed ? $" on {listed}" : string.Empty)}. Open the row to use the new one." : string.Empty),
-                }, quality, view);
-            }
+            row = row with { Cheaper = CheaperTag(cheaper), CheaperTip = AboutCheaper(cheaper) };
         }
 
         // Tomestones and scrips, when nothing sells it for gil or the player chose to pay that way (general shopping step 3).
@@ -176,7 +179,7 @@ internal sealed partial class MainWindow
                 about.Add(first.Where);
             }
 
-            if (price.Quantity < buys && trades.Count == 0)
+            if (price.Quantity < toBuy && trades.Count == 0)
             {
                 about.Add($"Only {Figure(price.Quantity)} for sale right now.");
             }
@@ -186,9 +189,9 @@ internal sealed partial class MainWindow
                 about.Add($"{Figure(trades.Sum(t => t.Pieces))} more for {Figure(trades.Sum(t => t.Cost))} {trades[0].Offer.Short}.");
             }
 
-            if (missing > buys)
+            if (needs.All > needs.Buy)
             {
-                about.Add($"{Figure(missing - buys)} more you get yourself.");
+                about.Add($"{Figure(needs.All - needs.Buy)} more you get yourself.");
             }
 
             return AtHome(row with
@@ -203,7 +206,7 @@ internal sealed partial class MainWindow
         }
 
         // What the player crafts, pays for with another currency or gets by hand isn't the trip's (DalamudQA recheck of PR 35).
-        if (buys == 0 && plans.SelectMany(p => p.Line.Lines).FirstOrDefault(IsByHand) is { } own)
+        if (toBuy == 0 && plans.SelectMany(p => p.Line.Lines).FirstOrDefault(IsByHand) is { } own)
         {
             return row with
             {

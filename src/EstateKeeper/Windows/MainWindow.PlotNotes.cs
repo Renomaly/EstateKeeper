@@ -18,11 +18,11 @@ internal sealed partial class MainWindow
     private static Vector4 YesText => Theme.Good;
     private static Vector4 YesFill => Theme.WithAlpha(Theme.Good, 0.14f);
     private static Vector4 YesBorder => Theme.WithAlpha(Theme.Good, 0.6f);
-    private static Vector4 NoText => Theme.Bad;
-    private static Vector4 NoFill => Theme.WithAlpha(Theme.Bad, 0.12f);
-    private static Vector4 NoBorder => Theme.WithAlpha(Theme.Bad, 0.55f);
-    private static Vector4 MustGold => Theme.Accent;
-    private static Vector4 MustFill => Theme.WithAlpha(Theme.Accent, 0.14f);
+    private static Vector4 NoText => Theme.Lost;
+    private static Vector4 NoFill => Theme.WithAlpha(Theme.Lost, 0.12f);
+    private static Vector4 NoBorder => Theme.WithAlpha(Theme.Lost, 0.55f);
+    private static Vector4 MustInk => Theme.Text;
+    private static Vector4 MustFill => Theme.WithAlpha(Theme.Text, 0.11f);
 
     private Guid? watchNoteEditing;
     private string watchNoteDraft = string.Empty;
@@ -61,48 +61,63 @@ internal sealed partial class MainWindow
             return at.X;
         }
 
+        // The score comes first, then the must-haves before it and the dots after it, each only as a whole.
         var must = ViewingChecklist.MustHaves(plot, Checklist);
         var ticked = checklist.Count(c => plot.MarkOf(c.Id) == ViewingMark.Yes);
+        var score = $"{ticked} of {checklist.Count}";
+        var scoreWidth = ImGui.CalcTextSize(score).X;
         var x = at.X;
-        draw.PushClipRect(new Vector2(at.X, at.Y - 2), new Vector2(right, at.Y + line + 2), true);
+        if (x + scoreWidth > right)
+        {
+            return x;
+        }
+
         if (must.AnyChecked)
         {
             var (text, colour) = MustHaveLine(must, full: false);
-            if (text.StartsWith("★ ", StringComparison.Ordinal))
+            var gold = text.StartsWith("★ ", StringComparison.Ordinal);
+            var words = gold ? text[2..] : text;
+            var goldWidth = gold ? ImGui.CalcTextSize("★ ").X : 0;
+            var wordsWidth = ImGui.CalcTextSize(words).X;
+            var comma = ImGui.CalcTextSize(", ").X;
+            if (x + goldWidth + wordsWidth + comma + scoreWidth <= right)
             {
-                draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(MustGold), "★");
-                x += ImGui.CalcTextSize("★ ").X;
-                text = text[2..];
-            }
+                if (gold)
+                {
+                    draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(MustInk), "★");
+                }
 
-            draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(colour), text);
-            x += ImGui.CalcTextSize(text).X;
-            draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(Theme.Muted), ", ");
-            x += ImGui.CalcTextSize(", ").X;
+                draw.AddText(new Vector2(x + goldWidth, at.Y), ImGui.GetColorU32(colour), words);
+                x += goldWidth + wordsWidth;
+                draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(Theme.Muted), ", ");
+                x += comma;
+            }
         }
 
-        var score = $"{ticked} of {checklist.Count}";
         draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(ticked > 0 ? YesText : Theme.Muted), score);
-        x += ImGui.CalcTextSize(score).X + (7 * scale);
-
+        x += scoreWidth;
+        var end = x;
         var radius = line * 0.22f;
-        var cy = at.Y + (line / 2);
-        foreach (var criterion in checklist)
+        float DotWidth(ViewingCriterion criterion) => (radius * 2) + ((criterion.MustHave ? 6 : 4) * scale);
+        if (x + (7 * scale) + checklist.Sum(DotWidth) <= right)
         {
-            var mark = plot.MarkOf(criterion.Id);
-            var fill = mark switch { ViewingMark.Yes => YesBorder, ViewingMark.No => NoText, _ => Theme.Surface3 };
-            var centre = new Vector2(x + radius, cy);
-            draw.AddCircleFilled(centre, radius, ImGui.GetColorU32(fill));
-            if (criterion.MustHave)
+            x += 7 * scale;
+            foreach (var criterion in checklist)
             {
-                draw.AddCircle(centre, radius + (2 * scale), ImGui.GetColorU32(MustGold), 0, 1.5f * scale);
+                var fill = plot.MarkOf(criterion.Id) switch { ViewingMark.Yes => YesBorder, ViewingMark.No => NoText, _ => Theme.Surface3 };
+                var centre = new Vector2(x + radius, at.Y + (line / 2));
+                draw.AddCircleFilled(centre, radius, ImGui.GetColorU32(fill));
+                if (criterion.MustHave)
+                {
+                    draw.AddCircle(centre, radius + (2 * scale), ImGui.GetColorU32(MustInk), 0, 1.5f * scale);
+                }
+
+                x += DotWidth(criterion);
             }
 
-            x += (radius * 2) + ((criterion.MustHave ? 6 : 4) * scale);
+            end = x;
         }
 
-        draw.PopClipRect();
-        var end = Math.Min(x, right);
         if (ImGui.IsMouseHoveringRect(new Vector2(at.X, at.Y), new Vector2(end, at.Y + line)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
         {
             var lines = checklist.Where(c => plot.MarkOf(c.Id) != ViewingMark.None)
@@ -215,7 +230,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(at);
         ImGui.InvisibleButton($"##watch-note-add-{plot.Id}", new Vector2(width, ImGui.GetTextLineHeight()));
         var over = ImGui.IsItemHovered();
-        ImGui.GetWindowDrawList().AddText(at, ImGui.GetColorU32(over ? Theme.Accent : Theme.Faint), add);
+        ImGui.GetWindowDrawList().AddText(at, ImGui.GetColorU32(over ? Theme.Text : Theme.Faint), add);
         if (over)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -259,7 +274,7 @@ internal sealed partial class MainWindow
         var middle = at.Y + (size.Y / 2);
         if (item.MustHave)
         {
-            Widgets.DrawIcon(FontAwesomeIcon.Star, new Vector2(x + (6 * scale), middle), 11 * scale, ImGui.GetColorU32(MustGold));
+            Widgets.DrawIcon(FontAwesomeIcon.Star, new Vector2(x + (6 * scale), middle), 11 * scale, ImGui.GetColorU32(MustInk));
             x += ChipIcon * scale;
         }
 
@@ -344,7 +359,7 @@ internal sealed partial class MainWindow
         }
 
         var editHovered = ImGui.IsItemHovered();
-        var editColour = ImGui.GetColorU32(editHovered ? Theme.AccentHover : Theme.Accent);
+        var editColour = ImGui.GetColorU32(editHovered ? Theme.Text : Theme.Link);
         var editLine = ImGui.GetTextLineHeight();
         Widgets.DrawIcon(FontAwesomeIcon.Pen, new Vector2(editAt.X + (pencil / 2), editAt.Y + (editLine * 0.52f)), 12 * scale, editColour);
         ImGui.GetWindowDrawList().AddText(new Vector2(editAt.X + pencil + (5 * scale), editAt.Y), editColour, edit);
@@ -496,10 +511,10 @@ internal sealed partial class MainWindow
 
             var hovered = ImGui.IsItemHovered();
             var draw = ImGui.GetWindowDrawList();
-            draw.AddRect(at, at + thumb, ImGui.GetColorU32(hovered ? Theme.Accent : Theme.Border), 6 * scale, ImDrawFlags.None, 1.5f);
+            draw.AddRect(at, at + thumb, ImGui.GetColorU32(hovered ? Theme.Text : Theme.Border), 6 * scale, ImDrawFlags.None, 1.5f);
             const string add = "+ Add photo";
             var size = ImGui.CalcTextSize(add);
-            draw.AddText(at + ((thumb - size) / 2), ImGui.GetColorU32(hovered ? Theme.Accent : Theme.Muted), add);
+            draw.AddText(at + ((thumb - size) / 2), ImGui.GetColorU32(hovered ? Theme.Text : Theme.Muted), add);
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -630,6 +645,7 @@ internal sealed partial class MainWindow
                 OpenPhoto(plot, (viewerIndex + plot.Photos.Count - 1) % plot.Photos.Count);
             }
 
+            Widgets.HoverTip("The photo before this one");
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Muted, $"{viewerIndex + 1} of {plot.Photos.Count}");
@@ -639,6 +655,7 @@ internal sealed partial class MainWindow
                 OpenPhoto(plot, (viewerIndex + 1) % plot.Photos.Count);
             }
 
+            Widgets.HoverTip("The next photo");
             ImGui.SameLine(0, 14 * scale);
         }
 
@@ -721,7 +738,7 @@ internal sealed partial class MainWindow
         {
             var set = ViewingChecklist.Sets.First(s => "set:" + s.Name == pending);
             var marked = ViewingChecklist.PlotsMarked(data);
-            ImGui.TextColored(Theme.Caution, $"Replace your checklist with {set.Name}? Ticks on {(marked == 1 ? "1 plot" : $"{marked} plots")} are cleared where a criterion goes.");
+            ImGui.TextColored(Theme.Attention, $"Replace your checklist with {set.Name}? Ticks on {(marked == 1 ? "1 plot" : $"{marked} plots")} are cleared where a criterion goes.");
             if (Widgets.Button("Replace##checklist-set-yes"))
             {
                 ViewingChecklist.Apply(data, set);
@@ -839,7 +856,7 @@ internal sealed partial class MainWindow
             if (checklistPending == "remove:" + criterion.Id)
             {
                 var marked = ViewingChecklist.PlotsMarked(data, criterion.Id);
-                ImGui.TextColored(Theme.Caution, $"Remove {criterion.Name}? It's ticked or crossed on {(marked == 1 ? "1 plot" : $"{marked} plots")}.");
+                ImGui.TextColored(Theme.Attention, $"Remove {criterion.Name}? It's ticked or crossed on {(marked == 1 ? "1 plot" : $"{marked} plots")}.");
                 ImGui.SameLine();
                 if (Widgets.SmallButton("Remove##confirm"))
                 {
@@ -901,9 +918,9 @@ internal sealed partial class MainWindow
         var draw = ImGui.GetWindowDrawList();
         var inset = new Vector2(0.75f * scale);
         draw.AddRectFilled(at, at + size, ImGui.GetColorU32(on ? MustFill : Vector4.Zero), size.Y / 2);
-        draw.AddRect(at + inset, at + size - inset, ImGui.GetColorU32(on ? MustGold : hovered ? Theme.Text : Theme.Middle), size.Y / 2, ImDrawFlags.None, 1.5f * scale);
+        draw.AddRect(at + inset, at + size - inset, ImGui.GetColorU32(on ? MustInk : hovered ? Theme.Text : Theme.Middle), size.Y / 2, ImDrawFlags.None, 1.5f * scale);
         Widgets.Outline(at, at + size, size.Y / 2);
-        var colour = ImGui.GetColorU32(on ? MustGold : hovered ? Theme.Text : Theme.Muted);
+        var colour = ImGui.GetColorU32(on ? MustInk : hovered ? Theme.Text : Theme.Muted);
         var middle = at.Y + (size.Y / 2);
         Widgets.DrawIcon(FontAwesomeIcon.Star, new Vector2(at.X + (18 * scale), middle), 11 * scale, colour);
         using (Theme.Fonts.Note.Push())
@@ -1031,7 +1048,7 @@ internal sealed partial class MainWindow
             var x = ImGui.GetCursorScreenPos();
             if (criterion.MustHave)
             {
-                Widgets.DrawIcon(FontAwesomeIcon.Star, new Vector2(x.X + (iconSize / 2), x.Y + (ImGui.GetTextLineHeight() * 0.52f)), 12 * scale, ImGui.GetColorU32(MustGold));
+                Widgets.DrawIcon(FontAwesomeIcon.Star, new Vector2(x.X + (iconSize / 2), x.Y + (ImGui.GetTextLineHeight() * 0.52f)), 12 * scale, ImGui.GetColorU32(MustInk));
                 ImGui.SetCursorScreenPos(new Vector2(x.X + iconSize + (5 * scale), x.Y));
             }
 

@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Windows;
 
@@ -49,7 +50,7 @@ internal sealed partial class ConfigWindow
         var flash = FlashBegin("Version");
         ValueRow("Version", Plugin.PluginInterface.Manifest.AssemblyVersion.ToString());
         FlashEnd(flash);
-        ValueRow("Channel", Features.Channel, Features.ChannelNote, Features.Channel == "Stable" ? Theme.Entry : Theme.Results);
+        ValueRow("Channel", Features.Channel, Features.ChannelNote);
         ValueRow("Release notes in this build", $"Release {latest.Release}, {latest.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}");
         ValueRow("Developer", "Renomaly");
         ValueRow("Licence", "AGPL-3.0");
@@ -105,7 +106,14 @@ internal sealed partial class ConfigWindow
         Bullet("Log in with each of your characters once, so EstateKeeper knows them.");
         Bullet("Pick the worlds whose plots you want to follow in Housing › Worlds.");
         Bullet("Open For Sale placards in game to add a plot to your watchlist or record your entry in one click.");
-        Bullet("Type /estate to open EstateKeeper, /estate config for these settings, and /estate backtest to check past projections.");
+        Bullet("Type /estate to open EstateKeeper, /estate mini for the small window beside the game, /estate config for these settings, and /estate backtest to check past projections.");
+
+        // The same on every page, and always with a word beside it.
+        Section("What the colours mean");
+        foreach (var tone in Enum.GetValues<Tone>().OrderBy(t => t == Tone.Plain))
+        {
+            Widgets.Bullet(Theme.Of(tone), Meanings.About(tone));
+        }
     }
 
     private void DrawPredictions()
@@ -131,7 +139,7 @@ internal sealed partial class ConfigWindow
 
         if (Fold("help-reading", "Reading the numbers", "entries, chances, confidence"))
         {
-            Bullet("Entries are the count PaissaDB last had: everyone's, with any of yours it already includes. Beside it stands how long ago that was. The time turns orange once the count may be out of date, and red after a day, because the real count only goes up.");
+            Bullet("Entries are the count PaissaDB last had: everyone's, with any of yours it already includes. Under it stands when it was last observed, because the real count only goes up. That turns orange when it matters to you: entries close within a day and you plan to enter there, so check the placard first.");
             Bullet("At close is how many entries other players will probably have made when entries close. It never includes yours. Hover over a plot's chance for the range, such as 30 to 45. About half of lotteries finish inside it, and it is wider when less is known.");
             Bullet("Chance is your chance when entries close, worked out over every count the plot may end at. It is not a guarantee. Without entries of yours it's the chance of one entry. Once you enter for the plot, or pick it for your characters, it's the chance of all your entries there. A wave in front marks a rough estimate, with little data behind it.");
             Bullet("Click a plot to open its details. Hover over the large number there for the chance if entries closed now.");
@@ -145,7 +153,7 @@ internal sealed partial class ConfigWindow
         if (Fold("help-opportunities", "Choosing a plot", "the order, the icons and Plan"))
         {
             Bullet("Plots starts with your best chances at the close, not with the lowest counts so far. The menu that says Best chance sorts by other things: the fewest entries now or at close, the lowest demand, the most certain predictions, the best chance within your budget, the least competition next to similar plots, or the plots that could replace a house you own. A prediction with little behind it counts with the cautious end of its range.");
-            Bullet("The icon beside an address says what stands out about a plot, such as Matches your goal, Low competition or High demand. Point at it to read what it means.");
+            Bullet("Badges say that a plot matches one of your goals, that it's a favourite on your watchlist, or that none of your characters can enter for it. A gold one names the character who goes for it. The icons say what else stands out, such as Low competition or High demand. Point at any of them to read what it means.");
             Bullet("EstateKeeper uses what you've already set up: your characters' home worlds and account labels, your houses, and your goals in Plan (size, buyer, districts, world, price, and the house to move from). If an account already owns a private house on that world, a win moves that house there, and the plot's details say so. When it can't tell, for example about Free Company membership, it says so instead of guessing.");
             Bullet("The graph in a plot's details shows this lottery's entries so far, the range expected at the close and, as faint lines, the plot's last few lotteries. Similar plots, below it, lists the ones with a better chance.");
             Bullet("Alerts about good chances on the plots you watch are off until you turn them on in Notifications › Lottery.");

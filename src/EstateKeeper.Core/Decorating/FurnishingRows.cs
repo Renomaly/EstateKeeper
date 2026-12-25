@@ -63,6 +63,9 @@ public sealed record FurnishingRow(WishlistItem Item, AcquisitionLine Line, stri
     /// <summary>Gets how the missing ones are got.</summary>
     public GetBy Way => Line.Way;
 
+    /// <summary>Gets how many are got each way: some can be sold for gil while the rest takes another currency.</summary>
+    public MissingPieces Split { get; } = Line.Split();
+
     /// <summary>Gets whether the player can choose between buying and crafting it.</summary>
     public bool CanChoose => HasRecipe && Sold;
 
@@ -95,7 +98,7 @@ public sealed record FurnishingRow(WishlistItem Item, AcquisitionLine Line, stri
     /// <summary>Gets whether a list shows it.</summary>
     /// <param name="filter">What the list shows.</param>
     public bool Fits(FurnishingFilter filter) =>
-        (filter.Way is not { } way || (Way is GetBy.Buy or GetBy.Craft ? Way == way : way is not (GetBy.Buy or GetBy.Craft)))
+        (filter.Way is null || Split.By(filter.Way) > 0)
         && (filter.Kind is null || Kind == filter.Kind)
         && (filter.Floor is not { } floor || Item.Floors?.Exists(f => f.Floor == floor && f.Count > 0) == true)
         && (!filter.Cheaper || Cheaper)
@@ -181,7 +184,7 @@ public static class FurnishingRows
     public static int Pieces(this IEnumerable<FurnishingRow> rows, GetBy? way = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        return rows.Shown(new FurnishingFilter(Way: way)).Sum(r => r.Amount);
+        return rows.Sum(r => r.Split.By(way));
     }
 
     /// <summary>Adds up what the missing pieces cost that are got one way, or all of them.</summary>
@@ -190,7 +193,7 @@ public static class FurnishingRows
     public static long Gil(this IEnumerable<FurnishingRow> rows, GetBy? way = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        return rows.Shown(new FurnishingFilter(Way: way)).Sum(r => r.Total ?? 0);
+        return rows.Where(r => way is null || r.Way == way).Sum(r => r.Total ?? 0);
     }
 
     /// <summary>Counts the missing pieces that would cost gil, but have no price yet.</summary>

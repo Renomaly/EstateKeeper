@@ -109,10 +109,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var status = plugin.Store.Estates.Status(home, now);
         var timer = HomeText.Timer(status, now, TimeZoneInfo.Local, NameOf);
-        var ink = !home.CanBeDemolished ? Theme.Muted
-            : status.IsUrgent ? Theme.Bad
-            : status.NeedsAttention ? Theme.Caution
-            : status.State == DemolitionState.Suspended ? Theme.Muted : Theme.Good;
+        var ink = home.CanBeDemolished ? Theme.Quiet(status.Tone) : Theme.Muted;
         var focused = BeginFocus(NavTarget.EstateKey(home.Id));
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;
@@ -185,7 +182,7 @@ internal sealed partial class MainWindow
             Widgets.Rule(at, width * scale);
             var (state, words) = ChoreText.When(chore, now, TimeZoneInfo.Local);
             var ticked = state == ChoreState.Done;
-            var ink = state switch { ChoreState.Due => Theme.Caution, ChoreState.Done => Theme.Good, _ => Theme.Muted };
+            var ink = Theme.Quiet(ChoreText.ToneOf(state));
 
             // The box ticks it, the rest of the row opens it.
             var tick = ImGui.InvisibleButton($"##chore-done-{chore.Id}", new Vector2(Box + 8, tall) * scale);
@@ -224,12 +221,14 @@ internal sealed partial class MainWindow
                 after = pen.Write(fonts.Note, after, 0, tall, Theme.Muted, every) + 8;
             }
 
+            var whole = name == chore.Title && after <= end;
             if (chore.Remind && after + 12 <= end)
             {
                 pen.Icon(FontAwesomeIcon.Bell, after + 6, tall / 2, 11, Theme.Muted);
+                Tell(pen, after - 2, after + 14, tall, whole ? "EstateKeeper reminds you when it's due." : null);
             }
 
-            Tell(pen, from, end, tall, name == chore.Title && after <= end ? null : $"{chore.Title}, {every}{(chore.Remind ? ", with a reminder" : string.Empty)}");
+            Tell(pen, from, end, tall, whole ? null : $"{chore.Title}, {every}{(chore.Remind ? ", with a reminder" : string.Empty)}");
             if (tick)
             {
                 TickChore(chore, !ticked, now);

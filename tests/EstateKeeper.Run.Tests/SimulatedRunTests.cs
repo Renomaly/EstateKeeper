@@ -3,6 +3,7 @@ using System.Reflection;
 using Dalamud.Plugin.Services;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Shopping;
 using EstateKeeper.Qa;
 
 namespace EstateKeeper.Run.Tests;
@@ -547,6 +548,33 @@ public sealed class SimulatedRunTests
         Assert.Equal(5, t.Sim.HeldItems()[Camise]);
 
         ItemAvailability Needed(bool more) => Availability.For(Camise, 3, stocks, 1, Guid.NewGuid(), null, kept, new AvailabilityOptions { GetsOwn = more }, before: [new UsedPieces(first, theirs.Used)]);
+    }
+
+    [Fact]
+    public void A_trip_buys_only_the_amount_the_player_typed_and_the_rest_waits_for_the_next()
+    {
+        // The project needs 5 and one is in the bags.
+        var stocks = StocksOf("fewer-this-trip");
+        var line = new WishlistItem { ItemId = Camise, Quantity = 5 };
+        Assert.Equal(4, Needed().Missing);
+        Assert.False(BuyAmounts.Set(line, 2, all: 4, most: 99, ownList: false, Needed()));
+
+        var t = Run("fewer-this-trip", wanted: TripAmount.Of(line, Needed())!.Value);
+        Assert.Equal(["2x 2997 at 99 on Adamantoise: Taken"], t.Buys);
+        Assert.Null(Assert.Single(t.Run.Report!).Problem);
+
+        // One of the two would leave one for this trip. With both in the bags it's over, and the project still needs two.
+        Assert.Equal(1, TripAmount.Of(line, Needed(bags: 2)));
+        var held = t.Sim.HeldItems()[Camise];
+        Assert.Equal(3, held);
+        Assert.True(TripAmount.Settle([line], _ => Needed(held)));
+        Assert.Equal((5, null, 2), (line.Quantity, line.ThisTrip, Needed(held).Missing));
+
+        ItemAvailability Needed(int bags = 1)
+        {
+            stocks.Single(s => s.Place == StockPlace.Bags).Items = new() { [Camise] = bags };
+            return Availability.For(Camise, line.Quantity, stocks, 1, Guid.NewGuid(), null, [], new AvailabilityOptions());
+        }
     }
 
     /// <summary>Gets what the planner counts while a scenario is loaded.</summary>

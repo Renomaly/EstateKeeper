@@ -273,7 +273,7 @@ internal sealed partial class MainWindow
         var clock = says.Due ? 13 + 6 : 0;
         var left = end - x - gap - clock;
         var visit = narrow ? string.Empty : new[] { says.Visit, says.ShortVisit }.FirstOrDefault(v => pen.Width(note, v) <= left, string.Empty);
-        AddVisit(pen, head, note, visit, says.Due, x + gap, top, Line, 13, says.Due ? Theme.Caution : Theme.Muted);
+        AddVisit(pen, head, note, visit, says.Due, x + gap, top, Line, 13, says.Due ? Theme.Attention : Theme.Muted);
         return head;
     }
 
@@ -295,7 +295,7 @@ internal sealed partial class MainWindow
 
         if (head.Clock is { } clock)
         {
-            pen.Icon(FontAwesomeIcon.Clock, clock.X, clock.Y, clock.Size, flat ? Theme.Caution : ink);
+            pen.Icon(FontAwesomeIcon.Clock, clock.X, clock.Y, clock.Size, flat ? Theme.Attention : ink);
         }
 
         var (x, top, width, height) = head.Name;

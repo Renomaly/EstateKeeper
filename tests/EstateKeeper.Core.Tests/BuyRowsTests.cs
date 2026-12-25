@@ -123,11 +123,51 @@ public sealed class BuyRowsTests
         Assert.Equal(1_300, BuyRows.Total(rows));
         Assert.Equal(160, BuyRows.Saved(rows));
         Assert.False(Row("Bed", 1, place: BuyPlace.ByHand).Buyable);
+
+        // What has no price yet can still be ticked, but not what nobody sells.
         Assert.True(rows[3].Buyable);
+        Assert.False(NotSold("Banner", 1).Buyable);
+    }
+
+    [Fact]
+    public void What_is_selected_and_what_remains_are_two_figures()
+    {
+        BuyRow[] rows =
+        [
+            Row("Door", 14, total: 14_000) with { Whole = 14_000 },
+            Row("Rug", 16, total: 1_600) with { LeftOut = true, Whole = 1_600 },
+            Row("Clock", 6, total: 600) with { Later = 8, Split = new(14, 0, 0), Whole = 1_500 },
+            Row("Lamp", 4, place: BuyPlace.NoPrice),
+            Row("Bed", 3, place: BuyPlace.ByHand) with { Split = new(0, 3, 0) },
+            NotSold("Banner", 9),
+            Row("Statue", 2, total: 200) with { Split = new(2, 0, 5), Whole = 200 },
+            Row("Potion", 0, place: BuyPlace.Done),
+        ];
+
+        Assert.Equal(14 + 6 + 4 + 2, BuyRows.Selected(rows));
+        Assert.Equal(new MissingPieces(14 + 16 + 14 + 4 + 2, 3, 5 + 9), BuyRows.Missing(rows));
+        Assert.Equal(14_000 + 600 + 200, BuyRows.Total(rows));
+        Assert.Equal(14_000 + 1_600 + 1_500 + 200, BuyRows.Whole(rows));
+
+        // The numbers beside the filters are what the lists miss, whether this trip buys it or not.
+        Assert.Equal(58 + 9, BuyRows.Count(rows, BuyFilter.All));
+        Assert.Equal((14 + 16 + 14 + 7, 7 + 9), (BuyRows.Count(rows, BuyFilter.Market), BuyRows.Count(rows, BuyFilter.NotBought)));
     }
 
     private static IEnumerable<string> Names(IEnumerable<BuyRow> rows) => rows.Select(r => r.Name);
 
+    private static BuyRow NotSold(string name, int amount) => Row(name, amount, place: BuyPlace.NoPrice) with { ToBuy = 0, Split = new(0, 0, amount) };
+
     private static BuyRow Row(string name, int amount, BuyPlace place = BuyPlace.Market, long? total = null) =>
-        new() { ItemId = 1, Name = name, Lines = [], Amount = amount, Place = place, Total = total };
+        new()
+        {
+            ItemId = 1,
+            Name = name,
+            Lines = [],
+            Amount = amount,
+            ToBuy = place is BuyPlace.Done or BuyPlace.ByHand ? 0 : amount,
+            Split = place switch { BuyPlace.Done => default, BuyPlace.ByHand => new(0, 0, amount), _ => new(amount, 0, 0) },
+            Place = place,
+            Total = total,
+        };
 }

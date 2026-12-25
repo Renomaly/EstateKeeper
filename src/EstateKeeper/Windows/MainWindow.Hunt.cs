@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
@@ -43,21 +44,31 @@ internal sealed partial class MainWindow
 
     /// <summary>What is known about a plot's lottery, for one of the player's characters.</summary>
     /// <param name="Count">Its entries, such as "5 entries", or why there's no count.</param>
-    /// <param name="Age">How old the count is, such as "18m ago", or nothing.</param>
-    /// <param name="AgeTone">Whether that's too old to rely on.</param>
+    /// <param name="Age">When somebody saw it, such as "observed 18m ago", in fewer and fewer words, or nothing.</param>
     /// <param name="Chance">The character's own chance to win it, if it's known.</param>
     /// <param name="Any">The chance that one of the player's characters wins it, if it's known.</param>
     /// <param name="Rough">Whether the chance is only a rough one, with little data behind it so far.</param>
     /// <param name="About">What there is to say about the chance when it's pointed at.</param>
-    private sealed record HuntRead(string Count, string Age, HuntTone AgeTone, double? Chance, double? Any, bool Rough, string? About);
+    private sealed record HuntRead(string Count, IReadOnlyList<string> Age, double? Chance, double? Any, bool Rough, string? About)
+    {
+        /// <summary>Gets what the count means for the player, when it's how the plot stands that is said in its place.</summary>
+        public Tone CountTone { get; init; }
+
+        /// <summary>Gets whether that was too long ago to rely on.</summary>
+        public Tone AgeTone { get; init; }
+    }
 
     /// <summary>A plot the player follows, on the strip under the goals.</summary>
     /// <param name="Plot">The plot.</param>
     /// <param name="Size">Its size and a comma, for where there's room.</param>
     /// <param name="Note">What there is to say about it, such as "9 entries, 2 more today".</param>
-    /// <param name="Rising">Whether its entries went up fast.</param>
     /// <param name="Read">What is known about its lottery, or null when it isn't for sale.</param>
-    private sealed record HuntWatch(WatchedPlot Plot, string Size, string Note, bool Rising, HuntRead? Read);
+    private sealed record HuntWatch(WatchedPlot Plot, string Size, string Note, HuntRead? Read);
+
+    /// <summary>A plot to enter for instead.</summary>
+    /// <param name="Plot">The plot.</param>
+    /// <param name="Read">What is known about its lottery.</param>
+    private readonly record struct HuntOption(HuntPlot Plot, HuntRead Read);
 
     // How often the page is worked out again. An action on it does that at once.
     private const long HuntRefreshMs = 1_000;
@@ -75,6 +86,9 @@ internal sealed partial class MainWindow
     private IReadOnlyList<HuntWatch> huntWatching = [];
     private readonly Dictionary<ulong, HuntRead> huntReads = [];
     private long huntAt = long.MinValue;
+
+    // What fills the page while there's one character on it, or nobody. Null until it has room for them.
+    private IReadOnlyList<HuntOption>? huntOptions;
 
     // Whose islands the header shows: the plots of the player's characters, else those they watch.
     private IReadOnlyList<ResidentialDistrict> huntDistricts = AllDistricts;
@@ -131,6 +145,7 @@ internal sealed partial class MainWindow
         var earlier = new HuntGroup(null, hunt.Earlier, []);
         huntEarlier = [.. hunt.Earlier.Select(r => new HuntCell(earlier, r, string.Empty, string.Empty))];
         huntWatching = entering ? WatchedNow(now) : [];
+        huntOptions = entering ? null : [];
         huntDistricts = DistrictsOf(hunt.Rows.Select(r => r.Plot).OfType<HuntPlot>().Select(p => p.District))
             ?? DistrictsOf(store.Watchlist.All.Select(w => w.District))
             ?? AllDistricts;
@@ -182,29 +197,23 @@ internal sealed partial class MainWindow
     {
         if (plot.Live is not { } live)
         {
-            return new HuntRead("no count", string.Empty, HuntTone.Plain, null, null, false, null);
-        }
-
-        if (!live.IsLottery)
-        {
-            return new HuntRead("first come, first served", string.Empty, HuntTone.Plain, null, null, false, null);
+            return new HuntRead("no count", [], null, null, false, null);
         }
 
         var outlook = OutlookOf(live, now);
-        var (count, age, tone) = ("no count yet", string.Empty, HuntTone.Plain);
+        var status = plugin.Store.Status(live, now);
+        var reading = PlotReading.Of(live, status, outlook);
+        var (count, tone) = ("no count yet", Tone.Plain);
+        IReadOnlyList<string> age = [];
         if ((outlook?.Count.Reported ?? (outlook is null ? live.Entries : null)) is { } entries)
         {
             count = EntriesText(entries);
-            if (outlook?.CountAge is { } old)
-            {
-                age = ShortAge(old);
-                tone = old > TimeSpan.FromDays(1) ? HuntTone.Stop : outlook.Freshness == CountFreshness.Stale ? HuntTone.Ask : HuntTone.Plain;
-            }
+            age = outlook?.CountAge is { } old ? OddsFormat.Observed(old) : [];
         }
-        else if (plugin.Store.Status(live, now) is { InCurrentLottery: false } status)
+        else if (!status.InCurrentLottery)
         {
-            (count, age) = (status.ShortLabel.ToLowerInvariant(), LastSeenAge(live) ?? string.Empty);
-            tone = status.Status == PlotAvailabilityStatus.AwaitingConfirmation ? HuntTone.Ask : HuntTone.Plain;
+            (count, tone) = (reading.Status.Brief.ToLowerInvariant(), reading.Status.Tone);
+            age = status.ObservedAt is { } seen ? OddsFormat.Observed(now - seen, last: true) : [];
         }
 
         // The chance is for every entry of the player's on the plot, and each of them has an equal share of it. A character
@@ -236,7 +245,11 @@ internal sealed partial class MainWindow
             about.Add("A rough estimate, little data so far");
         }
 
-        return new HuntRead(count, age, tone, Own(any), any, rough, about.Count == 0 ? null : string.Join('\n', about));
+        return new HuntRead(count, age, Own(any), any, rough, about.Count == 0 ? null : string.Join('\n', about))
+        {
+            CountTone = tone,
+            AgeTone = reading.Doubt?.Tone ?? Tone.Plain,
+        };
     }
 
     private static string EntriesText(int? entries) => entries is { } n ? $"{n} {(n == 1 ? "entry" : "entries")}" : "no count yet";
@@ -298,7 +311,7 @@ internal sealed partial class MainWindow
                     PlotNews.NotWatched => "world not watched",
                     _ => "not for sale now",
                 };
-                plain.Add(new HuntWatch(plot, size, why + elsewhere, false, null));
+                plain.Add(new HuntWatch(plot, size, why + elsewhere, null));
                 continue;
             }
 
@@ -309,11 +322,44 @@ internal sealed partial class MainWindow
                 : status.EntriesAdded is > 0 and var more ? $", {more} more today"
                 : status.NewlyForSale ? ", new today"
                 : string.Empty;
-            (on is null ? plain : ours).Add(new HuntWatch(plot, size, read.Count + change + elsewhere, on is null && status.EntriesAdded >= WatchlistPriority.SignificantJump, read));
+            (on is null ? plain : ours).Add(new HuntWatch(plot, size, read.Count + change + elsewhere, read));
         }
 
         return [.. plain, .. ours];
     }
+
+    /// <summary>
+    /// Gets a few more plots for a page with little on it, the best chance first: for the only character, while they have one
+    /// to choose, those the list behind Choose begins with, and without anybody the best there are.
+    /// </summary>
+    private IReadOnlyList<HuntOption> OptionsNow(DateTimeOffset now)
+    {
+        const int Most = 4;
+        var (who, plots) = (0ul, Enumerable.Empty<HuntPlot>());
+        if (huntCells is [{ Row: { Step: HuntStep.NoPlot or HuntStep.ToEnter, Plot: { } own } row, Group.Goal: var goal }] && huntFrom is { } from)
+        {
+            (who, plots) = (row.CharacterId, hunt.PlotsFor(from, goal, row.CharacterId).Where(p => p.Key != own.Key));
+        }
+        else if (huntCells.Count == 0 && huntEarlier.Count == 0)
+        {
+            var open = OpportunitiesOf(PlotsWorld ?? string.Empty, now)
+                .Where(o => o.Open && o.Eligibility.Status != EligibilityStatus.Ineligible && !RuledOut(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot));
+            plots = Opportunities.Order(open, PlotSort.BestOdds).Select(o => HuntPlot.Of(o.Plot));
+        }
+
+        return [.. plots.Take(Most).Select(p => new HuntOption(p, ReadHunt(p, who, idea: true, now))).OrderByDescending(o => o.Read.Chance ?? -1)];
+    }
+
+    // The options stand beside the character in a large window only.
+    private const float OptionsFrom = 1000;
+
+    // How much of the page's width the character has then.
+    private const float OptionsStart = 0.46f;
+
+    private IReadOnlyList<HuntOption> HuntOptions => huntOptions ??= OptionsNow(DateTimeOffset.UtcNow);
+
+    private IReadOnlyList<HuntOption> OptionsBeside =>
+        huntCells.Count == 1 && mainWindow.X >= OptionsFrom && HuntHeader(mainWindow.X, mainWindow.Y) == HeaderKind.Islands ? HuntOptions : [];
 
     /// <summary>Gets what the page's header holds in a window of a size.</summary>
     private HeaderKind HuntHeader(float width, float height) =>
@@ -328,6 +374,13 @@ internal sealed partial class MainWindow
         var light = Theme.Of(Palette.Mist.OnBright);
         var dark = HuntNight ? Theme.Of(Rgb.Parse("#0B2436")) : light;
         List<HuntIsle> isles = [];
+        var options = OptionsBeside;
+        if (options.Count > 0)
+        {
+            // Over the plots beside the character stands the island of the first. It's nobody's, so it has no tag.
+            isles.Add(new HuntIsle(options[0].Plot.District, (OptionsStart + 1) / 2, string.Empty, default, default, false));
+        }
+
         for (var i = 0; i < huntCells.Count; i++)
         {
             if (huntCells[i].Row is not { Plot: { } plot } row)
@@ -335,7 +388,7 @@ internal sealed partial class MainWindow
                 continue;
             }
 
-            var isle = new HuntIsle(plot.District, (i + 0.5f) / huntCells.Count, row.First, Theme.Text, light, false);
+            var isle = new HuntIsle(plot.District, options.Count > 0 ? OptionsStart / 2 : (i + 0.5f) / huntCells.Count, row.First, Theme.Text, light, false);
             isles.Add(row.Step switch
             {
                 HuntStep.Won => isle with { Name = $"{row.First} won", Fill = Theme.Accent, Won = true },
@@ -431,7 +484,18 @@ internal sealed partial class MainWindow
             : ("Nobody entered this time", "Your characters and what is left to do for them show here once they have entered.");
         pen.Write(fonts.Heading, side, 18, 26.4f, Theme.Pale, title);
         var y = 18 + 26.4f + 5;
-        foreach (var line in pen.Wrap(fonts.Body, words, Math.Min(560, width - (2 * side))))
+
+        // In a large window the best plots there are now stand beside it.
+        var (right, options) = (width - side, 0f);
+        if (width >= OptionsFrom && HuntOptions.Count > 0)
+        {
+            var left = right - 480;
+            pen.Write(fonts.Heading, left, 18, 26.4f, Theme.Pale, BestWords);
+            options = DrawHuntOptions(pen, left, right, 52, 33, goal: null) + 12;
+            right = left - 40;
+        }
+
+        foreach (var line in pen.Wrap(fonts.Body, words, Math.Min(560, right - side)))
         {
             pen.Write(fonts.Body, side, y, 21, Theme.Text, line);
             y += 21;
@@ -460,6 +524,7 @@ internal sealed partial class MainWindow
             y += 36 + 20;
         }
 
+        y = Math.Max(y, options);
         DrawNewGoalMenu(plugin.Store.Data.Budgets);
         ImGui.SetCursorScreenPos(start + new Vector2(0, y * scale));
     }
@@ -508,7 +573,63 @@ internal sealed partial class MainWindow
             DrawWatchingRows(pen, width, side, rows, line);
         }
 
+        if (!beside)
+        {
+            DrawFootView(pen.At(0, needed), pen.At(width, tall));
+        }
+
         ImGui.SetCursorScreenPos(start + new Vector2(0, tall * scale));
+    }
+
+    private const string BestWords = "Best chances now";
+
+    /// <summary>More plots to enter for, one on each line. A click on one opens its details. Returns where they end.</summary>
+    /// <param name="pen">What to write with.</param>
+    /// <param name="left">Where the lines start.</param>
+    /// <param name="right">Where they end.</param>
+    /// <param name="y">Where the first one is.</param>
+    /// <param name="line">How tall each is.</param>
+    /// <param name="goal">The goal they fit, or null when who can buy them isn't settled.</param>
+    private float DrawHuntOptions(Lettering pen, float left, float right, float y, float line, Budget? goal)
+    {
+        const float Out = 8, Disc = 26;
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        foreach (var (plot, read) in HuntOptions)
+        {
+            if (y > 0)
+            {
+                Widgets.Rule(pen.At(left, y), (right - left) * scale);
+            }
+
+            var address = HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Number);
+            ImGui.SetCursorScreenPos(pen.At(left - Out, y));
+            var clicked = ImGui.InvisibleButton($"##hunt-option-{plot.Key}", new Vector2(right - left + (2 * Out), line) * scale);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"hunt.option.{address}", ref clicked);
+#endif
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.LightRow(pen.At(left, y), pen.At(right, y + line));
+            }
+
+            Widgets.Outline(pen.At(left - Out, y), pen.At(right + Out, y + line), 8 * scale);
+            var chance = DrawHuntChance(pen, fonts.Stat, right, y, line, read, HuntAlign.Right);
+            Widgets.Disc(plot.District, pen.At(left, y + ((line - Disc) / 2)), Disc * scale);
+            var after = pen.Write(fonts.Strong, left + Disc + 10, y, line, Theme.Text, address) + 11;
+            AddressTip(pen.At(left, y), pen.At(after, y + line), plot.District, plot.Ward, plot.Number);
+            var buyers = goal is null && plot.Live is { } live ? Buyers.MarkOf(live) : string.Empty;
+            pen.Write(fonts.Note, after, y + 0.5f, line, Theme.Muted, pen.Fit(fonts.Note, $"{plot.Size}{buyers}, {read.Count}", chance - 12 - after));
+            if (clicked)
+            {
+                Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Number));
+            }
+
+            y += line;
+        }
+
+        return y;
     }
 
     /// <summary>The strip's name, and the link at its other end. Returns where the link starts.</summary>
@@ -555,8 +676,9 @@ internal sealed partial class MainWindow
             var chance = DrawHuntChance(pen, fonts.Stat, width - side, y, line, watch.Read, HuntAlign.Right);
             var address = HousingInfo.ShortAddress(watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot);
             var after = pen.Write(fonts.Strong, side, y, line, Theme.Text, address) + 11;
+            AddressTip(pen.At(side, y), pen.At(after, y + line), watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot);
             var words = width >= 700 ? watch.Size + watch.Note : watch.Note;
-            pen.Write(fonts.Note, after, y + 0.5f, line, watch.Rising ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, words, chance - 12 - after));
+            pen.Write(fonts.Note, after, y + 0.5f, line, Theme.Muted, pen.Fit(fonts.Note, words, chance - 12 - after));
             OpenWatched(watch, hovered);
             y += line;
         }
@@ -592,9 +714,10 @@ internal sealed partial class MainWindow
             DrawHuntChance(pen, fonts.Heading, x + figures, middle - 20, 40, watch.Read, HuntAlign.Right);
             var words = x + figures + 12;
             var room = wide - figures - 12;
-            pen.Write(fonts.Strong, words, middle - 20.5f, 21, Theme.Text, pen.FitAddress(fonts.Strong, watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot, room, shortForm: true));
+            var after = pen.Write(fonts.Strong, words, middle - 20.5f, 21, Theme.Text, pen.FitAddress(fonts.Strong, watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot, room, shortForm: true));
+            AddressTip(pen.At(words, middle - 20.5f), pen.At(after, middle + 0.5f), watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot);
             var note = pen.Width(fonts.Note, watch.Size + watch.Note) <= room ? watch.Size + watch.Note : watch.Note;
-            pen.Write(fonts.Note, words, middle + 1.5f, 18.9f, watch.Rising ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, note, room));
+            pen.Write(fonts.Note, words, middle + 1.5f, 18.9f, Theme.Muted, pen.Fit(fonts.Note, note, room));
             OpenWatched(watch, hovered);
             x += wide + gap;
         }
@@ -626,7 +749,7 @@ internal sealed partial class MainWindow
         var expected = nextPlots.Plots == 0 ? string.Empty
             : nextPlots.Watched == 0 ? $" {Figure(nextPlots.Plots)} plot{(nextPlots.Plots == 1 ? string.Empty : "s")} expected."
             : $" {Figure(nextPlots.Plots)} plot{(nextPlots.Plots == 1 ? string.Empty : "s")} expected, {Figure(nextPlots.Watched)} of them on your watchlist.";
-        var words = $"Entries open again {opens}.{expected}";
+        var words = $"Entries open again {opens}.{PlannedNext(state)}{expected}";
         var middle = tall > 0 ? tall / 2 : 19.5f;
         var end = DrawStripName(pen, width, side, middle, Name, "See them", "next-plots", () => OpenAllPlots(next: true));
         if (tall > 0)
@@ -642,6 +765,24 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Note, side, y, 18.9f, Theme.Muted, line);
             y += 18.9f;
         }
+    }
+
+    // Where the player's characters go when entries open again, as set in Plan or on a plot.
+    private string PlannedNext(LotteryState state)
+    {
+        List<(TrackedCharacter Who, PlotChoice Plot)> planned =
+        [
+            .. from choice in plugin.Store.Choices.In(PlotChoices.PeriodFor(state))
+               let who = plugin.Store.Characters.Find(choice.CharacterId)
+               where who is not null
+               select (who, choice),
+        ];
+        return planned switch
+        {
+            [] => string.Empty,
+            [var (who, plot)] => $" {who.Name.Split(' ')[0]}'s plot is {HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot)}.",
+            _ => $" {planned.Count} characters have a plot planned.",
+        };
     }
 
     /// <summary>The line at the page's foot: past lotteries, all dates, and a way to record an entry by hand.</summary>
@@ -693,12 +834,10 @@ internal sealed partial class MainWindow
 
             var hovered = ImGui.IsItemHovered();
             Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 4 * scale);
-            var ink = hovered ? Theme.AccentHover : Theme.Accent;
-            pen.Write(font, left, 2, HuntFootTall - 7, ink, words);
+            pen.Link(font, left, 2, HuntFootTall - 7, words, hovered);
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                draw.AddLine(pen.At(left, 22), pen.At(left + wide, 22), ImGui.GetColorU32(ink), scale);
                 Widgets.Tooltip(tip);
             }
 
@@ -762,13 +901,4 @@ internal sealed partial class MainWindow
         using var pushed = font.Push();
         return width + (Widgets.TildeWidth() / ImGuiHelpers.GlobalScale);
     }
-
-    private static Vector4 HuntInk(HuntTone tone) => tone switch
-    {
-        HuntTone.Next => Theme.Accent,
-        HuntTone.Done => Theme.Good,
-        HuntTone.Ask => Theme.Caution,
-        HuntTone.Stop => Theme.Bad,
-        _ => Theme.Plain,
-    };
 }

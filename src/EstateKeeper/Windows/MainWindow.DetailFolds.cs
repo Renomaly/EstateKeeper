@@ -6,6 +6,7 @@ using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
@@ -61,10 +62,20 @@ internal sealed partial class MainWindow
 
         // The summary, right-aligned; it is the answer, so it stays visible whether the section is open or not. In a small
         // window only the parts of it that fit.
-        var parts = summary.Select((s, i) => new Lettering.Words(fonts.Note, s.Colour, i == 0 ? s.Text : $", {s.Text}")).ToList();
+        List<Lettering.Words> parts = [];
+        foreach (var (text, colour) in summary)
+        {
+            if (parts.Count > 0)
+            {
+                parts.Add(new(fonts.Note, Theme.Muted, ", "));
+            }
+
+            parts.Add(new(fonts.Note, colour, text));
+        }
+
         while (parts.Count > 1 && pen.Width([.. parts]) > free)
         {
-            parts.RemoveAt(parts.Count - 1);
+            parts.RemoveRange(parts.Count - 2, 2);
         }
 
         pen.Stand((width / scale) - pen.Width([.. parts]), foot, [.. parts]);
@@ -146,7 +157,7 @@ internal sealed partial class MainWindow
         var market = OpportunitiesOf(live.World, now);
         var buyer = HousingGoals.PrimaryOf(plugin.Store.Data.Budgets)?.Buyer;
         var rank = PlotInsights.Competition(offer, market, buyer);
-        if (DetailFold("sure", "How sure", [($"{PlotOutlook.Label(outlook.Confidence.Level).ToLowerInvariant()} confidence", Theme.Muted), .. rank is null ? [] : new[] { (LowerFirst(rank.Text), rank.Percentile <= 33 ? Theme.Good : Theme.Muted) }]))
+        if (DetailFold("sure", "How sure", [($"{PlotOutlook.Label(outlook.Confidence.Level).ToLowerInvariant()} confidence", Theme.Muted), .. rank is null ? [] : new[] { (LowerFirst(rank.Text), Theme.Quiet(rank.Tone)) }]))
         {
             DrawHowSure(live, outlook, rank, now);
             Space(9);
@@ -190,26 +201,16 @@ internal sealed partial class MainWindow
         CompareValue("Confidence", (PlotOutlook.Label(outlook.Confidence.Level), Theme.Text), string.Join("\n", outlook.Confidence.Reasons));
         if (rank is not null)
         {
-            CompareValue("Next to similar plots", (rank.Text, rank.Percentile <= 33 ? Theme.Good : Theme.Text),
+            CompareValue("Next to similar plots", (rank.Text, FactInk(rank.Tone)),
                 $"The entries to expect, compared with {rank.Compared} similar plots on {live.World}: the same size, and open to the same buyers.");
         }
 
-        CompareValue("Pace of entries", (PlotOutlook.Label(outlook.Trend), outlook.Trend switch
-        {
-            BiddingTrend.Accelerating or BiddingTrend.LateSurgeExpected => Theme.Caution,
-            BiddingTrend.SlowerThanExpected => Theme.Good,
-            _ => Theme.Text,
-        }), TrendMeaning(outlook.Trend));
+        CompareValue("Pace of entries", (PlotOutlook.Label(outlook.Trend), FactInk(PlotOutlook.ToneOf(outlook.Trend))), TrendMeaning(outlook.Trend));
         CompareValue("Popularity", (PlotOutlook.Label(outlook.Popularity), Theme.Text),
             "How busy this plot was in past lotteries, compared with plots of the same size and buyers.");
         foreach (var row in PredictionReliability.For(outlook, plugin.Store.Projection(now)?.Performance))
         {
-            CompareValue(row.Label, (row.Value, row.Tone switch
-            {
-                ReliabilityTone.Good => Theme.Good,
-                ReliabilityTone.Caution => Theme.Caution,
-                _ => Theme.Text,
-            }), row.Tip);
+            CompareValue(row.Label, (row.Value, FactInk(row.Tone)), row.Tip);
         }
 
         CompareValue("Based on", (outlook.BasisCount ?? "This lottery's entries", Theme.Text), string.Join("\n", [outlook.Basis, .. outlook.Notes]));
@@ -273,7 +274,7 @@ internal sealed partial class MainWindow
         var read = ReadHunt(HuntPlot.Of(other.Plot), 0, false, now);
         var end = DrawHuntChance(pen, fonts.Strong, width, 0, tall, read, HuntAlign.Right) - 12;
         var x = pen.Write(fonts.Medium, 31, 0, tall, Theme.Text, AddressOf(plot, shortForm: true));
-        var about = $"{Gil.Short(other.Plot.Price)}{Lettering.Coin}, {read.Count}";
+        var about = $"{Gil.Short(other.Plot.Price)}, {read.Count}";
         if (x + 10 + pen.Width(fonts.Note, about) <= end)
         {
             pen.Write(fonts.Note, x + 10, 0, tall, Theme.Muted, about);
@@ -401,6 +402,9 @@ internal sealed partial class MainWindow
         Line(PredictionReliability.Footnote);
         Widgets.Note($"Model {EntryProjection.ModelVersion}");
     }
+
+    // A fact without a colour of its own is as bright as the facts around it.
+    private static Vector4 FactInk(Tone tone) => tone == Tone.Plain ? Theme.Text : Theme.Of(tone);
 
     private static string TrendMeaning(BiddingTrend trend) => trend switch
     {

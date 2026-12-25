@@ -1,5 +1,7 @@
 using Dalamud.Interface;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Prediction;
 using EstateKeeper.Windows;
 using EstateKeeper.Core.Dashboard;
@@ -174,7 +176,7 @@ internal sealed class DeadlineNotifier
                 Plot = new AlertPlot(estate.District, estate.Ward, estate.Plot, Estate.KindName(estate.Kind))
                 {
                     Value = left,
-                    ValueColour = Theme.Bad,
+                    ValueColour = Theme.Lost,
                     Note = left is null ? null : "earliest demolition",
                 },
                 Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(status)),
@@ -326,11 +328,11 @@ internal sealed class DeadlineNotifier
         // Only a fresh scan in this entry period may say "taking entries now" (see PlotAvailability).
         string When(Core.Live.LivePlot p) => store.Status(p, now) switch
         {
-            { Status: Core.Live.PlotAvailabilityStatus.ForSale } => "for sale now, first come, first served",
+            { Status: Core.Live.PlotAvailabilityStatus.ForSale } => "listed without a lottery (check the placard)",
             { Status: Core.Live.PlotAvailabilityStatus.TakingEntries } => "taking entries now",
             { Status: Core.Live.PlotAvailabilityStatus.ExpectedRelist, EntryPeriod: true } => "expected to be taking entries (not confirmed yet)",
             { Status: Core.Live.PlotAvailabilityStatus.InDraw } => $"in the current draw; entries reopen on {opens:ddd d MMM}",
-            { Status: Core.Live.PlotAvailabilityStatus.AwaitingConfirmation } => "not confirmed yet: open its placard to check",
+            { Status: Core.Live.PlotAvailabilityStatus.AwaitingConfirmation } => "not confirmed yet (check the placard)",
             _ => $"opens for entries on {opens:ddd d MMM}",
         };
 
@@ -342,7 +344,7 @@ internal sealed class DeadlineNotifier
                 var target = NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot);
                 var opportunity = store.LiveWorld(plot.World) is null ? null : store.Opportunities(plot.World, now).FirstOrDefault(o => o.Plot.IsAt(plot.World, plot.District, plot.Ward, plot.Plot));
                 var when = When(plot);
-                var entries = plot.Entries is { } n && when == "taking entries now" ? $", {(n == 1 ? "1 entry" : $"{n} entries")} so far" : string.Empty;
+                var entries = plot.Entries is { } n && when == "taking entries now" ? $", {PlotCard.EntriesOf(n)} so far" : string.Empty;
                 var buttons = new List<AlertButton> { new("Open plot", () => open(target), Primary: true, Closes: false) };
                 if (store.Watchlist.Find(plot.World, ToPlacard(plot)) is null)
                 {
@@ -625,7 +627,7 @@ internal sealed class DeadlineNotifier
     private static PlacardInfo ToPlacard(Core.Live.LivePlot plot) =>
         new(plot.District, plot.Ward, plot.Plot, plot.Size, plot.Price, plot.AllowsFreeCompany, plot.AllowsPersonal);
 
-    /// <summary>The plot strip for an opportunity alert: chance on the right, entries and scan age under it.</summary>
+    /// <summary>The plot strip for an opportunity alert: its entries, when they were observed, and the chance at the right.</summary>
     private static AlertPlot OpportunityStrip(Opportunity o)
     {
         var plot = o.Plot;
@@ -633,17 +635,16 @@ internal sealed class DeadlineNotifier
         var chance = outlook is null ? null : (outlook.Count.EntriesOpen ? outlook.ProjectedChance : null) ?? outlook.CurrentChance;
         var rough = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
         var entries = outlook?.Count.Reported;
-        var age = outlook?.CountAge;
         return AlertPlot.ForSale(ToPlacard(plot)) with
         {
             Value = chance is { } c ? OddsFormat.Percent(c) : null,
             Rough = rough && chance is not null,
             Note = outlook is { Count.EntriesOpen: true, ProjectedChanceLow: { } l, ProjectedChanceHigh: { } h } && chance is not null
-                ? $"likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}"
+                ? $"likely {OddsFormat.Between(l, h)}"
                 : null,
             Entries = entries,
-            Age = entries is not null && age is { } a ? AlertToasts.Ago(a) : null,
-            AgeColour = age is { } g && g > TimeSpan.FromDays(1) ? Theme.Bad : outlook?.Freshness == CountFreshness.Stale ? Theme.Caution : null,
+            Seen = entries is not null && outlook?.CountAge is { } age ? OddsFormat.Observed(age) : [],
+            SeenTone = o.Status is { } status ? PlotReading.Of(plot, status, outlook).Doubt?.Tone ?? Tone.Plain : Tone.Plain,
         };
     }
 

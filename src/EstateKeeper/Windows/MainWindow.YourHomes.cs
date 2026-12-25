@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Travel;
 
@@ -141,11 +142,17 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var night = EorzeaTime.IsNight(look.Light, now) ? 1 : 0;
-        land.Sky(Skies.For(home.District), Skies.HomeNight, night, land.AboveFoot);
+        DrawHouse(land, home.District, EorzeaTime.IsNight(look.Light, now), size.Y, whole);
+    }
+
+    // A district's house on its sky, as large as a small picture has room for.
+    private static void DrawHouse(Landscape land, ResidentialDistrict district, bool dark, float tall, bool whole)
+    {
+        var night = dark ? 1 : 0;
+        land.Sky(Skies.For(district), Skies.HomeNight, night, land.AboveFoot);
         var (above, over) = whole ? (3, 2) : (10, 6);
-        var picture = Picture.Home(home.District, night: false);
-        land.Place(picture, Picture.Home(home.District, night: true), night, (size.Y - above) / (picture.Height - 60), 0, -400, -300, clouds: false, inset: -over);
+        var picture = Picture.Home(district, night: false);
+        land.Place(picture, Picture.Home(district, night: true), night, (tall - above) / (picture.Height - 60), 0, -400, -300, clouds: false, inset: -over);
     }
 
     /// <summary>What a home, a project or a tile does under the mouse and the keyboard. Returns whether it was clicked.</summary>
@@ -309,11 +316,11 @@ internal sealed partial class MainWindow
         var note = plugin.Fonts.Note;
         if (visit.Soon)
         {
-            pen.Icon(FontAwesomeIcon.Clock, x + (Clock / 2), y + (Line / 2) + 0.5f, Clock, Theme.Caution);
+            pen.Icon(FontAwesomeIcon.Clock, x + (Clock / 2), y + (Line / 2) + 0.5f, Clock, Theme.Attention);
             (x, room) = (x + Clock + 6, room - Clock - 6);
         }
 
-        pen.Write(note, x, y, Line, visit.Soon ? Theme.Caution : ink, pen.Fit(note, visit.Short, room));
+        pen.Write(note, x, y, Line, visit.Soon ? Theme.Attention : ink, pen.Fit(note, visit.Short, room));
     }
 
     /// <summary>The homes with one line for each. Returns where they end.</summary>
@@ -389,7 +396,7 @@ internal sealed partial class MainWindow
 
         var visit = HomeText.Visit(plugin.Store.Estates.Status(home, now), now, TimeZoneInfo.Local);
         var card = HomeText.Card(home, HouseSize(home));
-        var (words, ink) = visit.Soon ? (visit.Short, Theme.Caution) : (card.About, Theme.Muted);
+        var (words, ink) = visit.Soon ? (visit.Short, Theme.Attention) : (card.About, Theme.Muted);
         var room = end - x - 12;
         var name = pen.Fit(fonts.Strong, HomeText.Shorter(home, card.Name), room);
         if (two)
@@ -507,7 +514,7 @@ internal sealed partial class MainWindow
             newProjectName = string.Empty;
             ImGui.OpenPopup(NewProjectMenu);
         });
-        (string, string, Action) import = ("Import a layout", "import-layout", () => ImGui.OpenPopup(ImportMenu));
+        (string, string, Action) import = ("Import a layout", "import-layout", AskForLayout);
         y = SmallWindow || Theme.Display == DisplayOption.Minimal
             ? DrawHomesHead(pen, 0, y, width, "Projects", projects.Count, made, import)
             : DrawHomesHead(pen, 0, y, width, "Projects", projects.Count, made);
@@ -625,7 +632,7 @@ internal sealed partial class MainWindow
         ];
         if (!small && Theme.Display != DisplayOption.Minimal)
         {
-            tiles.Insert(1, new HomeTile("Import a layout", "Import a layout", FontAwesomeIcon.DraftingCompass, null, () => ImGui.OpenPopup(ImportMenu)));
+            tiles.Insert(1, new HomeTile("Import a layout", "Import a layout", FontAwesomeIcon.DraftingCompass, null, AskForLayout));
         }
 
         var (tall, gap) = small ? (46f, 10f) : (58f, Theme.Display == DisplayOption.Minimal ? 12f : 14f);

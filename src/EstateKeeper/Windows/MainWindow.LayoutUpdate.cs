@@ -117,13 +117,11 @@ internal sealed partial class MainWindow
                 {
                     DrawUpdateGroup("New", update.Added.Select(a => (a.Name, $"+{a.Count:N0}")));
                     DrawUpdateGroup("Different amount", update.Changed.Select(c => (c.Name, $"{c.From:N0} → {c.To:N0}")));
-                    if (update.Removed.Count > 0)
-                    {
-                        DrawUpdateGroup("No longer in the design", [], Theme.Bad, update.Removed.Count);
-                        Question.Explain($"{(update.KnowsOwn ? string.Empty : "EstateKeeper can't tell yet which of these you added yourself. ")}Take a tick off to keep a piece.");
-                        DrawRemovedRows(update);
-                        DrawRemovedOwned(update.Removed.Where(r => !update.Kept.Contains(r.ItemId)));
-                    }
+
+                    // A project from before fixtures were left out still has them, and so has the file (DalamudQA on PR 127).
+                    var removed = update.Removed.ToLookup(r => pending.File.Fixtures.Contains(r.ItemId));
+                    DrawRemovedGroup("No longer in the design", $"{(update.KnowsOwn ? string.Empty : "EstateKeeper can't tell yet which of these you added yourself. ")}Take a tick off to keep a piece.", update, [.. removed[false]]);
+                    DrawRemovedGroup("Fixtures, now left out", "They're still in the file, but EstateKeeper no longer imports a room's walls, floors and ceiling lights: designs often list ones the layout doesn't need. Take a tick off to keep one.", update, [.. removed[true]]);
 
                     DrawUpdateGroup("Added by you", update.Own.Select(o => (o.Name, Staying(o.To))));
                     layoutUpdateTall = ImGui.GetCursorPosY();
@@ -151,7 +149,7 @@ internal sealed partial class MainWindow
             // it, which pieces are dyed, and where they go, is kept too: a project imported before that was remembered gets
             // it here.
             update.Apply(data.Wishlist, project, data.DecorReservations);
-            project.FilePath = pending.Path;
+            (project.FilePath, project.LayoutSavedAt) = (pending.Path, pending.File.SavedAt);
             project.DyedPieces = pending.File.Dyed.Count > 0 ? pending.File.Dyed : null;
             pending.File.Plan.NoteOn(project, data.Wishlist);
             plugin.Store.Save();
@@ -160,7 +158,7 @@ internal sealed partial class MainWindow
         {
             update.Apply(data.Wishlist, project, data.DecorReservations);
             project.FileName = file;
-            project.FilePath = pending.Path;
+            (project.FilePath, project.LayoutSavedAt) = (pending.Path, pending.File.SavedAt);
             project.DyedPieces = pending.File.Dyed.Count > 0 ? pending.File.Dyed : null;
             pending.File.Plan.NoteOn(project, data.Wishlist);
             plugin.Store.Save();
@@ -214,9 +212,22 @@ internal sealed partial class MainWindow
 
     private static string Staying(int pieces) => $"{pieces:N0} {(pieces == 1 ? "stays" : "stay")}";
 
-    private static void DrawRemovedRows(LayoutUpdate update)
+    private void DrawRemovedGroup(string title, string about, LayoutUpdate update, IReadOnlyList<LayoutChange> removed)
     {
-        foreach (var item in update.Removed)
+        if (removed.Count == 0)
+        {
+            return;
+        }
+
+        DrawUpdateGroup(title, [], Theme.Lost, removed.Count);
+        Question.Explain(about);
+        DrawRemovedRows(update, removed);
+        DrawRemovedOwned(removed.Where(r => !update.Kept.Contains(r.ItemId)));
+    }
+
+    private static void DrawRemovedRows(LayoutUpdate update, IReadOnlyList<LayoutChange> removed)
+    {
+        foreach (var item in removed)
         {
             var goes = !update.Kept.Contains(item.ItemId);
             var amount = goes ? $"{item.From:N0} → removed" : Staying(item.From);
@@ -255,9 +266,9 @@ internal sealed partial class MainWindow
             Widgets.Card($"##removed-owned-{item.ItemId}", Widgets.CardHeightFor(height), () =>
             {
                 ImGui.PushTextWrapPos();
-                ImGui.TextColored(Theme.Caution, text);
+                ImGui.TextColored(Theme.Attention, text);
                 ImGui.PopTextWrapPos();
-            }, background: Theme.Caution with { W = 0.10f }, scroll: false);
+            }, background: Theme.Attention with { W = 0.10f }, scroll: false);
         }
     }
 }

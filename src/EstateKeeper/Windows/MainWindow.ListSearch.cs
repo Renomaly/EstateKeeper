@@ -4,7 +4,6 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
-using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Shopping;
 
@@ -65,19 +64,20 @@ internal sealed partial class MainWindow
     /// <param name="hint">What it says while it's empty.</param>
     /// <param name="text">What was typed.</param>
     /// <param name="width">How wide it is, in pixels.</param>
-    private static void DrawFindField(string list, string hint, ref string text, float width)
+    /// <returns>Whether Enter was pressed in it.</returns>
+    private static bool DrawFindField(string list, string hint, ref string text, float width)
     {
         var at = ImGui.GetCursorScreenPos();
         var side = ImGui.GetFrameHeight();
         ImGui.SetNextItemWidth(width);
         Widgets.SearchField($"##{list}-search", hint, ref text, 80);
+        var entered = ImGui.IsItemDeactivated() && (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter));
 #if TEST_COMMANDS
-        var entered = false;
         Qa.TestHook.Text($"{list}.search", ref text, ref entered, 80);
 #endif
         if (text.Length == 0)
         {
-            return;
+            return entered;
         }
 
         // The cross lies over the field's end.
@@ -92,12 +92,14 @@ internal sealed partial class MainWindow
             text = string.Empty;
         }
 
-        var ink = Theme.Of(Rgb.Parse(ImGui.IsItemHovered() ? "#14252C" : "#4A6A72"));
+        var ink = ImGui.IsItemHovered() ? Theme.Text : Theme.Muted;
         Widgets.DrawIcon(FontAwesomeIcon.Times, at + new Vector2(width - (side / 2) - (2 * ImGuiHelpers.GlobalScale), side / 2), 13 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(ink));
         if (ImGui.IsItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
+
+        return entered;
     }
 
     /// <summary>Draws a search over the open list with what it finds to add under it. Enter takes the first.</summary>
@@ -282,7 +284,7 @@ internal sealed partial class MainWindow
 
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.Dummy(new Vector2(0, 4 * scale));
-        Widgets.WrappedText(Theme.Caution, message);
+        Widgets.WrappedText(Theme.Attention, message);
         if (Widgets.LinkText("Got it"))
         {
             pasteMessage = null;

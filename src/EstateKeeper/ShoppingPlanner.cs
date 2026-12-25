@@ -505,7 +505,12 @@ internal sealed class ShoppingPlanner
             }));
 
         // What a list crafts isn't bought for it, so another list's purchases don't count towards it.
-        int ToBring(WishlistItem w) => plugin.Plans.Left(w) - plugin.Plans.Line(w).Lines.Where(l => l.Kind == SourceKind.Craft).Sum(l => l.Quantity);
+        int ToBring(WishlistItem w)
+        {
+            var line = plugin.Plans.TripLine(w);
+            return line.Availability.Missing - line.Split().Craft;
+        }
+
         var shares = perList.Count > 1
             ? perList.SelectMany(l => l.Items.Select(i => new RunShare(l.Id, i.ItemId, ToBring(i)))).Where(s => s.Quantity > 0).ToList()
             : [];
@@ -545,7 +550,7 @@ internal sealed class ShoppingPlanner
 
             int MarketPieces(WishlistItem w)
             {
-                var line = plugin.Plans.Line(w);
+                var line = plugin.Plans.TripLine(w);
                 return line.Lines.Where(l => l.Kind == SourceKind.Market).Sum(l => l.Quantity)
                     + (line.Unresolved is { Reason: UnresolvedReason.Unpriced } gap && plugin.Furniture.IsMarketable(w.ItemId) ? gap.Quantity : 0);
             }

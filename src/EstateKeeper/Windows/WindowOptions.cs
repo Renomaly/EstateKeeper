@@ -7,9 +7,10 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The options Dalamud's ≡ window menu offered (lock position, click-through, opacity), kept in Settings › Appearance
-/// instead so the header stays uncluttered (Renomaly, 2026-12-14). They apply to the main and shopping run windows.
-/// Dalamud shows the ≡ menu while any of pinning, click-through or background blur is allowed, and its own pin and
-/// click-through only work while allowed, so EstateKeeper turns all three off and sets the window flags itself.
+/// instead so the header stays uncluttered (Renomaly, 2026-12-14). They apply to the main and shopping run windows, and
+/// the mini window has its own.
+/// Dalamud would show the ≡ menu on a title bar while any of pinning, click-through or background blur is allowed, so
+/// EstateKeeper turns all three off and sets the window flags itself.
 /// </summary>
 internal static class WindowOptions
 {
@@ -39,20 +40,31 @@ internal static class WindowOptions
     }
 
     /// <summary>Applies the Settings › Appearance options; <paramref name="baseFlags"/> are the window's own flags.</summary>
-    public static void Apply(Window window, Configuration config, ImGuiWindowFlags baseFlags)
+    public static void Apply(Window window, Configuration config, ImGuiWindowFlags baseFlags) =>
+        Apply(window, baseFlags, config.WindowsLocked, config.WindowsClickThrough, config.WindowOpacity);
+
+    /// <summary>Has a window stay in its place, let clicks through to the game and be as solid as the player wants it.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="baseFlags">Its own flags.</param>
+    /// <param name="locked">Whether it stays in its place.</param>
+    /// <param name="clickThrough">Whether clicks on it are the game's. It can't be moved then either.</param>
+    /// <param name="opacity">How solid its background is, 0.2 to 1.</param>
+    public static void Apply(Window window, ImGuiWindowFlags baseFlags, bool locked, bool clickThrough, float opacity)
     {
         var flags = baseFlags;
-        if (config.WindowsLocked || config.WindowsClickThrough)
+        if (locked || clickThrough)
         {
             flags |= LockFlags;
         }
 
-        if (config.WindowsClickThrough)
+        if (clickThrough)
         {
             flags |= ClickThroughFlags;
         }
 
+        // The flags are the window's own: the parts it scrolls would still take the clicks. Dalamud passes this on to them.
+        window.AllowClickthrough = window.IsClickthrough = clickThrough;
         window.Flags = flags;
-        window.BgAlpha = Math.Clamp(config.WindowOpacity, 0.2f, 1f);
+        window.BgAlpha = Math.Clamp(opacity, 0.2f, 1f);
     }
 }

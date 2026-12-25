@@ -232,7 +232,8 @@ internal sealed partial class MainWindow
     /// <param name="tall">How tall the line is.</param>
     /// <param name="on">Whether the list is sorted by it.</param>
     /// <param name="down">Whether the largest comes first.</param>
-    private bool DrawSortHeading(Lettering pen, string mark, string text, float at, bool right, float tall, bool on, bool down)
+    /// <param name="about">What the column holds, for a heading that doesn't say it by itself.</param>
+    private bool DrawSortHeading(Lettering pen, string mark, string text, float at, bool right, float tall, bool on, bool down, string? about = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var font = on ? plugin.Fonts.NoteStrong : plugin.Fonts.Note;
@@ -251,16 +252,39 @@ internal sealed partial class MainWindow
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (about is not null)
+            {
+                Widgets.Tooltip(about);
+            }
         }
 
         return clicked;
     }
 
+    // A row in a list so short that its rows can have more room, and the picture in it.
+    private const float TallRow = 62, TallPicture = 48;
+
+    /// <summary>
+    /// Gets whether a larger window's list is so short that its rows can be taller and say more, instead of leaving most of
+    /// the page empty. They must all still show then.
+    /// </summary>
+    /// <param name="rows">How many there are before a search or a filter hides any, so they keep their height while the player types.</param>
+    /// <param name="room">How much height there is for them, at 100% UI scale.</param>
+    private bool HasTallRows(int rows, float room) =>
+        !SmallPage && Theme.Display == DisplayOption.Immersive && rows * TallRow <= room;
+
+    /// <summary>Gets how much height is left under the cursor, at 100% UI scale, however far the page has been scrolled.</summary>
+    private static float RoomBelow() => (ImGui.GetWindowHeight() - ImGui.GetCursorPosY()) / ImGuiHelpers.GlobalScale;
+
     /// <summary>
     /// Draws what scrolls between a page's fixed parts, down to a height on the screen. It's as wide as they are, or as one
     /// of the page's columns, and its scrollbar stands in the margin beside it.
     /// </summary>
-    private static void DrawScroll(string id, float bottom, Action draw, float? column = null)
+    /// <param name="id">Its ID.</param>
+    /// <param name="bottom">That height.</param>
+    /// <param name="draw">Draws what's in it.</param>
+    /// <param name="column">The width of the column, or null.</param>
+    private void DrawScroll(string id, float bottom, Action draw, float? column = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var reach = 16 * scale;
@@ -270,6 +294,7 @@ internal sealed partial class MainWindow
         ImGui.PushClipRect(at, at + size, false);
         ImGui.SetCursorScreenPos(at);
         ImGui.SetNextWindowContentSize(new Vector2(reach + width, 0));
+        float? free = null;
         using (var rows = ImRaii.Child(id, size))
         {
             if (rows)
@@ -285,10 +310,19 @@ internal sealed partial class MainWindow
                 {
                     Widgets.Rule(at + new Vector2(reach, 0), width);
                 }
+                else if (ImGui.GetScrollMaxY() <= 0)
+                {
+                    free = ImGui.GetCursorScreenPos().Y;
+                }
             }
         }
 
         ImGui.PopClipRect();
+        if (free is { } from && column is null)
+        {
+            var left = ImGui.GetWindowPos().X;
+            DrawFootView(new Vector2(left, from), new Vector2(left + ImGui.GetWindowWidth(), at.Y + size.Y));
+        }
     }
 
     // Says more about a part of a row while it's pointed at.
@@ -409,7 +443,7 @@ internal sealed partial class MainWindow
                 (x, y) = (Side, y + 26);
             }
 
-            if (DrawAction(list, pen, action.Deletes ? right - room : x, y, action.Words, action.Deletes ? Theme.Bad : Theme.Text))
+            if (DrawAction(list, pen, action.Deletes ? right - room : x, y, action.Words, action.Deletes ? Theme.Lost : Theme.Text))
             {
                 action.Do();
             }

@@ -242,7 +242,7 @@ public partial class OutlookTests
         var outlook = Outlook(model, plot, 0, 60);
         Assert.Equal(CountFreshness.Recent, outlook.Freshness);
         Assert.Equal(1.0, outlook.CurrentChance);
-        Assert.StartsWith("0 entries, read ", PlotHeadline.Of(outlook, []).Count, StringComparison.Ordinal);
+        Assert.StartsWith("0 entries, observed ", PlotHeadline.Of(outlook, []).Count, StringComparison.Ordinal);
         Assert.NotNull(outlook.Projected);
         Assert.True(outlook.Projected!.High >= 1);
     }
@@ -280,10 +280,10 @@ public partial class OutlookTests
         var model = new Builder().Neighbourhood().Periods(plot, 40, Normal).Now(plot, (79, 20)).Model(60);
         var outlook = Outlook(model, plot, 20, 60, ageHours: 19);
         Assert.Equal(CountFreshness.Stale, outlook.Freshness);
-        Assert.Equal(("20 entries, read 19 hours ago", HuntTone.Ask), (PlotHeadline.Of(outlook, []).Count, PlotHeadline.Of(outlook, []).Tone));
+        Assert.Equal("20 entries, observed 19 hours ago", PlotHeadline.Of(outlook, []).Count);
         Assert.True(outlook.Confidence.Level <= ConfidenceLevel.Moderate);
         Assert.Contains(outlook.Notes, n => n.StartsWith("Recent observations are unavailable", StringComparison.Ordinal));
-        Assert.StartsWith("The last count was read 19 hours ago", outlook.Insight, StringComparison.Ordinal);
+        Assert.StartsWith("The last count was observed 19 hours ago", outlook.Insight, StringComparison.Ordinal);
 
         // The same count an hour old is recent; near the close, an hour is already stale.
         Assert.Equal(CountFreshness.Recent, PredictionConfidence.FreshnessOf(1, 60));
@@ -453,12 +453,12 @@ public partial class OutlookTests
         Assert.Equal("0.4 to 12%", OddsFormat.Between(0.004, 0.12));
         Assert.Equal("95 to >99%", OddsFormat.Between(0.95, 0.999));
         Assert.Equal("10%", OddsFormat.Between(0.099, 0.1));
-        Assert.Equal("Read just now", OddsFormat.Updated(TimeSpan.FromSeconds(20)));
-        Assert.Equal("Read 1 minute ago", OddsFormat.Updated(TimeSpan.FromMinutes(1.5)));
-        Assert.Equal("Read 4 minutes ago", OddsFormat.Updated(TimeSpan.FromMinutes(4)));
-        Assert.Equal("Read 2 hours ago", OddsFormat.Updated(TimeSpan.FromHours(2.2)));
-        Assert.Equal("Read 19 hours ago", OddsFormat.Updated(TimeSpan.FromHours(19)));
-        Assert.Equal("Read 3 days ago", OddsFormat.Updated(TimeSpan.FromDays(3)));
+        Assert.Equal("just now", OddsFormat.Ago(TimeSpan.FromSeconds(20)));
+        Assert.Equal("1 minute ago", OddsFormat.Ago(TimeSpan.FromMinutes(1.5)));
+        Assert.Equal("4 minutes ago", OddsFormat.Ago(TimeSpan.FromMinutes(4)));
+        Assert.Equal("2 hours ago", OddsFormat.Ago(TimeSpan.FromHours(2.2)));
+        Assert.Equal("19 hours ago", OddsFormat.Ago(TimeSpan.FromHours(19)));
+        Assert.Equal("3 days ago", OddsFormat.Ago(TimeSpan.FromDays(3)));
         Assert.Equal("High demand", PlotOutlook.Label(Popularity.HighlySought));
         Assert.Equal("Late surge expected", PlotOutlook.Label(BiddingTrend.LateSurgeExpected));
         Assert.Equal("Insufficient data", PlotOutlook.Label(ConfidenceLevel.InsufficientData));
@@ -471,7 +471,7 @@ public partial class OutlookTests
         var model = new Builder().Neighbourhood().Periods(plot, 40, Normal).Now(plot, (40, 14)).Model(36);
         var outlook = Outlook(model, plot, 14, 36, ageHours: 8.0 / 60);
         var words = PlotHeadline.Of(outlook, []);
-        Assert.Equal(("With one entry", "14 entries, read 8 minutes ago"), (words.Whose, words.Count));
+        Assert.Equal(("With one entry", "14 entries, observed 8 minutes ago"), (words.Whose, words.Count));
         Assert.Equal(OddsFormat.Percent(outlook.ProjectedChance!.Value), words.Figure);
         Assert.Equal("6.7%", outlook.CurrentOddsText);
         Assert.False(string.IsNullOrWhiteSpace(outlook.Insight));

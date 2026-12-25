@@ -33,6 +33,15 @@ internal sealed partial class MainWindow
     private void DrawShoppingSources(List<SourceItems> homes, List<SourceItems> future, List<SourceItems> own)
     {
         var scale = ImGuiHelpers.GlobalScale;
+        if (homes.Count + future.Count + own.Count > 0)
+        {
+            ImGui.Dummy(new Vector2(0, 2 * scale));
+            if (DrawQuickBuy(ImGui.GetContentRegionAvail().X))
+            {
+                return;
+            }
+        }
+
         if (homes.Count > 0)
         {
             DrawSideGroup("For your homes");
@@ -162,7 +171,7 @@ internal sealed partial class MainWindow
 
     private void DrawDeleteItem(DecorProject list)
     {
-        using var red = ImRaii.PushColor(ImGuiCol.Text, Theme.Bad);
+        using var red = ImRaii.PushColor(ImGuiCol.Text, Theme.Lost);
         var delete = ImGui.Selectable("Delete list");
 #if TEST_COMMANDS
         Qa.TestHook.MenuLine("list-menu.delete", ref delete);
@@ -263,10 +272,10 @@ internal sealed partial class MainWindow
 
         var started = Stopwatch.GetTimestamp();
         var (pieces, gil) = (0, 0L);
-        foreach (var item in source.Items.Where(i => i.ItemId != 0 && !LeftOutOf(source.Project, i.ItemId)))
+        foreach (var item in source.Items.Where(i => i.ItemId != 0))
         {
             var line = plugin.Plans.LineAlone(item);
-            pieces += PiecesToBuy(source.Project, item, line);
+            pieces += SplitOf(source.Project, line).Buy;
             gil += line.Cost;
         }
 
@@ -348,17 +357,12 @@ internal sealed partial class MainWindow
 
     private bool LeftOutOf(DecorProject? project, uint itemId) => plugin.Planner.OverridesOf(project)?.SkippedItems.Contains(itemId) == true;
 
-    /// <summary>
-    /// Gets how many pieces of an item a trip buys: what's missing, less what the player crafts, pays for with another
-    /// currency or gets by hand (DalamudQA recheck of PR 35). The player's own lists take every piece.
-    /// </summary>
-    private int PiecesToBuy(DecorProject? project, WishlistItem item, AcquisitionLine line)
-    {
-        var missing = line.Availability.Missing;
-        return project is { IsShoppingList: true } ? missing
-            : OnlyOldListing(project, item, line) is not null ? 0
-            : Math.Max(0, missing - line.Lines.Where(IsByHand).Sum(l => l.Quantity));
-    }
+    /// <summary>Counts an item's missing pieces by how they're got. Trips for the player's own lists also pay in scrips and Poetics.</summary>
+    private static MissingPieces SplitOf(DecorProject? project, AcquisitionLine line) => line.Split(exchanges: project is { IsShoppingList: true });
+
+    /// <summary>Gets how many pieces of an item a trip can buy: none while every price is too old to plan with.</summary>
+    private int PiecesToBuy(DecorProject? project, WishlistItem item, AcquisitionLine line) =>
+        OnlyOldListing(project, item, line) is null ? SplitOf(project, line).Buy : 0;
 
     private static bool IsByHand(Fulfilment line) => line.Kind is SourceKind.Craft or SourceKind.SpecialCurrency or SourceKind.Manual;
 

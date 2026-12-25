@@ -41,7 +41,7 @@ internal sealed partial class ShoppingWindow
         var over = continuing is null ? [] : plugin.Planner.OverCeiling(view);
         var nothingLeft = continuing is not null && over.Count > 0 && preview.Collect.Count == 0 && !plugin.Planner.AnythingToBuy(view);
         var stamp = StampOf(preview, auth.Limit);
-        var pieces = view.Pieces > 0 || preview.Collect.Count == 0 ? Pieces(view.Pieces) : $"{Pieces(preview.Collect.Sum(c => c.Quantity))} to collect";
+        var pieces = view.Pieces > 0 || preview.Collect.Count == 0 ? Pieces(view.Pieces) : $"{Pieces(preview.Collect.Sum(c => c.Quantity))} to retrieve";
         DrawHeader(Features.AutomaticShopping && preview.CanStart ? "Ready to shop" : "Before you shop", $"{preview.ProjectName}, {pieces}", pieces);
         Rows(() =>
         {
@@ -59,7 +59,7 @@ internal sealed partial class ShoppingWindow
             // The review keeps its own list; say so while the main window shows another (PR 31 QA suggestion).
             if (plugin.MainWindowOpen && plugin.Planner.ViewingOther(view.Key) is { } other)
             {
-                Say(Theme.Caution, $"This is the plan for {preview.ProjectName}. The main window shows {other}.");
+                Say(Theme.Attention, $"This is the plan for {preview.ProjectName}. The main window shows {other}.");
             }
 
             DrawTerms(preview, auth, continuing, gil, refused, out var needed, out var free);
@@ -155,7 +155,7 @@ internal sealed partial class ShoppingWindow
             Fact(
                 "Spending limit",
                 Sum(auth.Limit) + currencies,
-                auth.CarriedTooLittle ? Theme.Danger : auth.IsRaised ? Theme.Caution : null,
+                auth.CarriedTooLittle ? Theme.Lost : auth.IsRaised ? Theme.Attention : null,
                 auth.IsRaised ? $"raised by you from {Sum(continuing.Left)}" : $"left of the last run's {Sum(continuing.LastLimit)}",
                 tolerance);
         }
@@ -173,14 +173,14 @@ internal sealed partial class ShoppingWindow
         Fact(
             "Always left in your bags",
             Sum(prefs.KeepGil),
-            refused is null ? null : Theme.Danger,
+            refused is null ? null : Theme.Lost,
             gil is { } owned ? $"you have {Gil.Short(owned)}{Lettering.Coin}" : null,
             gil is { } all ? $"You have {all:N0} gil. The run always leaves {prefs.KeepGil:N0}." : "Your gil isn't known while you're logged out.");
         (needed, free) = InventorySpace(plan);
         needed += collected;
         if (free is { } slots)
         {
-            Fact("Bag slots", $"{needed:N0} needed, {slots:N0} free", needed > slots ? Theme.Caution : Theme.Good);
+            Fact("Bag slots", $"{needed:N0} needed, {slots:N0} free", needed > slots ? Theme.Attention : Theme.Good);
             Fact("When bags are full", plugin.Configuration.ShoppingUseRetainers ? "Hand pieces to retainers" : "Stop the run");
         }
 
@@ -239,7 +239,7 @@ internal sealed partial class ShoppingWindow
         if (auth.Estimate > continuing.Left)
         {
             var raised = plugin.Planner.LimitAccepted(view);
-            Say(raised ? Theme.Caution : Theme.Danger, $"The first run left {continuing.Left:N0} gil of its limit. These pieces are now estimated at {auth.Estimate:N0} gil. Without the tick below this run can't start.");
+            Say(raised ? Theme.Attention : Theme.Lost, $"The first run left {continuing.Left:N0} gil of its limit. These pieces are now estimated at {auth.Estimate:N0} gil. Without the tick below this run can't start.");
             if (WrappedCheckbox("raise-limit", $"Raise this run's limit to {auth.Fresh:N0} gil", ref raised))
             {
                 plugin.Planner.AcceptLimit(view, raised);
@@ -256,7 +256,7 @@ internal sealed partial class ShoppingWindow
             .Concat(view.Run.Merchants.Stops.SelectMany(s => s.Items.Select(i => (i.ItemId, i.Name))))
             .GroupBy(n => n.ItemId).ToDictionary(g => g.Key, g => g.First().Name);
         Say(
-            over.Any(o => !plugin.Planner.PriceAccepted(o.ItemId, o.Now)) ? Theme.Danger : Theme.Caution,
+            over.Any(o => !plugin.Planner.PriceAccepted(o.ItemId, o.Now)) ? Theme.Lost : Theme.Attention,
             $"{over.Count} item{(over.Count == 1 ? " costs" : "s cost")} more than the price ceiling first agreed to (both shown as you'd pay them, with tax). Tick the ones to buy at today's price. An unticked item is left out of this run and stays on your list.");
         foreach (var item in over)
         {
@@ -273,13 +273,13 @@ internal sealed partial class ShoppingWindow
     {
         if (refused is not null)
         {
-            Say(Theme.Danger, $"{refused} Lower \"Keep\" in the plan, or leave items out.");
+            Say(Theme.Lost, $"{refused} Lower \"Keep\" in the plan, or leave items out.");
         }
 
         if (free is { } room && InventoryCapacityText(needed, room) is { } shortfall)
         {
             Say(
-                Theme.Caution,
+                Theme.Attention,
                 plugin.Configuration.ShoppingUseRetainers
                     ? $"{shortfall} When your bags fill up, the run goes home and hands what it bought to your retainers, then carries on."
                     : $"{shortfall} The run stops when your inventory is full. Settings › Shopping › Retainers can have it hand purchases to your retainers instead.");
@@ -287,13 +287,13 @@ internal sealed partial class ShoppingWindow
 
         if (preview.View.PricesFrom is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceWarnHours)))
         {
-            Say(Theme.Caution, "Some prices are over an hour old. The run checks every listing at the market board before paying.", FontAwesomeIcon.Clock);
+            Say(Theme.Muted, "Some prices are over an hour old. The run checks every listing at the market board before paying.", FontAwesomeIcon.Clock);
         }
 
         var left = preview.Plan.Unpriced.Count + preview.Plan.NotBuyable.Count + preview.Plan.Merchants.Unreachable.Count;
         if (left > 0)
         {
-            Say(Theme.Caution, $"{left} item{(left == 1 ? " isn't" : "s aren't")} in this run. The plan lists {(left == 1 ? "it" : "them")}.");
+            Say(Theme.Attention, $"{left} item{(left == 1 ? " isn't" : "s aren't")} in this run. The plan lists {(left == 1 ? "it" : "them")}.");
         }
 
         // With the beta off the reason shows as a line too, not only on hover (DalamudQA on PR 35).
@@ -332,7 +332,7 @@ internal sealed partial class ShoppingWindow
         Gap(2);
         if (!confirmed && confirmedStamp.Length > 0)
         {
-            Quiet("The plan changed after you ticked the box. Check it and tick again.", Theme.Caution);
+            Quiet("The plan changed after you ticked the box. Check it and tick again.", Theme.Attention);
         }
         else
         {

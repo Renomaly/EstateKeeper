@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
 
@@ -138,12 +139,12 @@ internal sealed class LivePlotService : IDisposable
     /// <summary>Gets a value indicating whether PaissaDB asked for a pause, so the next try has to wait.</summary>
     public bool MustWait(DateTimeOffset now) => RateLimited(now);
 
-    /// <summary>Gets a short status for Settings.</summary>
-    public string Status => socketState switch
+    /// <summary>Gets how the connection stands, in the words every page has for it.</summary>
+    public StatusText Status => socketState switch
     {
-        2 => "Connected: updates arrive as PaissaDB receives them",
-        1 => "Connecting…",
-        _ => gaveUp ? "Disconnected" : "Not connected",
+        2 => new("Connected", Tone.Good),
+        1 => new("Connecting", Tone.Plain),
+        _ => new("Not connected", Tone.Attention),
     };
 
     /// <summary>Gets what the last batch added to the lottery history.</summary>

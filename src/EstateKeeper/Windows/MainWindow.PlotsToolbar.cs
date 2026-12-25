@@ -133,7 +133,7 @@ internal sealed partial class MainWindow
         List<string?> counts = [.. cycles.Select(Count), Figure(plugin.Store.Watchlist.All.Count)];
         string[] tips =
         [
-            results ? "The plots being drawn now" : "Plots taking entries now, plots expected to that nobody has seen yet, and unconfirmed plots that may still be open",
+            results ? "The plots being drawn now" : "Plots taking entries now, plots expected to that nobody has checked yet, and unconfirmed plots that may still be open",
             results ? "Plots that join the lottery when entries open again" : "Plots you can only enter when entries open again",
             "Every listed plot, including ones not open to buy",
             "The plots with a star, also while they aren't for sale",
@@ -319,7 +319,7 @@ internal sealed partial class MainWindow
                 x += Wide(named);
                 if (edited)
                 {
-                    x = new Lettering(ImGui.GetWindowDrawList(), at).Write(plugin.Fonts.Note, x + 6, bar.Filters - 10, 21, Theme.Caution, "edited");
+                    x = new Lettering(ImGui.GetWindowDrawList(), at).Write(plugin.Fonts.Note, x + 6, bar.Filters - 10, 21, Theme.Muted, "edited");
                 }
 
                 x += 2;
@@ -368,7 +368,7 @@ internal sealed partial class MainWindow
         Qa.TestHook.Press(id, ref clicked, on ? "on" : null);
 #endif
         var hovered = ImGui.IsItemHovered();
-        Widgets.DrawIcon(icon, middle, 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(on ? Theme.Accent : hovered ? Theme.Text : Theme.Muted));
+        Widgets.DrawIcon(icon, middle, 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(on || hovered ? Theme.Text : Theme.Muted));
         Widgets.Outline(middle - (side / 2), middle + (side / 2), side.X / 2);
         if (hovered)
         {

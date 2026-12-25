@@ -184,7 +184,6 @@ public partial class OutlookTests
         blocked = blocked with { Eligibility = new PlotEligibility(EligibilityStatus.Ineligible, "Not for you") };
         var ok = Opportunities.Describe(Open(2), Synth(30), null, 0, Profile());
 
-        Assert.Equal(("Can't buy", OpportunityTone.Caution), blocked.Badge);
         foreach (var sort in Enum.GetValues<PlotSort>())
         {
             Assert.Same(ok, Opportunities.Order([blocked, ok], sort)[0]);
@@ -264,13 +263,11 @@ public partial class OutlookTests
 
         Assert.Equal(Evidence.Reliable, sure.Evidence);
         Assert.True(sure.StrongOpportunity);
-        Assert.Equal(("Favourable opportunity", OpportunityTone.Good), sure.Badge);
 
         Assert.Equal(Evidence.Limited, unsure.Evidence);
         Assert.True(unsure.Indicators.HasFlag(OpportunityIndicators.Uncertain));
         Assert.True(unsure.Indicators.HasFlag(OpportunityIndicators.Favourable));
         Assert.False(unsure.StrongOpportunity);
-        Assert.Equal(("Possible opportunity", OpportunityTone.Neutral), unsure.Badge);
 
         // Its projected chance is higher, but ranking uses its cautious end, so the reliable plot leads.
         Assert.True(unsure.Outlook!.ProjectedChance > sure.Outlook!.ProjectedChance);
@@ -283,8 +280,7 @@ public partial class OutlookTests
     public void StaleCountsAreFlaggedNotTrusted()
     {
         var o = Opportunities.Describe(Open(1), Synth(3, fresh: CountFreshness.Stale, typical: 10), null, 0, Profile());
-        Assert.Equal("Entry count may be out of date", o.Reason);
-        Assert.Equal(OpportunityTone.Caution, o.Tone);
+        Assert.Equal("Entry count may be outdated", o.Reason);
         Assert.Equal(Evidence.Limited, o.Evidence);
         Assert.False(o.StrongOpportunity);
 
@@ -296,11 +292,10 @@ public partial class OutlookTests
     [Fact]
     public void ALowLastCountAloneIsNotARecommendation()
     {
-        // One entry reported, but no projection behind it: no favourable badge, and ranked after projected plots.
+        // One entry reported, but no projection behind it: not favourable, and ranked after projected plots.
         var lowCount = Opportunities.Describe(Open(1), Synth(1, reported: 1, projected: false), null, 0, Profile());
         var projected = Opportunities.Describe(Open(2), Synth(25, reported: 12, typical: 25), null, 0, Profile());
         Assert.Equal(OpportunityIndicators.None, lowCount.Indicators & OpportunityIndicators.Favourable);
-        Assert.Null(lowCount.Badge);
         Assert.Equal("Not enough data to project yet", lowCount.Reason);
         Assert.Equal("Chance if entries closed now", lowCount.OddsLabel);
         Assert.Same(projected, Opportunities.Order([lowCount, projected], PlotSort.BestOdds)[0]);
@@ -339,7 +334,7 @@ public partial class OutlookTests
         var quiet = list.Single(o => o.Plot.Plot == 1);
         Assert.Equal(4, quiet.ComparedWith);
         Assert.True(quiet.Relative <= Opportunities.ClearlyLower);
-        Assert.Equal(("Lower competition than comparable plots", OpportunityTone.Good), (quiet.Reason, quiet.Tone));
+        Assert.Equal("Lower competition than comparable plots", quiet.Reason);
 
         var busy = list.Single(o => o.Plot.Plot == 5);
         Assert.Equal("Higher competition than comparable plots", busy.Reason);
@@ -359,7 +354,7 @@ public partial class OutlookTests
 
         var surge = Of(Synth(20, trend: BiddingTrend.Accelerating, typical: 20));
         Assert.True(surge.Indicators.HasFlag(OpportunityIndicators.UnusuallyHigh));
-        Assert.Equal(("Accelerating bidding activity", OpportunityTone.Caution), (surge.Reason, surge.Tone));
+        Assert.Equal("Accelerating bidding activity", surge.Reason);
         Assert.False(surge.Indicators.HasFlag(OpportunityIndicators.Favourable));
 
         var slow = Of(Synth(20, trend: BiddingTrend.SlowerThanExpected, typical: 20));
@@ -374,7 +369,7 @@ public partial class OutlookTests
         Assert.Equal("Historically sought-after location", sought.Reason);
 
         var quiet = Of(Synth(30, popularity: Popularity.Quiet, typical: 30));
-        Assert.Equal(("Below-average historical demand", OpportunityTone.Good), (quiet.Reason, quiet.Tone));
+        Assert.Equal("Below-average historical demand", quiet.Reason);
 
         var scarce = Of(Synth(30, typical: 30) with { Supply = new SupplyPicture(true, 10, 0, 1, 3, 12, 4, 5, Moment) });
         Assert.True(scarce.Indicators.HasFlag(OpportunityIndicators.LimitedAvailability));
@@ -385,13 +380,13 @@ public partial class OutlookTests
     }
 
     [Fact]
-    public void FirstComePlotsAndClosedLotteriesReadPlainly()
+    public void PlotsWithoutALotteryReadPlainly()
     {
-        var fcfs = Open(1);
-        fcfs.IsLottery = false;
-        var o = Opportunities.Describe(fcfs, null, null, 0, Profile());
-        Assert.Equal("First come, first served", o.Reason);
-        Assert.Equal("First come", o.OddsLabel);
+        var plot = Open(1);
+        plot.IsLottery = false;
+        var o = Opportunities.Describe(plot, null, null, 0, Profile());
+        Assert.Equal("Sold without a lottery", o.Reason);
+        Assert.Equal("Sold without a lottery", o.OddsLabel);
         Assert.False(o.Open);
     }
 

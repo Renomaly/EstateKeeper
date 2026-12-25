@@ -63,32 +63,69 @@ internal sealed partial class ConfigWindow
             note: "when you open EstateKeeper");
         changed |= SwitchRow(
             "Lock position and size",
-            "The windows stay where they are and can't be moved or resized by accident.",
+            "EstateKeeper's window and the shopping run's stay where they are and can't be moved or resized by accident.",
             Config.WindowsLocked,
             v => Config.WindowsLocked = v,
             note: "can't be moved by accident");
         changed |= SwitchRow(
             "Click through",
-            "Clicks pass through the windows to the game, so you can keep one open while you play. Turn it off here when you want to use them again.",
+            "Clicks pass through EstateKeeper's window and the shopping run's to the game. Turn it off here when you want to use them again.\n\nSettings itself always takes clicks. Open it any time with /estate config.",
             Config.WindowsClickThrough,
             v => Config.WindowsClickThrough = v,
-            note: "clicks reach the game");
-        if (Config.WindowsClickThrough)
-        {
-            // Only the main and shopping run windows let clicks through. Settings always takes them.
-            Note("Click through is on. Settings itself always takes clicks; open it any time with /estate config.", Theme.Caution);
-            ImGuiHelpers.ScaledDummy(2f);
-        }
+            note: Config.WindowsClickThrough ? "on, /estate config opens Settings" : "clicks reach the game");
+        changed |= SolidRow("Background", "How solid EstateKeeper's window and the shopping run's are. Lower it to see the game through them.", Config.WindowOpacity, v => Config.WindowOpacity = v);
+        changed |= DrawMiniWindow();
 
-        var slider = 170 * scale;
-        var solid = (int)Math.Round(Math.Clamp(Config.WindowOpacity, 0.2f, 1f) * 100);
-        var most = ImGui.CalcTextSize("100%").X;
-        BeginRow("Background", "How solid the windows are. Lower it to see the game through them.", null, new Vector2(slider + (12 * scale) + most, ImGui.GetFrameHeight()));
-        ImGui.SetNextItemWidth(slider);
-        if (Widgets.Slider("##window-opacity", ref solid, 20, 100))
+        if (changed)
         {
-            Config.WindowOpacity = solid / 100f;
-            changed = true;
+            plugin.SaveConfiguration();
+        }
+    }
+
+    /// <summary>The mini window: whether it's on, and how it behaves beside the game. Returns true when the player changes something.</summary>
+    private bool DrawMiniWindow()
+    {
+        Section("Mini window");
+        SwitchRow(
+            "Show the mini window",
+            "What's next in each place, in a small window that can stay open beside the game. It shows whenever EstateKeeper's own window is closed.\n\nThe button beside Minimise turns it on too, and so does /estate mini.",
+            plugin.MiniOn,
+            plugin.TurnMini,
+            note: "what's next, while you play");
+        var changed = SwitchRow(
+            "Show it in duties",
+            "It's hidden in duties and comes back when you leave them. On, it stays there too.",
+            Config.MiniInDuties,
+            v => Config.MiniInDuties = v,
+            note: "hidden there otherwise");
+        changed |= SwitchRow(
+            "Lock its place",
+            "The mini window stays where it is and can't be moved by accident.",
+            Config.MiniLocked,
+            v => Config.MiniLocked = v,
+            note: "can't be moved by accident");
+        changed |= SwitchRow(
+            "Let clicks through it",
+            "Clicks pass through the mini window to the game. It's only there to read then: its own buttons don't work.",
+            Config.MiniClickThrough,
+            v => Config.MiniClickThrough = v,
+            note: "its own buttons don't work then");
+        return changed | SolidRow("Its background", "How solid the mini window is. Lower it to see the game through it.", Config.MiniOpacity, v => Config.MiniOpacity = v);
+    }
+
+    /// <summary>How solid a window is, from 20% on. Returns true when the player changes it.</summary>
+    private bool SolidRow(string name, string help, float value, Action<float> set)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var slider = (room == Room.Wide ? 170 : 150) * scale;
+        var solid = (int)Math.Round(Math.Clamp(value, 0.2f, 1f) * 100);
+        var most = ImGui.CalcTextSize("100%").X;
+        BeginRow(name, help, null, new Vector2(slider + (12 * scale) + most, ImGui.GetFrameHeight()));
+        ImGui.SetNextItemWidth(slider);
+        var changed = Widgets.Slider($"##{name}", ref solid, 20, 100);
+        if (changed)
+        {
+            set(solid / 100f);
         }
 
         var amount = $"{solid}%";
@@ -96,11 +133,7 @@ internal sealed partial class ConfigWindow
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + most - ImGui.CalcTextSize(amount).X);
         ImGui.TextColored(Theme.Text, amount);
         EndRow();
-
-        if (changed)
-        {
-            plugin.SaveConfiguration();
-        }
+        return changed;
     }
 
     /// <summary>Which words stand on a home's picture, as two ticks at the row's end. Returns true when the player changes one.</summary>

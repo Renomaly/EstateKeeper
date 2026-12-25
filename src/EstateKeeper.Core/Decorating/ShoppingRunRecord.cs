@@ -1,3 +1,5 @@
+using EstateKeeper.Core.Look;
+
 namespace EstateKeeper.Core.Decorating;
 
 /// <summary>One line of a finished run: an item at one stop.</summary>
@@ -297,6 +299,18 @@ public static class ShoppingHistory
         var missed = missing.Sum(m => m.Quantity);
         var pieces = $"{missed} piece{(missed == 1 ? string.Empty : "s")} {(collected ? "not collected" : "missed")}";
         return reason.Length > 0 ? $"{pieces}: {FirstSentence(reason)}" : pieces;
+    }
+
+    /// <summary>
+    /// Gets what a run's end means for the player: green when it bought everything, and orange when something cut it off, since
+    /// it can be continued. One the player stopped, or that found too little, is as they wanted it.
+    /// </summary>
+    /// <param name="record">The run.</param>
+    /// <param name="whole">Whether it got everything it was meant to.</param>
+    public static Tone ToneOf(ShoppingRunRecord record, bool whole)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return whole ? Tone.Good : record.CutOff ? Tone.Attention : Tone.Plain;
     }
 
     // Why a run stopped or was interrupted, without what to do about it, or null when nobody knows.

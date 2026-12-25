@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
@@ -23,13 +24,17 @@ internal sealed partial class MainWindow
     private static readonly string[] ShoppingViews = ["To buy", "Plan", "Past runs"];
     private static readonly string[] ShoppingViewsShort = ["To buy", "Plan", "Past"];
     private static readonly string[] QualityNames = ["Any", "NQ only", "HQ only"];
+    private const string AboutQuality = "NQ is normal quality, HQ is high quality.";
 
     // Amounts of Poetics and scrips (estatekeeper/currency-shopping-concept.png, 2026-12-18).
-    private static Vector4 CurrencyBlue => Theme.Shop;
+    private static Vector4 CurrencyBlue => Theme.Pending;
 
     // The source open in the Shopping tab: a shopping list or a Decorate project by id, or the unsorted wishlist.
     private ShoppingSource? shoppingOpen;
     private bool shoppingListRestored;
+
+    // The list last open came from the settings, and nobody has asked for it since.
+    private bool shoppingOpensByItself;
     private string newListName = string.Empty;
     private string renameListName = string.Empty;
     private string pastedList = string.Empty;
@@ -43,7 +48,7 @@ internal sealed partial class MainWindow
     {
         OpenPage(MainTab.Shopping);
         SelectShoppingSource(source);
-        shoppingListRestored = true;
+        (shoppingListRestored, shoppingOpensByItself) = (true, false);
         if (view is { } v)
         {
             ShowShoppingView(v);
@@ -76,7 +81,7 @@ internal sealed partial class MainWindow
     {
         if (!shoppingListRestored)
         {
-            shoppingListRestored = true;
+            (shoppingListRestored, shoppingOpensByItself) = (true, true);
             var config = plugin.Configuration;
             shoppingOpen = ShoppingSources.Restore(config.ShoppingLastList, config.ShoppingLastUnsorted, plugin.Store.Data.DecorProjects);
         }
@@ -99,7 +104,15 @@ internal sealed partial class MainWindow
         PrepareShoppingPreview(source, items, FurnishingInventory.Totals(data.Furnishings));
     }
 
-    private void DrawShopping()
+    /// <summary>What there is to shop for, as it stands in the list beside the page.</summary>
+    /// <param name="Homes">Projects for a home.</param>
+    /// <param name="Future">Projects without one.</param>
+    /// <param name="Own">The player's own lists, with the loose wishes.</param>
+    /// <param name="Ticked">Those that shop together, in the order they stand in the list.</param>
+    private readonly record struct ShoppingChoice(List<SourceItems> Homes, List<SourceItems> Future, List<SourceItems> Own, List<SourceItems> Ticked);
+
+    /// <summary>Reads what there is to shop for, and keeps one of them open while there is any. The page and the mini window share it.</summary>
+    private ShoppingChoice PickShoppingSources()
     {
         var data = plugin.Store.Data;
         var config = plugin.Configuration;
@@ -118,6 +131,12 @@ internal sealed partial class MainWindow
         // Keeps the open source while it shows; else your lists first, as before, then the first project with something missing.
         if (ShoppingSources.Pick(shoppingOpen, fromDecorate, lists) is { } pick)
         {
+            if (shoppingOpensByItself && !plugin.ShoppingBusy)
+            {
+                pick = ShoppingSources.WithSomethingToBuy(pick, keep, fromDecorate, lists, s => s.Items.Exists(i => PiecesToBuy(s.Project, i, plugin.Plans.Line(i)) > 0));
+            }
+
+            shoppingOpensByItself = false;
             SelectShoppingSource(pick);
         }
         else
@@ -140,9 +159,13 @@ internal sealed partial class MainWindow
         List<SourceItems> own = [.. fromDecorate.Where(s => s.Project is null), .. lists];
         List<SourceItems> all = [.. homes, .. future, .. own];
 
-        // Ticked sources shop together, in the order they stand in the list.
         shoppingOrder = [.. all.Select(s => s.Source)];
-        var ticked = TickedSources().Select(t => all.FirstOrDefault(s => s.Source == t)).OfType<SourceItems>().ToList();
+        return new(homes, future, own, TickedSources().Select(t => all.FirstOrDefault(s => s.Source == t)).OfType<SourceItems>().ToList());
+    }
+
+    private void DrawShopping()
+    {
+        var (homes, future, own, ticked) = PickShoppingSources();
 #if DEV_BUILD || QA_BUILD
         var mainStarted = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
@@ -190,7 +213,7 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var shown = Math.Clamp(config.ShoppingListView, 0, ShoppingViews.Length - 1);
         var labels = small ? ShoppingViewsShort : ShoppingViews;
-        string?[] counts = [buyPieces > 0 ? buyPieces.ToString("N0", CultureInfo.InvariantCulture) : null, null, runs > 0 && !small ? runs.ToString(CultureInfo.InvariantCulture) : null];
+        string?[] counts = [buyMissing.Buy > 0 ? Figure(buyMissing.Buy) : null, null, runs > 0 && !small ? runs.ToString(CultureInfo.InvariantCulture) : null];
         float gap = small ? 14 : 20;
         var tabs = Widgets.TabsWidth(labels, gap, counts);
 
@@ -204,6 +227,9 @@ internal sealed partial class MainWindow
             DrawShoppingMenu(sources, view, tall);
         }
 
+        // Why there's less to buy here than Homes says is missing.
+        var explained = all ? 0 : DrawAcquireLine(sources, at, small ? width : width - tabs - (20 * scale), small, tall);
+
         ImGui.SetCursorScreenPos(at + new Vector2(width - tabs, (small ? -3 : -1) * scale));
         if (Widgets.UnderlineTabs("list-views", labels, ref shown, counts, between: gap))
         {
@@ -211,7 +237,7 @@ internal sealed partial class MainWindow
         }
 
         var plain = Theme.Display == DisplayOption.Immersive;
-        ImGui.SetCursorScreenPos(at + new Vector2(0, (small ? 25.25f + 9 : tall + (plain ? 11 : 8)) * scale));
+        ImGui.SetCursorScreenPos(at + new Vector2(0, ((small ? 25.25f + 9 : tall + (plain ? 11 : 8)) + explained) * scale));
         switch (shown)
         {
             case 1:
@@ -296,6 +322,21 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.CentredText(Theme.Muted, "Make a list of anything from the market board, a merchant or an exchange, or start a project in Homes. EstateKeeper compares prices across worlds and plans the route.");
         ImGuiHelpers.ScaledDummy(10f);
+        var field = Math.Min(ImGui.GetContentRegionAvail().X, 380 * ImGuiHelpers.GlobalScale);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ((ImGui.GetContentRegionAvail().X - field) / 2));
+        using (var middle = ImRaii.Child("##quick-buy", new Vector2(field, quickBuy.Trim().Length < 2 ? 42 * ImGuiHelpers.GlobalScale : ImGui.GetContentRegionAvail().Y), false))
+        {
+            using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+            if (middle)
+            {
+                if (DrawQuickBuy(field))
+                {
+                    return;
+                }
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
         const string go = "Go to Homes";
         var gap = 18 * ImGuiHelpers.GlobalScale;
         var width = ListLinksWidth + gap + Widgets.LinkWidth(go);
@@ -306,6 +347,8 @@ internal sealed partial class MainWindow
         {
             OpenPage(Core.Dashboard.MainTab.Estates);
         }
+
+        DrawFootView();
     }
 
     // "467k", "1.24M": the mock-up's short gil figures.

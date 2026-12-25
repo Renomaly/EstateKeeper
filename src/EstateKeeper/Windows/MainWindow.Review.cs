@@ -90,7 +90,7 @@ internal sealed partial class MainWindow
         var count = Figure(group.Pieces);
         var foot = pen.Foot(fonts.Stat, Tall);
         var shown = pen.Fit(fonts.Stat, name, end - 9 - pen.Width(fonts.Stat, count));
-        var to = pen.Stand(fonts.Stat, pen.Stand(fonts.Stat, 0, foot, Theme.Pale, shown) + 9, foot, Theme.Caution, count);
+        var to = pen.Stand(fonts.Stat, pen.Stand(fonts.Stat, 0, foot, Theme.Pale, shown) + 9, foot, Theme.Attention, count);
         var told = !small && to + 9 + pen.Width(fonts.Note, why) <= end;
         if (told)
         {

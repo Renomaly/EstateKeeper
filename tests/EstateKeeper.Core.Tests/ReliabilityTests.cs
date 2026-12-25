@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Evaluation;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
 using Xunit;
@@ -24,13 +25,13 @@ public class ReliabilityTests
     };
 
     [Fact]
-    public void ThinStaleDataReadsAsCaution()
+    public void ThinStaleDataIsSaidInWords()
     {
         var rows = PredictionReliability.For(Outlook(TimeSpan.FromHours(23.5), CountFreshness.Stale, 1, 2, 4, null), null);
-        Assert.Equal(("Entry count", "Read 23 hours ago", ReliabilityTone.Caution), (rows[0].Label, rows[0].Value, rows[0].Tone));
+        Assert.Equal(("Entry count", "Observed 23 hours ago", Tone.Plain), (rows[0].Label, rows[0].Value, rows[0].Tone));
         Assert.Equal(("Historical data", "Limited"), (rows[1].Label, rows[1].Value));
         Assert.Equal(("Forecast range", "Wide"), (rows[2].Label, rows[2].Value));
-        Assert.Equal(("Model accuracy", "Not yet measured", ReliabilityTone.Neutral), (rows[3].Label, rows[3].Value, rows[3].Tone));
+        Assert.Equal(("Model accuracy", "Not yet measured", Tone.Plain), (rows[3].Label, rows[3].Value, rows[3].Tone));
         Assert.Equal(4, rows.Count);
     }
 
@@ -38,7 +39,7 @@ public class ReliabilityTests
     public void GoodDataReadsAsGood()
     {
         var rows = PredictionReliability.For(Outlook(TimeSpan.FromMinutes(20), CountFreshness.Recent, 38, 40, 46, 0.8), null);
-        Assert.Equal(ReliabilityTone.Good, rows[0].Tone);
+        Assert.Equal(Tone.Good, rows[0].Tone);
         Assert.Equal("Good", rows[1].Value);
         Assert.Equal("Narrow", rows[2].Value);
     }

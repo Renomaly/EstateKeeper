@@ -103,7 +103,7 @@ internal sealed partial class MainWindow
             // EstateKeeper records the ones made at the placard by itself, so this is for one that it missed.
             draft = EntryDraft.For(plugin, LoggedInCharacter);
             (draft.World, draft.District, draft.Ward, draft.Plot) = (live.World, live.District, live.Ward, live.Plot);
-            (draft.Size, draft.Buyer, draft.Deposit) = (live.Size, ToPlacard(live).DefaultBuyer, live.Price);
+            draft.Buyer = ToPlacard(live).DefaultBuyer;
             entryError = null;
             Navigate(NavTarget.Open(MainTab.Overview));
         }
@@ -144,7 +144,7 @@ internal sealed partial class MainWindow
         var (words, tone) = HuntWords.Stand(who);
         var end = who.Stand == EntrantStand.EnteredElsewhere || read.Chance is null ? wide : DrawHuntChance(pen, fonts.Stat, wide, 0, tall, read, HuntAlign.Right) - 10;
         pen.Write(fonts.Strong, 30, 3, 21, Theme.Text, pen.Fit(fonts.Strong, who.Name, end - 30));
-        pen.Write(fonts.Note, 30, 23.5f, 18.9f, HuntInk(tone), pen.Fit(fonts.Note, words, end - 30));
+        pen.Write(fonts.Note, 30, 23.5f, 18.9f, Theme.Of(tone), pen.Fit(fonts.Note, words, end - 30));
         if (hovered && !(read.About is not null && ImGui.GetMousePos().X > pen.At(end, 0).X))
         {
             List<string> about = [];

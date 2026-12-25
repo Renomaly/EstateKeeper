@@ -4,6 +4,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Look;
@@ -68,10 +69,10 @@ internal sealed partial class MainWindow
     private (Backdrop, ResidentialDistrict?, string?) darkOver;
 
     /// <summary>Gets a value indicating whether it's night on House Hunt's pages, as it is while results are out.</summary>
-    private bool HuntNight => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase == LotteryPhase.Results;
+    internal bool HuntNight => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase == LotteryPhase.Results;
 
     /// <summary>Gets the colours of House Hunt's pages.</summary>
-    private Palette HuntPalette() => HuntNight ? Palette.Night : Palette.Mist;
+    internal Palette HuntPalette() => HuntNight ? Palette.Night : Palette.Mist;
 
     /// <summary>Gets the colours of the open page: its district's for a home, and the night's while results are out.</summary>
     protected override Palette? PageColours
@@ -113,25 +114,35 @@ internal sealed partial class MainWindow
         // From edge to edge: the window's own clipping keeps half its padding free.
         ImGui.PushClipRect(at, at + (new Vector2(width, tall) * scale), false);
         var pen = new Lettering(draw, at) { Written = [] };
+        var picture = tall - shape.Strip;
         var home = header.Kind == HeaderKind.Home ? LayOutHome(pen, shape, HomePageLook(), width, now) : null;
-        var words = home?.Runs ?? LayOut(pen, header, shape, width, tall);
+        var words = home?.Runs ?? LayOut(pen, header, shape, width, picture);
         List<(float End, float Foot)> lines = [.. words.Select(r => (r.X + pen.Width(r.Font, r.Text), r.Foot))];
         var end = lines.Count == 0 ? 0 : lines.Max(l => l.End);
         var night = NightOver(header, state, now);
+        footOf = header;
         var flat = Theme.Display == DisplayOption.Minimal;
-        var land = new Landscape(draw, at, width, tall);
+        var land = new Landscape(draw, at, width, picture);
         if (header.Own is { } own && header.District is { } place && home is not null && !flat)
         {
             land.Photo(own, home.End + (shape.Width == WindowWidth.Wide ? 110 : 40), Palette.For(place));
         }
         else
         {
-            DrawBackdrop(land, header, shape, state, width, tall, end, lines, night, home?.Fade);
+            DrawBackdrop(land, header, shape, state, width, picture, end, lines, night, home?.Fade);
         }
 
         var ink = flat ? Theme.Text : InkOf(header, night);
         var clicked = DrawPlaces(pen, shape, width, ink, night, flat);
-        DrawPages(pen, header, shape, ink, flat ? Theme.Muted : ink);
+        if (shape.Strip > 0)
+        {
+            DrawStrip(pen, land, header, shape, state, width, tall, night);
+        }
+        else
+        {
+            DrawPages(pen, header, shape, ink, flat ? Theme.Muted : ink);
+        }
+
         foreach (var run in words)
         {
             pen.Stand(run.Font, run.X, run.Foot, run.Ink ?? (flat && header.Kind is HeaderKind.Title or HeaderKind.Homes ? (run.X < words[^1].X || words.Count == 1 ? Theme.Pale : Theme.Muted) : ink), run.Text);
@@ -162,7 +173,7 @@ internal sealed partial class MainWindow
             case MainTab.Plots when PlotOnItsOwn is { } plot:
                 return new PageHeader(HeaderKind.Plot, PlotWords(plot), Backdrop.Plot, plot.District);
             case MainTab.Plots:
-                return new PageHeader(HeaderKind.PagesAndLine, HeaderWords.Plots(PlotsWorld, openPlots, nextPlots.Plots, state, TimeZoneInfo.Local), Backdrop.Lottery);
+                return new PageHeader(HeaderKind.PagesAndLine, HeaderWords.Plots(PlotsWorld, surePlots.Open, surePlots.Next, surePlots.Expected, surePlots.Unconfirmed, state, TimeZoneInfo.Local), Backdrop.Lottery);
             case MainTab.Planner:
                 return new PageHeader(HeaderKind.PagesAndTitle, HeaderWords.Plan(state), Backdrop.Dawn);
             case MainTab.Estates:
@@ -175,11 +186,11 @@ internal sealed partial class MainWindow
                     Own = home is null ? null : plugin.HomePictures.Shown(HomePageLook()),
                 };
             case MainTab.Browse:
-                return new PageHeader(HeaderKind.Title, new HeaderWords("Browse furnishings", "Every piece in the game, with or without a house", "With or without a house"), Backdrop.Place, null, Picture.Terrace, 37);
+                return new PageHeader(HeaderKind.Behind, new HeaderWords("Browse furnishings", "Every piece in the game, with or without a house", "With or without a house"), Backdrop.Place, null, Picture.Terrace, 37);
             case MainTab.Owned:
-                return new PageHeader(HeaderKind.Title, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
+                return new PageHeader(HeaderKind.Behind, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
             case MainTab.AddressBook:
-                return new PageHeader(HeaderKind.Title, addressWords, Backdrop.Sea);
+                return new PageHeader(HeaderKind.Behind, addressWords, Backdrop.Sea);
             case MainTab.Shopping:
                 // A small window has no list beside the page to say what it all costs, so its header does.
                 var left = HeaderWords.Shopping(leftToBuy.Pieces, leftToBuy.Projects, leftToBuy.Lists, leftToBuy.Gil);
@@ -250,7 +261,7 @@ internal sealed partial class MainWindow
                     Add(note, after + (narrow ? 9 : 12), top + pen.Foot(note, line), Pick(note, width - x - after - 12));
                 }
             }
-            else if (!narrow || header.Kind == HeaderKind.Plot)
+            else if (!narrow || WayBack is not null)
             {
                 // At the right, across from the pages. A small window only has room for a plot's address, beside the way back.
                 var margin = narrow ? 18 : 28;
@@ -296,15 +307,14 @@ internal sealed partial class MainWindow
 
         if (!shape.Roomy)
         {
-            // One line under the pages.
+            // One line, under the way back when there is one.
             var (title, note) = narrow ? (fonts.Stat, fonts.NoteStrong) : (fonts.Heading, fonts.Strong);
-            var foot = (narrow ? 41 + 25.3f + 3 : 51 + 25.3f + 6) + pen.Foot(title, narrow ? 22.5f : 26.4f);
+            var foot = (narrow ? 41 : 51) + (shape.Strip > 0 ? 0 : narrow ? 28.3f : 31.3f) + pen.Foot(title, narrow ? 22.5f : 26.4f);
             var name = header.Kind == HeaderKind.Plot && pen.Width(title, words.Title) + 9 + pen.Width(note, words.Short) > room - 150 ? BriefAddress(words.Title) : words.Title;
             var after = Add(title, x, foot, pen.Fit(title, name, room));
             if (after + 60 < width - x)
             {
-                // In a small window the short one stays clear of the sun under it.
-                Add(note, after + 9, foot, narrow && header.Backdrop == Backdrop.Lottery ? pen.Fit(note, words.Short, width - x - after - 9) : Pick(note, width - x - after - 9));
+                Add(note, after + 9, foot, Pick(note, width - x - after - 9));
             }
 
             return runs;
@@ -312,10 +322,30 @@ internal sealed partial class MainWindow
 
         if (header.Kind == HeaderKind.PagesAndLine)
         {
-            var (font, line, top) = narrow ? (fonts.Strong, 21f, 78f) : (fonts.Hero, 31.4f, 96f);
-            var lines = new[] { $"{words.Title} {words.Line}", $"{words.Title} {words.Line.Split(", ")[0]}" };
-            var text = narrow ? lines.FirstOrDefault(l => pen.Width(font, l) <= room, lines[^1]) : lines[^1];
-            Add(font, x, top + pen.Foot(font, line), pen.Fit(font, text, room));
+            if (!words.Counts)
+            {
+                var (font, high) = narrow ? (fonts.Heading, 26.4f) : (fonts.Hero, 31.4f);
+                Add(font, x, (narrow ? 58 : 71) + pen.Foot(font, high), pen.Fit(font, $"{words.Title} {words.Line}", room));
+                return runs;
+            }
+
+            // The number, with what it counts and until when on two short lines beside it.
+            var (big, line, top) = narrow ? (fonts.Title, 42f, 49f) : (fonts.Display, 54.9f, 57f);
+            var (what, note) = narrow ? (fonts.Stat, fonts.NoteMedium) : (fonts.Heading, fonts.Medium);
+            var beside = Add(big, x, top + pen.Foot(big, line), words.Title) + (narrow ? 10 : 14);
+            var parts = words.Line.Split(", ");
+            Add(what, beside, top + (narrow ? 0 : 3) + pen.Foot(what, narrow ? 22.5f : 26.4f), pen.Fit(what, parts[0], width - x - beside));
+
+            // As much of the second line as there's room for, without cutting a word.
+            for (var count = parts.Length - 1; count > 0; count--)
+            {
+                var text = string.Join(", ", parts.Skip(1).Take(count));
+                if (count == 1 || pen.Width(note, text) <= width - x - beside)
+                {
+                    Add(note, beside, top + (narrow ? 22 : 29) + pen.Foot(note, narrow ? 18.9f : 21), pen.Fit(note, text, width - x - beside));
+                    break;
+                }
+            }
         }
         else if (header.Kind == HeaderKind.Plot && narrow)
         {
@@ -324,13 +354,13 @@ internal sealed partial class MainWindow
             var lines = words.Title.Split(", ", 2);
             Add(fonts.Hero, x, foot, lines[0] + ",");
             Add(fonts.Hero, x, foot + 31.4f, lines[1]);
-            Add(fonts.NoteStrong, x, 80 + 62.8f + 3 + pen.Foot(fonts.NoteStrong, 18.9f), words.Short);
+            Add(fonts.NoteStrong, x, 80 + 62.8f + 3 + pen.Foot(fonts.NoteStrong, 18.9f), Pick(fonts.NoteStrong, room / 2));
         }
-        else if (header.Kind is HeaderKind.PagesAndTitle or HeaderKind.Plot)
+        else if (header.Kind is HeaderKind.PagesAndTitle or HeaderKind.Behind or HeaderKind.Plot)
         {
-            var (title, line, top) = narrow ? (fonts.Hero, 31.4f, 80f) : (fonts.Title, 42f, 102f);
+            var (title, line, top) = narrow ? (fonts.Hero, 31.4f, shape.Strip > 0 ? 48f : 80f) : (fonts.Title, 42f, shape.Strip > 0 ? 66f : 102f);
             Add(title, x, top + pen.Foot(title, line), pen.Fit(title, words.Title, room));
-            if (!narrow || tall >= 140)
+            if (!narrow || tall >= top + 56)
             {
                 var note = narrow ? fonts.NoteStrong : fonts.Strong;
                 Add(note, x, top + line + (narrow ? 1 : 5) + pen.Foot(note, narrow ? 18.9f : 21), Pick(note, room * (narrow ? 0.6f : 0.75f)));
@@ -349,14 +379,14 @@ internal sealed partial class MainWindow
         }
         else if (shape.Width == WindowWidth.Smallest)
         {
-            var foot = 79 + pen.Foot(fonts.Hero, 31.4f);
+            var foot = 45 + pen.Foot(fonts.Hero, 31.4f);
             var after = Add(fonts.Hero, x, foot, words.Title);
             Add(fonts.Strong, after + 9, foot, pen.Fit(fonts.Strong, words.Short, width - x - after - 9));
         }
         else
         {
             // The time left in the largest numbers, and what it's until on two lines beside or under it.
-            var top = narrow ? 81f : float.Lerp(100, 118, Math.Clamp((tall - 246) / 54, 0, 1));
+            var top = narrow ? 50f : float.Lerp(64, 82, Math.Clamp((tall - 206) / 54, 0, 1));
             var foot = top + pen.Foot(fonts.Display, 54.9f) - (narrow ? 0 : Hanging(words.Title, 54.9f));
             var lines = words.Line.Split(", ", 2);
             var beside = narrow ? 11 + lines.Max(l => pen.Width(fonts.Stat, l)) : 0;
@@ -382,13 +412,12 @@ internal sealed partial class MainWindow
     {
         var narrow = shape.Width != WindowWidth.Wide;
         var roomy = shape.Roomy;
-        var sun = header.Backdrop == Backdrop.Lottery ? tall - (header.Kind == HeaderKind.Countdown && roomy && shape.Width != WindowWidth.Smallest ? 12 : roomy ? 9 : 11) : 0;
         if (Theme.Display == DisplayOption.Minimal)
         {
             land.Band();
             if (header.Backdrop == Backdrop.Lottery)
             {
-                land.SunLine(tall - 9, state.Progress, SunPath.Marks(state.PhaseEndsAt - state.PhaseStartedAt), Theme.Text, night);
+                land.SunLine(tall - 9, state.Progress, SunPath.Marks(state.PhaseEndsAt - state.PhaseStartedAt), Theme.Text, night, 32, width - 32);
             }
 
             return;
@@ -455,10 +484,10 @@ internal sealed partial class MainWindow
         }
         else if (roomy && hunting)
         {
-            low = -14;
+            low = -4;
             if (shape.Width == WindowWidth.Smallest)
             {
-                horizon = tall - 19;
+                horizon = tall - 12;
             }
             else
             {
@@ -467,7 +496,7 @@ internal sealed partial class MainWindow
                 var most = narrow ? 0.4f : 0.5f;
                 var named = header.Kind == HeaderKind.Countdown && header.Isles is { Count: > 0 };
                 var each = named ? header.Isles! : [.. districts.Select(d => new HuntIsle { District = d })];
-                scale = MathF.Min(most, share / each.Count / 405) * MathF.Min(1, tall / (narrow ? 246 : 300));
+                scale = MathF.Min(most, share / each.Count / 405) * MathF.Min(1, tall / (narrow ? 206 : 260));
 
                 // In a low header they reach up to the words. There they stand to the right of them, as many as there's
                 // room for, and whoever has won keeps theirs.
@@ -495,22 +524,39 @@ internal sealed partial class MainWindow
                 tagged = narrow || !named ? [] : each;
             }
         }
+        else if (narrow && header.Kind == HeaderKind.PagesAndLine && roomy)
+        {
+            // Beside the number there's room for one.
+            low = -2;
+            islands = [(districts[^1], width - 70)];
+        }
         else if (narrow)
         {
-            horizon = tall - (header.Backdrop != Backdrop.Lottery ? 26 : roomy ? 22 : 14);
+            horizon = tall - (header.Backdrop != Backdrop.Lottery ? 26 : 12);
         }
-        else if (roomy && header.Kind is HeaderKind.PagesAndTitle or HeaderKind.Title)
+        else if (header.Kind == HeaderKind.PagesAndLine && roomy)
+        {
+            (scale, low) = (0.33f, -2);
+            var gap = 128 * MathF.Min(1, width / 1100);
+            islands = [.. districts.Select((d, i) => (d, width - 86 - ((districts.Count - 1 - i) * gap)))];
+        }
+        else if (!roomy && shape.Strip > 0)
+        {
+            // Low enough to stand under the window's buttons.
+            (scale, low) = (0.21f, 0);
+            islands = [.. districts.Select((d, i) => (d, width - 64 - ((districts.Count - 1 - i) * 92f)))];
+        }
+        else if (roomy && header.Kind is HeaderKind.PagesAndTitle or HeaderKind.Behind or HeaderKind.Title)
         {
             (scale, low) = (0.47f * MathF.Min(1, tall / 212), -6);
             islands = [.. districts.Select((d, i) => (d, width - 132 - ((districts.Count - 1 - i) * 234)))];
         }
         else
         {
-            var (gap, edge) = roomy ? (128 * MathF.Min(1, width / 1100), 40f) : (118f, 70f - 59);
-            islands = [.. districts.Select((d, i) => (d, width - edge - ((districts.Count - 0.5f - i) * gap)))];
+            islands = [.. districts.Select((d, i) => (d, width - 70 - ((districts.Count - 1 - i) * 118f)))];
         }
 
-        if (!narrow)
+        if (!narrow || header.Kind == HeaderKind.PagesAndLine)
         {
             islands.RemoveAll(i => !hunting || !roomy ? i.Middle - (205 * scale) < end + 12 : false);
         }
@@ -518,17 +564,15 @@ internal sealed partial class MainWindow
         land.Isles(header.Backdrop == Backdrop.Dawn ? "dawn" : "day", night, scale, low, horizon, islands, arc: arc);
         for (var i = 0; i < tagged.Count; i++)
         {
-            land.Tag(islands[i], scale, low, tagged[i].Name, tagged[i].Fill, tagged[i].Ink, tagged[i].Done);
-        }
-
-        if (header.Backdrop == Backdrop.Lottery && arc is null)
-        {
-            land.SunLine(sun, state.Progress, SunPath.Marks(state.PhaseEndsAt - state.PhaseStartedAt), InkOf(header, night), night);
+            if (tagged[i].Name.Length > 0)
+            {
+                land.Tag(islands[i], scale, low, tagged[i].Name, tagged[i].Fill, tagged[i].Ink, tagged[i].Done);
+            }
         }
     }
 
     // From this height on, there's room for the largest numbers over the islands.
-    private const float BannerFrom = 436;
+    private const float BannerFrom = 396;
 
     /// <summary>
     /// Where the large picture's parts are, in a header of a height: the islands' size and how far they reach below its
@@ -536,8 +580,8 @@ internal sealed partial class MainWindow
     /// </summary>
     private static (float Size, float Low, float Tags, float ArcTop, float ArcFoot) IslesIn(float tall)
     {
-        const float full = 446;
-        return (0.87f, 8, tall - 159.5f, 110 - ((full - tall) * 0.27f), tall - 140);
+        const float full = 406;
+        return (0.87f, 8, tall - 159.5f, 76 - ((full - tall) * 0.27f), tall - 140);
     }
 
     /// <summary>The three places, each with its note, and the window's buttons. Returns the button that was clicked.</summary>
@@ -545,6 +589,7 @@ internal sealed partial class MainWindow
     {
         var narrow = shape.Width != WindowWidth.Wide;
         var (left, top) = narrow ? (18f, 11f) : (32f, 15f);
+        noteInStrip = shape.Strip > 0;
         var (start, pressed) = DrawWindowButtons(pen, narrow, width, top, ink, night, flat);
         var room = start - 10 - left;
         var from = narrow ? 2 : 0;
@@ -586,7 +631,7 @@ internal sealed partial class MainWindow
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 if (placeNotes[i] is { } about)
                 {
-                    Widgets.HeaderTooltip(about.Tip, pen.At(x, 0).X, pen.At(0, PagesTop(shape) + 26).Y);
+                    Widgets.HeaderTooltip(about.Tip, pen.At(x, 0).X, pen.At(0, shape.Strip > 0 ? top + 40 : PagesTop(shape) + 26).Y);
                 }
             }
 
@@ -612,8 +657,8 @@ internal sealed partial class MainWindow
     private static (WindowHeader.ButtonShape Shape, float Margin) WindowButtons(bool narrow) => narrow ? (WindowHeader.SmallShape, 10) : (new(30, 30, 5), 22);
 
     /// <summary>
-    /// The picture's choices, Settings, Minimise and Close, together at the right. Returns where they start and the one that
-    /// was clicked.
+    /// The picture's choices, Settings, the mini window, Minimise and Close, together at the right. Returns where they start
+    /// and the one that was clicked.
     /// </summary>
     private (float Start, WindowHeader.Click? Clicked) DrawWindowButtons(Lettering pen, bool narrow, float width, float top, Vector4 ink, float night, bool flat)
     {
@@ -621,13 +666,15 @@ internal sealed partial class MainWindow
         [
             new("picture", FontAwesomeIcon.Image, page == MainTab.Decorate && homePage.Home is not null ? "This home's picture, light and name" : "How much picture to show", narrow ? 13 : 15),
             new("settings", FontAwesomeIcon.Cog, "Settings", narrow ? 14 : 15),
+            new("mini", FontAwesomeIcon.CompressAlt, "Mini window, for while you play", narrow ? 12 : 13),
         ];
         if (CanFold)
         {
             buttons.Add(MinimiseButton);
         }
 
-        buttons.Add(WindowHeader.Close with { Size = narrow ? 15 : 16 });
+        // Once it's on, the mini window comes back whenever this one closes.
+        buttons.Add(WindowHeader.Close with { Size = narrow ? 15 : 16, Tip = plugin.MiniOn ? "Close, back to the mini window" : WindowHeader.Close.Tip });
         var (shape, margin) = WindowButtons(narrow);
         var edge = width - margin;
         var start = edge - shape.WidthOf(buttons.Count);
@@ -645,6 +692,9 @@ internal sealed partial class MainWindow
             case "settings":
                 plugin.ToggleConfigUi(settingsOnTop);
                 break;
+            case "mini":
+                plugin.ShowMini(clicked?.Middle);
+                break;
             case "close":
                 IsOpen = false;
                 break;
@@ -654,17 +704,104 @@ internal sealed partial class MainWindow
         return (start, clicked);
     }
 
-    /// <summary>The open place's pages. Only House Hunt has them: a home's page has the list, and Shopping is a single page.</summary>
-    private void DrawPages(Lettering pen, PageHeader header, HeaderShape shape, Vector4 ink, Vector4 quiet)
+    /// <summary>
+    /// The strip under the picture: the place's pages, and at its other end the days of the lottery's period with what they
+    /// count to, or what the player has to do by then. A page that says the time left in its largest words doesn't need it
+    /// twice, and the one with the sun's path has the days up there.
+    /// </summary>
+    private void DrawStrip(Lettering pen, Landscape land, PageHeader header, HeaderShape shape, LotteryState state, float width, float tall, float night)
     {
-        if (header.Kind is HeaderKind.Title or HeaderKind.Home or HeaderKind.Homes)
+        var scale = ImGuiHelpers.GlobalScale;
+        var draw = ImGui.GetWindowDrawList();
+        var wide = shape.Width == WindowWidth.Wide;
+        var top = tall - shape.Strip;
+        var middle = top + (shape.Strip / 2);
+        draw.AddRectFilled(pen.At(0, top), pen.At(width, tall), ImGui.GetColorU32(Theme.Surface));
+        draw.AddRectFilled(pen.At(0, tall) - new Vector2(0, Math.Max(1, scale)), pen.At(width, tall), ImGui.GetColorU32(Theme.Border));
+
+        var x = wide ? 32f : 18f;
+        foreach (var (at, name, count) in PagesShown())
+        {
+            // Past lotteries and All dates open from This cycle, which goes back there.
+            var open = at == (Places.Behind(page) ?? page);
+            var font = open ? plugin.Fonts.Strong : plugin.Fonts.Body;
+            var room = PageWidth(pen, font, name, count);
+            ImGui.SetCursorScreenPos(pen.At(x - (PagesGap(shape) / 2), top));
+            var clicked = ImGui.InvisibleButton($"##tabs-tab-{at}", new Vector2(room + PagesGap(shape), shape.Strip) * scale);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"tabs.{name}", ref clicked, open);
+#endif
+            if (clicked && at != page)
+            {
+                OpenPage(at);
+            }
+
+            var hovered = ImGui.IsItemHovered();
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            var colour = open || hovered ? Theme.Text : Theme.Muted;
+            var after = pen.Write(font, x, middle - 10.5f, 20.3f, colour, name);
+            if (count is not null)
+            {
+                pen.Badge(after + BadgeGap, middle + 0.5f, count, colour);
+            }
+
+            if (open || hovered)
+            {
+                draw.AddRectFilled(pen.At(x, tall - (open ? 3 : 1)), pen.At(x + room, tall), ImGui.GetColorU32(Theme.Text));
+            }
+
+            x += room + PagesGap(shape);
+        }
+
+        if (header.Kind == HeaderKind.Islands)
         {
             return;
         }
 
-        if (header.Kind == HeaderKind.Plot)
+        var end = width - (wide ? 32 : 18);
+        var counted = header.Kind is HeaderKind.Countdown or HeaderKind.LowCountdown || page is MainTab.Lottery or MainTab.Schedule;
+        var (from, to) = HeaderWords.Ends(state, waitingForResults, !counted);
+        if (!counted && placeNotes[(int)MainPlace.HouseHunt] is { Tone: NoteTone.Soon or NoteTone.LastDay } due)
         {
-            DrawBackToPlots(pen, shape, ink);
+            end -= NoteWidth(pen, due.Text, due.Tone);
+            DrawNote(pen, end, middle, due.Text, due.Tone, Theme.Text);
+        }
+        else
+        {
+            end = pen.Right(plugin.Fonts.NoteStrong, end, middle - 9.5f, 18.9f, counted ? Theme.Muted : Theme.Text, to);
+        }
+
+        // The line itself, and the name of where it starts, for as long as there's room.
+        var free = end - 14 - x;
+        var named = pen.Width(plugin.Fonts.Note, from) + 14;
+        var line = Math.Min(300, free >= named + 160 ? free - named : free);
+        if (line < (counted ? 80 : 160))
+        {
+            return;
+        }
+
+        land.SunLine(middle, state.Progress, SunPath.Marks(state.PhaseEndsAt - state.PhaseStartedAt), Theme.Text, night, end - 14 - line, end - 14);
+        if (free >= line + named)
+        {
+            pen.Right(plugin.Fonts.Note, end - 28 - line, middle - 9.5f, 18.9f, Theme.Muted, from);
+        }
+    }
+
+    /// <summary>The way back, or in Minimal the open place's pages. Only House Hunt has them: a home's page has the list, and Shopping is a single page.</summary>
+    private void DrawPages(Lettering pen, PageHeader header, HeaderShape shape, Vector4 ink, Vector4 quiet)
+    {
+        if (WayBack is { } back)
+        {
+            DrawWayBack(pen, shape, ink, back);
+            return;
+        }
+
+        if (header.Kind is HeaderKind.Title or HeaderKind.Home or HeaderKind.Homes)
+        {
             return;
         }
 
@@ -713,9 +850,9 @@ internal sealed partial class MainWindow
     private float PagesEnd(Lettering pen, PageHeader header, HeaderShape shape)
     {
         var x = shape.Width == WindowWidth.Wide ? 32f : 18f;
-        if (header.Kind == HeaderKind.Plot)
+        if (WayBack is { } back)
         {
-            return x + BackArrow + pen.Width(plugin.Fonts.Strong, BackToPlots);
+            return x + BackArrow + pen.Width(plugin.Fonts.Strong, Widgets.Fit(back.Words, 220 * ImGuiHelpers.GlobalScale));
         }
 
         foreach (var (at, name, count) in PagesShown())
@@ -740,22 +877,47 @@ internal sealed partial class MainWindow
         : plugin.Store.Data.PlotFilter.Cycle == PlotCycle.This && PlotFilterText.Chips(plugin.Store.Data.PlotFilter, plotSearchText).Count == 0 ? AllPlotsWords
         : "All plots";
 
-    /// <summary>The way back from a plot's own page to the list, where the pages are on the others.</summary>
-    private void DrawBackToPlots(Lettering pen, HeaderShape shape, Vector4 ink)
+    /// <summary>
+    /// Gets where the page goes back to, for the ones that stand behind another: a plot's own page behind the list of plots,
+    /// Browse furnishings behind the project it adds to, and the Address Book and Everything you own behind the page they
+    /// were opened from.
+    /// </summary>
+    private (string Words, string Mark, Action Go)? WayBack => page switch
+    {
+        MainTab.Plots when PlotOnItsOwn is not null => (BackToPlots, "plots.back", () => openPlot = null),
+        MainTab.Browse when BrowseProject() is { } into => (into.Name, "browse.back", () => OpenProjectPage(into.Id)),
+        _ when Places.OpensBehind(page) => BackToBefore(Places.Before(page, plugin.Configuration.RecentPages)),
+        _ => null,
+    };
+
+    private (string Words, string Mark, Action Go) BackToBefore(MainTab before) => (
+        before switch
+        {
+            MainTab.Overview => Places.Name(MainPlace.HouseHunt),
+            MainTab.Decorate when homePage.Home is { } home => HomeText.Name(home),
+            MainTab.Decorate when homePage.Project is { } project => project.Name,
+            MainTab.Decorate => Places.Name(MainPlace.Homes),
+            _ => Places.Name(before),
+        },
+        "header.back",
+        () => OpenPage(before));
+
+    /// <summary>The way back, where the pages are on the others.</summary>
+    private void DrawWayBack(Lettering pen, HeaderShape shape, Vector4 ink, (string Words, string Mark, Action Go) to)
     {
         var font = plugin.Fonts.Strong;
         var top = PagesTop(shape);
         var x = shape.Width == WindowWidth.Wide ? 32f : 18f;
-        var words = BackToPlots;
+        var words = pen.Fit(font, to.Words, 220);
         var width = BackArrow + pen.Width(font, words);
         ImGui.SetCursorScreenPos(pen.At(x - 4, top - 4));
-        var back = ImGui.InvisibleButton("##plot-back", new Vector2(width + 8, 29) * ImGuiHelpers.GlobalScale);
+        var back = ImGui.InvisibleButton("##way-back", new Vector2(width + 8, 29) * ImGuiHelpers.GlobalScale);
 #if TEST_COMMANDS
-        Qa.TestHook.Press("plots.back", ref back);
+        Qa.TestHook.Press(to.Mark, ref back);
 #endif
         if (back)
         {
-            openPlot = null;
+            to.Go();
         }
 
         pen.Icon(FontAwesomeIcon.ArrowLeft, x + 6, top + 10.6f, 12, ink);
@@ -771,8 +933,8 @@ internal sealed partial class MainWindow
     private HeaderWords PlotWords(PlotSpot plot)
     {
         var (size, price, live) = PlotAt(plot);
-        var what = price > 0 ? $"{size}, {Gil.Short(price)}{Lettering.Coin}" : $"{size}";
-        return new HeaderWords(AddressOf(plot, shortForm: false), live is null ? what : $"{what}, {WhoFor(live)}", what);
+        var what = price > 0 ? $"{size}, {Gil.Short(price)}" : $"{size}";
+        return new HeaderWords(AddressOf(plot, shortForm: false), live is null ? what : what + Buyers.MarkOf(live), what);
     }
 
     // "Goblet, W9 P12" for an address written in full.

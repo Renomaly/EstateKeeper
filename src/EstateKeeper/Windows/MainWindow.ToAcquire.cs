@@ -51,13 +51,17 @@ internal sealed partial class MainWindow
         /// <summary>Gets whether the row is low enough for the small letters.</summary>
         public bool Dense => !Narrow && Height < 30;
 
+        /// <summary>Gets whether it's one of a few rows that have more room.</summary>
+        public bool Tall => !Narrow && Height >= TallRow;
+
         /// <summary>Gets whether the switch in it is the smaller one.</summary>
         public bool SmallSwitch => Narrow || Height < 40;
 
         /// <summary>Gets the shape for the room there is and the player's display option.</summary>
         /// <param name="width">The row's width.</param>
         /// <param name="narrow">Whether the window is a small one.</param>
-        public static FurnishingShape For(float width, bool narrow)
+        /// <param name="tall">Whether there are so few rows that each has more room (HasTallRows).</param>
+        public static FurnishingShape For(float width, bool narrow, bool tall)
         {
             if (narrow)
             {
@@ -66,7 +70,13 @@ internal sealed partial class MainWindow
             }
 
             const float WayWide = 116, AmountWide = 56;
-            var (tall, picture, at) = Theme.Display switch { DisplayOption.Immersive => (42f, 34f, 26f), DisplayOption.Compact => (36f, 28f, 24f), _ => (28f, 22f, 24f) };
+            var (height, picture, at) = Theme.Display switch
+            {
+                _ when tall => (TallRow, TallPicture, 26f),
+                DisplayOption.Immersive => (42f, 34f, 26f),
+                DisplayOption.Compact => (36f, 28f, 24f),
+                _ => (28f, 22f, 24f),
+            };
             var name = at + picture + Gap;
 
             // What one costs gives way before the names do.
@@ -74,7 +84,7 @@ internal sealed partial class MainWindow
             var way = each - AmountWide - Gap - WayWide;
             var priced = way - EachWide - Gap - Gap - name >= 200;
             way -= priced ? EachWide + Gap : 0;
-            return new FurnishingShape(false, width, tall, picture, at, name, way - Gap, way, way + WayWide + Gap + AmountWide, priced ? each : null);
+            return new FurnishingShape(false, width, height, picture, at, name, way - Gap, way, way + WayWide + Gap + AmountWide, priced ? each : null);
         }
     }
 
@@ -100,17 +110,21 @@ internal sealed partial class MainWindow
         sort = Array.Exists(FurnishingSorts, s => s.Sort == sort) ? sort : FurnishingSort.Total;
         var down = FurnishingRows.StartsDown(sort) != furnishingTurned;
         List<FurnishingRow> shown = [.. InOrder(rows, (project?.Id ?? UnsortedProject, sort, down)).Shown(furnishingFilter with { Search = furnishingSearch })];
-        var shape = FurnishingShape.For(ImGui.GetContentRegionAvail().X / scale, SmallPage);
+        var crafts = CraftsOf(project, items);
+        var width = ImGui.GetContentRegionAvail().X / scale;
         if (rows.Count > 0)
         {
-            DrawFurnishingBar(rows, sort, down, shape);
-            if (shown.Count > 0 && !shape.Narrow)
-            {
-                DrawFurnishingHeadings(sort, down, shape);
-            }
+            DrawFurnishingBar(rows, sort, down, width);
         }
 
-        var crafts = CraftsOf(project, items);
+        // Under the rows stands the way to the materials, when there's something to craft.
+        const float Headings = 26, Under = 48;
+        var shape = FurnishingShape.For(width, SmallPage, HasTallRows(rows.Count, RoomBelow() - Headings - (crafts.Final.Count > 0 ? Under : 10) - PageFootHeight));
+        if (shown.Count > 0 && !shape.Narrow)
+        {
+            DrawFurnishingHeadings(sort, down, shape);
+        }
+
         var foot = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (rows.Count > 0 ? PageFootHeight * scale : 0);
         DrawScroll("##decor-rows", foot, () =>
         {
@@ -184,7 +198,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The search, the ways to get the pieces with how many each has, and the choices of kind and floor.</summary>
-    private void DrawFurnishingBar(List<FurnishingRow> rows, FurnishingSort sort, bool down, in FurnishingShape shape)
+    private void DrawFurnishingBar(List<FurnishingRow> rows, FurnishingSort sort, bool down, float wide)
     {
         // With one way for all of them there's nothing to choose. The counts follow the search and the other choices.
         var ways = FurnishingWays.Where(w => w.Way is null || rows.Exists(r => r.Fits(new(Way: w.Way)))).ToList();
@@ -214,8 +228,8 @@ internal sealed partial class MainWindow
 
         DrawListBar(
             "decor",
-            shape.Width,
-            shape.Narrow,
+            wide,
+            SmallPage,
             224,
             width => DrawFindField("decor", "Search furnishings", ref furnishingSearch, width),
             tabs,
@@ -263,10 +277,24 @@ internal sealed partial class MainWindow
         var tall = shape.Height;
         var (name, body, strong) = shape.Dense ? (fonts.NoteStrong, fonts.Note, fonts.NoteStrong) : (open ? fonts.Strong : fonts.Medium, fonts.Body, fonts.Strong);
         pen.Icon(open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight, 5, tall / 2, shape.Dense ? 9 : 11, open || hovered ? Theme.Text : Theme.Middle);
-        var end = pen.Write(name, shape.Name, 0, tall, Theme.Text, pen.Fit(name, row.Item.Name, shape.NameEnd - shape.Name));
 
-        // The most telling note there's room for.
-        if (NoteFor(row, pen, shape.NameEnd - end - 10) is { } note)
+        // The most telling note there's room for stands after the name, or under it where the row has two lines.
+        const float First = 21, Second = 18.9f;
+        var room = shape.NameEnd - shape.Name;
+        var (top, line) = shape.Tall ? ((tall - First - Second) / 2, First) : (0f, tall);
+        var end = pen.Write(name, shape.Name, top, line, Theme.Text, pen.Fit(name, row.Item.Name, room));
+        if (shape.Tall)
+        {
+            var under = NoteFor(row, pen, room) ?? new RowNote(pen.Fit(fonts.Note, AboutKind(row), room));
+            var to = pen.Write(fonts.Note, shape.Name, top + First, Second, under.Good ? Theme.Good : Theme.Muted, under.Words);
+            if (tips && under.Tip is not null && OnRow(pen.At(shape.Name, top + First), pen.At(to, tall)))
+            {
+                Widgets.Tooltip(under.Tip);
+            }
+
+            end = Math.Max(end, to);
+        }
+        else if (NoteFor(row, pen, room - (end - shape.Name) - 10) is { } note)
         {
             var to = pen.Stand(fonts.Note, end + 10, pen.Foot(name, tall), note.Good ? Theme.Good : Theme.Muted, note.Words);
             if (tips && note.Tip is not null)
@@ -511,8 +539,11 @@ internal sealed partial class MainWindow
     /// </summary>
     private void DrawFurnishingFoot(DecorProject? project, List<FurnishingRow> rows, List<FurnishingRow> shown, int toShop, CraftPlan crafts)
     {
-        var (bought, crafted) = (shown.Pieces(GetBy.Buy), shown.Pieces(GetBy.Craft));
-        var other = shown.Pieces() - bought - crafted;
+        // A row can have pieces to buy and others for tokens: each tab counts its own.
+        var way = furnishingFilter.Way;
+        var pieces = shown.Pieces(way);
+        int Got(GetBy by) => way is null || way == by ? shown.Pieces(by) : 0;
+        var (bought, crafted, other) = (Got(GetBy.Buy), Got(GetBy.Craft), Got(GetBy.Exchange));
         List<(string Words, string Amount)> parts = [];
         if (bought > 0)
         {
@@ -537,9 +568,9 @@ internal sealed partial class MainWindow
             : oldest is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromDays(1) ? "prices over a day old"
             : null;
         var some = shown.Count > 0 && shown.Count < rows.Count;
-        var label = string.Join(", ", new[] { some ? $"Estimated total of these {Figure(shown.Pieces())}" : "Estimated total", state }.OfType<string>());
+        var label = string.Join(", ", new[] { some ? $"Total of these {Figure(pieces)}" : $"Total remaining, {Figure(pieces)} piece{(pieces == 1 ? string.Empty : "s")}", state }.OfType<string>());
         var total = new PageTotal(
-            Figure(shown.Gil()) + Lettering.Coin,
+            Figure(shown.Gil(way)) + Lettering.Coin,
             parts.ElementAtOrDefault(0) is { Words: not null } first ? first : (string.Empty, string.Empty),
             parts.ElementAtOrDefault(1) is { Words: not null } second ? second : (string.Empty, string.Empty),
             label,
@@ -547,8 +578,8 @@ internal sealed partial class MainWindow
         var shop = new WindowFrame.Button(
             "shop",
             toShop > 0 ? $"Shop for {Figure(toShop)}" : "Shop",
-            () => OpenShoppingSource(ShoppingSource.Of(project), 0),
-            toShop > 0 ? "Opens this project in Shopping: prices across your region, a trip plan and its route." : "There's nothing here to buy for gil.",
+            () => OpenShoppingSource(ShoppingSource.Of(project), 1),
+            toShop > 0 ? "Opens the trip plan for this project in Shopping: where to go, what to buy there and what it costs." : "There's nothing here to buy for gil.",
             FontAwesomeIcon.ShoppingCart,
             Main: true,
             On: toShop > 0);

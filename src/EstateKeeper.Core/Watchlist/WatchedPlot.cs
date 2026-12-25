@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Core.Watchlist;
 
@@ -197,6 +198,15 @@ public sealed class WatchedPlot
         PlotWant.Favourite => "Favourite",
         PlotWant.Backup => "Backup",
         _ => "Would like",
+    };
+
+    /// <summary>Gets a rating as every window says it, or null for a plot like the others. A property would be saved with the plot.</summary>
+    /// <param name="want">How much the player wants it.</param>
+    public static StatusText? RatingOf(PlotWant want) => want switch
+    {
+        PlotWant.Favourite => new(NameOf(want), Tone.Plain, "A favourite on your watchlist."),
+        PlotWant.Backup => new(NameOf(want), Tone.Plain, "Only worth it when the chance is clearly better."),
+        _ => null,
     };
 
     /// <summary>Gets a short label such as "Mist, Ward 12, Plot 19".</summary>

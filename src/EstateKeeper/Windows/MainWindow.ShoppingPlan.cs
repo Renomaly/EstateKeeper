@@ -158,7 +158,7 @@ internal sealed partial class MainWindow
         if (result.LeftOut > 0)
         {
             var without = $"leaves out {result.LeftOut}";
-            var caution = chosen ? Theme.OnAccent : Theme.Caution;
+            var caution = chosen ? Theme.OnAccent : Theme.Attention;
             var both = pen.Width(fonts.Note, $"{worlds}, ") + pen.Width(fonts.NoteStrong, without) <= room;
             pen.Write(fonts.NoteStrong, both ? pen.Write(fonts.Note, left, y, Note, quiet, $"{worlds}, ") : left, y, Note, caution, pen.Fit(fonts.NoteStrong, without, room));
         }
@@ -236,6 +236,11 @@ internal sealed partial class MainWindow
             lines.Add($"{Figure(saved)} gil less than on {view.Home}{some}.");
         }
 
+        if (result?.Plan.Worlds > 0 && Theme.Display != DisplayOption.Minimal)
+        {
+            lines.Add("A dot is a world to visit, and a ship is a data centre transfer.");
+        }
+
         return string.Join('\n', lines);
     }
 
@@ -251,14 +256,14 @@ internal sealed partial class MainWindow
                 plugin.Planner.ContinuationFor(view) is { } continuing
                     ? $"Continues the run that was interrupted {ShoppingWindow.When(continuing.Ended, capital: false)}: only what it didn't buy."
                     : "Only the pieces the last run missed.",
-                Theme.Caution,
+                Theme.Muted,
                 "Plan the whole list instead",
                 plugin.Planner.ClearRetry);
         }
 
         if (plugin.Prices is { IsFetching: false, Status: { } prices } && view.PricesFrom is null)
         {
-            DrawNotice(prices, Theme.Caution);
+            DrawNotice(prices, Theme.Attention);
         }
 
         // How the last run ended shows only under the lists it served (PR 31 live check, 2026-12-18).
@@ -273,7 +278,7 @@ internal sealed partial class MainWindow
         {
             using var id = ImRaii.PushId(world);
             var again = Math.Max(1, (int)Math.Ceiling((CongestedWorlds.Hold - (now - at)).TotalMinutes));
-            DrawNotice($"{world} was congested, so trips skip it for another {again} minute{(again == 1 ? string.Empty : "s")}.", Theme.Caution, "Try it now", () => plugin.Planner.TryAgain(world), !run.Running);
+            DrawNotice($"{world} was congested, so trips skip it for another {again} minute{(again == 1 ? string.Empty : "s")}.", Theme.Muted, "Try it now", () => plugin.Planner.TryAgain(world), !run.Running);
         }
 
         if (!run.Running && !Features.AutomaticShopping)
@@ -353,7 +358,7 @@ internal sealed partial class MainWindow
             : run.Running ? (made, "A run is under way.")
             : both ? ($"{made} Nothing", "is bought until you start the run.")
             : ($"{made} Nothing is", "bought until you start the run.");
-        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: trip is null ? null : AboutTotal(trip));
+        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: trip is null ? null : AboutTotal(trip), Labels: trip is null ? null : [$"This trip, {Figure(view.Pieces)} piece{(view.Pieces == 1 ? string.Empty : "s")}", "This trip"]);
         if (run.Running)
         {
             DrawPageFoot("shopping", comes,

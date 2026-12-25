@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
         var end = pen.Write(fonts.Heading, x, y + 1, Tall - 1, Theme.Pale, words) + 14;
         pen.Icon(showGil ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.ChevronDown, x + width - 5, middle, 10, hovered ? Theme.Text : Theme.Faint);
         var (drawn, waiting) = (saving.InDraw.Sum(e => e.Deposit), saving.ToCollect.Sum(e => e.Deposit));
-        var more = drawn > 0 ? $"and {Gil.Short(drawn)} in the lottery" : waiting > 0 ? $"and {Gil.Short(waiting)} to collect" : string.Empty;
+        var more = drawn > 0 ? $"and {Gil.Short(drawn)} in the lottery" : waiting > 0 ? $"and {Gil.Short(waiting)} of refunds to collect" : string.Empty;
         if (more.Length > 0 && x + width - 20 - pen.Width(fonts.Note, more) >= end)
         {
             pen.Right(fonts.Note, x + width - 20, y + 1, Tall - 1, Theme.Muted, more);
@@ -129,7 +129,7 @@ internal sealed partial class MainWindow
         if (saving.ToCollect.Count > 0)
         {
             var until = GoalWords.ToCollect(saving.ToCollect, characters, e => plugin.Store.Entries.CycleOf(e).EndsAt + EntryLedger.RefundWindow, TimeZoneInfo.Local);
-            if (row.Draw("to-collect", y, "To collect", until, Gil.Short(saving.ToCollect.Sum(e => e.Deposit)), null, "Open This cycle"))
+            if (row.Draw("to-collect", y, "Refunds to collect", until, Gil.Short(saving.ToCollect.Sum(e => e.Deposit)), null, "Open This cycle"))
             {
                 Navigate(NavTarget.Open(MainTab.Overview));
             }

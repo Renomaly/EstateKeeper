@@ -277,7 +277,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 #endif
         var hovered = ImGui.IsItemHovered();
         var icon = FontAwesomeIcon.Bookmark.ToIconString();
-        var colour = saved is not null ? Theme.Accent : hovered ? Theme.Text : Theme.Faint;
+        var colour = saved is not null || hovered ? Theme.Text : Theme.Faint;
         var iconSize = size * 0.78f;
         var font = UiBuilder.IconFont;
         var draw = ImGui.GetWindowDrawList();
@@ -571,7 +571,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
         if (entry is not { Outcome: Core.Entries.EntryOutcome.Lost or Core.Entries.EntryOutcome.Entered })
         {
-            Plugin.Log.Information("A lottery deposit came back, but EstateKeeper couldn't tell which entry; mark it refunded on This cycle or under Past lotteries.");
+            Plugin.Log.Information("A lottery deposit came back, but EstateKeeper couldn't tell which entry; mark it collected on This cycle or under Past lotteries.");
             return;
         }
 
@@ -585,7 +585,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         plugin.Store.Save();
         lastLoss = null;
         lastRefund = (entry.Id, now);
-        plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, FontAwesomeIcon.CheckCircle, "Lottery", "Deposit refunded",
+        plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, FontAwesomeIcon.CheckCircle, "Lottery", "Deposit collected",
             $"Your deposit for Ward {entry.Ward}, Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview)));
     }
 
@@ -778,7 +778,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             isWin ? Windows.AlertTone.Opportunity : Windows.AlertTone.Info,
             isWin ? FontAwesomeIcon.Trophy : FontAwesomeIcon.Ticket,
             "Lottery",
-            isWin ? "You won the lottery!" : "Not this time",
+            isWin ? "You won the lottery!" : "You didn't win this time",
             isWin
                 ? ClaimText(entry, claimBy)
                 : $"Ward {entry.Ward}, Plot {entry.Plot}: the winning number was {winning}.{yours} Your deposit can be collected at the placard.",

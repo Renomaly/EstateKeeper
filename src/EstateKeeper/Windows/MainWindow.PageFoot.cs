@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Shopping;
 
 namespace EstateKeeper.Windows;
@@ -34,7 +35,9 @@ internal sealed partial class MainWindow
     /// <param name="Label">What the amount is, when that needs more words than "Estimated total".</param>
     /// <param name="Tip">What it says when it's pointed at.</param>
     /// <param name="Brief">Fewer words for both lines, for where the others don't fit.</param>
-    private readonly record struct PageTotal(string Amount, (string Words, string Amount) First, (string Words, string Amount) Second, string? Label = null, string? Tip = null, (string First, string Second)? Brief = null)
+    /// <param name="Beside">A second amount, smaller and quieter, and what it is: the first of these words that fit.</param>
+    /// <param name="Labels">What the amount is instead of <paramref name="Label"/>: the first of these words that fit.</param>
+    private readonly record struct PageTotal(string Amount, (string Words, string Amount) First, (string Words, string Amount) Second, string? Label = null, string? Tip = null, (string First, string Second)? Brief = null, (string[] Labels, string Amount)? Beside = null, string[]? Labels = null)
     {
         /// <summary>Gets the words on one line. Words with amounts of their own are parts of the total, and those stay out of it.</summary>
         public string Line => First.Amount.Length > 0 && Second.Words.Length > 0 ? $"{First.Words}, {Second.Words}" : $"{First.Words} {Second.Words}".Trim();
@@ -82,6 +85,11 @@ internal sealed partial class MainWindow
         var over = big || (small && tall > 50);
         var room = width - gap - (buttons.Length > 0 ? WindowFrame.WidthOf(buttons[^1]) / scale : 0) - (over ? 0 : pen.Width(figure, total.Amount) + 12);
         var label = total.Label is { } longer && pen.Width(fonts.Note, longer) <= room ? longer : Short;
+        if (total.Labels is { } ways)
+        {
+            label = pen.Fit(fonts.Note, ways, total.Beside is null ? room : over ? (room - (small ? 34 : 60)) / 2 : (room - 200) / 2);
+        }
+
         float after;
         if (over)
         {
@@ -98,6 +106,30 @@ internal sealed partial class MainWindow
         if (total.Tip is { } tip && OnRow(pen.At(0, 4), pen.At(after, tall - 4)))
         {
             Widgets.Tooltip(tip);
+        }
+
+        // A second amount, smaller and quieter: what everything left would cost, beside what's selected.
+        if (total.Beside is { } rest)
+        {
+            var end = width - (buttons.Length > 0 ? WindowFrame.WidthOf(buttons[^1]) / scale : 0) - gap;
+            var side = after + (small ? 18 : gap);
+            var inner = small ? 16 : 20;
+            var font = big ? fonts.Stat : fonts.Strong;
+            var foot = over ? ((tall - 18.9f - line) / 2) + 18.9f - (big ? 0 : 1) + pen.Foot(figure, line) : pen.Foot(fonts.Note, tall) + 1;
+            var free = end - side - inner;
+            if (over)
+            {
+                draw.AddLine(pen.At(side, (tall - 37.8f) / 2), pen.At(side, (tall + 37.8f) / 2), ImGui.GetColorU32(Theme.Border), scale);
+                var words = pen.Fit(fonts.Note, rest.Labels, free);
+                after = Math.Max(
+                    pen.Write(fonts.Note, side + inner, (tall - 18.9f - line) / 2, 18.9f, Theme.Muted, words),
+                    pen.Stand(font, side + inner, foot, Theme.Muted, rest.Amount));
+            }
+            else if (rest.Labels.FirstOrDefault(w => pen.Width(fonts.Note, w) + 8 + pen.Width(font, rest.Amount) <= free) is { } words)
+            {
+                draw.AddLine(pen.At(side, (tall - 20) / 2), pen.At(side, (tall + 20) / 2), ImGui.GetColorU32(Theme.Border), scale);
+                after = pen.Stand(font, pen.Stand(fonts.Note, side + inner, foot - 1, Theme.Muted, words) + 8, foot, Theme.Muted, rest.Amount);
+            }
         }
 
         // The buttons, from the right.
@@ -140,17 +172,26 @@ internal sealed partial class MainWindow
             return;
         }
 
-        draw.AddLine(pen.At(x, (tall - 37.8f) / 2), pen.At(x, (tall + 37.8f) / 2), ImGui.GetColorU32(Theme.Border), scale);
         var (first, second) = (total.First, total.Second);
-        if (total.Brief is { } brief && Math.Max(pen.Width(fonts.Note, first.Words), pen.Width(fonts.Note, second.Words)) > room)
+        if (total.Brief is { } brief && (Cut(first.Words) || Cut(second.Words)))
         {
             (first.Words, second.Words) = brief;
         }
 
+        // Beside two amounts there may be room for no more than a few letters, which say nothing.
+        var crumbs = total.Beside is not null && room < 110 && (Cut(first.Words) || Cut(second.Words));
+        if (crumbs || first.Words.Length + second.Words.Length == 0)
+        {
+            return;
+        }
+
+        draw.AddLine(pen.At(x, (tall - 37.8f) / 2), pen.At(x, (tall + 37.8f) / 2), ImGui.GetColorU32(Theme.Border), scale);
         var column = Math.Max(pen.Width(fonts.Note, first.Words), pen.Width(fonts.Note, second.Words)) + 12;
         var amounts = column + Math.Max(pen.Width(fonts.Note, first.Amount), pen.Width(fonts.Note, second.Amount)) <= room;
         Say(first, second.Words.Length == 0 ? (tall - 18.9f) / 2 : (tall / 2) - 18.9f);
         Say(second, tall / 2);
+
+        bool Cut(string words) => pen.FitParts(fonts.Note, words, room).EndsWith('…');
 
         void Say((string Words, string Amount) part, float y)
         {
@@ -164,8 +205,8 @@ internal sealed partial class MainWindow
     {
         var run = plugin.Shopping;
         var gil = BuyRows.Total(buyRows);
-        var currencies = CurrencyTotals(sources.Where(s => !s.Source.FromDecorate).SelectMany(s => s.Items).Where(i => !LeftOutOf(DecorProjectOf(i), i.ItemId)));
-        var other = string.Join(" and ", currencies.Select(c => $"{Figure(c.Cost)} {c.Offer.Short}"));
+        var own = sources.Where(s => !s.Source.FromDecorate).SelectMany(s => s.Items).ToList();
+        var other = InCurrencies(own.Where(i => !LeftOutOf(DecorProjectOf(i), i.ItemId)));
         var total = gil > 0 || other.Length == 0 ? Figure(gil) + Lettering.Coin : other;
         var saved = BuyRows.Saved(buyRows);
         var slots = InventoryCapacity.SlotsNeeded(buyRows
@@ -173,25 +214,38 @@ internal sealed partial class MainWindow
             .Select(r => (r.Buys, plugin.Market.Find(r.ItemId)?.StackSize ?? 1, 0)));
         var needs = $"{Figure(slots)} bag slot{(slots == 1 ? string.Empty : "s")} needed";
 
-        // Pieces nobody has a price for aren't in the total, so it says so, in fewer words where there's little room.
-        var unpriced = buyRows.Where(r => !r.LeftOut).SelectMany(r => r.Lines)
-            .Sum(l => plugin.Plans.Line(l.Item).Unresolved is { Reason: not UnresolvedReason.Excluded } u ? u.Quantity : 0);
+        // Pieces nobody has a price for aren't in the total, so it says so. All of it in fewer words where there's little room.
+        var unpriced = buyRows.Sum(r => r.Unpriced);
         var without = unpriced > 0 ? $"without {Figure(unpriced)} piece{(unpriced == 1 ? " that has" : "s that have")} no price" : null;
+        var fewer = unpriced > 0 ? $"{Figure(unpriced)} without a price" : string.Empty;
+        var less = $"{Figure(saved)}{Lettering.Coin}";
         var both = gil > 0 && other.Length > 0;
-        var (first, second) = plugin.Prices.IsFetching ? ("Fetching prices", needs)
-            : both ? ($"and {other}", without ?? needs)
-            : saved > 0 && without is not null ? ($"{Figure(saved)}{Lettering.Coin} less than at home,", without)
-            : saved > 0 ? ($"{Figure(saved)}{Lettering.Coin}", $"less than at home, on {view.Home}")
-            : buyPieces > 0 ? ($"{Figure(buyPieces)} piece{(buyPieces == 1 ? string.Empty : "s")} to buy,", without ?? needs)
-            : (string.Empty, without ?? string.Empty);
-        (string, string)? brief = without is null || plugin.Prices.IsFetching ? null : (saved > 0 && !both ? $"{Figure(saved)}{Lettering.Coin} saved," : first, $"{Figure(unpriced)} without a price");
+        var (selected, remaining) = (BuyRows.Selected(buyRows), buyMissing.Buy);
+        ((string First, string Second) Words, (string, string)? Brief) more = plugin.Prices.IsFetching ? (("Fetching prices", needs), null)
+            : both ? (($"and {other}", without ?? needs), ($"and {other}", fewer))
+            : saved > 0 && without is not null ? (($"{less} less than at home,", without), ($"{less} saved,", fewer))
+            : saved > 0 ? ((less, $"less than at home, on {view.Home}"), (less, "saved"))
+            : selected > 0 ? ((without ?? needs, string.Empty), (fewer, string.Empty))
+            : ((string.Empty, string.Empty), null);
         var tip = $"The cheapest price for each item, with the market's 5% tax{(without is null ? string.Empty : $", {without}")}. The plan weighs that against visiting fewer worlds.\n{needs}.\n{PricesText(view)}.";
         if (saved > 0)
         {
             tip += $"\nItems that aren't for sale on {view.Home} don't count in what you save.";
         }
 
-        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: tip, Brief: brief);
+        // What this trip buys and what everything left would cost are two amounts, unless everything is ticked.
+        string[] ofAll = [$"Total remaining, {PiecesOf(remaining)}", $"Total remaining, {Figure(remaining)}", "Total remaining", "Remaining"];
+        string[] ofTrip = selected > 0 ? [$"Selected, {PiecesOf(selected)}", $"Selected, {Figure(selected)}", "Selected"] : ["Nothing selected"];
+        var whole = BuyRows.Whole(buyRows);
+        var open = buyRows.Sum(r => r.WholeUnpriced);
+        var comes = new PageTotal(total, (more.Words.First, string.Empty), (more.Words.Second, string.Empty), Tip: tip, Brief: more.Brief, Labels: ofAll);
+        if (selected < remaining)
+        {
+            // What isn't in the second amount is said beside it as well.
+            string[] rest = open > 0 ? [$"{ofAll[0]}, {Figure(open)} without a price", $"{ofAll[1]}, {Figure(open)} without a price", .. ofAll] : ofAll;
+            comes = comes with { Labels = ofTrip, Beside = (rest, whole == 0 && InCurrencies(own) is { Length: > 0 } others ? others : Figure(whole) + Lettering.Coin) };
+        }
+
         if (run.Running)
         {
             DrawPageFoot("shopping", comes,
@@ -207,5 +261,9 @@ internal sealed partial class MainWindow
         }
 
         DrawShoppingExport(sources[0].Project, view.Run);
+
+        string InCurrencies(IEnumerable<WishlistItem> items) => string.Join(" and ", CurrencyTotals(items).Select(c => $"{Figure(c.Cost)} {c.Offer.Short}"));
+
+        static string PiecesOf(int pieces) => $"{Figure(pieces)} piece{(pieces == 1 ? string.Empty : "s")}";
     }
 }

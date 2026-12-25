@@ -46,7 +46,7 @@ internal sealed partial class MainWindow
 
             if (placardError is not null)
             {
-                ImGui.TextColored(Theme.Danger, placardError);
+                ImGui.TextColored(Theme.Lost, placardError);
             }
 
             if (Widgets.PrimaryButton("Record this entry"))

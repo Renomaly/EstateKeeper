@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Characters;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
@@ -127,6 +128,12 @@ public sealed record HuntRow
 
     /// <summary>Gets when what is left to do has to be done by, if there's a day for it.</summary>
     public DateTimeOffset? DueAt { get; init; }
+
+    /// <summary>Gets a value indicating whether entries close within a day and this character isn't in yet.</summary>
+    public bool LastDay { get; init; }
+
+    /// <summary>Gets a value indicating whether something has to be put right before they can enter: the plot is gone, or there isn't enough gil for it.</summary>
+    public bool HeldUp => Step == HuntStep.ToEnter && (Short > 0 || Collect > 0 || (News == PlotNews.Known && Plot?.Live is null));
 
     /// <summary>Gets the first name, for tags and short lines.</summary>
     public string First => Name.Split(' ')[0];
@@ -471,6 +478,7 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
                 Short = missing,
                 Collect = collect,
                 DueAt = from.Now.PhaseEndsAt,
+                LastDay = from.Now.Phase == LotteryPhase.Entry && from.Now.Remaining <= PlaceNotes.LastDayWithin,
             };
         }
 

@@ -135,6 +135,26 @@ public static class ShoppingSources
         return lists.FirstOrDefault()?.Source ?? fromDecorate.FirstOrDefault()?.Source;
     }
 
+    /// <summary>
+    /// Gets the source that Shopping opens on by itself (Renomaly, 2026-12-24: "Add all 6 of these shortcuts"): the one
+    /// last open, unless neither it nor what's ticked with it has anything left to buy while something else has.
+    /// </summary>
+    /// <param name="open">The source last open.</param>
+    /// <param name="ticked">The sources ticked, the open one among them.</param>
+    /// <param name="fromDecorate">The From Decorate sources.</param>
+    /// <param name="lists">Your lists.</param>
+    /// <param name="buys">Whether a source has something left to buy.</param>
+    /// <returns>The source to open: the first of your lists, else the first Decorate source, with something to buy.</returns>
+    public static ShoppingSource WithSomethingToBuy(ShoppingSource open, IReadOnlyCollection<ShoppingSource> ticked, IReadOnlyList<SourceItems> fromDecorate, IReadOnlyList<SourceItems> lists, Func<SourceItems, bool> buys)
+    {
+        ArgumentNullException.ThrowIfNull(ticked);
+        ArgumentNullException.ThrowIfNull(fromDecorate);
+        ArgumentNullException.ThrowIfNull(lists);
+        ArgumentNullException.ThrowIfNull(buys);
+        List<SourceItems> all = [.. lists, .. fromDecorate];
+        return all.Exists(s => (s.Source == open || ticked.Contains(s.Source)) && buys(s)) ? open : all.Find(s => buys(s))?.Source ?? open;
+    }
+
     /// <summary>Reads the source saved in the settings (last list id and the unsorted flag).</summary>
     /// <param name="lastList">The saved id.</param>
     /// <param name="lastUnsorted">Whether the unsorted wishlist was open.</param>

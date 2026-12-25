@@ -1,4 +1,5 @@
 using System.Globalization;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Core.Estates;
 
@@ -41,6 +42,14 @@ public static class ChoreText
         (ChoreUnit.Days, 24, "day"),
         (ChoreUnit.Hours, 1, "hour"),
     ];
+
+    /// <summary>Gets what a chore's state means for the player.</summary>
+    public static Tone ToneOf(ChoreState state) => state switch
+    {
+        ChoreState.Due => Tone.Attention,
+        ChoreState.Done => Tone.Good,
+        _ => Tone.Plain,
+    };
 
     /// <summary>Gets a chore's round from a number of units.</summary>
     public static TimeSpan Round(int number, ChoreUnit unit) => TimeSpan.FromHours(number * Array.Find(Units, u => u.Unit == unit).Hours);

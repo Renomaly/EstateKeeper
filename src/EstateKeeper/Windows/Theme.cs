@@ -3,7 +3,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Look;
-using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
 
@@ -67,53 +66,58 @@ internal static class Theme
     /// <summary>Gets the colour of the least important details.</summary>
     public static Vector4 Faint => Of(palette.Faint);
 
-    /// <summary>Gets the yellow of the next thing to do: the page's main button, links and what is chosen.</summary>
-    public static Vector4 Accent => Of(Meanings.Next);
+    // What a colour means is decided once, in Meanings, for every window. A status brings its words and its tone along (see
+    // StatusText), and a window only asks for the tone's colour here. Always with a word or a mark beside it.
 
-    /// <summary>Gets the yellow under the mouse.</summary>
-    public static Vector4 AccentHover => Of(Meanings.Next.Mix(new Rgb(255, 255, 255), 0.35));
+    /// <summary>Gets the colour of a tone.</summary>
+    /// <param name="tone">What something means for the player.</param>
+    public static Vector4 Of(Tone tone) => Of(Meanings.Of(tone));
 
-    /// <summary>Gets the colour of words on the yellow and white controls.</summary>
-    public static Vector4 OnAccent => Of(palette.OnBright);
+    /// <summary>Gets the colour of a tone for notes, which are quiet when there's nothing to do about them.</summary>
+    /// <param name="tone">What something means for the player.</param>
+    public static Vector4 Quiet(Tone tone) => tone == Tone.Plain ? Muted : Of(tone);
 
     /// <summary>Gets the off-white of a chosen part of a switch and of plain amounts.</summary>
-    public static Vector4 Plain => Of(Meanings.Plain);
+    public static Vector4 Plain => Of(Tone.Plain);
+
+    /// <summary>Gets the green of what is open to the player now, done, or good news.</summary>
+    public static Vector4 Good => Of(Tone.Good);
+
+    /// <summary>Gets the light blue of what is under way, comes later, or is somewhere else for now.</summary>
+    public static Vector4 Pending => Of(Tone.Pending);
+
+    /// <summary>Gets the lilac of estimates: what EstateKeeper expects and nobody has seen.</summary>
+    public static Vector4 Estimate => Of(Tone.Estimate);
+
+    /// <summary>Gets the orange of what the player should look at.</summary>
+    public static Vector4 Attention => Of(Tone.Attention);
+
+    /// <summary>Gets the red of what is lost or about to be, or isn't possible.</summary>
+    public static Vector4 Lost => Of(Tone.Lost);
+
+    /// <summary>
+    /// Gets the gold of the one to go for, of a page's one main button and of where the keyboard is. Nothing else has it, or it
+    /// would stop standing out (Renomaly, 2026-12-24: "Be selective").
+    /// </summary>
+    public static Vector4 Accent => Of(Tone.Pick);
+
+    /// <summary>Gets the gold under the mouse.</summary>
+    public static Vector4 AccentHover => Of(Meanings.Pick.Mix(new Rgb(255, 255, 255), 0.35));
+
+    /// <summary>
+    /// Gets the off-white of a link. The thin line under it tells it from other words, so that gold is left for what matters
+    /// most on a page.
+    /// </summary>
+    public static Vector4 Link => Plain;
+
+    /// <summary>Gets the colour of words on the gold and off-white controls.</summary>
+    public static Vector4 OnAccent => Of(palette.OnBright);
+
+    /// <summary>Gets the blue of what is with the player already. For bars and large numbers only.</summary>
+    public static Vector4 Here => Of(Meanings.Here);
 
     /// <summary>Gets the deep red behind white words: the last day in the navigation, and buttons that delete.</summary>
     public static Vector4 StopFill => Of(Meanings.StopFill);
-
-    /// <summary>Gets the colour of the entry period.</summary>
-    public static Vector4 Entry => Good;
-
-    /// <summary>Gets the colour of the results period.</summary>
-    public static Vector4 Results => Caution;
-
-    /// <summary>Gets the colour of critical problems.</summary>
-    public static Vector4 Danger => Bad;
-
-    /// <summary>Gets the colour of what is somewhere else, such as a shop or another world.</summary>
-    public static Vector4 Shop => Of(Meanings.Away);
-
-    // What colours mean, everywhere in EstateKeeper: green = done, favourable, eligible, affordable; orange = asks for the
-    // player, uncertain, old; red = went wrong, ineligible, unaffordable; lilac = a guess; light blue = somewhere else;
-    // yellow = the next thing to do and what is chosen; grey = neutral or unavailable. Always with a word or a mark.
-
-    /// <summary>Gets the colour of favourable conditions, eligible, affordable.</summary>
-    public static Vector4 Good => Of(Meanings.Done);
-
-    /// <summary>Gets the colour of uncertainty, stale data, low confidence.</summary>
-    public static Vector4 Caution => Of(Meanings.Ask);
-
-    /// <summary>Gets the colour of ineligible, unaffordable, critical problems.</summary>
-    public static Vector4 Bad => Of(Meanings.Stop);
-
-    /// <summary>Gets the colour of predictions and projections.</summary>
-    public static Vector4 Prediction => Of(Meanings.Guess);
-
-    /// <summary>Gets the colour of neutral or unavailable information.</summary>
-    public static Vector4 Neutral => Muted;
-
-    public static Vector4 PhaseColor(LotteryPhase phase) => phase == LotteryPhase.Entry ? Entry : Results;
 
     public static Vector4 WithAlpha(Vector4 color, float alpha) => new(color.X, color.Y, color.Z, alpha);
 

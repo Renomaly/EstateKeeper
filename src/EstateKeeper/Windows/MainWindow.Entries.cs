@@ -7,6 +7,7 @@ using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
@@ -51,30 +52,8 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(4f);
     }
 
-    /// <summary>What happened to the deposit, in words.</summary>
-    private static string DepositNote(DepositState state, bool forThisCycle) => state switch
-    {
-        DepositState.Held => forThisCycle ? "refunded if not won" : "held",
-        DepositState.ClaimDue => forThisCycle ? "paid when you claim" : "Not marked claimed",
-        DepositState.PaidForPlot => forThisCycle ? "paid for the plot" : "Paid for plot",
-        DepositState.HalfKept => forThisCycle ? "half kept as a fee" : "Half kept as a fee",
-        DepositState.RefundDue => forThisCycle ? "refund waiting" : "Not collected yet",
-        DepositState.Refunded => forThisCycle ? "refunded" : "✓ Refunded",
-        DepositState.RefundExpired => forThisCycle ? "refund expired" : "Refund expired",
-        _ => string.Empty,
-    };
-
-    private static Vector4 DepositColour(DepositState state) => state switch
-    {
-        DepositState.Refunded => Theme.Good,
-        DepositState.RefundDue or DepositState.ClaimDue => Theme.Caution,
-        DepositState.HalfKept => Theme.Danger,
-        DepositState.RefundExpired => Theme.Faint,
-        _ => Theme.Text,
-    };
-
     /// <summary>
-    /// The ••• menu (and right-click menu in History): the next step when one is due (mark claimed, mark refunded), open
+    /// The ••• menu (and right-click menu in History): the next step when one is due (mark claimed, mark collected), open
     /// the plot, correct the result to anything else, or delete the record.
     /// </summary>
     private void DrawEntryMenu(LotteryEntry entry)
@@ -90,7 +69,7 @@ internal sealed partial class MainWindow
         {
             EntryOutcome.Entered when EntryStage.CanMarkResult(entry, ledger.CycleOf(entry), DateTimeOffset.UtcNow) => [(EntryOutcome.Won, "Mark won"), (EntryOutcome.Lost, "Mark not won")],
             EntryOutcome.Won => new[] { (EntryOutcome.Claimed, "Mark claimed"), (EntryOutcome.Forfeited, "Mark not claimed in time") },
-            EntryOutcome.Lost => [(EntryOutcome.Refunded, "Mark refunded")],
+            EntryOutcome.Lost => [(EntryOutcome.Refunded, "Mark refund collected")],
             _ => [],
         };
         foreach (var (outcome, label) in steps)
@@ -105,6 +84,9 @@ internal sealed partial class MainWindow
         if (hunt.Rows.Any(r => r.Step == HuntStep.Won && r.Entry?.Id == entry.Id) && ImGui.Selectable($"Show the win again##{entry.Id}-win"))
         {
             Celebrate(entry, DateTimeOffset.UtcNow);
+
+            // It fills this window, whichever one it was asked from.
+            OpenPage(MainTab.Overview);
         }
 
         if (ImGui.Selectable($"Open plot details##{entry.Id}-open"))
@@ -128,12 +110,12 @@ internal sealed partial class MainWindow
 
         // Delete asks once more (QA on PR 68): it sits next to Correct and can't be undone.
         Widgets.Divider();
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Lost);
         if (ImGui.BeginMenu($"Delete this record##{entry.Id}-delete"))
         {
             ImGui.PopStyleColor();
             ImGui.TextColored(Theme.Muted, "This can't be undone.");
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Lost);
             if (ImGui.Selectable($"Yes, delete it##{entry.Id}-delete-yes"))
             {
                 ledger.Remove(entry.Id);
@@ -150,10 +132,10 @@ internal sealed partial class MainWindow
     {
         EntryOutcome.Entered => "Waiting for the draw",
         EntryOutcome.Won => "Won, not claimed yet",
-        EntryOutcome.Lost => "Not won, refund not collected",
+        EntryOutcome.Lost => "Not won, refund to collect",
         EntryOutcome.Claimed => "Won and claimed",
         EntryOutcome.Forfeited => "Won, not claimed in time",
-        EntryOutcome.Refunded => "Not won, refunded",
+        EntryOutcome.Refunded => "Not won, refund collected",
         _ => outcome.ToString(),
     };
 
@@ -375,34 +357,26 @@ internal sealed partial class MainWindow
             RightText(Gil.Short(entry.Deposit), Theme.Muted);
 
             ImGui.TableNextColumn();
-            ImGui.TextColored(past.ResultColour, past.Result);
+            ImGui.TextColored(Theme.Of(past.Result.Tone), past.Result.Words);
 
+            // The column is named after the refund, so the short words do.
             ImGui.TableNextColumn();
-            ImGui.TextColored(past.DepositColour, past.Deposit);
+            ImGui.TextColored(Theme.Quiet(past.Deposit.Tone), past.Deposit.Brief);
             HistoryMenu(entry, rowMin, new Vector2(ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X, ImGui.GetItemRectMax().Y));
         }
     }
 
     /// <summary>What a past entry's row says.</summary>
-    private readonly record struct PastEntry(DateTimeOffset Closed, string Character, string Result, Vector4 ResultColour, string Deposit, Vector4 DepositColour)
+    private readonly record struct PastEntry(DateTimeOffset Closed, string Character, StatusText Result, StatusText Deposit)
     {
         public static PastEntry Of(MainWindow window, LotteryEntry entry, DateTimeOffset now)
         {
             var cycle = window.plugin.Store.Entries.CycleOf(entry);
-            var (result, colour) = EntryStage.ResultOf(entry.Outcome) switch
-            {
-                DrawResult.Won => ("Won", Theme.Good),
-                DrawResult.NotWon => ("Not won", Theme.Text),
-                _ => ("No result", Theme.Muted),
-            };
-            var deposit = EntryStage.DepositOf(entry.Outcome, cycle, now);
             return new PastEntry(
                 TimeZoneInfo.ConvertTime(cycle.ResultsStartAt, TimeZoneInfo.Local),
                 window.plugin.Store.Characters.Find(entry.CharacterId)?.Name ?? "Unknown character",
-                result,
-                colour,
-                deposit == DepositState.Held ? "Result not recorded" : DepositNote(deposit, forThisCycle: false),
-                MainWindow.DepositColour(deposit));
+                HuntWords.Past(EntryStage.ResultOf(entry.Outcome)),
+                HuntWords.Past(EntryStage.DepositOf(entry.Outcome, cycle, now)));
         }
     }
 
@@ -414,14 +388,14 @@ internal sealed partial class MainWindow
         var rowMin = ImGui.GetCursorScreenPos();
         var right = start.X + ImGui.GetContentRegionAvail().X;
         var gap = ImGui.GetStyle().ItemSpacing;
-        var resultX = right - ImGui.CalcTextSize(past.Result).X;
+        var resultX = right - ImGui.CalcTextSize(past.Result.Words).X;
         Widgets.Name(AddressIn(resultX - gap.X - start.X, entry.District, entry.Ward, entry.Plot));
         CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
         ImGui.SetCursorPos(new Vector2(resultX, start.Y));
-        ImGui.TextColored(past.ResultColour, past.Result);
+        ImGui.TextColored(Theme.Of(past.Result.Tone), past.Result.Words);
 
         var second = start.Y + ImGui.GetTextLineHeight() + (gap.Y / 3);
-        var depositX = right - ImGui.CalcTextSize(past.Deposit).X;
+        var depositX = right - ImGui.CalcTextSize(past.Deposit.Words).X;
         var room = depositX - gap.X - start.X;
         string[] about = [$"{past.Closed:d MMM}, {entry.Size}, {Gil.Short(entry.Deposit)}, {past.Character}", $"{past.Closed:d MMM}, {entry.Size}, {past.Character}", $"{past.Closed:d MMM}, {past.Character}"];
         ImGui.SetCursorPos(new Vector2(start.X, second));
@@ -432,7 +406,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetCursorPos(new Vector2(depositX, second));
-        ImGui.TextColored(past.DepositColour, past.Deposit);
+        ImGui.TextColored(Theme.Quiet(past.Deposit.Tone), past.Deposit.Words);
         HistoryMenu(entry, rowMin, new Vector2(rowMin.X + right - start.X, ImGui.GetItemRectMax().Y));
         ImGui.Dummy(new Vector2(0, gap.Y / 3));
     }
@@ -457,7 +431,7 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// Lifetime stats as one quiet row (mock-up B): entries and cycles, won, not won, win rate of decided entries, entries
-    /// still awaiting a result, and gil refunded. The per-character split is in the ⓘ.
+    /// without a result yet, and the deposits that came back. The per-character split is in the ⓘ.
     /// </summary>
     private void DrawLifetime(IReadOnlyList<LotteryEntry> all)
     {
@@ -516,8 +490,8 @@ internal sealed partial class MainWindow
                 ("Won", record.Won.ToString(invariant), null, Theme.Good),
                 ("Not won", record.Lost.ToString(invariant), null, Theme.Text),
                 ("Win rate", record.WinRate is { } rate ? $"{rate * 100:0}%" : "—", record.Decided > 0 ? $"of {record.Decided} decided" : null, Theme.Text),
-                ("Awaiting result", record.Pending.ToString(invariant), null, Theme.Text),
-                ("Gil refunded", Gil.Short(record.GilRefunded), null, Theme.Text),
+                ("No result yet", record.Pending.ToString(invariant), null, Theme.Text),
+                ("Deposits collected", Gil.Short(record.GilRefunded), null, Theme.Text),
             };
             var gap = 30 * scale;
             for (var i = 0; i < figures.Count; i++)
@@ -570,6 +544,7 @@ internal sealed partial class MainWindow
     private void DrawEntryForm(DateTimeOffset now)
     {
         var d = draft!;
+        FillFromPlot(d);
         AutoCard("##entry-form", Theme.Surface, () =>
         {
             Widgets.Heading("Record an entry");
@@ -616,6 +591,10 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
             Widgets.Stepper("entry-plot", ref d.Plot, 1, HousingInfo.PlotsPerWard, inForm: true);
 
+            // Tab goes from the plot to the deposit within this frame, and a field keeps the words it had when it was entered
+            // (DalamudQA on PR 128). So its new price has to be there before it's drawn.
+            FillFromPlot(d);
+
             FormLabel("Size", labelWidth);
             ImGui.SetNextItemWidth(half);
             if (Widgets.BeginCombo("##size", d.Size.ToString()))
@@ -657,7 +636,7 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(2f);
             if (entryError is not null)
             {
-                ImGui.TextColored(Theme.Danger, entryError);
+                ImGui.TextColored(Theme.Lost, entryError);
             }
 
             if (Widgets.PrimaryButton("Save entry"))
@@ -672,6 +651,30 @@ internal sealed partial class MainWindow
                 entryError = null;
             }
         }, estimate: ImGui.GetFrameHeightWithSpacing() * 9);
+    }
+
+    /// <summary>
+    /// A plot has one size and one price, so naming it fills those in (Renomaly, 2026-12-24: "Add all 6 of these
+    /// shortcuts"). What the player changes by hand after that stays, until they name another plot.
+    /// </summary>
+    private void FillFromPlot(EntryDraft d)
+    {
+        var spot = new PlotSpot(d.World, d.District, d.Ward, d.Plot);
+        if (d.FilledFor == spot)
+        {
+            return;
+        }
+
+        d.FilledFor = spot;
+        var (size, price, live) = PlotAt(spot);
+        d.Size = price > 0 ? size : SizeOfPlot(d.District, d.Plot) ?? d.Size;
+        d.Deposit = price > 0 ? price : HousingInfo.TypicalPrice(d.Size);
+
+        // Only some plots take both kinds of buyer.
+        if (live is not null && live.AllowsPersonal != live.AllowsFreeCompany)
+        {
+            d.Buyer = ToPlacard(live).DefaultBuyer;
+        }
     }
 
     private static void FormLabel(string label, float width)
@@ -727,6 +730,9 @@ internal sealed partial class MainWindow
         public PlotSize Size;
         public BuyerType Buyer;
         public long Deposit = HousingInfo.TypicalPrice(PlotSize.Small);
+
+        /// <summary>The plot that the size and the deposit were filled in for.</summary>
+        public PlotSpot? FilledFor;
 
         public static EntryDraft For(Plugin plugin, ulong currentCharacter)
         {

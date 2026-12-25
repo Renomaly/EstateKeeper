@@ -298,7 +298,13 @@ internal sealed partial class MainWindow
         string[] views = ["Decorate", home is null ? "Notes" : small ? "Upkeep" : "Upkeep and notes"];
         float between = small ? 14 : 20;
         var tabs = Widgets.TabsWidth(views, between) / scale;
-        var room = width - tabs - (small ? 14 : 24);
+
+        // The way to more furnishings stands after the name and what the project holds. A small window has only its plus.
+        const string Add = "Add";
+        using var low = new Widgets.Buttons(small ? 24 : 28);
+        var add = project is null ? 0 : (small ? ImGui.GetFrameHeight() : Widgets.IconTextButtonWidth(FontAwesomeIcon.Plus, Add)) / scale;
+        var addGap = small ? 9 : 14;
+        var room = width - tabs - (small ? 14 : 24) - (project is null ? 0 : add + addGap);
 
         var (font, line, gap, icon) = small ? (fonts.Stat, 22.5f, 7f, 10f) : (fonts.Heading, 26.4f, 9f, 12f);
         var name = project is null ? "No project yet" : home is null ? "Furnishings" : project.Name;
@@ -338,7 +344,25 @@ internal sealed partial class MainWindow
             float after = small ? 9 : 12;
             if (end + after + pen.Width(note, holds) <= room)
             {
-                pen.Stand(note, end + after, pen.Foot(font, line), Theme.Muted, holds);
+                end = pen.Stand(note, end + after, pen.Foot(font, line), Theme.Muted, holds);
+            }
+        }
+
+        if (project is not null)
+        {
+            ImGui.SetCursorScreenPos(pen.At(end + addGap, (line - (small ? 24 : 28)) / 2));
+            var clicked = small ? Widgets.IconButton("##add-furnishings", FontAwesomeIcon.Plus, filled: true) : Widgets.IconTextButton(FontAwesomeIcon.Plus, $"{Add}##furnishings");
+#if TEST_COMMANDS
+            Qa.TestHook.Press("project.add", ref clicked);
+#endif
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip($"Pick furnishings for {project.Name}.");
+            }
+
+            if (clicked)
+            {
+                OpenBrowse(project);
             }
         }
 
@@ -366,7 +390,7 @@ internal sealed partial class MainWindow
         if (importAsked)
         {
             importAsked = false;
-            ImGui.OpenPopup(ImportMenu);
+            AskForLayout();
         }
 
         if (project is not null)

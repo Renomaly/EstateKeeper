@@ -3,7 +3,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
-using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Shopping;
 
@@ -168,7 +167,7 @@ internal sealed partial class MainWindow
         {
             var ink = !place.Counts ? Theme.Muted
                 : place.State == OwnershipState.PlacedHere ? Theme.Good
-                : place.State == OwnershipState.NeedsRetrieval ? Theme.Of(Meanings.Away)
+                : place.State == OwnershipState.NeedsRetrieval ? Theme.Pending
                 : Theme.Text;
             y = part.Fact(y, place.Words, Figure(place.Pieces), ink, $"Seen {Ago(DateTimeOffset.UtcNow - place.Seen)}.{(place.Counts ? string.Empty : "\nNot counted for this project. Settings, Homes says what counts.")}");
         }
@@ -180,8 +179,8 @@ internal sealed partial class MainWindow
         }
 
         y = have.Typed > 0 ? part.Fact(y, "Added by you", Figure(have.Typed), tip: "EstateKeeper hasn't seen these.") : y;
-        y = have.InFlight > 0 ? part.Fact(y, "Being bought", Figure(have.InFlight), Theme.Shop, "Bought or being bought by the shopping run.") : y;
-        y = have.Reserved > 0 ? part.Fact(y, "Reserved for another project", Figure(have.Reserved), Theme.Caution, "Needs review asks what to do about these.") : y;
+        y = have.InFlight > 0 ? part.Fact(y, "Being bought", Figure(have.InFlight), Theme.Pending, "Bought or being bought by the shopping run.") : y;
+        y = have.Reserved > 0 ? part.Fact(y, "Reserved for another project", Figure(have.Reserved), Theme.Pending, "Needs review asks what to do about these.") : y;
         return have.AlreadyDyed > 0 ? part.Fact(y, "Dyed already", Figure(have.AlreadyDyed), tip: "Furnishings you own in the right colour need no dye.") : y;
     }
 
@@ -247,7 +246,7 @@ internal sealed partial class MainWindow
             y = part.Fact(y, SellerOf(vendors), Figure(gil) + Lettering.Coin, planned ? Theme.Text : Theme.Muted, SellersOf(vendors));
             if (needed is not null)
             {
-                y = part.Note(y, $"Only {needed.When}.{(needed.Hint is { } hint ? $" {hint}" : string.Empty)}", Theme.Caution);
+                y = part.Note(y, $"Only {needed.When}.{(needed.Hint is { } hint ? $" {hint}" : string.Empty)}", Theme.Pending);
             }
         }
 

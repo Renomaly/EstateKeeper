@@ -20,7 +20,19 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     private const string MinimiseId = "minimise";
     private const string RestoreId = "restore";
 
+    // How round a window's corners are and what its edge adds, at 100% UI scale.
+    private const float Corner = 16;
+
     private readonly FoldedPlace place = new();
+
+    // The way from the window to its bar or back, where both are, and what of the last frame was only the window itself.
+    private readonly FoldMotion motion = new();
+    private (Vector2 At, Vector2 Size) whole;
+    private (Vector2 At, Vector2 Size) small;
+    private DrawnWindow.Backdrop backdrop;
+
+    // The last frame it was drawn in: one that just came up doesn't move.
+    private int drawnIn = -2;
 
     // What the player asked for, which the next frame starts with, and the middle of the button they pressed for it.
     private bool folds;
@@ -38,24 +50,44 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     private bool seen;
     private bool lost;
 
-    // Whether the last click opened or minimised the window, and whether another one of a double-click is coming in now.
+    // Whether it came up minimised and wasn't opened since, and whether not even its bar has been drawn yet.
+    private bool onlyBar;
+    private bool undrawn;
+
+    // Whether the last click opened or minimised the window, and whether nothing on it takes a click now: another one of a
+    // double-click is coming in, or it's on its way.
     private bool turned;
-    private bool clickedAgain;
+    private bool idle;
 
     /// <summary>Gets a value indicating whether the window is minimised: only its bar shows.</summary>
     public bool Folded { get; private set; }
 
+    /// <summary>Gets a value indicating whether the window or its bar goes somewhere else in this frame, because the other was there before.</summary>
+    protected bool Placed { get; private set; }
+
     /// <summary>Gets where the window or its bar was last drawn, and how large the window was.</summary>
     protected (Vector2 At, Vector2 Size) Bounds => (at, size);
+
+    /// <summary>Gets where the window was last drawn, for one that opens beside it.</summary>
+    internal (Vector2 At, Vector2 Size) Place => Bounds;
+
+    /// <summary>Gets how large the window opens: as it was, or for one that is as tall as what it shows, what that takes now.</summary>
+    protected virtual Vector2 WholeSize => size;
+
+    /// <summary>Gets a value indicating whether what the window shows is ready. Until then its bar stays.</summary>
+    protected virtual bool CanOpen => true;
+
+    /// <summary>Gets the game's window, where both the window and its bar should show, or null for a window that was taken out of it.</summary>
+    protected (Vector2 At, Vector2 Size)? Screen => outside ? null : (ImGui.GetMainViewport().WorkPos, ImGui.GetMainViewport().WorkSize);
+
+    // It was put aside to stay there.
+    protected override bool EscapeCloses => !Folded;
 
     /// <summary>Gets a value indicating whether the window can be minimised. One docked with others is as tall as they are.</summary>
     protected static bool CanFold => !ImGui.IsWindowDocked();
 
     /// <summary>Gets the header's button that minimises the window.</summary>
     protected static WindowHeader.Button MinimiseButton => new(MinimiseId, FontAwesomeIcon.Minus, "Minimise", 14);
-
-    // The game's window, where both the window and its bar should show.
-    private (Vector2 At, Vector2 Size)? Screen => outside ? null : (ImGui.GetMainViewport().WorkPos, ImGui.GetMainViewport().WorkSize);
 
     /// <summary>Opens the window, all of it, in front of the others.</summary>
     public void OpenWhole()
@@ -71,6 +103,22 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     // However it's opened, it's never a bar that comes up.
     public override void OnOpen() => folds = false;
 
+    /// <summary>Has the window come up minimised, as the player left it the last time they played.</summary>
+    protected void StartFolded()
+    {
+        (folds, Folded, seen, onlyBar, undrawn) = (true, true, true, true, true);
+        motion.Jump(true);
+    }
+
+    /// <summary>Draws the window's page, or its bar while it's minimised.</summary>
+    protected abstract void DrawWindow();
+
+    public sealed override void Draw()
+    {
+        backdrop = DrawnWindow.Backdrop.Now();
+        DrawWindow();
+    }
+
     public override void PreDraw()
     {
         base.PreDraw();
@@ -79,37 +127,65 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
             FindLeftOver();
         }
 
-        var bar = folds ? WindowHeader.BarSize(title) : Vector2.Zero;
-        if (folds && !Folded)
+        // Where a bar was left isn't known until it has been drawn once.
+        var toBar = folds || undrawn || (Folded && !CanOpen);
+        var bar = toBar || Folded ? WindowHeader.BarSize(title) : Vector2.Zero;
+        if (toBar != motion.ToBar || lost)
+        {
+            FindEnds(toBar, bar * ImGuiHelpers.GlobalScale);
+            motion.Go(toBar);
+        }
+
+        var frame = ImGui.GetFrameCount();
+        if (Theme.Moving && !lost && !undrawn && !outside && frame - drawnIn <= 1)
+        {
+            motion.Step(ImGui.GetIO().DeltaTime);
+        }
+        else
+        {
+            motion.Jump(toBar);
+        }
+
+        drawnIn = frame;
+        Placed = motion.Small != Folded || lost;
+        if (Placed && motion.Small)
         {
             limits = SizeConstraints;
-            ImGui.SetNextWindowPos(place.Fold((at, size), (BarAt(bar), bar * ImGuiHelpers.GlobalScale), Screen));
+            ImGui.SetNextWindowPos(small.At);
         }
-        else if (folds != Folded || lost)
+        else if (Placed)
         {
-            ImGui.SetNextWindowPos(place.Open(at, size, Screen));
+            ImGui.SetNextWindowPos(whole.At);
+            ImGui.SetNextWindowSize(whole.Size);
             if (Folded)
             {
                 SizeConstraints = limits;
             }
         }
 
-        turned |= folds != Folded;
-        (Folded, lost) = (folds, false);
+        turned |= Placed;
+        (Folded, lost) = (motion.Small, false);
+
+        // Dalamud fades a closed window out in a window of the same name, as large as it was. For a bar that would become the
+        // size ImGui keeps, and the window would open again as small as it can be (DalamudQA on PR 128).
+        DisableFadeInFadeOut = Folded;
         if (Folded)
         {
             SizeConstraints = new WindowSizeConstraints { MinimumSize = bar, MaximumSize = bar };
             Flags |= ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoDocking;
-
-            // It was put aside to stay there, so Escape is the game's.
             RespectCloseHotkey = false;
+
+            // With clicks going through to the game there would be no way to open it again.
+            Flags &= ~ImGuiWindowFlags.NoInputs;
+            AllowClickthrough = IsClickthrough = false;
         }
 
         // What's under the mouse now wasn't meant when the first click of a double-click has opened or minimised the window.
         var clicks = ImGui.GetIO().MouseClickedLastCount[0];
         turned &= clicks > 1 || !ImGui.IsMouseClicked(ImGuiMouseButton.Left);
-        clickedAgain = turned && clicks > 1 && (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseReleased(ImGuiMouseButton.Left));
-        if (clickedAgain)
+        var again = turned && clicks > 1 && (ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseReleased(ImGuiMouseButton.Left));
+        idle = again || motion.Moving;
+        if (idle)
         {
             ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, 1);
             ImGui.BeginDisabled();
@@ -119,20 +195,24 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
 
     public override void PostDraw()
     {
-        if (clickedAgain)
+        if (idle)
         {
             ImGui.EndDisabled();
         }
 
         base.PostDraw();
-        RespectCloseHotkey = !Folded;
         var window = ImGuiP.FindWindowByName(WindowName);
         if (window.IsNull)
         {
             return;
         }
 
-        (at, outside) = (window.Pos, window.ViewportOwned);
+        (at, outside, undrawn) = (window.Pos, window.ViewportOwned, false);
+        if (motion.Moving)
+        {
+            DrawnWindow.Move(window, backdrop, (window.Pos, window.Size), motion.Between(whole, small), Corner * ImGuiHelpers.GlobalScale, motion.Shown, stretch: !Folded);
+        }
+
         if (Folded)
         {
             // ImGui opens the window this large, and saves both for the next session.
@@ -171,10 +251,33 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     protected void FoldOn(WindowHeader.Click? clicked, float header)
     {
         var pressed = clicked is { Id: MinimiseId or RestoreId };
-        if (pressed || (!clickedAgain && CanFold && DoubleClicked(header)))
+        if (pressed || (!idle && CanFold && DoubleClicked(header)))
         {
             folds = !Folded;
             pressedAt = pressed ? clicked?.Middle : null;
+        }
+    }
+
+    // Works out where the window and its bar are for the way ahead: one of them is where it was last drawn. One that turns
+    // round before it has changed goes back to where it still is.
+    private void FindEnds(bool toBar, Vector2 bar)
+    {
+        if (toBar && !Folded)
+        {
+            whole = (at, size);
+            small = (place.Fold(whole, (BarAt(bar), bar), Screen), bar);
+        }
+        else if (!toBar && (Folded || lost))
+        {
+            small = (at, bar);
+            size = WholeSize;
+            if (onlyBar)
+            {
+                onlyBar = false;
+                place.Belongs(new Vector2(size.X - bar.X, 0));
+            }
+
+            whole = (place.Open(at, size, Screen), size);
         }
     }
 
@@ -198,7 +301,7 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     private Vector2 BarAt(Vector2 bar)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        return pressedAt is { } middle ? middle - (WindowHeader.BarButton(bar) * scale) : at + new Vector2(size.X - (bar.X * scale), 0);
+        return pressedAt is { } middle ? middle - (WindowHeader.BarButton(bar / scale) * scale) : at + new Vector2(size.X - bar.X, 0);
     }
 
     // A double-click on an empty part of the header, as on a title bar. It counts when the mouse is let go: until then ImGui

@@ -23,9 +23,7 @@ internal sealed partial class ShoppingWindow
         var here = Math.Clamp(current - 1, 0, Math.Max(0, stops.Count - 1));
         var open = run.Unresolved.Count;
         var stop = $"stop {current} of {total}";
-        var where = run.AtRetainers || stops.Count == 0 ? "Your retainers"
-            : run.GoingHome || here == stops.Count - 1 && stops[here] == "Home" ? run.HomeWorld
-            : stops[here];
+        var where = WhereOf(run);
         var next = here + 1 < stops.Count ? stops[here + 1] == "Home" ? ", then home" : $", then {stops[here + 1]}" : string.Empty;
         var (title, line, few) = open > 0 ? (open == 1 ? "One question" : $"{open} questions", $"Paused on {where}, {stop}", stop)
             : run.Paused ? (where, $"Paused at {stop}", "paused")
@@ -56,7 +54,7 @@ internal sealed partial class ShoppingWindow
                 DrawNow(run);
                 if ((run.Notice ?? BagsNotice(free, left)) is { } notice)
                 {
-                    Say(Theme.Caution, notice);
+                    Say(Theme.Attention, notice);
                 }
 
                 DrawNext(run);
@@ -90,6 +88,16 @@ internal sealed partial class ShoppingWindow
         }
     }
 
+    /// <summary>Gets where the run is, as its heading says it.</summary>
+    internal static string WhereOf(ShoppingRun run)
+    {
+        var stops = run.StopNames;
+        var here = Math.Clamp(run.Steps.Current - 1, 0, Math.Max(0, stops.Count - 1));
+        return run.AtRetainers || stops.Count == 0 ? "Your retainers"
+            : run.GoingHome || (here == stops.Count - 1 && stops[here] == "Home") ? run.HomeWorld
+            : stops[here];
+    }
+
     /// <summary>Draws every stop as a bead: done, this one and those to come. A ship stands where the route changes data centre.</summary>
     private void DrawRoute(IReadOnlyList<string> stops, int here)
     {
@@ -113,10 +121,12 @@ internal sealed partial class ShoppingWindow
             var name = stops[i] == "Home" ? plugin.Shopping.HomeWorld : stops[i];
             var side = i == here ? now : bead;
             var reached = i <= here;
+            var across = string.Empty;
             if (i > 0)
             {
                 var there = plugin.Worlds.DataCenterOf(name) is { Length: > 0 } other ? other : centre;
-                if (there != centre && there.Length > 0 && centre.Length > 0 && between >= 16)
+                across = there != centre && there.Length > 0 && centre.Length > 0 ? $", on {there}" : string.Empty;
+                if (across.Length > 0 && between >= 16)
                 {
                     pen.Icon(FontAwesomeIcon.Ship, x + (between / 2), tall / 2, 13, reached ? Theme.Good : Theme.Muted);
                 }
@@ -144,7 +154,7 @@ internal sealed partial class ShoppingWindow
             var reach = new Vector2(Math.Max(side, side + between) / 2, tall / 2) * Scale;
             if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(middle - reach, middle + reach))
             {
-                Widgets.Tooltip($"Stop {i + 1} of {stops.Count}: {name}{(i < here ? ", done" : i == here ? ", here now" : string.Empty)}");
+                Widgets.Tooltip($"Stop {i + 1} of {stops.Count}: {name}{across}{(i < here ? ", done" : i == here ? ", here now" : string.Empty)}");
             }
 
             x += side;
@@ -163,7 +173,7 @@ internal sealed partial class ShoppingWindow
         var title = item?.Name ?? run.Headline;
         var (side, padding) = low ? (42f, new Vector2(14, 9)) : (64f, new Vector2(16, 12));
         var share = item is { Wanted: > 0 } buying ? (buying.Bought + (run.AtCounter ? 0.4f : 0)) / buying.Wanted : 0;
-        ReadOnlyMemory<Lettering.Words> words = run.Paused ? new Lettering.Words[] { new(fonts.Body, Theme.Caution, "Paused") }
+        ReadOnlyMemory<Lettering.Words> words = run.Paused ? new Lettering.Words[] { new(fonts.Body, Theme.Attention, "Paused") }
             : item is { } piece && run.AtCounter
                 ? new Lettering.Words[]
                 {
@@ -328,7 +338,7 @@ internal sealed partial class ShoppingWindow
             var bags = $"{slots} bag slot{(slots == 1 ? string.Empty : "s")} free";
             if (pen.Width(words) + 16 + pen.Width(fonts.Note, bags) <= width)
             {
-                pen.Stand(fonts.Note, width - pen.Width(fonts.Note, bags), foot, slots < left ? Theme.Caution : Theme.Muted, bags);
+                pen.Stand(fonts.Note, width - pen.Width(fonts.Note, bags), foot, slots < left ? Theme.Attention : Theme.Muted, bags);
             }
         }
 
@@ -358,9 +368,9 @@ internal sealed partial class ShoppingWindow
                 itemOf(line),
                 line.Name,
                 all ? $"{line.Bought} bought" : $"{line.Bought} of {line.Wanted}",
-                all ? Theme.Good : Theme.Caution,
+                all ? Theme.Good : Theme.Attention,
                 all ? FontAwesomeIcon.Check : FontAwesomeIcon.Minus,
-                [(Capital(paid), Theme.Muted), (Capital(line.Problem ?? string.Empty), Theme.Caution)]);
+                [(Capital(paid), Theme.Muted), (Capital(line.Problem ?? string.Empty), Theme.Attention)]);
         }
 
         EndRows();
@@ -493,7 +503,7 @@ internal sealed partial class ShoppingWindow
     }
 
     // What the run says it's doing, without the marks it puts between two parts of it.
-    private static string Plain(string? status) => (status ?? string.Empty).Replace("Paused · ", string.Empty, StringComparison.Ordinal).Replace(" · ", ", ", StringComparison.Ordinal);
+    internal static string Plain(string? status) => (status ?? string.Empty).Replace("Paused · ", string.Empty, StringComparison.Ordinal).Replace(" · ", ", ", StringComparison.Ordinal);
 
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

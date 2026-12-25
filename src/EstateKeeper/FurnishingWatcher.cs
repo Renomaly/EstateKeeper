@@ -121,6 +121,7 @@ internal sealed unsafe class FurnishingWatcher
                 Keep();
             }
 
+            plugin.Plans.SettleTrips();
             return;
         }
 
@@ -214,6 +215,9 @@ internal sealed unsafe class FurnishingWatcher
         {
             Keep();
         }
+
+        // An amount typed for one trip goes once its pieces are there.
+        plugin.Plans.SettleTrips();
 
         void Keep()
         {

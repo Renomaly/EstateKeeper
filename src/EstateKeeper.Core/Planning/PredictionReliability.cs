@@ -1,28 +1,16 @@
 using System.Globalization;
 using EstateKeeper.Core.Evaluation;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Core.Planning;
 
-/// <summary>How a reliability value should read: favourable, a reason for caution, or neutral.</summary>
-public enum ReliabilityTone
-{
-    /// <summary>Neutral or not available.</summary>
-    Neutral,
-
-    /// <summary>Favourable.</summary>
-    Good,
-
-    /// <summary>Limited, wide, stale or low: treat the prediction with care.</summary>
-    Caution,
-}
-
 /// <summary>One row of the prediction reliability section, such as "Historical data: Limited".</summary>
 /// <param name="Label">The row's label.</param>
 /// <param name="Value">The value.</param>
-/// <param name="Tone">How it reads.</param>
+/// <param name="Tone">Whether it speaks for the estimate. What makes it less sure is only a fact, nothing to look at.</param>
 /// <param name="Tip">What it means, for a tooltip.</param>
-public sealed record ReliabilityRow(string Label, string Value, ReliabilityTone Tone, string Tip);
+public sealed record ReliabilityRow(string Label, string Value, Tone Tone, string Tip);
 
 /// <summary>
 /// The plain-language reliability of a plot's prediction: how fresh the count is, how much history backs it, how
@@ -60,17 +48,17 @@ public static class PredictionReliability
         var bucket = outlook.OthersAtClose is { } p ? performance?.For(p.HoursLeft) : performance?.Overall;
         if (bucket is { Reliable: true, Coverage: { } coverage, MeanLogError: { } error })
         {
-            rows.Add(new("Model accuracy", Math.Round(coverage * 100).ToString(CultureInfo.InvariantCulture) + "% within range", coverage >= 0.35 ? ReliabilityTone.Good : ReliabilityTone.Caution,
+            rows.Add(new("Model accuracy", Math.Round(coverage * 100).ToString(CultureInfo.InvariantCulture) + "% within range", coverage >= 0.35 ? Tone.Good : Tone.Plain,
                 "Of finished lotteries checked at this stage of the lottery, how often the final count landed inside the predicted range. About half should."));
-            rows.Add(new("Average prediction error", "about " + Math.Round((Math.Exp(error) - 1) * 100).ToString(CultureInfo.InvariantCulture) + "%", ReliabilityTone.Neutral,
+            rows.Add(new("Average prediction error", "about " + Math.Round((Math.Exp(error) - 1) * 100).ToString(CultureInfo.InvariantCulture) + "%", Tone.Plain,
                 "How far the predicted final count typically was from the real one."));
-            rows.Add(new("Lotteries evaluated", bucket.Lotteries.ToString(CultureInfo.InvariantCulture), ReliabilityTone.Neutral,
+            rows.Add(new("Lotteries evaluated", bucket.Lotteries.ToString(CultureInfo.InvariantCulture), Tone.Plain,
                 "Finished lotteries EstateKeeper has checked its predictions against at this stage of the lottery."));
         }
         else
         {
             var checkedSoFar = performance?.Lotteries ?? 0;
-            rows.Add(new("Model accuracy", "Not yet measured", ReliabilityTone.Neutral, checkedSoFar == 0
+            rows.Add(new("Model accuracy", "Not yet measured", Tone.Plain, checkedSoFar == 0
                 ? "No finished lotteries to check against yet. EstateKeeper checks itself after each lottery."
                 : string.Create(CultureInfo.InvariantCulture, $"{checkedSoFar} finished {(checkedSoFar == 1 ? "lottery" : "lotteries")} checked so far: not enough to say yet.")));
         }
@@ -80,23 +68,22 @@ public static class PredictionReliability
 
     private static ReliabilityRow Freshness(PlotOutlook o)
     {
-        const string tip = "When the entry count was last read. It only changes when someone with PaissaHouse opens the placard.";
+        const string tip = "When somebody last saw the entry count. It only changes when someone with PaissaHouse opens the placard.";
         if (o.CountAge is not { } age || o.Freshness == CountFreshness.Unavailable)
         {
-            return new("Entry count", "None yet", ReliabilityTone.Caution, tip);
+            return new("Entry count", "None yet", Tone.Plain, tip);
         }
 
-        var text = OddsFormat.Updated(age);
-        return new("Entry count", text, o.Freshness == CountFreshness.Stale ? ReliabilityTone.Caution : ReliabilityTone.Good, tip);
+        return new("Entry count", $"Observed {OddsFormat.Ago(age)}", o.Freshness == CountFreshness.Stale ? Tone.Plain : Tone.Good, tip);
     }
 
     private static ReliabilityRow History(ProjectedEntries? p)
     {
         const string tip = "How much past lottery history there is for plots like this. More history means a better-grounded forecast.";
         var confidence = p?.History?.Confidence ?? 0;
-        return confidence >= GoodHistory ? new("Historical data", "Good", ReliabilityTone.Good, tip)
-            : confidence >= LimitedHistory ? new("Historical data", "Moderate", ReliabilityTone.Neutral, tip)
-            : new("Historical data", "Limited", ReliabilityTone.Caution, tip);
+        return confidence >= GoodHistory ? new("Historical data", "Good", Tone.Good, tip)
+            : confidence >= LimitedHistory ? new("Historical data", "Moderate", Tone.Plain, tip)
+            : new("Historical data", "Limited", Tone.Plain, tip);
     }
 
     private static ReliabilityRow Range(ProjectedEntries? p)
@@ -104,12 +91,12 @@ public static class PredictionReliability
         const string tip = "How wide the expected range of final entries is. A wide range means the final count is less certain.";
         if (p is null)
         {
-            return new("Forecast range", "Not available", ReliabilityTone.Neutral, tip);
+            return new("Forecast range", "Not available", Tone.Plain, tip);
         }
 
         var width = (p.High - p.Low) / (p.Likely + 1.0);
-        return width <= NarrowRange ? new("Forecast range", "Narrow", ReliabilityTone.Good, tip)
-            : width <= WideRange ? new("Forecast range", "Moderate", ReliabilityTone.Neutral, tip)
-            : new("Forecast range", "Wide", ReliabilityTone.Caution, tip);
+        return width <= NarrowRange ? new("Forecast range", "Narrow", Tone.Good, tip)
+            : width <= WideRange ? new("Forecast range", "Moderate", Tone.Plain, tip)
+            : new("Forecast range", "Wide", Tone.Plain, tip);
     }
 }

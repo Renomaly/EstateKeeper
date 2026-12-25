@@ -194,6 +194,28 @@ public class PriceDropTests
     }
 
     [Fact]
+    public void The_cheaper_price_counts_until_listings_are_known()
+    {
+        var line = Line(10, 18_400);
+        line.PriceWorld = "Faerie";
+        Assert.Equal((18_400, "Faerie", null), PriceDrops.Saved(line));
+
+        Check([line], [Price(10, 14_350, 2)]);
+        Assert.Equal((14_350, "Cactuar", Now), PriceDrops.Saved(line));
+        Assert.Equal((14_350, "Cactuar", Now), PriceDrops.Saved(line, new HashSet<string> { "Cactuar", "Faerie" }));
+
+        // A list that doesn't shop on that world keeps its own price.
+        Assert.Equal((18_400, "Faerie", null), PriceDrops.Saved(line, new HashSet<string> { "Faerie" }));
+
+        // The list's price went lower since.
+        line.EstimatedPrice = 14_000;
+        Assert.Equal((14_000, "Faerie", null), PriceDrops.Saved(line));
+
+        // A price without a world says nothing about where to buy it.
+        Assert.Null(PriceDrops.Saved(Line(11, 900)));
+    }
+
+    [Fact]
     public void ParsesHqWorldAndDataCentre()
     {
         const string json = """{"results":[{"itemId":5,"nq":{"minListing":{"world":{"price":100},"dc":{"price":90,"worldId":2}}},"hq":{"minListing":{"world":{"price":150},"dc":{"price":140,"worldId":3},"region":{"price":130,"worldId":4}}}}]}""";

@@ -156,8 +156,9 @@ public sealed record ProjectBreakdown
         ArgumentNullException.ThrowIfNull(lines);
         var b = new ProjectBreakdown();
         var statuses = Enum.GetValues<ChecklistStatus>().ToDictionary(s => s, _ => 0);
-        int required = 0, owned = 0, placed = 0, ready = 0, elsewhere = 0, reserved = 0, unsure = 0, inFlight = 0, missing = 0, toBuy = 0, toCraft = 0, items = 0, unpriced = 0, notSold = 0, buyableItems = 0;
+        int required = 0, owned = 0, placed = 0, ready = 0, elsewhere = 0, reserved = 0, unsure = 0, inFlight = 0, missing = 0, items = 0, unpriced = 0, notSold = 0, buyableItems = 0;
         long cost = 0, craftCost = 0;
+        MissingPieces split = default;
         var readySeen = true;
         BreakdownPart retrieve = default, market = default, merchant = default, craft = default, special = default, manual = default, leftOut = default, unresolved = default;
         foreach (var (line, left) in lines)
@@ -175,8 +176,7 @@ public sealed record ProjectBreakdown
             unsure += a.Unsure + a.InDoubt;
             inFlight += a.InFlight;
             missing += a.Missing;
-            toBuy += line.Way == GetBy.Buy ? a.At(ProjectStep.Acquire) : 0;
-            toCraft += line.Way == GetBy.Craft ? a.At(ProjectStep.Acquire) : 0;
+            split += line.Split();
             retrieve = retrieve.Add(a.ToRetrieve);
             if (a.Missing == 0)
             {
@@ -239,8 +239,8 @@ public sealed record ProjectBreakdown
             Unsure = unsure,
             InFlight = inFlight,
             Missing = missing,
-            ToBuy = toBuy,
-            ToCraft = toCraft,
+            ToBuy = split.Buy,
+            ToCraft = split.Craft,
             ToRetrieve = retrieve,
             Market = market,
             Merchant = merchant,

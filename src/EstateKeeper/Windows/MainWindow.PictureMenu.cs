@@ -224,12 +224,10 @@ internal sealed partial class MainWindow
         Qa.TestHook.Press($"home-picture.{mark}", ref clicked);
 #endif
         var hovered = ImGui.IsItemHovered();
-        var ink = hovered ? Theme.AccentHover : Theme.Accent;
-        pen.Write(font, x, y, line, ink, words);
+        pen.Link(font, x, y, line, words, hovered);
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.GetWindowDrawList().AddLine(pen.At(x, y + line), pen.At(end, y + line), ImGui.GetColorU32(ink));
         }
 
         Widgets.Outline(pen.At(x, y), pen.At(end, y + line), 4 * ImGuiHelpers.GlobalScale);
@@ -302,7 +300,7 @@ internal sealed partial class MainWindow
         }
 
         var unread = plugin.HomePictures.Failed == home.Id;
-        pen.Write(plugin.Fonts.Note, 0, y, Line, unread ? Theme.Caution : Theme.Muted, unread ? "That file couldn't be read as a picture" : shots.Count == 0 ? string.Empty : "Your newest screenshots");
+        pen.Write(plugin.Fonts.Note, 0, y, Line, unread ? Theme.Attention : Theme.Muted, unread ? "That file couldn't be read as a picture" : shots.Count == 0 ? string.Empty : "Your newest screenshots");
         if (SmallLink(pen, "Choose a file", "choose-file", room, y, Line))
         {
             ChoosePictureFile(home);
