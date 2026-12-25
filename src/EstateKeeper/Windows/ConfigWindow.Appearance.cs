@@ -82,17 +82,17 @@ internal sealed partial class ConfigWindow
         }
     }
 
-    /// <summary>The mini window: whether it's on, and how it behaves beside the game. Returns true when the player changes something.</summary>
+    /// <summary>The mini window: when it comes back, and how it behaves beside the game. Returns true when the player changes something.</summary>
     private bool DrawMiniWindow()
     {
         Section("Mini window");
-        SwitchRow(
-            "Show the mini window",
-            "What's next in each place, in a small window that can stay open beside the game. It shows whenever EstateKeeper's own window is closed.\n\nThe button beside Minimise turns it on too, and so does /estate mini.",
-            plugin.MiniOn,
-            plugin.TurnMini,
-            note: "what's next, while you play");
         var changed = SwitchRow(
+            "Bring it back",
+            "The mini window has what's next in each place, beside the game. The button beside Minimise opens it, and so does /estate mini.\n\nWith this on, closing EstateKeeper's window brings the mini window back if it was open before. Off, closing that window closes EstateKeeper.",
+            Config.MiniComesBack,
+            v => Config.MiniComesBack = v,
+            note: "when you close EstateKeeper's window");
+        changed |= SwitchRow(
             "Show it in duties",
             "It's hidden in duties and comes back when you leave them. On, it stays there too.",
             Config.MiniInDuties,
