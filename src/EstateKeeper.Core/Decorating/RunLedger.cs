@@ -318,7 +318,13 @@ public sealed class RunLedger
         }
 
         // Bought: pieces arrived and gil fell by no more than the purchase could cost (give or take tax rounding). A merchant may sell fewer than
-        // asked, so less than the full price is fine; more than it never is.
+        // asked, so less than the full price is fine; more than it never is. A market listing is sold whole at its own
+        // price, so fewer pieces or much less gil is something else: the player bought one by hand, say.
+        if (entry.Market && (arrived != entry.Quantity || paid < entry.Price - (entry.Price / 10)))
+        {
+            return PurchaseEvidence.Unclear;
+        }
+
         return arrived > 0 && arrived <= Math.Max(1, entry.Quantity) && paid > 0 && paid <= entry.Price + Slack(entry)
             ? PurchaseEvidence.Bought
             : PurchaseEvidence.Unclear;
@@ -458,6 +464,85 @@ public sealed class RunLedger
         }
 
         return last;
+    }
+
+    /// <summary>
+    /// Looks at purchases written off on a timeout with others made since. The gil can't tell any more, but more pieces
+    /// in the bags than the run's other purchases explain mean one may have landed after all. It becomes uncertain, which
+    /// blocks spending until the player answers.
+    /// </summary>
+    /// <param name="countOf">How many of an item are in the bags now.</param>
+    /// <param name="now">The time.</param>
+    /// <returns>The purchase now in doubt; null when the bags hold nothing unexplained.</returns>
+    public LedgerEntry? LateDoubt(Func<uint, int> countOf, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(countOf);
+        for (var i = 0; i < Entries.Count; i++)
+        {
+            if (Entries[i] is not { State: PurchaseState.Failed, TimedOut: true } late)
+            {
+                continue;
+            }
+
+            var since = Entries.Skip(i + 1).Where(e => e.ItemId == late.ItemId).ToList();
+            if (since.Exists(e => e.State is PurchaseState.Sent or PurchaseState.Uncertain)
+                || countOf(late.ItemId) <= late.CountBefore + since.Where(e => e.State == PurchaseState.Confirmed).Sum(e => e.Got))
+            {
+                continue;
+            }
+
+            late.TimedOut = false;
+            Settle(late, PurchaseState.Uncertain, 0, 0, "it seemed to fail, but more pieces turned up later", now);
+            return late;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Takes over what an earlier run wrote off on a timeout and may still land, counted from the bags as they are now.
+    /// Call it before anything is bought.
+    /// </summary>
+    /// <param name="earlier">The earlier run, with nothing landed yet.</param>
+    /// <param name="countOf">How many of an item are in the bags now.</param>
+    /// <param name="purseOf">What's on hand of a currency now; 0 is gil.</param>
+    public void WatchFor(RunLedger earlier, Func<uint, int> countOf, Func<uint, long> purseOf)
+    {
+        ArgumentNullException.ThrowIfNull(earlier);
+        ArgumentNullException.ThrowIfNull(countOf);
+        ArgumentNullException.ThrowIfNull(purseOf);
+        foreach (var late in earlier.Entries.Where(e => e is { State: PurchaseState.Failed, TimedOut: true }))
+        {
+            Entries.Add(new LedgerEntry
+            {
+                ItemId = late.ItemId,
+                Hq = late.Hq,
+                Name = late.Name,
+                Where = late.Where,
+                Market = late.Market,
+                Quantity = late.Quantity,
+                Price = late.Price,
+                Currency = late.Currency,
+                CurrencyName = late.CurrencyName,
+                CountBefore = countOf(late.ItemId),
+                GilBefore = purseOf(late.Currency),
+                State = PurchaseState.Failed,
+                TimedOut = true,
+                Reason = late.Reason,
+                At = late.At,
+            });
+        }
+    }
+
+    /// <summary>The run moved pieces between the bags and a retainer, so a purchase that may still land counts from there.</summary>
+    /// <param name="itemId">The item.</param>
+    /// <param name="change">How many pieces came into the bags; less than 0 when they left.</param>
+    public void BagsChanged(uint itemId, int change)
+    {
+        foreach (var late in Entries.Where(e => e.ItemId == itemId && e is { State: PurchaseState.Failed, TimedOut: true }))
+        {
+            late.CountBefore += change;
+        }
     }
 
     /// <summary>

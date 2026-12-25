@@ -87,7 +87,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     private (long Until, uint Territory, long CastFrom, uint Fee)? teleport;
     private (long Until, string World, bool Arrives)? worldChange;
     private (long Start, List<Vector3> Way, float Range)? walk;
-    private (long At, uint ItemId, int Quantity, uint Paid)? slow;
+    private readonly List<(long At, uint ItemId, int Quantity, uint Paid)> slow = [];
     private (long Until, SimulatedShard Shard)? hop;
     private (long Until, SimulatedShard? Shard)? cityHop;
     private int cityHopsToFail;
@@ -274,7 +274,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         blocked = false;
         Mounted = false;
         floor = string.Empty;
-        slow = null;
+        slow.Clear();
         purchaseIndex = 0;
         searches = 0;
         talking = null;
@@ -390,11 +390,15 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public IReadOnlyList<MarketListing> Listings() => open.Contains("ItemSearch") ? shown : [];
 
+    private long SlowMs => Scenario?.SlowPurchaseMs ?? SlowPurchaseMs;
+
+    private bool StillWaiting => slow.Count > 0 && Scenario?.SlowPurchaseMs is null;
+
     /// <inheritdoc/>
     public bool BuyListing(int index)
     {
         Update();
-        if (Scenario is null || index < 0 || index >= shown.Count || slow is not null)
+        if (Scenario is null || index < 0 || index >= shown.Count || StillWaiting)
         {
             Act("buy", $"refused: listing {index} isn't on the board");
             return false;
@@ -417,7 +421,7 @@ internal sealed class SimulatedShopping : IShoppingGame
                 Take(listing);
                 return true;
             case PurchaseOutcome.Slow:
-                slow = (Now + SlowPurchaseMs, listing.ItemId, (int)listing.Quantity, paid);
+                slow.Add((Now + SlowMs, listing.ItemId, (int)listing.Quantity, paid));
                 Take(listing);
                 return true;
             default:
@@ -857,7 +861,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     public void BuyFromShop(int line, int amount, int argCount)
     {
         Update();
-        if (Scenario is null || talking is not { } merchant || !open.Contains("Shop") || line < 0 || line >= merchant.Items.Count || amount <= 0 || slow is not null)
+        if (Scenario is null || talking is not { } merchant || !open.Contains("Shop") || line < 0 || line >= merchant.Items.Count || amount <= 0 || StillWaiting)
         {
             Act("shop buy", $"refused: line {line} x{amount}");
             return;
@@ -876,7 +880,7 @@ internal sealed class SimulatedShopping : IShoppingGame
                 GilLeft -= Math.Min(GilLeft, paid);
                 return;
             case PurchaseOutcome.Slow:
-                slow = (Now + SlowPurchaseMs, item.ItemId, amount, paid);
+                slow.Add((Now + SlowMs, item.ItemId, amount, paid));
                 return;
             default:
                 if (paid > GilLeft || amount > (StackSize(item.ItemId) ?? 999) || FreeSlots == 0 && !items.ContainsKey(item.ItemId))
@@ -918,7 +922,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     public void BuyFromExchange(int index, int amount)
     {
         Update();
-        if (talking is not { Currency: not 0 } merchant || !open.Contains(merchant.Window) || !OnPage(merchant) || index < 0 || index >= merchant.Items.Count || amount <= 0 || slow is not null)
+        if (talking is not { Currency: not 0 } merchant || !open.Contains(merchant.Window) || !OnPage(merchant) || index < 0 || index >= merchant.Items.Count || amount <= 0 || StillWaiting)
         {
             Act("exchange", $"refused: line {index} x{amount}");
             return;
@@ -1223,9 +1227,9 @@ internal sealed class SimulatedShopping : IShoppingGame
             walk = null;
         }
 
-        if (slow is { } s && now >= s.At)
+        foreach (var s in slow.Where(s => now >= s.At).ToList())
         {
-            slow = null;
+            slow.Remove(s);
             Receive(s.ItemId, s.Quantity, s.Paid);
             Act("slow purchase landed", $"{s.Quantity}x {s.ItemId}");
         }

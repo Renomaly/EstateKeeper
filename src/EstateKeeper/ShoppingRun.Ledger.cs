@@ -260,26 +260,26 @@ internal sealed partial class ShoppingRun
     /// <summary>
     /// After a run ends: a purchase written off on a timeout that lands now is counted in the report and the saved
     /// record, or becomes a question for the player when the bags and gil disagree. Nothing is sent to the game.
+    /// Returns whether one landed.
     /// </summary>
-    private void WatchLateArrival()
+    private bool WatchLateArrival()
     {
         if (Running || lateWatch is not { } book)
         {
-            return;
+            return false;
         }
 
         if (game.Now > lateWatchUntil || book.ContentId != game.ContentId)
         {
             lateWatch = null;
-            return;
+            return false;
         }
 
-        if (book.LateArrival(id => game.ItemCount(id), Purse(book.Entries.LastOrDefault()?.Currency ?? 0), DateTimeOffset.UtcNow) is not { } late)
+        if (Late(book) is not { } late)
         {
-            return;
+            return false;
         }
 
-        lateWatch = null;
         Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State} (after the run ended)");
         if (late.State == PurchaseState.Confirmed)
         {
@@ -294,6 +294,14 @@ internal sealed partial class ShoppingRun
 
         SaveLedger();
         host.InvalidatePlan();
+        return true;
+    }
+
+    // A purchase written off on a timeout that the bags now show, bought or in doubt.
+    private LedgerEntry? Late(RunLedger book)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return book.LateArrival(id => game.ItemCount(id), Purse(book.Entries.LastOrDefault()?.Currency ?? 0), now) ?? book.LateDoubt(id => game.ItemCount(id), now);
     }
 
     /// <summary>The report with a late purchase counted on its item's first short line (or added when there is none).</summary>
@@ -452,7 +460,6 @@ internal sealed partial class ShoppingRun
     private void BeginLedger(long estimate)
     {
         CutOff = false;
-        lateWatch = null;
         fees.Stop();
         ledger = new RunLedger
         {
@@ -492,6 +499,13 @@ internal sealed partial class ShoppingRun
                 Needed = listsBefore[i].Needed,
                 HaveBefore = listsBefore[i].Have,
             })];
+        }
+
+        // What the last run gave up on a moment ago can still land. From here on it's this run's to watch for.
+        if (lateWatch is { } earlier)
+        {
+            ledger.WatchFor(earlier, id => game.ItemCount(id), Purse);
+            lateWatch = null;
         }
 
         pending = null;
@@ -563,9 +577,9 @@ internal sealed partial class ShoppingRun
         var now = DateTimeOffset.UtcNow;
 
         // A purchase written off on a timeout may have arrived since (follow-up review, 2026-12-15). Nothing else was
-        // sent in between, so the bags and purse still tell. The run stops either way: its counts are behind, and a
-        // fresh plan reads the bags.
-        if (ledger.LateArrival(id => game.ItemCount(id), Purse(ledger.Entries.LastOrDefault()?.Currency ?? 0), now) is { } late)
+        // sent since the last one, so the bags and purse still tell; for the ones before it only the bags do. The run
+        // stops either way: its counts are behind, and a fresh plan reads the bags.
+        if (Late(ledger) is { } late)
         {
             Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State}");
             SaveLedger();
@@ -575,6 +589,8 @@ internal sealed partial class ShoppingRun
                 NoteBought(late.ItemId, late.Got);
                 return $"an earlier purchase of {late.Name} arrived late, after EstateKeeper had counted it as failed. Start the run again and it will plan only what is still missing";
             }
+
+            return $"an earlier purchase of {late.Name} may have arrived late. Check your bags and answer in the shopping run window, then start the run again";
         }
 
         if (ledger.Blocked)

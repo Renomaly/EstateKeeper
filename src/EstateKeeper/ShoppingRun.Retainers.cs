@@ -491,6 +491,7 @@ internal sealed partial class ShoppingRun
             dropPending = null;
             dropMoved += pending.Quantity;
             HandedToRetainers += pending.Quantity;
+            ledger?.BagsChanged(pending.Item, -pending.Quantity);
             runBought[pending.Item] = Math.Max(0, runBought.GetValueOrDefault(pending.Item) - pending.Quantity);
             stepStarted = now;
         }

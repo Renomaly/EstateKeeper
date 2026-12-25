@@ -119,6 +119,12 @@ internal sealed class ShoppingScenario
     /// </summary>
     public List<int> IgnoredSearches { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets how late a slow purchase lands, or null for the usual 12 seconds and nothing else bought until then.
+    /// Given a time, other purchases go through meanwhile, so a slow one can land after the next.
+    /// </summary>
+    public long? SlowPurchaseMs { get; set; }
+
     /// <summary>Gets or sets when combat starts, in milliseconds after the scenario loads, or null for never.</summary>
     public long? CombatAtMs { get; set; }
 
