@@ -370,6 +370,8 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the Shopping Planner's figures (plan Phase 4).</summary>
     internal ShoppingPlanner Planner => planner ??= new ShoppingPlanner(this);
 
+    internal CropBook Crops { get; } = new();
+
     internal FurnitureCatalog Furniture => furniture.Value;
 
     /// <summary>Gets every market board item, for the Shopping tab.</summary>

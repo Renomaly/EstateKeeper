@@ -470,7 +470,7 @@ internal sealed partial class MainWindow
             }
 
             OpenHome(home.Id);
-            upkeepOpen = true;
+            homeView = HomeView.Upkeep;
         }));
     }
 

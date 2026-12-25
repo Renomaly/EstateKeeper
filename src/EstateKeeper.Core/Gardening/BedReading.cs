@@ -12,7 +12,7 @@ public enum BedState
     /// <summary>It grows and needs nothing for now.</summary>
     Growing,
 
-    /// <summary>It wilts within <see cref="BedReading.WaterAhead"/>, or nobody knows when it was last watered.</summary>
+    /// <summary>It's to be watered within <see cref="BedReading.WaterAhead"/>.</summary>
     WaterSoon,
 
     /// <summary>It wilts, and dies if nobody waters it.</summary>
@@ -43,6 +43,12 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
 
     /// <summary>How long a wilting crop lives, as players tell it. The least tested number here.</summary>
     public static readonly TimeSpan DiesAfter = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// Gets when it's to be watered: before it wilts, or before it can die when nobody knows when it was last watered. Null
+    /// when it's ready before that.
+    /// </summary>
+    public DateTimeOffset? WaterBy => WiltsAt ?? DiesAt;
 
     /// <summary>Gets a value indicating whether it's time to water it.</summary>
     public bool ToWater => State is BedState.WaterSoon or BedState.Wilting;
@@ -78,15 +84,15 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
             return new(BedState.Dead, false, null, null, null, false, null);
         }
 
-        var state = bed.Look == BedLook.Wilting || by <= now ? BedState.Wilting
-            : from < ready && from - now <= WaterAhead ? BedState.WaterSoon
-            : BedState.Growing;
-        var before = from < ready || state == BedState.Wilting || ready is null;
+        var wilting = bed.Look == BedLook.Wilting || by <= now;
+        var before = from < ready || wilting || ready is null;
+        var wilts = before && from == by ? from : null;
+        var dies = before && !(ready <= early) ? early : null;
         return new(
-            state,
+            wilting ? BedState.Wilting : (wilts ?? dies) - now <= WaterAhead ? BedState.WaterSoon : BedState.Growing,
             bed.Look == BedLook.Wilting,
-            before && from == by ? from : null,
-            before && !(ready <= early) ? early : null,
+            wilts,
+            dies,
             ready,
             bed.PlantedAt is null,
             bed.PlantedAt is { } planted && ready is { } end && end > planted ? (float)Math.Clamp((now - planted) / (end - planted), 0, 1) : null);
@@ -126,9 +132,9 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
 /// <param name="Dead">Dead, to be removed.</param>
 /// <param name="Unknown">Not seen yet.</param>
 /// <param name="NextReadyAt">When the next crop is ready, or null when none is growing.</param>
-/// <param name="NextWiltsAt">When the next crop wilts, or null when none will before it's ready.</param>
+/// <param name="NextWaterAt">When the next crop is to be watered, or null when none has to be before it's ready.</param>
 /// <param name="NextDiesAt">When the first of the wilting crops can die, or null when none is wilting.</param>
-public sealed record GardenCounts(int ToWater, int Wilting, int Ready, int Growing, int Empty, int Dead, int Unknown, DateTimeOffset? NextReadyAt, DateTimeOffset? NextWiltsAt, DateTimeOffset? NextDiesAt)
+public sealed record GardenCounts(int ToWater, int Wilting, int Ready, int Growing, int Empty, int Dead, int Unknown, DateTimeOffset? NextReadyAt, DateTimeOffset? NextWaterAt, DateTimeOffset? NextDiesAt)
 {
     /// <summary>Counts the beds of a garden.</summary>
     public static GardenCounts Of(Garden garden, DateTimeOffset now)
@@ -143,7 +149,7 @@ public sealed record GardenCounts(int ToWater, int Wilting, int Ready, int Growi
             Count(BedState.Dead),
             Count(BedState.Unknown),
             all.Where(b => b.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting).Min(b => b.ReadyAt),
-            all.Where(b => b.State is BedState.Growing or BedState.WaterSoon).Min(b => b.WiltsAt),
+            all.Where(b => b.State is BedState.Growing or BedState.WaterSoon).Min(b => b.WaterBy),
             all.Where(b => b.State == BedState.Wilting).Min(b => b.DiesAt));
 
         int Count(BedState state) => all.Count(b => b.State == state);

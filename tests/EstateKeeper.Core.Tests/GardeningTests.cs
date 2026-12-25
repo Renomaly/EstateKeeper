@@ -129,8 +129,11 @@ public class GardeningTests
         Assert.Equal(BedState.Unknown, Read(bed, 0).State);
         bed.See(BedLook.Well, Crop(CurielRoot), Planted);
         var first = Read(bed, 0);
-        Assert.Equal((BedState.WaterSoon, true, After(120), null), (first.State, first.ReadyByThen, first.ReadyAt, first.WiltsAt));
-        Assert.Equal((After(24), null), (first.DiesAt, first.Grown));
+        Assert.Equal((BedState.Growing, true, After(120), null), (first.State, first.ReadyByThen, first.ReadyAt, first.WiltsAt));
+        Assert.Equal((After(24), After(24), null), (first.DiesAt, first.WaterBy, first.Grown));
+
+        // It may have wilted by then, but it can't die before that day is over.
+        Assert.Equal((BedState.Growing, BedState.WaterSoon), (Read(bed, 17.9).State, Read(bed, 18).State));
         Assert.Equal(BedState.Wilting, Read(bed, 48).State);
 
         // Watered once, its times are known. It turns out to be ready sooner.
@@ -147,7 +150,8 @@ public class GardeningTests
         var bed = PlantedBed(ThavnairianOnion);
         bed.See(BedLook.Well, Crop(ThavnairianOnion), After(30));
         var reading = Read(bed, 30);
-        Assert.Equal((BedState.WaterSoon, null, After(54), false), (reading.State, reading.WiltsAt, reading.DiesAt, reading.ReadyByThen));
+        Assert.Equal((BedState.Growing, null, After(54), false), (reading.State, reading.WiltsAt, reading.WaterBy, reading.ReadyByThen));
+        Assert.Equal(BedState.WaterSoon, Read(bed, 48).State);
         Assert.Equal(BedState.Wilting, Read(bed, 54).State);
         Assert.Equal(BedState.Dead, Read(bed, 78).State);
     }
@@ -268,7 +272,7 @@ public class GardeningTests
 
         var counts = GardenCounts.Of(garden, After(25));
         Assert.Equal((2, 2, 1, 3, 1, 1, 1), (counts.ToWater, counts.Wilting, counts.Ready, counts.Growing, counts.Empty, counts.Dead, counts.Unknown));
-        Assert.Equal((After(44), After(47), After(48)), (counts.NextReadyAt, counts.NextWiltsAt, counts.NextDiesAt));
+        Assert.Equal((After(44), After(47), After(48)), (counts.NextReadyAt, counts.NextWaterAt, counts.NextDiesAt));
     }
 
     [Fact]

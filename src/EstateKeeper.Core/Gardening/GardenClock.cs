@@ -1,0 +1,91 @@
+using System.Globalization;
+
+namespace EstateKeeper.Core.Gardening;
+
+/// <summary>
+/// Says when something happens in a garden. The game brings its crops up to date about once an hour, so a ripe crop's time
+/// is the full hour after it. When a crop wilts is told to the minute today, and as the full hour before it on other days.
+/// </summary>
+/// <param name="now">The time now.</param>
+/// <param name="zone">The player's time zone.</param>
+public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
+{
+    // From this hour on, today is tonight.
+    private const int Evening = 17;
+
+    /// <summary>Gets the time now.</summary>
+    public DateTimeOffset Now => now;
+
+    /// <summary>Gets "today" or "tonight".</summary>
+    public string Today => Local(now).Hour >= Evening ? "tonight" : "today";
+
+    /// <summary>Gets how many days from today a moment is, in the player's time zone.</summary>
+    public int Days(DateTimeOffset at) => (Local(at).Date - Local(now).Date).Days;
+
+    /// <summary>Gets when a crop is ready: the full hour after it.</summary>
+    public DateTimeOffset Ripe(DateTimeOffset at) => Hour(at) is var hour && hour == at ? at : hour.AddHours(1);
+
+    /// <summary>Gets when something has to be done by: to the minute today, and the full hour before it on other days.</summary>
+    public DateTimeOffset Due(DateTimeOffset at) => Days(at) <= 0 ? at : Hour(at);
+
+    /// <summary>Says a time after a verb: "at 8:10 PM", "tomorrow, 9 AM" or "Wed 30 Dec, 1 PM".</summary>
+    public string When(DateTimeOffset at) => Days(at) switch
+    {
+        <= 0 => $"at {Time(at)}",
+        1 => $"tomorrow, {Time(at)}",
+        _ => $"{Date(at)}, {Time(at)}",
+    };
+
+    /// <summary>Says a time as a limit: "by 8 PM", "by tomorrow, 9 AM" or "by Wed 30 Dec".</summary>
+    public string By(DateTimeOffset at) => Days(at) switch
+    {
+        <= 0 => $"by {Time(at)}",
+        1 => $"by tomorrow, {Time(at)}",
+        _ => $"by {Date(at)}",
+    };
+
+    /// <summary>Says a time where there's little room: "8:10 PM", "Tue, 9 AM", or "2 Jan" from a week on.</summary>
+    /// <param name="at">The time.</param>
+    /// <param name="comma">Whether there's room for the comma.</param>
+    public string Brief(DateTimeOffset at, bool comma = true) => Days(at) switch
+    {
+        <= 0 => Time(at),
+        < 7 => $"{Local(at).ToString("ddd", CultureInfo.InvariantCulture)}{(comma ? "," : string.Empty)} {Time(at)}",
+        _ => Local(at).ToString("d MMM", CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>Says a time as short as it can be: "8 PM" today, "Tue", or "2 Jan" from a week on.</summary>
+    public string Shortest(DateTimeOffset at) => Days(at) switch
+    {
+        <= 0 => Time(at),
+        < 7 => Local(at).ToString("ddd", CultureInfo.InvariantCulture),
+        _ => Local(at).ToString("d MMM", CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>Says a time that has passed: "today, 8:10 PM", "yesterday, 8:10 PM" or "Sun 20 Dec, 8:10 PM".</summary>
+    public string Past(DateTimeOffset at) => Days(at) switch
+    {
+        >= 0 => $"today, {Time(at)}",
+        -1 => $"yesterday, {Time(at)}",
+        _ => $"{Date(at)}, {Time(at)}",
+    };
+
+    /// <summary>Says a day, such as "Wed 30 Dec".</summary>
+    public string Date(DateTimeOffset at) => Local(at).ToString("ddd d MMM", CultureInfo.InvariantCulture);
+
+    /// <summary>Says a time of the day, such as "8:10 PM" or "9 AM".</summary>
+    public string Time(DateTimeOffset at)
+    {
+        var local = Local(at);
+        return local.ToString(local.Minute == 0 ? "h tt" : "h:mm tt", CultureInfo.InvariantCulture);
+    }
+
+    private DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, zone);
+
+    // The full hour where the player is: some time zones are half an hour off.
+    private DateTimeOffset Hour(DateTimeOffset at)
+    {
+        var local = Local(at);
+        return local.AddTicks(-(local.TimeOfDay.Ticks % TimeSpan.TicksPerHour));
+    }
+}

@@ -132,6 +132,9 @@ public sealed class Bed
     /// <summary>Gets or sets when it was last fertilized, as far as EstateKeeper knows.</summary>
     public DateTimeOffset? FertilizedAt { get; set; }
 
+    /// <summary>Gets or sets how often EstateKeeper saw it fertilized.</summary>
+    public int Fertilized { get; set; }
+
     /// <summary>Gets or sets what it looked like when it was last seen.</summary>
     public BedLook Look { get; set; }
 
@@ -174,7 +177,7 @@ public sealed class Bed
     /// <summary>The crop has been fertilized, so a little of the time that's left is gone.</summary>
     public void Fertilize(DateTimeOffset now)
     {
-        FertilizedAt = now;
+        (FertilizedAt, Fertilized) = (now, Fertilized + 1);
         if (ReadyAt is { } ready && ready > now)
         {
             ReadyAt = ready - ((ready - now) * FertilizerShare);
@@ -187,8 +190,34 @@ public sealed class Bed
     /// <summary>The bed is empty: its crop was harvested or removed, or there was none.</summary>
     public void Clear(DateTimeOffset now)
     {
-        (Crop, Soil, Look, LookedAt) = (0, 0, BedLook.Empty, now);
+        (Crop, Soil, Look, LookedAt, Fertilized) = (0, 0, BedLook.Empty, now, 0);
         (PlantedAt, ReadyAt, WateredAt, FertilizedAt, WiltingFrom) = (null, null, null, null, null);
+    }
+
+    /// <summary>The player says what grows in it, and it does well as far as they know.</summary>
+    /// <param name="crop">The crop.</param>
+    /// <param name="planted">When it was planted, or null when they don't know that.</param>
+    /// <param name="now">When they say so.</param>
+    public void Tell(Crop crop, DateTimeOffset? planted, DateTimeOffset now)
+    {
+        if (Crop != crop.Id || Look is not (BedLook.Well or BedLook.Wilting))
+        {
+            Clear(now);
+        }
+
+        (Crop, Look, LookedAt) = (crop.Id, Look == BedLook.Wilting ? BedLook.Wilting : BedLook.Well, now);
+        if (planted is { } at)
+        {
+            (PlantedAt, ReadyAt) = (at, at + crop.Grows);
+
+            // A new crop is watered. It has been again since, if it's older than one watering lasts.
+            WateredAt = at + crop.Wilts > now && !(WateredAt > at) ? at : WateredAt < at ? null : WateredAt;
+        }
+        else
+        {
+            PlantedAt = null;
+            ReadyAt ??= now + crop.Grows;
+        }
     }
 
     /// <summary>The bed has been seen in the game.</summary>
@@ -216,7 +245,7 @@ public sealed class Bed
             || (grows && (Look is BedLook.Ready or BedLook.Dead || now - ReadyAt > LateAtMost)))
         {
             Crop = crop?.Id ?? (Look is BedLook.Well or BedLook.Wilting ? Crop : 0);
-            (Soil, PlantedAt, ReadyAt, WateredAt, FertilizedAt, WiltingFrom, Look, LookedAt) = (0, null, null, null, null, null, BedLook.Unseen, null);
+            (Soil, PlantedAt, ReadyAt, WateredAt, FertilizedAt, Fertilized, WiltingFrom, Look, LookedAt) = (0, null, null, null, null, 0, null, BedLook.Unseen, null);
         }
 
         // It was planted at the latest now, so this is the latest it can be ready.

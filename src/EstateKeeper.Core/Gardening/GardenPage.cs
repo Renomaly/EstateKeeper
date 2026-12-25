@@ -1,0 +1,554 @@
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper.Core.Gardening;
+
+/// <summary>A bed where it lies, and how it's doing.</summary>
+/// <param name="Planter">Its patch or flowerpot.</param>
+/// <param name="Bed">The bed.</param>
+/// <param name="Reading">How it's doing.</param>
+public sealed record BedSpot(Planter Planter, Bed Bed, BedReading Reading)
+{
+    /// <summary>Gets a value indicating whether it's a flowerpot.</summary>
+    public bool Pot => Planter.Kind == PlanterKind.Flowerpot;
+}
+
+/// <summary>One of the numbers over a garden, and its part of the bar above them.</summary>
+/// <param name="State">What they stand for. Beds that wilt are among those to water.</param>
+/// <param name="Count">How many beds.</param>
+/// <param name="Name">What it's called.</param>
+/// <param name="Brief">The same in a small window.</param>
+/// <param name="Note">A few words under it.</param>
+/// <param name="Tone">What it means for the player.</param>
+public sealed record GardenCell(BedState State, int Count, string Name, string Brief, string Note, Tone Tone);
+
+/// <summary>One thing to do in a garden, for all beds that need it at the same time.</summary>
+/// <param name="Beds">The beds.</param>
+/// <param name="Title">What to do, such as "Water beds 3, 4 and 6".</param>
+/// <param name="About">The crops in them.</param>
+/// <param name="When">When, such as "wilt at 8:10 PM".</param>
+public sealed record GardenJob(IReadOnlyList<BedSpot> Beds, string Title, string About, StatusText When);
+
+/// <summary>What there is to do in a garden today, tomorrow or later.</summary>
+/// <param name="Name">"Today", "Tonight", "Tomorrow" or "Later".</param>
+/// <param name="Jobs">What there is to do, in the order it has to happen.</param>
+public sealed record GardenDay(string Name, IReadOnlyList<GardenJob> Jobs);
+
+/// <summary>Beds of a garden that are doing the same, as one row of the page with all gardens.</summary>
+/// <param name="Beds">The beds.</param>
+/// <param name="Crops">The crops in them.</param>
+/// <param name="Where">Which beds they are.</param>
+/// <param name="Water">When they need water, or nothing.</param>
+/// <param name="Ready">When they're ready, or nothing.</param>
+/// <param name="Next">Whichever of the two comes first, for a small window.</param>
+public sealed record GardenRow(IReadOnlyList<BedSpot> Beds, string Crops, string Where, StatusText Water, StatusText Ready, StatusText Next);
+
+/// <summary>A line about a bed.</summary>
+/// <param name="Name">What it's about.</param>
+/// <param name="Text">What there is to say.</param>
+public sealed record BedFact(string Name, StatusText Text);
+
+/// <summary>
+/// Everything the pages say about a garden at one moment, in the words of the mock-ups Renomaly approved on 24 December
+/// 2026. Water is orange only in the last hours before a crop wilts, red once it does, and what is ready is green.
+/// </summary>
+public sealed class GardenPage
+{
+    // Beds whose times are this close are done in one go.
+    private static readonly TimeSpan Together = TimeSpan.FromMinutes(30);
+
+    private readonly GardenClock clock;
+    private readonly Func<Crop, string> nameOf;
+    private readonly int patches;
+    private readonly int pots;
+
+    /// <summary>Initializes a new instance of the <see cref="GardenPage"/> class.</summary>
+    /// <param name="garden">The garden.</param>
+    /// <param name="now">The time now.</param>
+    /// <param name="zone">The player's time zone.</param>
+    /// <param name="nameOf">Gets a crop's name in the game.</param>
+    public GardenPage(Garden garden, DateTimeOffset now, TimeZoneInfo zone, Func<Crop, string> nameOf)
+    {
+        ArgumentNullException.ThrowIfNull(garden);
+        ArgumentNullException.ThrowIfNull(nameOf);
+        this.nameOf = nameOf;
+        clock = new GardenClock(now, zone);
+        Garden = garden;
+        Spots = [.. garden.Planters.SelectMany(p => p.Beds.Select(b => new BedSpot(p, b, BedReading.Of(b, now))))];
+        Counts = GardenCounts.Of(garden, now);
+        pots = garden.Planters.Count(p => p.Kind == PlanterKind.Flowerpot);
+        patches = garden.Planters.Count - pots;
+        Cells = CountCells();
+        Days = PlanDays();
+        Rows = GroupRows();
+    }
+
+    /// <summary>Gets the garden.</summary>
+    public Garden Garden { get; }
+
+    /// <summary>Gets every bed and flowerpot, in the garden's order.</summary>
+    public IReadOnlyList<BedSpot> Spots { get; }
+
+    /// <summary>Gets how many beds are in each state.</summary>
+    public GardenCounts Counts { get; }
+
+    /// <summary>Gets the numbers over the garden, in the bar's order.</summary>
+    public IReadOnlyList<GardenCell> Cells { get; }
+
+    /// <summary>Gets what there is to do, by day.</summary>
+    public IReadOnlyList<GardenDay> Days { get; }
+
+    /// <summary>Gets the beds in rows, what needs the player first.</summary>
+    public IReadOnlyList<GardenRow> Rows { get; }
+
+    /// <summary>Gets a value indicating whether most of the garden hasn't been seen yet, so the player has to click it first.</summary>
+    public bool Learning => Counts.Unknown * 2 > Spots.Count;
+
+    /// <summary>Gets what the garden has, such as "A deluxe patch and two flowerpots".</summary>
+    public string Holds => HeaderWords.Capital(GoalWords.Listed([.. Kinds().Select(k => k.Count == 1 ? $"{(k.Kind == PlanterKind.Oblong ? "an" : "a")} {Kind(k.Kind)}" : $"{HeaderWords.Spelled(k.Count)} {Plural(k.Kind)}")]));
+
+    /// <summary>Gets the same after an address, such as "deluxe patch and 2 flowerpots".</summary>
+    public string HoldsBeside => GoalWords.Listed([.. Kinds().Select(k => k.Count == 1 ? Kind(k.Kind) : $"{k.Count} {Plural(k.Kind)}")]);
+
+    /// <summary>Gets the same for a small window, such as "8 beds, 2 flowerpots".</summary>
+    public string HoldsBriefly => string.Join(", ", new[] { (Spots.Count - pots, "bed"), (pots, "flowerpot") }.Where(p => p.Item1 > 0).Select(p => HeaderWords.Counted(p.Item1, p.Item2)));
+
+    /// <summary>Gets the line on the home's card: the most urgent thing about its garden.</summary>
+    public (BedState State, StatusText Text) Line
+    {
+        get
+        {
+            var next = Spots.Where(s => s.Reading.State == BedState.Growing).ToList();
+            var ready = Spots.Where(s => s.Reading.State == BedState.Ready).ToList();
+            if (Counts.ToWater > 0)
+            {
+                return (Counts.Wilting == Counts.ToWater ? BedState.Wilting : BedState.WaterSoon, new StatusText($"{Counts.ToWater} to water {clock.Today}", Counts.Wilting == Counts.ToWater ? Tone.Lost : Tone.Attention, Short: $"{Counts.ToWater} to water"));
+            }
+
+            if (ready.Count > 0)
+            {
+                var what = ready.TrueForAll(s => s.Pot) ? "flowerpot" : ready.TrueForAll(s => !s.Pot) ? "bed" : "crop";
+                return (BedState.Ready, new StatusText($"{HeaderWords.Counted(ready.Count, what)} ready", Tone.Good, Short: $"{ready.Count} ready"));
+            }
+
+            if (Counts.Dead > 0)
+            {
+                return (BedState.Dead, new StatusText($"{HeaderWords.Counted(Counts.Dead, "dead crop")}", Tone.Lost));
+            }
+
+            if (next.Count == 0)
+            {
+                return Counts.Unknown > 0
+                    ? (BedState.Unknown, new StatusText("Garden not seen yet", Tone.Plain, Short: "Not seen yet"))
+                    : (BedState.Empty, new StatusText("Nothing planted", Tone.Plain));
+            }
+
+            var water = next.Min(s => s.Reading.WaterBy);
+            var ripe = next.Min(s => s.Reading.ReadyAt);
+            var words = water is { } by && !(ripe < by) ? $"Water {clock.By(clock.Due(by))}" : ripe is { } at ? $"Ready {clock.When(clock.Ripe(at))}" : HeaderWords.Counted(next.Count, "crop") + " growing";
+            return (BedState.Growing, new StatusText(words, Tone.Plain));
+        }
+    }
+
+    /// <summary>Gets a bed's crop as the game calls it.</summary>
+    public string CropOf(BedSpot spot) => spot.Bed.Growing is { } crop ? nameOf(crop) : spot.Reading.State is BedState.Empty ? "Empty" : spot.Reading.State is BedState.Unknown ? "Not seen yet" : "Unknown crop";
+
+    /// <summary>Gets a bed's name in its patch, such as "Bed 3" or "Pot 1".</summary>
+    public string NameOf(BedSpot spot) => !spot.Pot ? $"Bed {spot.Bed.Number}" : pots == 1 ? "Flowerpot" : $"Pot {spot.Planter.Number}";
+
+    /// <summary>Gets what comes next for a bed, such as "Wilts at 8:10 PM" or "Ready Tue, 8 PM". Its short words are the time alone.</summary>
+    /// <param name="spot">The bed.</param>
+    public StatusText NoteOf(BedSpot spot)
+    {
+        var bed = spot.Reading;
+        switch (bed.State)
+        {
+            case BedState.Unknown:
+                return new("Not seen yet", Tone.Plain, Short: "?");
+            case BedState.Empty:
+                return new("Empty", Tone.Plain);
+            case BedState.Ready:
+                return new("Ready now", Tone.Good, Short: "Ready");
+            case BedState.Dead:
+                return new("Dead", Tone.Lost);
+            case BedState.Wilting:
+                return bed.DiesAt is { } dies && dies > clock.Now ? new($"Dies {Tile(clock.Due(dies))}", Tone.Lost, Short: clock.Brief(clock.Due(dies), comma: false)) : new("Wilting", Tone.Lost);
+        }
+
+        var tone = bed.State == BedState.WaterSoon ? Tone.Attention : Tone.Plain;
+        if (bed.WaterBy is { } by)
+        {
+            var due = clock.Due(by);
+            return new(bed.WiltsAt is null ? $"Water by {clock.Shortest(due)}" : $"Wilts {Tile(due)}", tone, Short: clock.Brief(due, comma: false));
+        }
+
+        if (bed.ReadyAt is not { } ready)
+        {
+            return new("Growing", tone);
+        }
+
+        var ripe = clock.Ripe(ready);
+        return new($"Ready {(bed.ReadyByThen ? $"by {clock.Brief(ripe)}" : Tile(ripe))}", tone, Short: clock.Brief(ripe, comma: false));
+    }
+
+    /// <summary>Gets what is known about a bed, line by line.</summary>
+    public IReadOnlyList<BedFact> FactsOf(BedSpot spot)
+    {
+        var (bed, reading) = (spot.Bed, spot.Reading);
+        List<BedFact> facts = [];
+        void Add(string name, string words, Tone tone = Tone.Plain) => facts.Add(new(name, new StatusText(words, tone)));
+        switch (reading.State)
+        {
+            case BedState.Wilting:
+                Add("Water", reading.DiesAt is { } dies && dies > clock.Now ? $"Wilting, dies {clock.When(clock.Due(dies))}" : "Wilting, can die any moment", Tone.Lost);
+                break;
+            case BedState.WaterSoon or BedState.Growing:
+                Add("Water", WaterOf(reading) is { Length: > 0 } water ? water : "Not needed again", reading.ToWater ? Tone.Attention : Tone.Plain);
+                break;
+        }
+
+        if (reading.State is BedState.Dead)
+        {
+            Add("Crop", "Dead, and only fit to be removed", Tone.Lost);
+        }
+
+        if (reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting or BedState.Ready)
+        {
+            Add("Ready", reading.State == BedState.Ready ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : $"about {clock.When(clock.Ripe(ready)).Replace("at ", string.Empty, StringComparison.Ordinal)}") : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain);
+            Add("Last watered", bed.WateredAt is { } watered ? clock.Past(watered) : "not seen");
+            Add("Planted", bed.PlantedAt is { } planted ? clock.Past(planted) : "not seen");
+            if (bed.Fertilized > 0)
+            {
+                var sooner = bed is { PlantedAt: { } since, ReadyAt: { } end, Growing: { } crop } ? (int)Math.Round((since + crop.Grows - end).TotalHours) : 0;
+                Add("Fertilized", $"{(bed.Fertilized == 1 ? "once" : bed.Fertilized == 2 ? "twice" : $"{bed.Fertilized} times")}{(sooner > 0 ? $", {HeaderWords.Counted(sooner, "hour")} sooner" : string.Empty)}");
+            }
+        }
+
+        // A click on the bed told no more than that it still did well.
+        if (bed.LookedAt is { } seen && !(seen <= bed.WateredAt))
+        {
+            Add("Last seen", clock.Past(seen));
+        }
+
+        return facts;
+    }
+
+    /// <summary>Gets a bed's own row, with when it needs water and when it's ready.</summary>
+    public GardenRow RowOf(BedSpot spot) => Row([spot], WaterText(spot), ReadyText(spot));
+
+    /// <summary>Gets when a bed was last watered, as far as EstateKeeper knows.</summary>
+    public string LastWatered(BedSpot spot) => spot.Bed.WateredAt is { } at ? clock.Past(at) : "not seen";
+
+    /// <summary>Gets how much of the crop's time is left, such as "2 of 10 days left", or nothing when that isn't known.</summary>
+    public string LeftOf(BedSpot spot)
+    {
+        if (spot is not { Bed.Growing: { } crop, Reading: { Grown: not null, ReadyAt: { } ready } } || ready <= clock.Now)
+        {
+            return string.Empty;
+        }
+
+        var (left, whole) = (ready - clock.Now, crop.Grows);
+        return whole.TotalHours <= 48 || left.TotalHours < 24
+            ? $"{HeaderWords.Counted(Math.Max(1, (int)Math.Ceiling(left.TotalHours)), "hour")} left"
+            : $"{(int)Math.Ceiling(left.TotalDays)} of {(int)Math.Ceiling(whole.TotalDays)} days left";
+    }
+
+    /// <summary>Gets what stands in the middle of a patch, such as "7 of 8 planted".</summary>
+    /// <param name="planter">The patch.</param>
+    /// <param name="among">Whether there are more patches, so that it says what this one needs.</param>
+    public StatusText AboutPatch(Planter planter, bool among)
+    {
+        ArgumentNullException.ThrowIfNull(planter);
+        var beds = Spots.Where(s => s.Planter == planter).Select(s => s.Reading.State).ToList();
+        int Count(params ReadOnlySpan<BedState> states)
+        {
+            var count = 0;
+            foreach (var state in beds)
+            {
+                count += states.Contains(state) ? 1 : 0;
+            }
+
+            return count;
+        }
+
+        var (unknown, planted) = (Count(BedState.Unknown), beds.Count - Count(BedState.Unknown, BedState.Empty));
+        if (unknown > 0)
+        {
+            return new($"{beds.Count - unknown} of {beds.Count} seen", Tone.Plain);
+        }
+
+        if (among && Count(BedState.WaterSoon, BedState.Wilting) is > 0 and var water)
+        {
+            return new($"{water} to water", Tone.Attention);
+        }
+
+        if (among && Count(BedState.Ready) is > 0 and var ready)
+        {
+            return new($"{ready} ready", Tone.Good);
+        }
+
+        return new(planted == beds.Count ? "All planted" : planted == 0 ? "Nothing planted" : $"{planted} of {beds.Count} planted", Tone.Plain);
+    }
+
+    /// <summary>Gets a kind's name with a capital, such as "Deluxe patch".</summary>
+    public static string PatchName(PlanterKind kind) => HeaderWords.Capital(Kind(kind));
+
+    /// <summary>
+    /// Says which beds something is about, such as "beds 3, 4 and 6", "patch 3 and bed 5 of patch 1" or "both flowerpots".
+    /// </summary>
+    public string Where(IReadOnlyCollection<BedSpot> beds)
+    {
+        List<string> parts = [];
+        foreach (var patch in beds.Where(b => !b.Pot).GroupBy(b => b.Planter))
+        {
+            var numbers = patch.Select(b => b.Bed.Number).Order().ToList();
+            var all = numbers.Count == patch.Key.Beds.Count;
+            var words = all ? $"all {numbers.Count} beds" : numbers.Count == 1 ? $"bed {numbers[0]}" : $"beds {Listed(numbers)}";
+            parts.Add(patches == 1 ? words : all ? $"patch {patch.Key.Number}" : $"{words} of patch {patch.Key.Number}");
+        }
+
+        var chosen = beds.Where(b => b.Pot).Select(b => b.Planter.Number).Order().ToList();
+        if (chosen.Count > 0)
+        {
+            parts.Add(chosen.Count == pots
+                ? pots switch { 1 => "the flowerpot", 2 => "both flowerpots", _ => $"all {pots} flowerpots" }
+                : chosen.Count == 1 ? $"flowerpot {chosen[0]}" : $"flowerpots {Listed(chosen)}");
+        }
+
+        return GoalWords.Listed(parts);
+    }
+
+    /// <summary>Gets the words over all gardens, such as "Four homes: 4 crops to water tonight, 7 ready to harvest".</summary>
+    /// <param name="gardens">Each home's garden.</param>
+    /// <param name="clock">The time now.</param>
+    public static HeaderWords Heading(IReadOnlyCollection<GardenPage> gardens, GardenClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(gardens);
+        ArgumentNullException.ThrowIfNull(clock);
+        const string Title = "All gardens";
+        if (gardens.Count == 0)
+        {
+            return new(Title, "Patches and flowerpots show up here once EstateKeeper has seen them", "None seen yet");
+        }
+
+        var (water, ready) = (gardens.Sum(g => g.Counts.ToWater), gardens.Sum(g => g.Counts.Ready));
+        var growing = gardens.Sum(g => g.Counts.Growing);
+        var (what, brief) = (water, ready) switch
+        {
+            (> 0, > 0) => ($"{HeaderWords.Counted(water, "crop")} to water {clock.Today}, {ready} ready to harvest", $"{water} to water, {ready} ready"),
+            (> 0, _) => ($"{HeaderWords.Counted(water, "crop")} to water {clock.Today}", $"{water} to water {clock.Today}"),
+            (_, > 0) => ($"{HeaderWords.Counted(ready, "crop")} ready to harvest", $"{ready} ready to harvest"),
+            _ => (growing > 0 ? $"{HeaderWords.Counted(growing, "crop")} growing, and nothing to do" : "nothing planted", growing > 0 ? $"{growing} growing" : "Nothing planted"),
+        };
+        return new(Title, $"{HeaderWords.Capital(HeaderWords.Spelled(gardens.Count))} {(gardens.Count == 1 ? "home" : "homes")}: {what}", brief);
+    }
+
+    private IEnumerable<(PlanterKind Kind, int Count)> Kinds() =>
+        new[] { PlanterKind.Deluxe, PlanterKind.Oblong, PlanterKind.Round, PlanterKind.Flowerpot }.Select(k => (k, Garden.Planters.Count(p => p.Kind == k))).Where(k => k.Item2 > 0);
+
+    private static string Kind(PlanterKind kind) => kind switch
+    {
+        PlanterKind.Round => "round patch",
+        PlanterKind.Oblong => "oblong patch",
+        PlanterKind.Deluxe => "deluxe patch",
+        _ => "flowerpot",
+    };
+
+    private static string Plural(PlanterKind kind) => Kind(kind) + (kind == PlanterKind.Flowerpot ? "s" : "es");
+
+    // "3, 4 and 6", or "3 to 8" where more than two follow each other.
+    private static string Listed(List<int> numbers)
+    {
+        List<string> parts = [];
+        for (var i = 0; i < numbers.Count; i++)
+        {
+            var last = i;
+            while (last + 1 < numbers.Count && numbers[last + 1] == numbers[last] + 1)
+            {
+                last++;
+            }
+
+            if (last - i >= 2)
+            {
+                parts.Add($"{numbers[i]} to {numbers[last]}");
+                i = last;
+            }
+            else
+            {
+                parts.Add($"{numbers[i]}");
+            }
+        }
+
+        return GoalWords.Listed(parts);
+    }
+
+    // After "Wilts", "Dies" or "Ready" on a bed: "at 8:10 PM", "Tue, 9 AM" or "2 Jan".
+    private string Tile(DateTimeOffset at) => clock.Days(at) <= 0 ? clock.When(at) : clock.Brief(at);
+
+    private string Crops(IReadOnlyList<BedSpot> beds) => GoalWords.Listed([.. beds.Select(CropOf).Distinct()]);
+
+    // "Wilts at 8:10 PM", "Water by tomorrow, 9 AM", or nothing when it's ready first.
+    private string WaterOf(BedReading bed) =>
+        bed.WiltsAt is { } wilts ? $"Wilts {clock.When(clock.Due(wilts))}" : bed.DiesAt is { } dies ? $"Water {clock.By(clock.Due(dies))}" : string.Empty;
+
+    private List<GardenCell> CountCells()
+    {
+        var ripe = Counts.NextReadyAt is { } ready ? $"next {clock.When(clock.Ripe(ready))}" : string.Empty;
+        var harvest = Spots.Where(s => s.Reading.State == BedState.Ready).ToList();
+        var crops = harvest.Select(CropOf).Distinct().ToList();
+        List<GardenCell> cells =
+        [
+            new(
+                BedState.WaterSoon,
+                Counts.ToWater,
+                "To water",
+                "To water",
+                Counts.ToWater == 0 ? Counts.NextWaterAt is { } water ? $"next {clock.When(clock.Due(water))}" : "none until they're ready"
+                    : Counts.Wilting == Counts.ToWater ? "wilting now" : "within 6 hours",
+                Counts.ToWater > 0 ? Tone.Attention : Tone.Plain),
+            new(
+                BedState.Ready,
+                harvest.Count,
+                "Ready to harvest",
+                "Ready",
+                harvest.Count == 0 ? ripe : crops.Count == 1 ? crops[0] : $"{crops.Count} kinds",
+                harvest.Count > 0 ? Tone.Good : Tone.Plain),
+        ];
+        if (Counts.Growing > 0)
+        {
+            var all = patches == 0 ? "every flowerpot" : pots == 0 ? "every bed" : "every bed and pot";
+            cells.Add(new(BedState.Growing, Counts.Growing, "Growing", "Growing", Counts.Growing == Spots.Count ? all : harvest.Count > 0 ? ripe : $"of {Spots.Count}", Tone.Plain));
+        }
+
+        void Add(BedState state, int count, string name, string brief, Tone tone)
+        {
+            if (count > 0)
+            {
+                cells.Add(new(state, count, name, brief, count > 3 ? $"of {Spots.Count}" : Where([.. Spots.Where(s => s.Reading.State == state)]), tone));
+            }
+        }
+
+        Add(BedState.Dead, Counts.Dead, "Dead", "Dead", Tone.Lost);
+        Add(BedState.Empty, Counts.Empty, "Empty", "Empty", Tone.Plain);
+        Add(BedState.Unknown, Counts.Unknown, "Not seen yet", "Not seen", Tone.Plain);
+        return cells;
+    }
+
+    private List<GardenDay> PlanDays()
+    {
+        // What to do, when it's due, and what comes first among what is due today.
+        List<(int Day, int Rank, DateTimeOffset At, string Verb, BedSpot Spot)> jobs = [];
+        foreach (var spot in Spots)
+        {
+            var bed = spot.Reading;
+            switch (bed.State)
+            {
+                case BedState.Wilting:
+                    jobs.Add((0, 0, bed.DiesAt ?? clock.Now, "Water", spot));
+                    break;
+                case BedState.WaterSoon:
+                    jobs.Add((0, 1, bed.WaterBy!.Value, "Water", spot));
+                    break;
+                case BedState.Ready:
+                    jobs.Add((0, 2, DateTimeOffset.MinValue, "Harvest", spot));
+                    break;
+                case BedState.Dead:
+                    jobs.Add((0, 3, DateTimeOffset.MinValue, "Clear", spot));
+                    break;
+                case BedState.Growing when bed.WaterBy is { } by:
+                    jobs.Add((Part(by), 4, by, "Water", spot));
+                    break;
+            }
+
+            if (bed.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting && bed.ReadyAt is { } ready)
+            {
+                jobs.Add((Part(clock.Ripe(ready)), 4, clock.Ripe(ready), "Harvest", spot));
+            }
+        }
+
+        string[] names = [HeaderWords.Capital(clock.Today), "Tomorrow", "Later"];
+        return [.. jobs
+            .GroupBy(j => j.Day)
+            .OrderBy(d => d.Key)
+            .Select(d => new GardenDay(names[d.Key], Bundle(d.OrderBy(j => (j.Rank, j.At)))))];
+
+        int Part(DateTimeOffset at) => Math.Clamp(clock.Days(at), 0, 2);
+    }
+
+    /// <summary>Puts beds that need the same at about the same time together.</summary>
+    private List<GardenJob> Bundle(IEnumerable<(int Day, int Rank, DateTimeOffset At, string Verb, BedSpot Spot)> jobs)
+    {
+        List<(int Day, int Rank, DateTimeOffset At, string Verb, bool Limit, List<BedSpot> Beds)> bundles = [];
+        foreach (var (day, rank, at, verb, spot) in jobs)
+        {
+            // Later is told by its day. Beds whose times are certain and those that aren't stay apart.
+            var limit = verb == "Harvest" ? spot.Reading.ReadyByThen : spot.Reading.WiltsAt is null;
+            var known = bundles.FindIndex(b => b.Rank == rank && b.Verb == verb && b.Limit == limit && (day == 2 ? clock.Days(b.At) == clock.Days(at) : at - b.At <= Together));
+            if (known >= 0)
+            {
+                bundles[known].Beds.Add(spot);
+            }
+            else
+            {
+                bundles.Add((day, rank, at, verb, limit, [spot]));
+            }
+        }
+
+        return [.. bundles.Select(b => new GardenJob(b.Beds, $"{b.Verb} {Where(b.Beds)}", Crops(b.Beds) + (b.Rank switch { 0 => ", wilting", 3 => ", dead", _ => string.Empty }), Due(b)))];
+
+        StatusText Due((int Day, int Rank, DateTimeOffset At, string Verb, bool Limit, List<BedSpot> Beds) job)
+        {
+            var one = job.Beds.Count == 1;
+            var (due, ripe) = (clock.Due(job.At), job.At);
+            return job.Rank switch
+            {
+                0 => new(job.At > clock.Now ? $"{(one ? "dies" : "die")} {(clock.Days(due) == 1 ? $"at {clock.Time(due)}" : clock.When(due))}" : "wilting", Tone.Lost),
+                1 => new(job.Limit ? clock.By(due) : $"{(one ? "wilts" : "wilt")} {clock.When(due)}", Tone.Attention),
+                2 => new("ready now", Tone.Good),
+                3 => new("dead", Tone.Lost),
+                _ when job.Verb == "Harvest" => new($"{(job.Limit ? "by " : string.Empty)}{(job.Day == 2 ? clock.Date(ripe) : clock.Time(ripe))}", Tone.Plain),
+                _ when job.Limit => new($"by {(job.Day == 2 ? clock.Date(due) : clock.Time(due))}", Tone.Plain),
+                _ => new($"{(one ? "wilts" : "wilt")} {(job.Day == 2 ? clock.Date(due) : $"at {clock.Time(due)}")}", Tone.Plain),
+            };
+        }
+    }
+
+    private List<GardenRow> GroupRows()
+    {
+        return [.. Spots
+            .Where(s => s.Reading.State is not (BedState.Empty or BedState.Unknown))
+            .GroupBy(s => (Water: WaterText(s), Ready: ReadyText(s)))
+            .OrderBy(g => g.Min(s => Rank(s.Reading)))
+            .ThenBy(g => g.Min(s => s.Reading.ToWater ? s.Reading.DiesAt ?? s.Reading.WaterBy : s.Reading.State == BedState.Growing ? s.Reading.WaterBy ?? s.Reading.ReadyAt : null))
+            .Select(g => Row([.. g], g.Key.Water, g.Key.Ready))];
+
+        static int Rank(BedReading bed) => bed.State switch { BedState.Wilting => 0, BedState.WaterSoon => 1, BedState.Ready => 2, BedState.Dead => 3, _ => 4 };
+    }
+
+    private GardenRow Row(IReadOnlyList<BedSpot> beds, StatusText water, StatusText ready) => new(
+        beds,
+        string.Join(", ", beds.Select(CropOf).Distinct()),
+        HeaderWords.Capital(Where(beds)).Replace("The f", "F", StringComparison.Ordinal),
+        water,
+        ready,
+        water.Tone != Tone.Plain ? water : ready.Words.Length > 0 ? ready : water);
+
+    private StatusText WaterText(BedSpot spot) => spot.Reading switch
+    {
+        { State: BedState.Dead } => new("Dead", Tone.Lost),
+        { State: BedState.Wilting, DiesAt: { } dies } when dies > clock.Now => new($"Dies {clock.When(clock.Due(dies))}", Tone.Lost),
+        { State: BedState.Wilting } => new("Wilting", Tone.Lost),
+        { State: BedState.WaterSoon or BedState.Growing } bed => new(WaterOf(bed), bed.ToWater ? Tone.Attention : Tone.Plain),
+        _ => new(string.Empty, Tone.Plain),
+    };
+
+    private StatusText ReadyText(BedSpot spot) => spot.Reading switch
+    {
+        { State: BedState.Ready } => new("Ready", Tone.Good),
+        { State: BedState.Dead } or { ReadyAt: null } => new(string.Empty, Tone.Plain),
+        { ReadyAt: { } at, ReadyByThen: var limit } when clock.Ripe(at) is var ripe =>
+            new(HeaderWords.Capital(limit ? clock.By(ripe) : clock.Days(ripe) <= 0 ? $"{clock.Today}, {clock.Time(ripe)}" : clock.When(ripe)), Tone.Plain),
+        _ => new(string.Empty, Tone.Plain),
+    };
+}
