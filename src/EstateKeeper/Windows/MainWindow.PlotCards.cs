@@ -204,6 +204,9 @@ internal sealed partial class MainWindow
 
     private const float CardFoot = 65;
 
+    // Between who enters and the star, whose own picture stands well inside its button.
+    private const float CardStarGap = 4;
+
     /// <summary>
     /// One plot card: which plot it is, a strip with its status, what is known about it in that status, and the buttons. The
     /// parts stand in the same places on every card.
@@ -472,17 +475,35 @@ internal sealed partial class MainWindow
         draw.AddCircleFilled(new Vector2(dot, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Plain));
     }
 
-    /// <summary>Details (filled while open), Map, Travel and the watch star.</summary>
+    /// <summary>Details (filled while open), Map and Travel, with who enters and the watch star at the end.</summary>
     private void DrawCardActions(Opportunity o, string key, bool shown, PlotAction action, DateTimeOffset now)
     {
         var plot = o.Plot;
+        var look = action == PlotAction.CheckPlacard;
+        var scale = ImGuiHelpers.GlobalScale;
+        var tall = ImGui.GetFrameHeight() / scale;
+        var icon = new Vector2(tall + 4, tall);
+        var room = ImGui.GetContentRegionAvail().X;
 
-        // Buttons run along one line and wrap when a large font leaves too little room, keeping space for the star.
-        void Next(FontAwesomeIcon icon, string text)
+        // Who enters and the star keep their places at the end. The map's word gives way where they leave too little room for
+        // it, and then the buttons stand closer together.
+        var period = CardPeriodOf(o, now);
+        var ends = ImGui.GetFrameHeight() + (period is null ? 0 : (icon.X + CardStarGap) * scale);
+        var go = LifestreamTravel.IsAvailable ? Widgets.IconTextButtonWidth(TravelIcon, look ? CheckPlacard : "Travel") : 0;
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var gaps = go > 0 ? 3 : 2;
+        var free = room - ends - go - Widgets.IconTextButtonWidth(FontAwesomeIcon.ListAlt, "Details");
+        var brief = Widgets.IconTextButtonWidth(FontAwesomeIcon.MapMarkedAlt, "Map") + (gaps * gap) > free;
+        if (brief)
         {
-            ImGui.SameLine();
-            var needed = Widgets.IconTextButtonWidth(icon, text) + ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight();
-            if (ImGui.GetCursorPosX() + needed > ImGui.GetWindowContentRegionMax().X)
+            gap = Math.Clamp((free - (icon.X * scale)) / gaps, 3 * scale, gap);
+        }
+
+        // Buttons run along one line and wrap when a large font leaves too little room.
+        void Next(FontAwesomeIcon picture, string text)
+        {
+            ImGui.SameLine(0, gap);
+            if (ImGui.GetCursorPosX() + Widgets.IconTextButtonWidth(picture, text) + ends > ImGui.GetWindowContentRegionMax().X + scale)
             {
                 ImGui.NewLine();
             }
@@ -498,20 +519,14 @@ internal sealed partial class MainWindow
         }
 
         // Where nobody knows how a plot stands, the way there is to look at its placard, which EstateKeeper then reads.
-        var look = action == PlotAction.CheckPlacard;
         var place = new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot);
         if (!look || LifestreamTravel.IsAvailable)
         {
-            // The map's word gives way where all three don't fit beside the star.
-            var gap = ImGui.GetStyle().ItemSpacing.X;
-            var go = LifestreamTravel.IsAvailable ? Widgets.IconTextButtonWidth(TravelIcon, look ? CheckPlacard : "Travel") + gap : 0;
-            ImGui.SameLine();
-            if (ImGui.GetCursorPosX() + Widgets.IconTextButtonWidth(FontAwesomeIcon.MapMarkedAlt, "Map") + gap + go + ImGui.GetFrameHeight() > ImGui.GetWindowContentRegionMax().X)
+            ImGui.SameLine(0, gap);
+            if (brief)
             {
-                var tall = ImGui.GetFrameHeight() / ImGuiHelpers.GlobalScale;
-                var at = ImGui.GetCursorScreenPos();
                 var open = PlotMap.IsShowing(plot.District, plot.Plot);
-                if (DrawPlotIcon(at, $"card-map-{key}", FontAwesomeIcon.MapMarkedAlt, new Vector2(tall + 4, tall), open ? Theme.OnAccent : Theme.Text, open))
+                if (DrawPlotIcon(ImGui.GetCursorScreenPos(), $"card-map-{key}", FontAwesomeIcon.MapMarkedAlt, icon, open ? Theme.OnAccent : Theme.Text, open))
                 {
                     PlotMap.Toggle(plot.District, plot.Plot);
                 }
@@ -536,7 +551,15 @@ internal sealed partial class MainWindow
             DrawMapButton(plot.District, plot.Plot, $"##card-map-{key}", CheckPlacard, "Opens the district's map with a flag on this plot. Open its placard there, and EstateKeeper reads it.");
         }
 
-        Widgets.SameLineRight(ImGui.GetFrameHeight());
+        if (period is { } start)
+        {
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(ImGui.GetWindowContentRegionMax().X - ends);
+            DrawCardEntrants(plot, start, key, icon, now);
+        }
+
+        ImGui.SameLine();
+        ImGui.SetCursorPosX(ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight());
         var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Text);
