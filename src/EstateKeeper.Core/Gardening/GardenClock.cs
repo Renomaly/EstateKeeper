@@ -73,6 +73,14 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
     /// <summary>Says a day, such as "Wed 30 Dec".</summary>
     public string Date(DateTimeOffset at) => Local(at).ToString("ddd d MMM", CultureInfo.InvariantCulture);
 
+    /// <summary>Says from which day to which something lasts, such as "Sat 2 to Thu 7 Jan" or "Wed 30 Dec to Mon 4 Jan".</summary>
+    public string Dates(DateTimeOffset from, DateTimeOffset to)
+    {
+        var (first, last) = (Local(from), Local(to));
+        return first.Date == last.Date ? Date(from)
+            : $"{first.ToString((first.Year, first.Month) == (last.Year, last.Month) ? "ddd d" : "ddd d MMM", CultureInfo.InvariantCulture)} to {Date(to)}";
+    }
+
     /// <summary>Says a time of the day, such as "8:10 PM" or "9 AM".</summary>
     public string Time(DateTimeOffset at)
     {

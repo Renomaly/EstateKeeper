@@ -44,7 +44,7 @@ public class PlacesTests
         Assert.All(Enum.GetValues<MainTab>().Except(shown), page => Assert.Equal(MainPlace.HouseHunt, Places.Of(page)));
 
         Assert.Equal(["This cycle", "Plots", "Plan"], Places.Pages(MainPlace.HouseHunt).Select(Places.Name));
-        Assert.Equal(["Your homes", "Decorate", "Browse furnishings", "Everything you own", "All gardens", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
+        Assert.Equal(["Your homes", "Decorate", "Browse furnishings", "Everything you own", "All gardens", "Crossbreeding", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
         Assert.Equal(["Shopping"], Places.Pages(MainPlace.Shopping).Select(Places.Name));
     }
 
@@ -395,6 +395,7 @@ public class PlacesTests
     [InlineData(MainTab.AddressBook, "AddressBook,Owned,Browse,Decorate", MainTab.Decorate)]
     [InlineData(MainTab.Owned, "Owned,AddressBook", MainTab.Estates)]
     [InlineData(MainTab.Gardens, "Gardens,Decorate,Estates", MainTab.Decorate)]
+    [InlineData(MainTab.Gardens, "Gardens,Crossbreed,Gardens,Estates", MainTab.Estates)]
     [InlineData(MainTab.AddressBook, "", MainTab.Estates)]
     public void ThePagesOpenedFromAnywhereGoBackToTheOneBefore(MainTab page, string recent, MainTab before) =>
         Assert.Equal(before, Places.Before(page, recent.Split(',')));

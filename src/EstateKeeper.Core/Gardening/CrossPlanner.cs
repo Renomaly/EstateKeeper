@@ -35,6 +35,20 @@ public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, 
     /// <summary>Gets how many beds it has.</summary>
     public int Beds => Garden.BedsIn(Kind);
 
+    /// <summary>Gets the patches of homes, as they're planted now. Nobody knows when a crop that hasn't been recognised is ready, so those patches count as free.</summary>
+    public static IReadOnlyList<CrossPatch> Of(IEnumerable<Estate> homes, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(homes);
+        return
+        [
+            .. from home in homes
+               from planter in home.Garden?.Planters ?? []
+               where planter.Kind != PlanterKind.Flowerpot
+               let ready = planter.Beds.Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Max(b => b.ReadyAt)
+               select new CrossPatch(home, planter.Kind, planter.Number, ready > now ? ready : null),
+        ];
+    }
+
     /// <summary>Gets how many crosses it gives at most. The first bed planted has no neighbour yet, so it's never crossed.</summary>
     public int UpTo => Beds - 1;
 }
@@ -52,8 +66,8 @@ public sealed record CrossRequest(int Target, int Wanted, CrossGoal Goal, IReadO
     /// <summary>Gets the soil to cross in.</summary>
     public Soil In { get; init; } = Soils.Best;
 
-    /// <summary>Gets the patch the player wants used first, or null when the plan may choose.</summary>
-    public CrossPatch? First { get; init; }
+    /// <summary>Gets the patches the player chose for the crops that are crossed. The plan finds one for the others.</summary>
+    public IReadOnlyDictionary<int, CrossPatch> Where { get; init; } = new Dictionary<int, CrossPatch>();
 }
 
 /// <summary>One patch planted with two crops by turns.</summary>
@@ -142,9 +156,9 @@ public static class CrossPlanner
 
         // The largest patches give the most, those that are free first start the soonest, and with only the ones that
         // are free now there's nothing to wait for.
-        CrossPatch[] large = [.. patches.OrderByDescending(p => p.Beds).ThenBy(p => Free(p, request)).OrderByDescending(p => p == request.First)];
-        CrossPatch[] soon = [.. large.OrderBy(p => Free(p, request)).OrderByDescending(p => p == request.First)];
-        CrossPatch[] now = [.. large.Where(p => p == request.First || Free(p, request) == request.Now)];
+        CrossPatch[] large = [.. patches.OrderByDescending(p => p.Beds).ThenBy(p => Free(p, request))];
+        CrossPatch[] soon = [.. large.OrderBy(p => Free(p, request))];
+        CrossPatch[] now = [.. large.Where(p => Free(p, request) == request.Now)];
         CrossPatch[][] orders = now.Length == patches.Length ? [large] : now.Length > 0 ? [large, soon, now] : [large, soon];
 
         // Seeds that can only be crossed may be in the bags, but too few of them for every round.
@@ -229,6 +243,9 @@ public static class CrossPlanner
     // Puts the crosses of one plan into the patches, step by step.
     private static (CrossPlan Plan, Score Score)? Draw(CrossTable table, CrossRequest request, CrossPair last, Dictionary<int, Way> ways, CrossPatch[] patches)
     {
+        // The patch the player chose for a crop, or else the first one.
+        CrossPatch In(int crop) => request.Where.TryGetValue(crop, out var chosen) ? chosen : patches[0];
+
         // What is crossed on the way, and in how many steps it can be there.
         Dictionary<int, CrossPair> crossed = new() { [request.Target] = last };
         Dictionary<int, int> level = [];
@@ -236,7 +253,7 @@ public static class CrossPlanner
 
         // How many seeds of each are still needed in a round. The last cross gets one patch, or as many as it takes when
         // it's the only one. The others may be in the bags, which have to last for all rounds.
-        var rounds = Rounds(request.Wanted, patches[0].UpTo);
+        var rounds = Rounds(request.Wanted, In(request.Target).UpTo);
         Dictionary<int, int> left = new() { [request.Target] = levels == 1 ? request.Wanted : 1 };
         foreach (var crop in level.Keys.OrderByDescending(c => level[c]).ThenBy(c => c).ToArray())
         {
@@ -247,10 +264,10 @@ public static class CrossPlanner
                 continue;
             }
 
-            var times = crop == request.Target ? 1 : Rounds(left[crop], patches[0].UpTo);
+            var times = crop == request.Target ? 1 : Rounds(left[crop], In(crop).UpTo);
             foreach (var parent in Parents(crossed[crop]).Where(level.ContainsKey))
             {
-                left[parent] = left.GetValueOrDefault(parent) + (times * patches[0].Beds / 2);
+                left[parent] = left.GetValueOrDefault(parent) + (times * In(crop).Beds / 2);
             }
         }
 
@@ -261,10 +278,24 @@ public static class CrossPlanner
             // First a patch for every crop whose turn it is, then more for those that need more.
             var turn = left.Where(c => c.Value > 0 && Parents(crossed[c.Key]).All(p => left.GetValueOrDefault(p) <= 0)).Select(c => c.Key).OrderBy(c => level[c]).ThenBy(c => c).ToArray();
             List<CrossBed> beds = [];
-            for (var n = 0; beds.Count < patches.Length && Next(n) is { } crop; n++)
+            List<CrossPatch> free = [.. patches.Except(turn.Where(request.Where.ContainsKey).Select(In))];
+            for (var n = 0; Next(n) is { } crop; n++)
             {
-                beds.Add(new CrossBed(crossed[crop], Crops.Find(crop)!, patches[beds.Count]));
-                left[crop] -= patches[beds.Count - 1].UpTo;
+                // Two crops the player wants in the same patch take turns.
+                var patch = n < turn.Length && request.Where.ContainsKey(crop) ? In(crop) : free.FirstOrDefault();
+                if (patch is null || beds.Any(b => b.Patch == patch))
+                {
+                    if (n < turn.Length)
+                    {
+                        continue;
+                    }
+
+                    break;
+                }
+
+                free.Remove(patch);
+                beds.Add(new CrossBed(crossed[crop], Crops.Find(crop)!, patch));
+                left[crop] -= patch.UpTo;
             }
 
             var from = beds.Max(b => Free(b.Patch, request));

@@ -611,6 +611,15 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the order of the homes on the page with all gardens.</summary>
     public Core.Gardening.GardenOrder GardenOrder { get; set; }
 
+    /// <summary>Gets or sets the crop whose seeds the crossbreeding page plans: its row in the game's GardeningSeed sheet.</summary>
+    public int CrossTarget { get; set; } = 50;
+
+    /// <summary>Gets or sets how many of its seeds are wanted.</summary>
+    public int CrossWanted { get; set; } = 7;
+
+    /// <summary>Gets or sets what a crossbreeding plan should be best at.</summary>
+    public Core.Gardening.CrossGoal CrossGoal { get; set; }
+
     /// <summary>Gets or sets which watched world the Plots page shows, when more than one is watched (null: the first).</summary>
     public string? PlotsWorld { get; set; }
 

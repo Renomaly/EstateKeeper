@@ -42,6 +42,9 @@ public enum MainTab
 
     /// <summary>What grows at every home, and what needs the player there.</summary>
     Gardens,
+
+    /// <summary>How to cross the seeds the player wants from seeds they can come by.</summary>
+    Crossbreed,
 }
 
 /// <summary>

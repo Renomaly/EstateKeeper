@@ -153,6 +153,24 @@ internal sealed partial class MainWindow
         var tabs = (Widgets.TabsWidth(GardenFilters, Between, counts, filter: true) / scale) + 24;
         var order = GardenOrders[(int)plugin.Configuration.GardenOrder];
         var x = width;
+        if (plugin.Crops.Crosses.Crossed.Any())
+        {
+            using var low = new Widgets.Buttons(28);
+            var words = SmallWindow ? "Crossbreed" : "Plan a crossbreed";
+            x -= Widgets.IconTextButtonWidth(FontAwesomeIcon.Seedling, words) / scale;
+            ImGui.SetCursorScreenPos(at + new Vector2(x * scale, 0));
+            var plan = Widgets.IconTextButton(FontAwesomeIcon.Seedling, words);
+#if TEST_COMMANDS
+            Qa.TestHook.Press("gardens.crossbreed", ref plan);
+#endif
+            if (plan)
+            {
+                OpenPage(MainTab.Crossbreed);
+            }
+
+            x -= 18;
+        }
+
         if (all.Homes.Count > 1 && !SmallWindow && x - (Widgets.PlainComboWidth(order) / scale) is var from && from >= tabs)
         {
             x = from - 18;

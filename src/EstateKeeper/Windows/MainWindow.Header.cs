@@ -88,7 +88,7 @@ internal sealed partial class MainWindow
             {
                 MainTab.Estates => Palette.For(HomesDistrict),
                 MainTab.Decorate => homePage.Home is { } home ? Palette.For(home.District) : Palette.Project,
-                MainTab.Gardens => Palette.For(GardensDistrict),
+                MainTab.Gardens or MainTab.Crossbreed => Palette.For(GardensDistrict),
                 _ => Palette.Mist,
             };
         }
@@ -192,6 +192,8 @@ internal sealed partial class MainWindow
                 return new PageHeader(HeaderKind.Behind, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
             case MainTab.Gardens:
                 return new PageHeader(HeaderKind.Behind, GardensNow().Words, Backdrop.Home, GardensDistrict, Picture.Home(GardensDistrict, night: false));
+            case MainTab.Crossbreed:
+                return new PageHeader(HeaderKind.Behind, CrossWords, Backdrop.Home, GardensDistrict, Picture.Home(GardensDistrict, night: false));
             case MainTab.AddressBook:
                 return new PageHeader(HeaderKind.Behind, addressWords, Backdrop.Sea);
             case MainTab.Shopping:
@@ -950,6 +952,7 @@ internal sealed partial class MainWindow
     {
         MainTab.Plots when PlotOnItsOwn is not null => (BackToPlots, "plots.back", () => openPlot = null),
         MainTab.Browse when BrowseProject() is { } into => (into.Name, "browse.back", () => OpenProjectPage(into.Id)),
+        MainTab.Crossbreed => BackToBefore(MainTab.Gardens),
         _ when Places.OpensBehind(page) => BackToBefore(Places.Before(page, plugin.Configuration.RecentPages)),
         _ => null,
     };
