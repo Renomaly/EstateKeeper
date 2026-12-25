@@ -158,7 +158,7 @@ internal sealed partial class ConfigWindow
             Bullet("The graph in a plot's details shows this lottery's entries so far, the range expected at the close and, as faint lines, the plot's last few lotteries. Similar plots, below it, lists the ones with a better chance.");
             Bullet("Alerts about good chances on the plots you watch are off until you turn them on in Notifications › Lottery.");
             Bullet("Rate the plots you watch as Favourite, Would like or Backup. When EstateKeeper looks for plots for your goals, favourites count double and backups half.");
-            Bullet("Plan compares the ways to use a lottery's entries for a goal: everyone on a plot of their own, everyone on one plot, or a mix of your own. Each says how likely it is that one of the entries wins, and what it costs if two do, because only one win can be kept. Nothing is entered for you: Use this only writes down who enters where.");
+            Bullet("Plan compares the ways to use a lottery's entries for a goal: everyone on a plot of their own, everyone on one plot, or a mix of your own. Each says how likely it is that one of the entries wins, and what it costs if two do, because only one win can be kept. Nothing is entered for you: Save entry plan only writes down who enters where.");
             Bullet("The Odds calculator, at the foot of Plan, works out the chance of any number of entries, on one plot or spread over plots like it. Pick a plot to start from its own count and price.");
             EndFold();
         }
