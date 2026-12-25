@@ -1,0 +1,248 @@
+using System.Text.Json.Serialization;
+
+namespace EstateKeeper.Core.Gardening;
+
+/// <summary>What crops are planted in. Saved as numbers: never renumber them.</summary>
+public enum PlanterKind
+{
+    /// <summary>A round garden patch, with four beds.</summary>
+    Round = 0,
+
+    /// <summary>An oblong garden patch, with six beds.</summary>
+    Oblong = 1,
+
+    /// <summary>A deluxe garden patch, with eight beds.</summary>
+    Deluxe = 2,
+
+    /// <summary>A flowerpot indoors, which holds one plant.</summary>
+    Flowerpot = 3,
+}
+
+/// <summary>What a bed looked like when it was last seen in the game. Saved as numbers: never renumber them.</summary>
+public enum BedLook
+{
+    /// <summary>It hasn't been seen yet.</summary>
+    Unseen = 0,
+
+    /// <summary>Nothing grows in it.</summary>
+    Empty = 1,
+
+    /// <summary>"This crop is doing well."</summary>
+    Well = 2,
+
+    /// <summary>"This crop has seen better days..."</summary>
+    Wilting = 3,
+
+    /// <summary>"This crop is ready to be harvested."</summary>
+    Ready = 4,
+
+    /// <summary>"This crop is beyond hope."</summary>
+    Dead = 5,
+}
+
+/// <summary>The garden of one home: its patches in the yard and its flowerpots.</summary>
+public sealed class Garden
+{
+    /// <summary>Gets or sets the patches and flowerpots.</summary>
+    public List<Planter> Planters { get; set; } = [];
+
+    /// <summary>Gets a patch or flowerpot, and adds it when it isn't known yet or is another kind than it was.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="number">Its number as the game counts them, from 1. Patches and flowerpots are counted apart.</param>
+    public Planter Planter(PlanterKind kind, int number)
+    {
+        var pot = kind == PlanterKind.Flowerpot;
+        var known = Planters.Find(p => p.Number == number && p.Kind == PlanterKind.Flowerpot == pot);
+        if (known?.Kind == kind)
+        {
+            return known;
+        }
+
+        // A patch only goes when its beds are empty, so another kind in its place starts afresh.
+        if (known is not null)
+        {
+            Planters.Remove(known);
+        }
+
+        var planter = new Planter { Kind = kind, Number = number, Beds = [.. Enumerable.Range(1, BedsIn(kind)).Select(n => new Bed { Number = n })] };
+        Planters.Add(planter);
+        Planters.Sort((a, b) => (a.Kind == PlanterKind.Flowerpot, a.Number).CompareTo((b.Kind == PlanterKind.Flowerpot, b.Number)));
+        return planter;
+    }
+
+    /// <summary>Gets how many beds a kind has.</summary>
+    public static int BedsIn(PlanterKind kind) => kind switch
+    {
+        PlanterKind.Round => 4,
+        PlanterKind.Oblong => 6,
+        PlanterKind.Deluxe => 8,
+        _ => 1,
+    };
+}
+
+/// <summary>A garden patch or a flowerpot.</summary>
+public sealed class Planter
+{
+    /// <summary>Gets or sets the kind.</summary>
+    public PlanterKind Kind { get; set; }
+
+    /// <summary>Gets or sets its number, as in the game's "1st Bed, 2nd Patch".</summary>
+    public int Number { get; set; } = 1;
+
+    /// <summary>Gets or sets its beds, in the game's order. A flowerpot has one.</summary>
+    public List<Bed> Beds { get; set; } = [];
+}
+
+/// <summary>
+/// One bed, and what is known about the crop in it. Nobody tells EstateKeeper when a friend waters it, so it keeps what
+/// it saw and when, and <see cref="BedReading"/> works out what that means now.
+/// </summary>
+public sealed class Bed
+{
+    /// <summary>What a fertilizer takes off the time that's left, as players measured it.</summary>
+    public const double FertilizerShare = 0.01;
+
+    /// <summary>How long the game refuses a second fertilizer.</summary>
+    public static readonly TimeSpan FertilizerRest = TimeSpan.FromHours(1);
+
+    /// <summary>About how often the game brings its crops up to date, as players measured it.</summary>
+    public static readonly TimeSpan GameUpdate = TimeSpan.FromMinutes(63);
+
+    // A crop that still grows this long after its time is a new one of the same kind.
+    private static readonly TimeSpan LateAtMost = 3 * GameUpdate;
+
+    /// <summary>Gets or sets its number in the patch, from 1.</summary>
+    public int Number { get; set; } = 1;
+
+    /// <summary>Gets or sets the crop (<see cref="Gardening.Crop.Id"/>), or 0 when it's empty or the crop isn't known.</summary>
+    public int Crop { get; set; }
+
+    /// <summary>Gets or sets the soil item it was planted in, or 0 when that isn't known.</summary>
+    public uint Soil { get; set; }
+
+    /// <summary>Gets or sets when it was planted, or null when nobody saw that.</summary>
+    public DateTimeOffset? PlantedAt { get; set; }
+
+    /// <summary>Gets or sets when it's ready. Without <see cref="PlantedAt"/> it's the latest it can be.</summary>
+    public DateTimeOffset? ReadyAt { get; set; }
+
+    /// <summary>Gets or sets when it was last watered, as far as EstateKeeper knows. Planting counts.</summary>
+    public DateTimeOffset? WateredAt { get; set; }
+
+    /// <summary>Gets or sets when it was last fertilized, as far as EstateKeeper knows.</summary>
+    public DateTimeOffset? FertilizedAt { get; set; }
+
+    /// <summary>Gets or sets what it looked like when it was last seen.</summary>
+    public BedLook Look { get; set; }
+
+    /// <summary>Gets or sets when it was last seen.</summary>
+    public DateTimeOffset? LookedAt { get; set; }
+
+    /// <summary>Gets or sets the earliest it can have started to wilt, while it's seen wilting.</summary>
+    public DateTimeOffset? WiltingFrom { get; set; }
+
+    /// <summary>Gets what the crop needs, or null when it's empty or the crop isn't known.</summary>
+    [JsonIgnore]
+    public Crop? Growing => Crops.Find(Crop);
+
+    /// <summary>A crop has been planted.</summary>
+    /// <param name="crop">The crop.</param>
+    /// <param name="soil">The soil item, or 0 when it isn't known.</param>
+    /// <param name="now">When it was planted. The game waters a new crop by itself.</param>
+    public void Plant(Crop crop, uint soil, DateTimeOffset now)
+    {
+        Clear(now);
+        (Crop, Soil, Look) = (crop.Id, soil, BedLook.Well);
+        (PlantedAt, WateredAt, ReadyAt) = (now, now, now + crop.Grows);
+    }
+
+    /// <summary>The crop has been watered. A dead one can't be.</summary>
+    public void Water(DateTimeOffset now)
+    {
+        if (Look is BedLook.Dead or BedLook.Empty)
+        {
+            return;
+        }
+
+        (WateredAt, WiltingFrom) = (now, null);
+        if (Look == BedLook.Wilting)
+        {
+            (Look, LookedAt) = (BedLook.Well, now);
+        }
+    }
+
+    /// <summary>The crop has been fertilized, so a little of the time that's left is gone.</summary>
+    public void Fertilize(DateTimeOffset now)
+    {
+        FertilizedAt = now;
+        if (ReadyAt is { } ready && ready > now)
+        {
+            ReadyAt = ready - ((ready - now) * FertilizerShare);
+        }
+    }
+
+    /// <summary>Whether the game takes a fertilizer now, as far as EstateKeeper knows.</summary>
+    public bool TakesFertilizer(DateTimeOffset now) => Look is BedLook.Well or BedLook.Wilting && (FertilizedAt is not { } last || now - last >= FertilizerRest);
+
+    /// <summary>The bed is empty: its crop was harvested or removed, or there was none.</summary>
+    public void Clear(DateTimeOffset now)
+    {
+        (Crop, Soil, Look, LookedAt) = (0, 0, BedLook.Empty, now);
+        (PlantedAt, ReadyAt, WateredAt, FertilizedAt, WiltingFrom) = (null, null, null, null, null);
+    }
+
+    /// <summary>The bed has been seen in the game.</summary>
+    /// <param name="look">What it looks like.</param>
+    /// <param name="crop">The crop in it, or null when that can't be told.</param>
+    /// <param name="now">When it was seen.</param>
+    public void See(BedLook look, Crop? crop, DateTimeOffset now)
+    {
+        if (look == BedLook.Unseen)
+        {
+            return;
+        }
+
+        if (look == BedLook.Empty)
+        {
+            Clear(now);
+            return;
+        }
+
+        // Another crop than before: someone cleared the bed and planted this one, no later than now. A ripe or dead crop
+        // can't do well again either, nor can one still grow long after it should have been ready.
+        var grows = look is BedLook.Well or BedLook.Wilting;
+        if (Look == BedLook.Empty
+            || (crop is not null && Crop != 0 && crop.Id != Crop)
+            || (grows && (Look is BedLook.Ready or BedLook.Dead || now - ReadyAt > LateAtMost)))
+        {
+            Crop = crop?.Id ?? (Look is BedLook.Well or BedLook.Wilting ? Crop : 0);
+            (Soil, PlantedAt, ReadyAt, WateredAt, FertilizedAt, WiltingFrom, Look, LookedAt) = (0, null, null, null, null, null, BedLook.Unseen, null);
+        }
+
+        // It was planted at the latest now, so this is the latest it can be ready.
+        Crop = crop?.Id ?? Crop;
+        ReadyAt ??= Growing is { } growing ? now + growing.Grows : null;
+        if (look == BedLook.Ready)
+        {
+            ReadyAt = Earlier(ReadyAt, now);
+        }
+        else if (grows && ReadyAt <= now)
+        {
+            // It should be ready and isn't: the game gets to it at one of its next updates.
+            ReadyAt = now + GameUpdate;
+        }
+
+        WiltingFrom = look != BedLook.Wilting ? null : WiltingFrom ?? EarliestWilt(now);
+        (Look, LookedAt) = (look, now);
+    }
+
+    // It did well when it was last seen, and for its hours after a watering. Neither can be later than now.
+    private DateTimeOffset EarliestWilt(DateTimeOffset now)
+    {
+        var watered = WateredAt + Growing?.Wilts;
+        var well = Look == BedLook.Well ? LookedAt : null;
+        return Earlier(watered is null || well > watered ? well : watered, now) ?? now - BedReading.DiesAfter;
+    }
+
+    private static DateTimeOffset? Earlier(DateTimeOffset? one, DateTimeOffset other) => one is null || one <= other ? one : other;
+}
