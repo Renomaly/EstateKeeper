@@ -560,7 +560,7 @@ public sealed class Plugin : IDisposable
         }
     }
 
-    /// <summary>Gets a value indicating whether the mini window is on. It shows while the main window is closed.</summary>
+    /// <summary>Gets a value indicating whether the mini window is on. With the main window open, it comes back when that one closes.</summary>
     internal bool MiniOn => miniWindow.IsOpen;
 
     /// <summary>Closes the main window and leaves the mini window instead.</summary>
@@ -570,19 +570,6 @@ public sealed class Plugin : IDisposable
         mainHiddenByRun = false;
         mainWindow.IsOpen = false;
         miniWindow.Open(pressed);
-    }
-
-    /// <summary>Turns the mini window on or off, from Settings. The main window stays as it is.</summary>
-    internal void TurnMini(bool on)
-    {
-        if (on)
-        {
-            miniWindow.Open();
-        }
-        else
-        {
-            miniWindow.IsOpen = false;
-        }
     }
 
     // For "/estate mini". While the main window covers for it, or only its bar shows, this brings it up.
