@@ -6,6 +6,13 @@ namespace EstateKeeper.Core.Decorating;
 /// containers as loaded while the furniture is still arriving, and an early read would wipe what was remembered
 /// (Renomaly 2026-12-21: placed pieces were forgotten after closing the game). So a home is only read once it has
 /// settled, and an empty read never wipes a place that held something until it has stayed empty for a while.
+/// <para>
+/// The game also leaves those lists empty for the whole visit, though it says they're loaded, until the player opens the
+/// furnishing list or the layout mode. Waiting doesn't help there, and walls applied to partitions are read apart from
+/// the list, so they made such a read look like a house with nothing else in it (Renomaly 2026-12-25: a house of 311
+/// pieces was remembered as its 14 walls, and a yard of 40 as empty). So nothing is taken off a place until the game's
+/// list has shown a piece there during this visit. Pieces can't be picked up without opening it.
+/// </para>
 /// </summary>
 public sealed class PlaceReadGate
 {
@@ -15,7 +22,15 @@ public sealed class PlaceReadGate
     /// <summary>How long a place that held something must read empty before it's believed empty.</summary>
     public static readonly TimeSpan EmptyFor = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How long the first read of a visit must keep missing pieces before it's believed: the list may arrive in parts.
+    /// </summary>
+    public static readonly TimeSpan FewerFor = TimeSpan.FromSeconds(4);
+
     private readonly Dictionary<string, DateTimeOffset> emptySince = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> fewerSince = new(StringComparer.Ordinal);
+    private readonly HashSet<string> shown = new(StringComparer.Ordinal);
+    private readonly HashSet<string> believed = new(StringComparer.Ordinal);
     private object? home;
     private DateTimeOffset enteredAt;
 
@@ -32,6 +47,9 @@ public sealed class PlaceReadGate
         home = current;
         enteredAt = now;
         emptySince.Clear();
+        fewerSince.Clear();
+        shown.Clear();
+        believed.Clear();
     }
 
     /// <summary>Gets whether the current home has been loaded long enough to read.</summary>
@@ -39,7 +57,70 @@ public sealed class PlaceReadGate
     /// <returns>True when it can be read.</returns>
     public bool Settled(DateTimeOffset now) => home is not null && now - enteredAt >= Settle;
 
-    /// <summary>Decides whether a read may replace the remembered place.</summary>
+    /// <summary>Decides whether a read of one of the game's furnishing lists may replace the remembered place.</summary>
+    /// <param name="stocks">All remembered places.</param>
+    /// <param name="key">The place's key.</param>
+    /// <param name="read">What was just read, with the pieces that were read apart from the list.</param>
+    /// <param name="listed">Whether the game's list itself held any piece.</param>
+    /// <param name="now">The time.</param>
+    /// <returns>True when the read can be recorded.</returns>
+    public bool AcceptList(IEnumerable<FurnishingStock> stocks, string key, IReadOnlyDictionary<uint, int> read, bool listed, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(stocks);
+        ArgumentNullException.ThrowIfNull(read);
+        if (!Settled(now))
+        {
+            return false;
+        }
+
+        if (listed)
+        {
+            shown.Add(key);
+        }
+
+        var held = Held(stocks, key);
+        if (held is not null && !shown.Contains(key))
+        {
+            return false;
+        }
+
+        if (held is null || believed.Contains(key) || !held.Items.Any(kv => kv.Value > read.GetValueOrDefault(kv.Key)))
+        {
+            fewerSince.Remove(key);
+        }
+        else if (!fewerSince.TryGetValue(key, out var since))
+        {
+            fewerSince[key] = now;
+            return false;
+        }
+        else if (now - since < FewerFor)
+        {
+            return false;
+        }
+
+        if (!Accept(stocks, key, read, now))
+        {
+            return false;
+        }
+
+        if (listed)
+        {
+            believed.Add(key);
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets whether a remembered place is left as it was because the game hasn't listed its pieces this visit.</summary>
+    /// <param name="stocks">All remembered places.</param>
+    /// <param name="key">The place's key.</param>
+    /// <returns>True while the player hasn't opened the furnishing list or the layout mode there.</returns>
+    public bool WaitsForList(IEnumerable<FurnishingStock> stocks, string key) => !shown.Contains(key) && Held(stocks, key) is not null;
+
+    /// <summary>
+    /// Decides whether a read may replace the remembered place, when it comes from the house itself and not from a list
+    /// that has to be opened first.
+    /// </summary>
     /// <param name="stocks">All remembered places.</param>
     /// <param name="key">The place's key.</param>
     /// <param name="read">What was just read.</param>
@@ -55,8 +136,7 @@ public sealed class PlaceReadGate
         }
 
         var empty = !read.Any(kv => kv.Key != 0 && kv.Value > 0);
-        var held = stocks.FirstOrDefault(s => s.Key == key) is { } stock && stock.Items.Any(kv => kv.Value > 0);
-        if (!empty || !held)
+        if (!empty || Held(stocks, key) is null)
         {
             emptySince.Remove(key);
             return true;
@@ -70,4 +150,7 @@ public sealed class PlaceReadGate
 
         return now - since >= EmptyFor;
     }
+
+    private static FurnishingStock? Held(IEnumerable<FurnishingStock> stocks, string key) =>
+        stocks.FirstOrDefault(s => s.Key == key) is { } stock && stock.Items.Any(kv => kv.Value > 0) ? stock : null;
 }

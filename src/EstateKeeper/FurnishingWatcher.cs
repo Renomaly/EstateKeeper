@@ -210,7 +210,7 @@ internal sealed unsafe class FurnishingWatcher
         }
 
         plugin.Store.Data.SharedFurnishings = theirs.Count > 0 ? theirs : null;
-        NoteSkippedHome(inventory, home is not null, homeGate.Settled(now));
+        NoteSkippedHome(inventory, here, home, homeGate.Settled(now));
         if (changed)
         {
             Keep();
@@ -243,22 +243,24 @@ internal sealed unsafe class FurnishingWatcher
 
     /// <summary>Records a yard, unless the game still holds the yard of another home the player goes to.</summary>
     private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, List<FurnishingStock> yards, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now) =>
-        Read(inventory, types) is { } items && !YardStock.IsAnotherYard(yards, estateId, place, items.Items)
+        Read(inventory, types, inHome: true) is { } items && !YardStock.IsAnotherYard(yards, estateId, place, items.Items)
             && RecordHome(inventory, stocks, types, key, place, label, estateId, now);
 
     private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
     {
-        if (Read(inventory, types) is not { } read)
+        if (Read(inventory, types, inHome: true) is not { } read)
         {
             return false;
         }
+
+        var inList = read.Items.Count > 0;
 
         if (place == StockPlace.PlacedIndoors)
         {
             AddApplied(read.Items, stocks.FirstOrDefault(s => s.Key == key)?.Items);
         }
 
-        if (!homeGate.Accept(stocks, key, read.Items, now))
+        if (!homeGate.AcceptList(stocks, key, read.Items, inList, now))
         {
             return false;
         }
@@ -357,7 +359,7 @@ internal sealed unsafe class FurnishingWatcher
     /// Logs why the inside of a home isn't being read, once per reason (in-game check of PR 85, 2026-12-22: nothing was
     /// recorded inside a company house, and nothing said why). The log never names the home.
     /// </summary>
-    private void NoteSkippedHome(InventoryManager* inventory, bool known, bool settled)
+    private void NoteSkippedHome(InventoryManager* inventory, List<FurnishingStock> stocks, Estate? home, bool settled)
     {
         var housing = HousingManager.Instance();
         if (housing == null || housing->IndoorTerritory == null)
@@ -367,7 +369,7 @@ internal sealed unsafe class FurnishingWatcher
         }
 
         string? reason = null;
-        if (!known)
+        if (home is null)
         {
             reason = !housing->IsInside() ? "the game doesn't say the player is inside"
                 : EstateTracker.HomeInside() is not { } inside ? "the game's house id couldn't be read"
@@ -389,6 +391,10 @@ internal sealed unsafe class FurnishingWatcher
             if (loaded == 0)
             {
                 reason = "the game hasn't loaded any of its placed furnishings";
+            }
+            else if (homeGate.WaitsForList(stocks, $"estate:{home.Id}:placed"))
+            {
+                reason = "the game lists its placed furnishings once the furnishing list or the layout mode is opened. What was remembered stays";
             }
         }
 
@@ -422,7 +428,13 @@ internal sealed unsafe class FurnishingWatcher
     /// <summary>
     /// Counts the furnishings in the containers, and the dyed ones by colour, or null when none of them is loaded.
     /// </summary>
-    private (Dictionary<uint, int> Items, Dictionary<ulong, int> Dyed)? Read(InventoryManager* inventory, InventoryType[] types)
+    /// <param name="inventory">The game's containers.</param>
+    /// <param name="types">Which to read.</param>
+    /// <param name="inHome">
+    /// Whether they are a home's. Only furnishings count there: a home's containers were once seen holding ingots and
+    /// rivets while its list wasn't open (2026-12-24), so anything else says the list isn't there yet.
+    /// </param>
+    private (Dictionary<uint, int> Items, Dictionary<ulong, int> Dyed)? Read(InventoryManager* inventory, InventoryType[] types, bool inHome = false)
     {
         Dictionary<uint, int>? items = null;
         var dyed = new Dictionary<ulong, int>();
@@ -444,7 +456,7 @@ internal sealed unsafe class FurnishingWatcher
                 }
 
                 var id = slot->GetBaseItemId();
-                if (id == 0 || (!furnishingIds!.Contains(id) && !materials.Contains(id) && !listed.Contains(id)))
+                if (id == 0 || (!furnishingIds!.Contains(id) && (inHome || (!materials.Contains(id) && !listed.Contains(id)))))
                 {
                     continue;
                 }
