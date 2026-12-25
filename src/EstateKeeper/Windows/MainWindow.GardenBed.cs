@@ -164,6 +164,13 @@ internal sealed partial class MainWindow
             if (!beside)
             {
                 ImGui.OpenPopup(BedMenu);
+
+                // It opens at the mouse, or in the window's middle when that's still at the garden button.
+                var (at, size) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                if (!ImGui.IsMouseHoveringRect(at, at + size, false))
+                {
+                    ImGui.SetNextWindowPos(at + (size / 2), ImGuiCond.Appearing, new Vector2(0.5f));
+                }
             }
         }
 

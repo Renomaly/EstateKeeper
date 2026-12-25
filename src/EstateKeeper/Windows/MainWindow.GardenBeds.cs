@@ -63,13 +63,15 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The patches beside or under each other, and the flowerpots under them. Leaves the cursor under it all.</summary>
-    private void DrawPlanters(Estate home, GardenPage page, float width)
+    /// <param name="only">Whether only the flowerpots are drawn, or only the patches. Null draws both.</param>
+    /// <param name="quick">Whether it's in the garden button's window: its beds then open in EstateKeeper.</param>
+    private void DrawPlanters(Estate home, GardenPage page, float width, PlanterKind? only = null, bool quick = false)
     {
         const float Between = 20, Least = 210;
         var scale = ImGuiHelpers.GlobalScale;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        var patches = page.Garden.Planters.Where(p => p.Kind != PlanterKind.Flowerpot).ToList();
-        var pots = page.Spots.Where(s => s.Pot).ToList();
+        var patches = page.Garden.Planters.Where(p => p.Kind != PlanterKind.Flowerpot && only != PlanterKind.Flowerpot).ToList();
+        var pots = page.Spots.Where(s => s.Pot && only is null or PlanterKind.Flowerpot).ToList();
         var y = 0f;
         if (patches.Count > 0)
         {
@@ -79,7 +81,7 @@ internal sealed partial class MainWindow
             {
                 y += i > 0 ? Between : 0;
                 var row = patches.Skip(i).Take(across).ToList();
-                y = row.Select((p, n) => DrawPatch(home, page, p, pen, n * (wide + Between), y, wide, among: patches.Count > 1)).Max();
+                y = row.Select((p, n) => DrawPatch(home, page, p, pen, n * (wide + Between), y, wide, among: patches.Count > 1, quick)).Max();
             }
         }
 
@@ -92,7 +94,7 @@ internal sealed partial class MainWindow
             y += y > 0 ? Gap : 0;
             for (var i = 0; i < pots.Count; i++)
             {
-                DrawPot(home, page, pots[i], pen, i % across * (wide + Gap), y + (i / across * (tall + Gap)), wide, tall);
+                DrawPot(home, page, pots[i], pen, i % across * (wide + Gap), y + (i / across * (tall + Gap)), wide, tall, quick);
             }
 
             var rows = (pots.Count + across - 1) / across;
@@ -104,7 +106,9 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>One patch as it lies in the yard. Returns where it ends.</summary>
-    private float DrawPatch(Estate home, GardenPage page, Planter patch, Lettering pen, float x, float y, float width, bool among)
+    /// <param name="among">Whether the garden has more patches, so that this one says which it is.</param>
+    /// <param name="quick">Whether it's in the garden button's window: its beds then open in EstateKeeper.</param>
+    private float DrawPatch(Estate home, GardenPage page, Planter patch, Lettering pen, float x, float y, float width, bool among, bool quick = false)
     {
         const float Gap = 8;
         var fonts = plugin.Fonts;
@@ -117,7 +121,7 @@ internal sealed partial class MainWindow
             _ => (DeluxeBeds, 3),
         };
         var name = among ? $"Patch {patch.Number}" : GardenPage.PatchName(patch.Kind);
-        var about = page.AboutPatch(patch, among);
+        var about = page.AboutPatch(patch, among || quick);
         if (!beds.Contains(0))
         {
             // Only a deluxe patch has a middle for its name.
@@ -147,7 +151,7 @@ internal sealed partial class MainWindow
 
             if (page.Spots.FirstOrDefault(s => s.Planter == patch && s.Bed.Number == beds[i]) is { } spot)
             {
-                DrawBed(home, page, spot, pen, left, top, wide, tall, small);
+                DrawBed(home, page, spot, pen, left, top, wide, tall, small, quick);
             }
         }
 
@@ -155,13 +159,13 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>What a bed or flowerpot does under the mouse and the keyboard, and the tile it stands on.</summary>
-    private void DrawBedTile(Estate home, GardenPage page, BedSpot spot, Vector2 min, Vector2 max)
+    private void DrawBedTile(Estate home, GardenPage page, BedSpot spot, Vector2 min, Vector2 max, bool quick)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
         var round = 12 * scale;
         var place = PlaceOf(home, spot);
-        var open = openBed == place;
+        var open = !quick && openBed == place;
         ImGui.SetCursorScreenPos(min);
         var clicked = ImGui.InvisibleButton($"##bed-{place.Pot}-{place.Planter}-{place.Bed}", max - min);
 #if TEST_COMMANDS
@@ -173,7 +177,11 @@ internal sealed partial class MainWindow
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
-        if (clicked)
+        if (clicked && quick)
+        {
+            LeaveQuickGarden(() => OpenGarden(home, [spot]));
+        }
+        else if (clicked)
         {
             openBed = open ? null : place;
             bedAsked = !open;
@@ -208,13 +216,13 @@ internal sealed partial class MainWindow
         Widgets.Outline(min, max, round);
     }
 
-    private void DrawBed(Estate home, GardenPage page, BedSpot spot, Lettering pen, float x, float y, float width, float tall, bool small)
+    private void DrawBed(Estate home, GardenPage page, BedSpot spot, Lettering pen, float x, float y, float width, float tall, bool small, bool quick)
     {
         const float Edge = 10, Name = 16.5f;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var (min, max) = (pen.At(x, y), pen.At(x + width, y + tall));
-        DrawBedTile(home, page, spot, min, max);
+        DrawBedTile(home, page, spot, min, max, quick);
         var note = page.NoteOf(spot);
         var middle = x + (width / 2);
         var bed = page.NameOf(spot);
@@ -267,11 +275,11 @@ internal sealed partial class MainWindow
         DrawSign(pen, x + Edge, foot, 18.9f, width - Edge - 4, SignOf(spot.Reading), note);
     }
 
-    private void DrawPot(Estate home, GardenPage page, BedSpot spot, Lettering pen, float x, float y, float width, float tall)
+    private void DrawPot(Estate home, GardenPage page, BedSpot spot, Lettering pen, float x, float y, float width, float tall, bool quick)
     {
         const float Side = 36;
         var fonts = plugin.Fonts;
-        DrawBedTile(home, page, spot, pen.At(x, y), pen.At(x + width, y + tall));
+        DrawBedTile(home, page, spot, pen.At(x, y), pen.At(x + width, y + tall), quick);
         var name = page.NameOf(spot);
         if (spot.Reading.State is BedState.Empty or BedState.Unknown)
         {

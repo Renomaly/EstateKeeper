@@ -151,6 +151,21 @@ public sealed class GardenPage
         }
     }
 
+    /// <summary>Gets the same for a list of homes, with the time water is due, such as "4 to water by 8:10 PM".</summary>
+    public StatusText Call
+    {
+        get
+        {
+            if (Counts.ToWater == 0)
+            {
+                return Line.Text;
+            }
+
+            var due = Spots.Where(s => s.Reading.ToWater).Select(s => s.Reading.State == BedState.Wilting ? s.Reading.DiesAt : s.Reading.WaterBy).Where(at => at > clock.Now).Min();
+            return due is { } at ? Line.Text with { Words = $"{Counts.ToWater} to water {clock.By(clock.Due(at))}" } : Line.Text;
+        }
+    }
+
     /// <summary>Gets a bed's crop as the game calls it.</summary>
     public string CropOf(BedSpot spot) => spot.Bed.Growing is { } crop ? nameOf(crop) : spot.Reading.State is BedState.Empty ? "Empty" : spot.Reading.State is BedState.Unknown ? "Not seen yet" : "Unknown crop";
 

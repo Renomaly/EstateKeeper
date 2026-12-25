@@ -196,6 +196,7 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
+        PluginInterface.UiBuilder.Draw += mainWindow.DrawGardenButton;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
         PluginInterface.UiBuilder.Draw += paintings.Tidy;
 #if QA_BUILD
@@ -789,6 +790,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
+            PluginInterface.UiBuilder.Draw -= mainWindow.DrawGardenButton;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
             PluginInterface.UiBuilder.Draw -= paintings.Tidy;
             PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;

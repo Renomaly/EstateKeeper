@@ -87,6 +87,15 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets where the Directory button sits on screen, or null for its starting place.</summary>
     public System.Numerics.Vector2? DirectoryButtonPosition { get; set; }
 
+    /// <summary>Gets or sets when the garden button is on screen.</summary>
+    public GardenButtonShown GardenButton { get; set; } = GardenButtonShown.OnEstate;
+
+    /// <summary>Gets or sets a value indicating whether the garden button stays where it is.</summary>
+    public bool GardenButtonLocked { get; set; }
+
+    /// <summary>Gets or sets where the garden button sits on screen, or null for beside the Address Book's.</summary>
+    public System.Numerics.Vector2? GardenButtonPosition { get; set; }
+
     /// <summary>Gets or sets a value indicating whether to alert when an entry period begins.</summary>
     public bool AlertEntryOpens { get; set; }
 
@@ -637,6 +646,19 @@ public enum PlotsView
 
     /// <summary>Split view: the plot list with the selected plot's details beside it (larger windows).</summary>
     Split = 2,
+}
+
+/// <summary>When the garden button is on screen (Renomaly's three choices, 2026-12-24). Saved as a number.</summary>
+public enum GardenButtonShown
+{
+    /// <summary>Never.</summary>
+    Never,
+
+    /// <summary>On the plot and inside a home with a garden.</summary>
+    OnEstate,
+
+    /// <summary>Everywhere.</summary>
+    Always,
 }
 
 /// <summary>Which corner of the screen EstateKeeper's alerts stack in.</summary>

@@ -150,11 +150,13 @@ internal sealed partial class MainWindow
         }
 
         var below = ImGui.GetCursorScreenPos();
+        var tabs = (Widgets.TabsWidth(GardenFilters, Between, counts, filter: true) / scale) + 24;
         var order = GardenOrders[(int)plugin.Configuration.GardenOrder];
-        var room = Widgets.PlainComboWidth(order) / scale;
-        if (all.Homes.Count > 1 && !SmallWindow && width - room >= (Widgets.TabsWidth(GardenFilters, Between, counts, filter: true) / scale) + 24)
+        var x = width;
+        if (all.Homes.Count > 1 && !SmallWindow && x - (Widgets.PlainComboWidth(order) / scale) is var from && from >= tabs)
         {
-            ImGui.SetCursorScreenPos(at + new Vector2((width - room) * scale, 0));
+            x = from - 18;
+            ImGui.SetCursorScreenPos(at + new Vector2(from * scale, 0));
             using var orders = Widgets.PlainCombo("##gardens-order", order);
 #if QA_BUILD
             Qa.QaProbe.MarkItem("gardens.order");
@@ -174,7 +176,56 @@ internal sealed partial class MainWindow
             }
         }
 
+        // When the garden button shows is chosen here, or at the list's end where there's no room for it.
+        gardenButtonBeside = !SmallWindow && x - GardenButtonChoiceWidth() >= tabs;
+        if (gardenButtonBeside)
+        {
+            ImGui.SetCursorScreenPos(at + new Vector2((x - GardenButtonChoiceWidth()) * scale, 0));
+            DrawGardenButtonChoice();
+        }
+
         ImGui.SetCursorScreenPos(below + new Vector2(0, (SmallWindow ? 6 : 4) * scale));
+    }
+
+    private bool gardenButtonBeside;
+
+    private const string GardenButtonLabel = "Garden button";
+
+    private string GardenButtonWords => Array.Find(GardenButtonChoices, c => c.Choice == plugin.Configuration.GardenButton).Words ?? GardenButtonChoices[1].Words;
+
+    private float GardenButtonChoiceWidth() => ((ImGui.CalcTextSize(GardenButtonLabel).X + Widgets.PlainComboWidth(GardenButtonWords)) / ImGuiHelpers.GlobalScale) + 9;
+
+    /// <summary>When the garden button is on screen, in the same words as its own menu.</summary>
+    private void DrawGardenButtonChoice()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetCursorScreenPos();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, GardenButtonLabel);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("A small button you can drag anywhere on screen. Click it for the garden you stand at, or for all of them, without opening EstateKeeper.");
+        }
+
+        ImGui.SetCursorScreenPos(at + new Vector2(ImGui.CalcTextSize(GardenButtonLabel).X + (9 * scale), 0));
+        using var list = Widgets.PlainCombo("##garden-button-shown", GardenButtonWords);
+#if QA_BUILD
+        Qa.QaProbe.MarkItem("gardens.button");
+#endif
+        if (!list)
+        {
+            return;
+        }
+
+        using var font = plugin.Fonts.Body.Push();
+        using var ink = ImRaii.PushColor(ImGuiCol.Text, Theme.Text);
+        foreach (var (choice, words) in GardenButtonChoices)
+        {
+            if (ImGui.Selectable(words, plugin.Configuration.GardenButton == choice))
+            {
+                ChooseGardenButton(choice);
+            }
+        }
     }
 
     private void DrawGardenGroups(GardensShape shape)
@@ -219,6 +270,14 @@ internal sealed partial class MainWindow
         {
             ImGui.Dummy(new Vector2(0, 26 * scale));
             Widgets.CentredText(Theme.Muted, gardenFilter == GardenFilter.ToWater ? "Nothing to water today." : "Nothing to harvest yet.");
+        }
+
+        if (!gardenButtonBeside)
+        {
+            var end = ImGui.GetCursorScreenPos() + new Vector2(0, 14 * scale);
+            Widgets.Rule(end, shape.Width * scale);
+            ImGui.SetCursorScreenPos(end + new Vector2(0, 8 * scale));
+            DrawGardenButtonChoice();
         }
 
         ImGui.Dummy(new Vector2(0, 16 * scale));
