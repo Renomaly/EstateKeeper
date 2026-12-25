@@ -271,7 +271,7 @@ internal sealed partial class MainWindow
         }
 
         // Its district's painting, then its name over its address. What doesn't fit ends in dots.
-        const float words = 40;
+        const float words = 56;
         const float picture = 30;
         var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
@@ -279,7 +279,7 @@ internal sealed partial class MainWindow
         var textX = start.X + (words * scale);
         var right = start.X + width - actionsWidth - (12 * scale);
         var room = (right - textX) / scale;
-        Widgets.Disc(house.District, start + new Vector2(0, (twoLines - (picture * scale)) / 2), picture * scale);
+        DrawRowPicture(house.District, start + new Vector2(0, (twoLines - (picture * scale)) / 2), new Vector2(45, picture));
         var y1 = start.Y + (2 * scale);
         var y2 = y1 + line + (2 * scale);
         var name = pen.Fit(fonts.Strong, house.Name, room);

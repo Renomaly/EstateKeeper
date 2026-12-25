@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        const float Wide = 300, Side = 28, Tall = 40;
+        const float Wide = 300, Side = 45, Tall = 40;
         var scale = ImGuiHelpers.GlobalScale;
         var width = Wide * scale;
         var homes = plugin.Store.Estates.All;
@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
                 LinkHome(project, home);
             }
 
-            Widgets.Disc(home.District, pen.At(4, (Tall - Side) / 2), Side * scale);
+            DrawHomePicture(home, pen.At(4, (Tall - 30) / 2), new Vector2(Side, 30));
             pen.Write(plugin.Fonts.Strong, Side + 14, 1, 20, Theme.Text, pen.Fit(plugin.Fonts.Strong, HomeText.Shorter(home, name), Wide - Side - 20));
             pen.Write(plugin.Fonts.Note, Side + 14, 20, 17.6f, Theme.Muted, pen.Fit(plugin.Fonts.Note, about, Wide - Side - 20));
         }

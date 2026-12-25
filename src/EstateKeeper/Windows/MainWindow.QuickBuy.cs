@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
             var about = string.Join(", ", new[] { item.Category, from }.Where(w => w is { Length: > 0 }));
             var costs = price is { } gil ? Figure(gil) + Lettering.Coin : string.Empty;
             var row = new SideRow($"found-{item.ItemId}", item.Name, about, item.Category, two ? string.Empty : costs, two ? costs : null, false);
-            if (DrawSideRow(row, (at, side) => Widgets.PiecePicture(item.Icon, at, side)).Opened)
+            if (DrawSideRow(row, (at, size) => DrawPiecePicture(item.Icon, at, size)).Opened)
             {
                 BuyOne(item);
             }

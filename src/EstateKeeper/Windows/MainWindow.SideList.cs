@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Look;
 
@@ -57,7 +58,8 @@ internal sealed partial class MainWindow
     /// <param name="Aside">A few words at its right in place of the number. Two-line rows only have room for one that's due.</param>
     /// <param name="Due">Whether those words say that something is due.</param>
     /// <param name="Tip">What it says when it's pointed at, or null for what doesn't fit on it.</param>
-    private readonly record struct SideRow(string Key, string Name, string About, string? Brief, string Figure, string? Gil, bool Chosen, bool? Ticked = null, bool Moves = false, string? Aside = null, bool Due = false, string? Tip = null);
+    /// <param name="Wide">Whether its picture is as wide as a house's. Minimal keeps the small ones.</param>
+    private readonly record struct SideRow(string Key, string Name, string About, string? Brief, string Figure, string? Gil, bool Chosen, bool? Ticked = null, bool Moves = false, string? Aside = null, bool Due = false, string? Tip = null, bool Wide = false);
 
     /// <summary>A row with only a name and a number, such as a page at the end of the list.</summary>
     /// <param name="Name">What it's called.</param>
@@ -353,9 +355,9 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var (tall, side) = Theme.Display switch
         {
-            DisplayOption.Immersive => (31f, 32f),
-            DisplayOption.Compact => (31f, 28f),
-            _ => (26f, 22f),
+            DisplayOption.Immersive => (31f, SidePicture(32)),
+            DisplayOption.Compact => (31f, SidePicture(28)),
+            _ => (26f, SidePicture(22)),
         };
         var at = ImGui.GetCursorScreenPos();
         var size = new Vector2(ImGui.GetContentRegionAvail().X, tall * scale);
@@ -376,6 +378,9 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
+    // How wide a house's picture is beside its name (Renomaly approved the mock-up, 2026-12-25). Minimal keeps the small round ones, for more words on its one line.
+    private static float SidePicture(float tall) => Theme.Display == DisplayOption.Minimal ? tall : tall * 1.5f;
+
     /// <summary>Words in the side list where rows would be.</summary>
     private void DrawSideNote(string text, Vector4? colour = null)
     {
@@ -393,9 +398,9 @@ internal sealed partial class MainWindow
     /// and on one line when the player wants more rows than pictures.
     /// </summary>
     /// <param name="row">What it says.</param>
-    /// <param name="picture">Draws its picture, from a corner and with a size in pixels.</param>
+    /// <param name="picture">Draws its picture, from a corner and with a size at 100% UI scale.</param>
     /// <param name="menu">Draws what a right click opens.</param>
-    private SideClick DrawSideRow(in SideRow row, Action<Vector2, float> picture, Action? menu = null)
+    private SideClick DrawSideRow(in SideRow row, Action<Vector2, Vector2> picture, Action? menu = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
@@ -453,8 +458,9 @@ internal sealed partial class MainWindow
             Widgets.Tick(pen.At(8, (tall - 18) / 2), 18 * scale, on, onTick);
         }
 
-        picture(pen.At(x, (tall - side) / 2), side * scale);
-        x += side + 10;
+        var across = row.Wide ? SidePicture(side) : side;
+        picture(pen.At(x, (tall - side) / 2), new Vector2(across, side));
+        x += across + 10;
         var name = row.Chosen ? fonts.Strong : fonts.Medium;
         var end = width - 10;
         string shown;
@@ -536,6 +542,62 @@ internal sealed partial class MainWindow
         }
 
         DrawPaperPicture(project is null ? FontAwesomeIcon.Heart : FontAwesomeIcon.DraftingCompass, at, side);
+    }
+
+    /// <summary>A project's picture in a list: its home, or a drawing when it isn't for one yet.</summary>
+    /// <param name="project">The project, or null for the furnishings that are in none.</param>
+    /// <param name="at">The picture's upper left corner on the screen.</param>
+    /// <param name="size">Its size, at 100% UI scale.</param>
+    private void DrawProjectPicture(DecorProject? project, Vector2 at, Vector2 size)
+    {
+        if (project is not null && HomeOf(project) is { } home)
+        {
+            DrawHomePicture(home, at, size);
+            return;
+        }
+
+        DrawPaperPicture(project is null ? FontAwesomeIcon.Heart : FontAwesomeIcon.DraftingCompass, at, size);
+    }
+
+    /// <summary>A home's picture in a list: the player's own, or its district's house. Its round icon where there's no room for one.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="at">The picture's upper left corner on the screen.</param>
+    /// <param name="size">Its size, at 100% UI scale.</param>
+    private void DrawHomePicture(Estate home, Vector2 at, Vector2 size)
+    {
+        if (size.X > size.Y && plugin.HomePictures.Shown(plugin.Configuration.LookOf(home.Look)) is { } own)
+        {
+            new Landscape(ImGui.GetWindowDrawList(), at, size.X, size.Y) { Corner = 7, Whole = true }.Photo(own, Theme.Of(Palette.For(home.District).Raised));
+            return;
+        }
+
+        DrawRowPicture(home.District, at, size);
+    }
+
+    /// <summary>A sheet of paper with an icon on it, as wide as a house's picture where there's room for one.</summary>
+    private static void DrawPaperPicture(FontAwesomeIcon icon, Vector2 at, Vector2 size)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        if (size.X <= size.Y)
+        {
+            DrawPaperPicture(icon, at, size.Y * scale);
+            return;
+        }
+
+        ImGui.GetWindowDrawList().AddRectFilled(at, at + (size * scale), ImGui.GetColorU32(Theme.Of(Palette.Project.Pale)), 7 * scale);
+        Widgets.DrawIcon(icon, at + (size * scale / 2), size.Y * 0.56f * scale, ImGui.GetColorU32(Theme.Of(Palette.Project.Panel)));
+    }
+
+    /// <summary>A furnishing's picture in a list, in the middle of a ground as wide as a house's picture.</summary>
+    private static void DrawPiecePicture(uint icon, Vector2 at, Vector2 size)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        if (size.X > size.Y)
+        {
+            ImGui.GetWindowDrawList().AddRectFilled(at, at + (size * scale), ImGui.GetColorU32(Theme.Of(Rgb.Parse("#5F574E"))), 7 * scale);
+        }
+
+        Widgets.PiecePicture(icon, at + new Vector2((size.X - size.Y) / 2 * scale, 0), size.Y * scale);
     }
 
     /// <summary>A sheet of paper with an icon on it, for what has no picture of its own.</summary>
