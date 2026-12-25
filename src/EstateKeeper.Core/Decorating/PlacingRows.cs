@@ -85,8 +85,9 @@ public static class PlacingRows
             return ($"{Counted(placed, "dye")} {(placed == 1 ? "is" : "are")} on pieces you own already, so you don't need {(placed == 1 ? "it" : "them")}.", string.Empty);
         }
 
-        const string Then = "EstateKeeper counts them when you open the furnishing list there.";
-        return placed == 0 ? ("Nothing is placed yet.", seen is null ? "EstateKeeper counts the pieces when you open the furnishing list there." : Then)
+        // The game says what's placed only once its list is open, so a visit alone counts nothing (DalamudQA, 2026-12-25).
+        const string Then = "Counted when you open the furnishing list there.";
+        return placed == 0 ? ("Nothing is placed yet.", Then)
             : ($"{placed.ToString("N0", CultureInfo.InvariantCulture)} of {Counted(project.Required)} {(project.Required == 1 ? "is" : "are")} placed{(seen is null ? string.Empty : $", as of {seen}")}.", Then);
     }
 
