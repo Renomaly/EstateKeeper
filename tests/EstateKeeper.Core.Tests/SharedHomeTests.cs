@@ -113,6 +113,20 @@ public class SharedHomeTests
     }
 
     [Fact]
+    public void AVisitToAnotherWorldNeverEndsIt()
+    {
+        var book = new EstateBook([], shared: []);
+        var home = book.ReconcileShared(Kai, Listed, Now)[0];
+        for (var scan = 0; scan < 50; scan++)
+        {
+            book.ReconcileShared(Kai, [], Now.AddMinutes(2 * scan), atHome: false);
+        }
+
+        Assert.Equal([Kai], home.Members);
+        Assert.Null(home.NotListedSince);
+    }
+
+    [Fact]
     public void AMissedScanInBetweenStartsTheCountAgain()
     {
         var book = new EstateBook([], shared: []);

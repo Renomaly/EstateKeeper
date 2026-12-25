@@ -272,8 +272,9 @@ public sealed class EstateBook
     /// <param name="characterId">The character.</param>
     /// <param name="listed">The houses the game lists as shared with them.</param>
     /// <param name="now">The time now.</param>
+    /// <param name="atHome">Whether the character is on their home world. Elsewhere, what's missing says nothing.</param>
     /// <returns>The homes found for the first time.</returns>
-    public IReadOnlyList<Estate> ReconcileShared(ulong characterId, IReadOnlyCollection<(string World, HouseAddress Address)> listed, DateTimeOffset now)
+    public IReadOnlyList<Estate> ReconcileShared(ulong characterId, IReadOnlyCollection<(string World, HouseAddress Address)> listed, DateTimeOffset now, bool atHome = true)
     {
         ArgumentNullException.ThrowIfNull(listed);
         var found = new List<Estate>();
@@ -308,6 +309,12 @@ public sealed class EstateBook
         foreach (var home in shared.Where(e => e.Members.Contains(characterId) && !listed.Any(l => IsAt(e, l.World, l.Address))))
         {
             var key = (characterId, home.Id);
+            if (!atHome)
+            {
+                sharedMisses.Remove(key);
+                continue;
+            }
+
             sharedMisses[key] = sharedMisses.GetValueOrDefault(key) + 1;
             if (sharedMisses[key] < MissesBeforeGone)
             {
@@ -329,9 +336,11 @@ public sealed class EstateBook
     /// the game answered for (leave out kinds it couldn't be asked about). Listed homes are observed; a company house the
     /// character no longer belongs to stops counting their visits; a home the owner's listing has dropped is marked as
     /// possibly gone. Nothing is believed gone until it has been missing for <see cref="MissesBeforeGone"/> scans.
+    /// Away from the character's home world nothing is believed gone at all: on another data centre the game lists no
+    /// company house, and that took the player for someone who had left the company (DalamudQA, 2026-12-25).
     /// Returns the homes found for the first time.
     /// </summary>
-    public IReadOnlyList<Estate> Reconcile(ulong characterId, IEnumerable<OwnedListing> listings, DateTimeOffset now)
+    public IReadOnlyList<Estate> Reconcile(ulong characterId, IEnumerable<OwnedListing> listings, DateTimeOffset now, bool atHome = true)
     {
         ArgumentNullException.ThrowIfNull(listings);
         var found = new List<Estate>();
@@ -356,6 +365,12 @@ public sealed class EstateBook
                     }
                 }
 
+                continue;
+            }
+
+            if (!atHome)
+            {
+                misses.Remove(key);
                 continue;
             }
 
