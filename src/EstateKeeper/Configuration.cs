@@ -577,6 +577,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how the Watchlist is sorted.</summary>
     public Core.Watchlist.WatchlistSort WatchlistSort { get; set; }
 
+    /// <summary>Gets or sets the order of the homes on the page with all gardens.</summary>
+    public Core.Gardening.GardenOrder GardenOrder { get; set; }
+
     /// <summary>Gets or sets which watched world the Plots page shows, when more than one is watched (null: the first).</summary>
     public string? PlotsWorld { get; set; }
 

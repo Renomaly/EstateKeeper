@@ -36,7 +36,7 @@ public enum OpensAt
 public static class Places
 {
     private static readonly MainTab[] HouseHuntPages = [MainTab.Overview, MainTab.Plots, MainTab.Planner];
-    private static readonly MainTab[] HomesPages = [MainTab.Estates, MainTab.Decorate, MainTab.Browse, MainTab.Owned, MainTab.AddressBook];
+    private static readonly MainTab[] HomesPages = [MainTab.Estates, MainTab.Decorate, MainTab.Browse, MainTab.Owned, MainTab.Gardens, MainTab.AddressBook];
     private static readonly MainTab[] ShoppingPages = [MainTab.Shopping];
 
     /// <summary>Gets the places in the order they're shown.</summary>
@@ -69,7 +69,7 @@ public static class Places
     }
 
     /// <summary>Gets a value indicating whether a page has a way back to the one that was open before it.</summary>
-    public static bool OpensBehind(MainTab page) => page is MainTab.AddressBook or MainTab.Owned or MainTab.Browse;
+    public static bool OpensBehind(MainTab page) => page is MainTab.AddressBook or MainTab.Owned or MainTab.Browse or MainTab.Gardens;
 
     /// <summary>Gets the place a page belongs to.</summary>
     public static MainPlace Of(MainTab page) => page switch
@@ -98,6 +98,7 @@ public static class Places
         MainTab.AddressBook => "Address Book",
         MainTab.Browse => "Browse furnishings",
         MainTab.Owned => "Everything you own",
+        MainTab.Gardens => "All gardens",
         _ => page.ToString(),
     };
 

@@ -132,6 +132,7 @@ internal sealed partial class MainWindow
     [
         new("Browse furnishings", null, false, () => OpenPage(MainTab.Browse)),
         new("Everything you own", Figure(CurrentStock().Pieces), false, () => OpenPage(MainTab.Owned)),
+        .. GardensLink(),
         new("Address Book", SavedHouses.Count > 0 ? Figure(SavedHouses.Count) : null, false, () => OpenPage(MainTab.AddressBook)),
     ];
 

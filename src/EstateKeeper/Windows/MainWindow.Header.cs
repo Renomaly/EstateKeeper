@@ -88,6 +88,7 @@ internal sealed partial class MainWindow
             {
                 MainTab.Estates => Palette.For(HomesDistrict),
                 MainTab.Decorate => homePage.Home is { } home ? Palette.For(home.District) : Palette.Project,
+                MainTab.Gardens => Palette.For(GardensDistrict),
                 _ => Palette.Mist,
             };
         }
@@ -189,6 +190,8 @@ internal sealed partial class MainWindow
                 return new PageHeader(HeaderKind.Behind, new HeaderWords("Browse furnishings", "Every piece in the game, with or without a house", "With or without a house"), Backdrop.Place, null, Picture.Terrace, 37);
             case MainTab.Owned:
                 return new PageHeader(HeaderKind.Behind, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
+            case MainTab.Gardens:
+                return new PageHeader(HeaderKind.Behind, GardensNow().Words, Backdrop.Home, GardensDistrict, Picture.Home(GardensDistrict, night: false));
             case MainTab.AddressBook:
                 return new PageHeader(HeaderKind.Behind, addressWords, Backdrop.Sea);
             case MainTab.Shopping:

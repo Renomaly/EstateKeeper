@@ -39,6 +39,9 @@ public enum MainTab
 
     /// <summary>Every furnishing the player's characters own, and where it is.</summary>
     Owned,
+
+    /// <summary>What grows at every home, and what needs the player there.</summary>
+    Gardens,
 }
 
 /// <summary>

@@ -42,6 +42,7 @@ internal sealed partial class MainWindow
     private void GardenChanged()
     {
         gardenPages.Clear();
+        allGardens = null;
         plugin.Store.Save();
     }
 
