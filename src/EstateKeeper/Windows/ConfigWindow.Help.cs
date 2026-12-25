@@ -146,7 +146,7 @@ internal sealed partial class ConfigWindow
             Bullet("How sure, in the details, says how far to trust the range. Confidence (High, Moderate, Low or Insufficient data) looks at how much relevant history there is, how recent and consistent it is, how fresh the count is, the time left and, once there are enough finished lotteries, how close past projections were. High is only shown when that evidence is there.");
             Bullet("Popularity (High demand, Popular, Average, Quiet, Very quiet) compares the plot's past lotteries with similar plots. Pace of entries (Accelerating, Steady, Slower than expected, Late surge expected) is about this lottery only.");
             Bullet("Similar plots are the ones on the same world, of the same size and open to the same buyers. When few of them are for sale, entries tend to bunch up. When many are, they spread out. EstateKeeper only lets this change its projections once finished lotteries show it helps, and only from full world data.");
-            Bullet("Who enters here picks the characters who enter for the plot, and shows the odds with them. For a Free Company, add the other members who enter there too. Your entries in the count, further down, says whether the count already has yours.");
+            Bullet("Who enters here picks the characters who enter for the plot, and shows the odds with them. For a Free Company, Additional FC entries counts the other members who enter there too. Your entries in the count, further down, says whether the count already has yours.");
             EndFold();
         }
 
