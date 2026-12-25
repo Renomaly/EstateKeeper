@@ -121,6 +121,9 @@ internal sealed partial class MainWindow
         {
             var tall = TallOf(row);
             var x = ImGui.GetCursorPosX();
+            KeepCard(row, (CardBody + tall + 12 + CardFoot) * scale);
+            var down = ImGui.GetCursorScreenPos().Y - ImGui.GetWindowPos().Y;
+            var before = openPlot;
             for (var i = 0; i < row.Length; i++)
             {
                 if (i > 0)
@@ -129,6 +132,11 @@ internal sealed partial class MainWindow
                 }
 
                 DrawOpportunityCard(row[i], CardOf(row[i], sort, half, now).Words, now, width, (CardBody + tall + 12 + CardFoot) * scale, half, tall);
+            }
+
+            if (openPlot != before && (openPlot ?? before) is { } moved)
+            {
+                keptCard = (moved, down);
             }
 
             ImGui.Dummy(new Vector2(0, spacing * 0.25f));
@@ -167,6 +175,24 @@ internal sealed partial class MainWindow
 
     // That nobody can enter is a badge on a card, so it's no tag there.
     private IEnumerable<PlotTag> CardTagsOf(Opportunity o) => TagsOf(o).Where(t => t.Kind != PlotTagKind.CantEnter);
+
+    // The card whose Details was clicked and how far down it stood: the cards move together when the details open beside
+    // them, and this one stays where the player looks.
+    private (PlotSpot Plot, float Down)? keptCard;
+
+    /// <summary>Scrolls the cards so that the one whose details were opened or closed stands as far down as it did.</summary>
+    /// <param name="tall">How tall its row is, in pixels.</param>
+    private void KeepCard(IEnumerable<Opportunity> row, float tall)
+    {
+        if (keptCard is not { } kept || !row.Any(o => kept.Plot.Is(PlotSpot.Of(o.Plot))))
+        {
+            return;
+        }
+
+        keptCard = null;
+        var down = Math.Clamp(kept.Down, 0, Math.Max(0, ImGui.GetWindowHeight() - tall));
+        ImGui.SetScrollY(Math.Max(0, ImGui.GetCursorPosY() - down));
+    }
 
     private static string CardId(Opportunity o) => "##plot-card-" + PlotKey(o.Plot);
 
