@@ -31,7 +31,6 @@ internal sealed class SetupWindow : ThemedWindow
     private bool relocating;
     private bool decorating;
     private int opens;
-    private SetupPlan? applied;
 
     public SetupWindow(Plugin plugin)
         : base("Set up EstateKeeper##ek-setup", WindowHeader.Flags | ImGuiWindowFlags.NoDocking)
@@ -62,7 +61,6 @@ internal sealed class SetupWindow : ThemedWindow
     public void Open()
     {
         page = 0;
-        applied = null;
         var store = plugin.Store;
         owns = store.Estates.All.Any(e => e.Kind == Core.Estates.EstateKind.PersonalHouse);
         fc = store.Estates.All.Any(e => e.Kind == Core.Estates.EstateKind.FreeCompanyHouse);
@@ -89,13 +87,8 @@ internal sealed class SetupWindow : ThemedWindow
     public override void Draw()
     {
         using var content = Theme.PushContent();
-        var plan = page == 1 ? SetupPlan.For(Answers, plugin.Store.Data.Budgets.Count > 0) : null;
-        var (title, line) = page switch
-        {
-            0 => ("Welcome", "Let's set up EstateKeeper"),
-            1 => ("Your setup", "What EstateKeeper will change"),
-            _ => ("All set", "Your alerts are ready"),
-        };
+        var plan = page == 1 ? SetupPlan.For(Answers) : null;
+        var (title, line) = plan is null ? ("Welcome", "Let's set up EstateKeeper") : ("Your setup", "What EstateKeeper will change");
         if (WindowHeader.DrawSea("setup", title, line, [WindowHeader.Close], greets: true) is not null)
         {
             IsOpen = false;
@@ -103,45 +96,43 @@ internal sealed class SetupWindow : ThemedWindow
 
         // The page scrolls; its buttons stay at the bottom, so they're visible at any window size or UI scale.
         var frame = WindowFrame.Of("setup");
-        switch (page)
+        if (plan is null)
         {
-            case 0:
-                frame.Body(DrawQuestions);
-                frame.Foot(
-                    [new WindowFrame.Button("skip", "Skip for now", () => IsOpen = false)],
-                    [new WindowFrame.Button("next", "Next", () => page = 1, Main: true)]);
-                break;
-            case 1:
-                frame.Body(() => DrawReview(plan!));
-                frame.Foot(
-                    [new WindowFrame.Button("back", "Back", () => page = 0)],
-                    [new WindowFrame.Button("apply", "Set it up", () => Finish(plan!), Main: true)]);
-                break;
-            default:
-                frame.Body(DrawDone);
-                var goal = applied?.SuggestGoal == true;
-                var start = applied?.Start ?? MainTab.Overview;
-                var open = new WindowFrame.Button("start", $"Open {Places.Name(Places.Of(start))}", () => Leave(start), Main: !goal);
-                frame.Foot(
-                    [new WindowFrame.Button("done", "Close", () => IsOpen = false)],
-                    goal ? [open, new WindowFrame.Button("goal", "Add a housing goal", () => Leave(MainTab.Planner), Main: true)] : [open]);
-                break;
+            frame.Body(DrawQuestions);
+            frame.Foot(
+                [new WindowFrame.Button("skip", "Skip for now", () => IsOpen = false)],
+                [new WindowFrame.Button("next", "Next", () => page = 1, Main: true)]);
+            return;
         }
+
+        frame.Body(() => DrawReview(plan));
+        frame.Foot(
+            [new WindowFrame.Button("back", "Back", () => page = 0)],
+            [new WindowFrame.Button("apply", plugin.Configuration.SetupDone ? "Set it up" : $"Set up and open {Places.Name(Places.Of(plan.Start))}", () => Finish(plan), Main: true)]);
     }
 
     private SetupAnswers Answers => new(looking, owns, fc, relocating, decorating, (OpensAt)opens);
 
+    // The first time, EstateKeeper opens as it's set up. From Settings the player goes back to what they were doing. There
+    // was a page after this that only said it was done (Renomaly, 2026-12-25).
     private void Finish(SetupPlan plan)
     {
+        var first = !plugin.Configuration.SetupDone;
         Apply(plan);
-        applied = plan;
-        page = 2;
-    }
-
-    private void Leave(MainTab to)
-    {
-        plugin.OpenMain(NavTarget.Open(to));
         IsOpen = false;
+        if (first)
+        {
+            plugin.OpenMain(NavTarget.Open(plan.Start));
+        }
+        else
+        {
+            Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
+            {
+                Title = "EstateKeeper",
+                Content = "Set up as you answered",
+                Type = Dalamud.Interface.ImGuiNotification.NotificationType.Success,
+            });
+        }
     }
 
     private void DrawQuestions()
@@ -288,7 +279,7 @@ internal sealed class SetupWindow : ThemedWindow
         ImGuiHelpers.ScaledDummy(4f);
         using (plugin.Fonts.Note.Push())
         {
-            Widgets.WrappedText(Theme.Muted, "This changes these alert switches and where the window opens. Everything else stays as it is, and you can change any of it later.");
+            Widgets.WrappedText(Theme.Muted, "This changes these alert switches and where the window opens. Everything else stays as it is. Settings › Notifications has a switch for every reminder, if you'd like more or fewer of them later.");
         }
     }
 
@@ -348,15 +339,5 @@ internal sealed class SetupWindow : ThemedWindow
         config.OpensAt = (OpensAt)opens;
         config.SetupDone = true;
         plugin.SaveConfiguration();
-    }
-
-    private void DrawDone()
-    {
-        Widgets.WrappedText(Theme.Text, "Settings › Notifications has a switch for every reminder, if you'd like more or fewer of them.");
-        if (applied?.SuggestGoal == true)
-        {
-            ImGuiHelpers.ScaledDummy(4f);
-            Widgets.WrappedText(Theme.Text, "Next, add a housing goal (size, districts, price) so that the plots, the chances and the plan fit what you're after.");
-        }
     }
 }

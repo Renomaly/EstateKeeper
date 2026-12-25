@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
     /// <param name="Heading">How tall a goal's heading is.</param>
     /// <param name="Wide">Whether every part has a column of its own.</param>
     /// <param name="OneLine">Whether the row is a single line.</param>
-    /// <param name="Disc">How large the district's round picture is.</param>
+    /// <param name="Picture">How large the picture of the district is: its house, or its round icon where there's only room for that.</param>
     /// <param name="Name">Where the name starts.</param>
     /// <param name="NameEnd">Where it has to end.</param>
     /// <param name="Status">Where the status starts, when it has a column of its own.</param>
@@ -66,7 +66,7 @@ internal sealed partial class MainWindow
     /// <param name="Chance">Where the chance ends.</param>
     /// <param name="Count">Where the entries start, or 0 when there's no room for them.</param>
     /// <param name="Action">How much room the buttons have.</param>
-    private readonly record struct HuntShape(float Width, float Side, float Height, float Heading, bool Wide, bool OneLine, float Disc, float Name, float NameEnd, float Status, float Address, float AddressEnd, float Chance, float Count, float Action)
+    private readonly record struct HuntShape(float Width, float Side, float Height, float Heading, bool Wide, bool OneLine, Vector2 Picture, float Name, float NameEnd, float Status, float Address, float AddressEnd, float Chance, float Count, float Action)
     {
         /// <summary>Gets where the row's parts end.</summary>
         public float End => Width - Side;
@@ -90,13 +90,13 @@ internal sealed partial class MainWindow
         if (width < HuntWideFrom)
         {
             var tiny = width < 520;
-            var (disc, gap, action) = minimal ? (24f, 10f, tiny ? 84f : 112f) : (36f, 11f, tiny ? 84f : 118f);
+            var (picture, gap, action) = minimal ? (new Vector2(24), 10f, tiny ? 84f : 112f) : tiny ? (new Vector2(44, 30), 10f, 84f) : (new Vector2(54, 34), 12f, 118f);
             var chance = width - side - action - gap;
-            var name = side + disc + gap;
+            var name = side + picture.X + gap;
             figures = Math.Max(minimal ? 40 : 46, figures);
             var addressEnd = chance - figures - (tiny ? 6 : gap);
             var nameEnd = minimal ? name + (tiny ? 80 : Math.Clamp(names, 92, 120)) : addressEnd;
-            return new HuntShape(width, side, minimal ? 40 : tiny || low ? 50 : 56, 36, false, minimal, disc, name, nameEnd, 0, minimal ? nameEnd + gap : name, addressEnd, chance, 0, action);
+            return new HuntShape(width, side, minimal ? 40 : tiny || low ? 50 : 56, 36, false, minimal, picture, name, nameEnd, 0, minimal ? nameEnd + gap : name, addressEnd, chance, 0, action);
         }
 
         if (minimal)
@@ -109,19 +109,19 @@ internal sealed partial class MainWindow
             var status = name + names + gap;
             var countAt = width - side - action - gap - count;
             var chance = countAt - gap;
-            return new HuntShape(width, side, 32, 36, true, true, 22, name, name + names, status, status + stands + gap, chance - figures - gap, chance, roomy ? countAt : 0, action);
+            return new HuntShape(width, side, 32, 36, true, true, new Vector2(22), name, name + names, status, status + stands + gap, chance - figures - gap, chance, roomy ? countAt : 0, action);
         }
         else
         {
             // The name and the plot share what the others leave.
             var (gap, count, action) = roomy ? (18f, 150f, 236f) : (14f, 112f, 130f);
-            var disc = 38f;
+            var picture = low ? new Vector2(56, 34) : new Vector2(66, 40);
             figures = Math.Max(62, figures);
-            var share = (width - (2 * side) - (5 * gap) - disc - figures - count - action) / 2.35f;
-            var name = side + disc + gap;
+            var share = (width - (2 * side) - (5 * gap) - picture.X - figures - count - action) / 2.35f;
+            var name = side + picture.X + gap;
             var address = name + share + gap;
             var chance = address + (share * 1.35f) + gap + figures;
-            return new HuntShape(width, side, low ? 50 : 60, low ? 41 : 42, true, false, disc, name, name + share, 0, address, address + (share * 1.35f), chance, chance + gap, action);
+            return new HuntShape(width, side, low ? 50 : 60, low ? 41 : 42, true, false, picture, name, name + share, 0, address, address + (share * 1.35f), chance, chance + gap, action);
         }
     }
 
@@ -310,14 +310,15 @@ internal sealed partial class MainWindow
             draw.AddRectFilled(start, end, ImGui.GetColorU32(Theme.WithAlpha(Theme.Surface, 0.6f)));
         }
 
-        var disc = pen.At(shape.Side, (shape.Height - shape.Disc) / 2);
+        var picture = pen.At(shape.Side, (shape.Height - shape.Picture.Y) / 2);
         if (row.Plot is { } plot)
         {
-            Widgets.Disc(plot.District, disc, shape.Disc * scale);
+            DrawRowPicture(plot.District, picture, shape.Picture);
         }
         else
         {
-            draw.AddCircleFilled(disc + new Vector2(shape.Disc * scale / 2), shape.Disc * scale / 2, ImGui.GetColorU32(Theme.Surface2));
+            var round = shape.Picture.X > shape.Picture.Y ? 7 : shape.Picture.Y / 2;
+            draw.AddRectFilled(picture, picture + (shape.Picture * scale), ImGui.GetColorU32(Theme.Surface2), round * scale);
         }
 
         var big = shape is { Wide: true, OneLine: false, Width: >= 980 };

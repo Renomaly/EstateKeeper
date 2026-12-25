@@ -136,17 +136,17 @@ internal sealed partial class MainWindow
         }
 
         Widgets.Outline(pen.At(-8, 0), pen.At(wide + 8, tall), 10 * scale);
-        Widgets.Disc(plot.District, pen.At(0, (tall - 32) / 2), 32 * scale);
+        DrawRowPicture(plot.District, pen.At(0, (tall - 32) / 2), new Vector2(51, 32));
         var end = DrawHuntChance(pen, fonts.Stat, wide, 0, tall, read, HuntAlign.Right);
-        var after = pen.Write(fonts.Strong, 43, 3, 21, Theme.Text, HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Number));
-        AddressTip(pen.At(43, 3), pen.At(after, 24), plot.District, plot.Ward, plot.Number);
+        var after = pen.Write(fonts.Strong, 62, 3, 21, Theme.Text, HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Number));
+        AddressTip(pen.At(62, 3), pen.At(after, 24), plot.District, plot.Ward, plot.Number);
         if (chosen)
         {
             pen.Icon(FontAwesomeIcon.Check, after + 13, 14, 11, Theme.Good);
         }
 
         var words = $"{plot.Size}, {Gil.Short(plot.Price)}, {read.Count}";
-        pen.Write(fonts.Note, 43, 23.5f, 18.9f, Theme.Muted, pen.Fit(fonts.Note, [.. read.Age.Select(a => $"{words}, {a}"), words], end - 10 - 43));
+        pen.Write(fonts.Note, 62, 23.5f, 18.9f, Theme.Muted, pen.Fit(fonts.Note, [.. read.Age.Select(a => $"{words}, {a}"), words], end - 10 - 62));
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);

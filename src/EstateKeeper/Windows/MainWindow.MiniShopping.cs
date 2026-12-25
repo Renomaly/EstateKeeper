@@ -209,10 +209,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         using var id = ImRaii.PushId(piece.Key);
-        if (MiniOpens(pen, $"piece.{piece.Name}", y, MiniPiece, MiniEnd, out var hovered))
-        {
-            open();
-        }
+        var clicked = MiniOpens(pen, $"piece.{piece.Name}", y, MiniPiece, MiniEnd, out var hovered);
 
         var picture = pen.At(MiniPad, y + ((MiniPiece - Side) / 2));
         Widgets.PiecePicture(IconOf(piece.Item), picture, Side * scale);
@@ -230,19 +227,47 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Note, next + 6, y, MiniPiece, Theme.Muted, words);
         }
 
+        // A click on its name copies it, for the market board's search, as on a plot's address. The rest opens the plan.
+        var onName = hovered && OnRow(pen.At(From, y), pen.At(next, y + MiniPiece));
+        if (onName && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            CopyName(piece.Name);
+        }
+        else if (clicked && !onName)
+        {
+            open();
+        }
+
         if (!hovered)
         {
             return;
+        }
+
+        if (onName)
+        {
+            pen.Link(fonts.Body, From, y + ((MiniPiece - 21) / 2), 21, name, hovered: true, quiet: false);
         }
 
         if (OnRow(picture, picture + new Vector2(Side * scale)))
         {
             DrawPiecePreview(piece.Name, IconOf(piece.Item), plugin.Furniture.Find(piece.Item)?.Category ?? plugin.Market.Find(piece.Item)?.Category ?? string.Empty);
         }
-        else if (string.Join('\n', new[] { name != piece.Name ? piece.Name : null, !shown && piece.About.Length > 0 ? $"{Capitalised(piece.About)}." : null, piece.Tip }.OfType<string>()) is { Length: > 0 } tip)
+        else if (string.Join('\n', new[] { name != piece.Name ? piece.Name : null, !shown && piece.About.Length > 0 ? $"{Capitalised(piece.About)}." : null, piece.Tip, onName ? "Click to copy the name." : null }.OfType<string>()) is { Length: > 0 } tip)
         {
             Widgets.Tooltip(tip);
         }
+    }
+
+    /// <summary>Copies a furnishing's name and says so.</summary>
+    private static void CopyName(string name)
+    {
+        ImGui.SetClipboardText(name);
+        Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
+        {
+            Title = "EstateKeeper",
+            Content = $"Copied {name}",
+            Type = Dalamud.Interface.ImGuiNotification.NotificationType.Success,
+        });
     }
 
     /// <summary>The run as it goes: where it is, what it's buying, how far it got, and the two buttons it needs.</summary>

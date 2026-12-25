@@ -479,7 +479,8 @@ internal sealed partial class MainWindow
         var start = ImGui.GetCursorScreenPos();
         var pen = new Lettering(ImGui.GetWindowDrawList(), start);
         var entering = state.Phase == LotteryPhase.Entry;
-        var (title, words) = entering
+        var starting = entering || plugin.Store.Data.Budgets.Count == 0;
+        var (title, words) = starting
             ? ("What are you looking for?", "Set a goal, such as a small house of your own or a larger plot for your Free Company. EstateKeeper then finds the plot with the best chance for each of your characters.")
             : ("Nobody entered this time", "Your characters and what is left to do for them show here once they have entered.");
         pen.Write(fonts.Heading, side, 18, 26.4f, Theme.Pale, title);
@@ -502,7 +503,7 @@ internal sealed partial class MainWindow
         }
 
         y += 14;
-        if (entering)
+        if (starting)
         {
             using var shape = new Widgets.Buttons(tall: 36);
             ImGui.SetCursorScreenPos(pen.At(side, y));
@@ -592,7 +593,7 @@ internal sealed partial class MainWindow
     /// <param name="goal">The goal they fit, or null when who can buy them isn't settled.</param>
     private float DrawHuntOptions(Lettering pen, float left, float right, float y, float line, Budget? goal)
     {
-        const float Out = 8, Disc = 26;
+        const float Out = 8, Wide = 40, Tall = 25;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         foreach (var (plot, read) in HuntOptions)
@@ -616,8 +617,8 @@ internal sealed partial class MainWindow
 
             Widgets.Outline(pen.At(left - Out, y), pen.At(right + Out, y + line), 8 * scale);
             var chance = DrawHuntChance(pen, fonts.Stat, right, y, line, read, HuntAlign.Right);
-            Widgets.Disc(plot.District, pen.At(left, y + ((line - Disc) / 2)), Disc * scale);
-            var after = pen.Write(fonts.Strong, left + Disc + 10, y, line, Theme.Text, address) + 11;
+            DrawRowPicture(plot.District, pen.At(left, y + ((line - Tall) / 2)), new Vector2(Wide, Tall));
+            var after = pen.Write(fonts.Strong, left + Wide + 10, y, line, Theme.Text, address) + 11;
             AddressTip(pen.At(left, y), pen.At(after, y + line), plot.District, plot.Ward, plot.Number);
             var buyers = goal is null && plot.Live is { } live ? Buyers.MarkOf(live) : string.Empty;
             pen.Write(fonts.Note, after, y + 0.5f, line, Theme.Muted, pen.Fit(fonts.Note, $"{plot.Size}{buyers}, {read.Count}", chance - 12 - after));

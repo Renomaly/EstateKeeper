@@ -209,6 +209,7 @@ internal sealed partial class MainWindow
             Backdrop.Home when header.Own is not null => 1,
             Backdrop.Lottery or Backdrop.Plot => state.Phase == LotteryPhase.Results ? 1 : 0,
             Backdrop.Home when header.District is not null => EorzeaTime.IsNight(header.Kind == HeaderKind.Home ? HomePageLook().Light : plugin.Configuration.HomeLight, now) ? 1 : 0,
+            Backdrop.Place => EorzeaTime.IsNight(plugin.Configuration.HomeLight, now) ? 1 : 0,
             _ => 0f,
         };
         var over = (header.Backdrop, header.District, header.Own);
@@ -441,7 +442,7 @@ internal sealed partial class MainWindow
 
                 // A shallow picture of a home reaches a little over the edge, so the house stands beside the window's buttons.
                 var inset = header.Kind == HeaderKind.Home && !roomy ? narrow ? -6 : -20 : 0;
-                land.Place(header.Picture, home && header.District is { } at ? Picture.Home(at, night: true) : null, night, size, lower, from, to, inset: inset);
+                land.Place(header.Picture, !home ? header.Picture.AtNight : header.District is { } at ? Picture.Home(at, night: true) : null, night, size, lower, from, to, inset: inset);
                 return;
             case Backdrop.Plot when header.District is { } here:
                 // Its island stands beside the words, or behind their first line in a small window.

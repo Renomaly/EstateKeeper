@@ -231,7 +231,7 @@ public sealed class RealRunLimitTests
     [InlineData("question.Clear history", false)]
     [InlineData("shopping-beta.turn-on", false)]
     [InlineData("tabs.Planner", false)]
-    [InlineData("setup.goal", false)]
+    [InlineData("setup.apply", false)]
     [InlineData(null, false)]
     public void Only_takes_the_names_a_small_run_needs(string? id, bool may)
     {

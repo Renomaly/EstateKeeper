@@ -37,7 +37,7 @@ internal sealed partial class ConfigWindow
             v => Config.HomeOwnPictures = v == 1);
         changed |= PickRow(
             "Light",
-            "The light on the landscapes of your homes. With Eorzea time it gets dark there when it does in the game.",
+            "The light on the landscapes of your homes, and on the market, the terrace and the storeroom. With Eorzea time it gets dark there when it does in the game.",
             LookOptions.Lights,
             LookOptions.IndexOf(Config.HomeLight),
             v => Config.HomeLight = LookOptions.LightAt(v));

@@ -31,16 +31,14 @@ public sealed record SetupAlerts(bool LotteryReminders, bool EntryPeriodBegins, 
 /// <summary>What the wizard sets up from the answers.</summary>
 /// <param name="Start">The page to start on: where the window opens from now on, or the one that suits the answers best.</param>
 /// <param name="Alerts">The alerts to turn on or off.</param>
-/// <param name="Summary">What was set up, in plain words, for the last page.</param>
-/// <param name="SuggestGoal">Whether to suggest creating a housing goal next.</param>
+/// <param name="Summary">What it sets up, in plain words, for the player to look over.</param>
 public sealed record SetupPlan(
     MainTab Start,
     SetupAlerts Alerts,
-    IReadOnlyList<string> Summary,
-    bool SuggestGoal)
+    IReadOnlyList<string> Summary)
 {
     /// <summary>Works out the setup for a player's answers. With no answers, sets up for someone looking for a house.</summary>
-    public static SetupPlan For(SetupAnswers answers, bool hasGoal = false)
+    public static SetupPlan For(SetupAnswers answers)
     {
         ArgumentNullException.ThrowIfNull(answers);
         if (!answers.Any)
@@ -107,6 +105,6 @@ public sealed record SetupPlan(
             ? "The window opens on the page you had open last."
             : $"The window opens at {Places.Name(Places.Of(Places.OpensOn(answers.Opens, [])))}.");
         var start = answers.Opens == OpensAt.WhereILeftOff ? wants ? MainTab.Overview : MainTab.Estates : Places.OpensOn(answers.Opens, []);
-        return new SetupPlan(start, alerts, summary, SuggestGoal: wants && !hasGoal);
+        return new SetupPlan(start, alerts, summary);
     }
 }

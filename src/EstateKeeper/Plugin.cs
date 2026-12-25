@@ -594,8 +594,7 @@ public sealed class Plugin : IDisposable
     {
         shoppingWindow.ShowPlan = false;
         shoppingWindow.Viewing = record;
-        shoppingWindow.IsOpen = true;
-        shoppingWindow.BringToFront();
+        shoppingWindow.OpenWhole();
     }
 
     /// <summary>Opens the main window on a list's Shopping Planner; null is the unsorted wishlist.</summary>
@@ -695,16 +694,14 @@ public sealed class Plugin : IDisposable
     {
         shoppingWindow.Viewing = null;
         shoppingWindow.ShowPlan = false;
-        shoppingWindow.IsOpen = true;
-        shoppingWindow.BringToFront();
+        shoppingWindow.OpenWhole();
     }
 
     /// <summary>Opens the shopping run window on the plan, before the run starts (the card's "View plan").</summary>
     internal void ShowShoppingPlan()
     {
         shoppingWindow.ShowPlan = true;
-        shoppingWindow.IsOpen = true;
-        shoppingWindow.BringToFront();
+        shoppingWindow.OpenWhole();
     }
 
     private ShoppingRun CreateShopping()
@@ -721,8 +718,7 @@ public sealed class Plugin : IDisposable
         run.Started += () =>
         {
             shoppingWindow.ShowPlan = false;
-            shoppingWindow.IsOpen = true;
-            shoppingWindow.BringToFront();
+            shoppingWindow.OpenWhole();
             if (Configuration.ShoppingHideMain)
             {
                 HideMainWindow();
@@ -1049,7 +1045,14 @@ public sealed class Plugin : IDisposable
 #endif
         else if (arg.Equals("shop", StringComparison.OrdinalIgnoreCase))
         {
-            shoppingWindow.IsOpen = !shoppingWindow.IsOpen;
+            if (shoppingWindow is { IsOpen: true, Folded: false })
+            {
+                shoppingWindow.IsOpen = false;
+            }
+            else
+            {
+                shoppingWindow.OpenWhole();
+            }
         }
         else if (arg.Equals("shopcheck", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("shopcheck ", StringComparison.OrdinalIgnoreCase))
         {
@@ -1363,6 +1366,7 @@ public sealed class Plugin : IDisposable
             },
             mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName },
             miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
+            runWindow = new { open = shoppingWindow.IsOpen, minimised = shoppingWindow.Folded },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
         };
     }
@@ -1394,6 +1398,7 @@ public sealed class Plugin : IDisposable
             lottery = QaLotteryState(),
             mainWindow = new { open = mainWindow.IsOpen, minimised = mainWindow.Folded, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
+            runWindow = new { open = shoppingWindow.IsOpen, minimised = shoppingWindow.Folded },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
             pointer = Qa.QaStage.Pointer.Where,
             scale = new { shown = Qa.QaStage.DrawnScale, forced = Qa.QaStage.Scale },
