@@ -47,6 +47,19 @@ internal sealed partial class MainWindow
         Counts = true,
     };
 
+#if QA_BUILD
+    /// <summary>Gets or sets the home a test has the player stand at and whether that's in its yard, or null for where they are.</summary>
+    internal (Estate? Home, bool Outside)? QaStanding { get; set; }
+
+    /// <summary>Shows the gardens anew after a test changed them.</summary>
+    internal void QaGardenChanged()
+    {
+        standing.At = long.MinValue;
+        gardenPages.Clear();
+        allGardens = null;
+    }
+
+#endif
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     private (Estate Home, GardenPage Page, bool Outside)? GardenHere(DateTimeOffset now)
     {
@@ -56,6 +69,12 @@ internal sealed partial class MainWindow
             var inside = HomeStandingIn();
             var yard = inside is null && EstateTracker.PlotOutside() is { } outside ? plugin.Store.Estates.HomeAt(outside.World, outside.Address) : null;
             standing = (inside ?? yard, yard is not null, ticks);
+#if QA_BUILD
+            if (QaStanding is var (at, plot))
+            {
+                standing = (at, plot, ticks);
+            }
+#endif
         }
 
         return standing.Home is { } home && GardenOf(home, now) is { } page ? (home, page, standing.Outside) : null;

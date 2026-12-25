@@ -1,0 +1,164 @@
+// Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
+#if QA_BUILD
+using System.Text.Json;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+
+namespace EstateKeeper.Qa;
+
+/// <summary>
+/// Puts made-up gardens on the QA store's homes: a real one takes days to grow. The first call sets the homes' own gardens
+/// aside, and <see cref="PutBack"/> brings them back. Nothing is planted, watered or harvested in the game.
+/// </summary>
+internal sealed class QaGarden(EstateBook estates)
+{
+    private const int CurielRoot = 44, MimettGourd = 46, KrakkaRoot = 49, ThavnairianOnion = 50, Glazenut = 42, RoyalKukuru = 36, Apricot = 37, Almond = 30, Tulip = 86, Viola = 79;
+
+    private Dictionary<Guid, string?>? setAside;
+
+    /// <summary>Gets a value indicating whether the gardens are a test's.</summary>
+    public bool Pretends => setAside is not null;
+
+    /// <summary>Gets where the player is taken to stand: in the first home's "yard", "inside" it, or "away". Null is where they are.</summary>
+    public string? Standing { get; private set; }
+
+    /// <summary>Gets the home <see cref="Standing"/> is about.</summary>
+    public Estate? First => Homes.FirstOrDefault();
+
+    private IEnumerable<Estate> Homes => estates.All.Concat(estates.Shared);
+
+    /// <summary>Puts gardens on the homes.</summary>
+    /// <param name="which">
+    /// "mixed": the first home has a deluxe patch with beds in every state and two flowerpots, the next ones a round patch
+    /// that's ready, an oblong one that grows and two flowerpots. "fresh": the first has a patch and pots nobody has clicked
+    /// yet. "large": it has three deluxe patches. "none": no home has a garden.
+    /// </param>
+    /// <param name="now">The time.</param>
+    /// <returns>Why not, or null.</returns>
+    public string? Put(string? which, DateTimeOffset now)
+    {
+        if (which is not ("mixed" or "fresh" or "large" or "none"))
+        {
+            return "say mixed, fresh, large, none or stand";
+        }
+
+        List<Estate> homes = [.. Homes];
+        if (homes.Count == 0)
+        {
+            return "no home is known yet";
+        }
+
+        setAside ??= homes.ToDictionary(h => h.Id, h => h.Garden is null ? null : JsonSerializer.Serialize(h.Garden));
+        homes.ForEach(h => h.Garden = null);
+        if (which == "none")
+        {
+            return null;
+        }
+
+        var first = homes[0].Garden = new Garden();
+        var beds = first.Planter(PlanterKind.Deluxe, 1).Beds;
+        first.Planter(PlanterKind.Flowerpot, 1);
+        first.Planter(PlanterKind.Flowerpot, 2);
+        if (which == "fresh")
+        {
+            return null;
+        }
+
+        // Hours since each was planted, and since it was last watered.
+        (int Crop, double Planted, double Watered)[] mixed =
+        [
+            (CurielRoot, 95.5, 20), (MimettGourd, 95.5, 20), (ThavnairianOnion, 197, 23.2), (ThavnairianOnion, 197, 23.2),
+            (KrakkaRoot, 80, 20), (Glazenut, 47, 23.2), (0, 0, 0), (ThavnairianOnion, 197, 45.5),
+        ];
+        for (var i = 0; i < mixed.Length; i++)
+        {
+            Grow(beds[i], mixed[i].Crop, mixed[i].Planted, mixed[i].Watered);
+        }
+
+        Grow(first.Planter(PlanterKind.Flowerpot, 1).Beds[0], Tulip, 9.8, 9.8);
+        Grow(first.Planter(PlanterKind.Flowerpot, 2).Beds[0], Viola, 9.8, 9.8);
+        if (which == "large")
+        {
+            Fill(first, PlanterKind.Deluxe, 2, 40, 10, RoyalKukuru, Apricot);
+            Fill(first, PlanterKind.Deluxe, 3, 80, 20, KrakkaRoot);
+            return null;
+        }
+
+        if (homes.Count > 1)
+        {
+            Fill(homes[1].Garden = new Garden(), PlanterKind.Round, 1, 125, 30, Almond);
+        }
+
+        if (homes.Count > 2)
+        {
+            Fill(homes[2].Garden = new Garden(), PlanterKind.Oblong, 1, 40, 21.5, RoyalKukuru, Apricot);
+        }
+
+        if (homes.Count > 3)
+        {
+            var pots = homes[3].Garden = new Garden();
+            Fill(pots, PlanterKind.Flowerpot, 1, 30, 30, Tulip);
+            Fill(pots, PlanterKind.Flowerpot, 2, 30, 30, Viola);
+        }
+
+        return null;
+
+        void Fill(Garden garden, PlanterKind kind, int number, double planted, double watered, params int[] crops)
+        {
+            var row = garden.Planter(kind, number).Beds;
+            for (var i = 0; i < row.Count; i++)
+            {
+                Grow(row[i], crops[i % crops.Length], planted, watered);
+            }
+        }
+
+        void Grow(Bed bed, int crop, double planted, double watered)
+        {
+            if (Crops.Find(crop) is not { } known)
+            {
+                bed.Clear(now);
+                return;
+            }
+
+            bed.Plant(known, 0, now.AddHours(-planted));
+            if (watered < planted)
+            {
+                bed.Water(now.AddHours(-watered));
+            }
+        }
+    }
+
+    /// <summary>Has the player stand somewhere, for the garden button.</summary>
+    /// <param name="where">See <see cref="Standing"/>.</param>
+    /// <returns>Why not, or null.</returns>
+    public string? Stand(string? where)
+    {
+        if (where is not (null or "" or "yard" or "inside" or "away"))
+        {
+            return "say yard, inside, away or nothing";
+        }
+
+        Standing = where is { Length: > 0 } ? where : null;
+        return null;
+    }
+
+    /// <summary>Brings back the gardens from before the first call.</summary>
+    /// <returns>Whether there was anything to bring back.</returns>
+    public bool PutBack()
+    {
+        Standing = null;
+        if (setAside is not { } before)
+        {
+            return false;
+        }
+
+        setAside = null;
+        foreach (var home in Homes)
+        {
+            home.Garden = before.GetValueOrDefault(home.Id) is { } own ? JsonSerializer.Deserialize<Garden>(own) : null;
+        }
+
+        return true;
+    }
+}
+#endif

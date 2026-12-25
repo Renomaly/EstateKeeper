@@ -27,6 +27,7 @@ public sealed class Plugin : IDisposable
 #if QA_BUILD
     private readonly Qa.QaIpc? qaIpc;
     private readonly Qa.QaLottery qaLottery;
+    private readonly Qa.QaGarden qaGarden;
 #endif
 #if DEV_BUILD
     private readonly Dev.DevIpc? devIpc;
@@ -187,6 +188,7 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += DrawQaMode;
         Qa.QaStage.Fonts = QaFonts;
         qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries, Store.Data.PlotChoices!);
+        qaGarden = new Qa.QaGarden(Store.Estates);
         qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage, QaPretend);
 #endif
 #if DEV_BUILD
@@ -782,6 +784,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= EndQaDraw;
             qaIpc?.Dispose();
             EndQaLottery();
+            EndQaGarden();
 #endif
 #if DEV_BUILD
             PluginInterface.UiBuilder.Draw -= DrawDevMode;
@@ -1424,6 +1427,7 @@ public sealed class Plugin : IDisposable
             },
             shopping = QaShopping(),
             lottery = QaLotteryState(),
+            garden = QaGardenState(),
             mainWindow = new { open = mainWindow.IsOpen, minimised = mainWindow.Folded, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
             runWindow = new { open = shoppingWindow.IsOpen, minimised = shoppingWindow.Folded },
@@ -1471,6 +1475,21 @@ public sealed class Plugin : IDisposable
         };
     }
 
+    private object QaGardenState()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new
+        {
+            pretends = qaGarden.Pretends,
+            standing = qaGarden.Standing,
+            button = Configuration.GardenButton.ToString(),
+            homes = Store.Estates.All.Concat(Store.Estates.Shared).Where(h => h.Garden is not null).Select(h => new
+            {
+                home = Core.Estates.HomeText.Name(h), counts = Core.Gardening.GardenCounts.Of(h.Garden!, now),
+            }),
+        };
+    }
+
     // What the game would have said, in its own words, to the code that reads the real thing: the placard can't be
     // opened without a real mouse, and a result comes once in nine days. Nothing is sent to the game.
     private string? QaPretend(Qa.QaCommandRequest request)
@@ -1484,6 +1503,14 @@ public sealed class Plugin : IDisposable
 
             placards.Clear();
             return null;
+        }
+
+        if (request.Op == "garden")
+        {
+            var no = request.Id == "stand" ? qaGarden.Stand(request.Text) : qaGarden.Put(request.Id, DateTimeOffset.UtcNow);
+            mainWindow.QaStanding = qaGarden is { Standing: { } where, First: { } first } ? (where == "away" ? null : first, where == "yard") : null;
+            mainWindow.QaGardenChanged();
+            return no;
         }
 
         if (!PlayerState.IsLoaded)
@@ -1536,6 +1563,17 @@ public sealed class Plugin : IDisposable
         }
     }
 
+    // The homes' own gardens come back as soon as the test session is over.
+    private void EndQaGarden()
+    {
+        mainWindow.QaStanding = null;
+        if (qaGarden.PutBack())
+        {
+            mainWindow.QaGardenChanged();
+            Store.Save();
+        }
+    }
+
     // The store's own schedule and entries come back as soon as the test session is over.
     private void EndQaLottery()
     {
@@ -1570,6 +1608,7 @@ public sealed class Plugin : IDisposable
         if (!Qa.QaProbe.Commands.Background)
         {
             EndQaLottery();
+            EndQaGarden();
         }
 
         Qa.QaMode.MarkWindows(windowSystem);
