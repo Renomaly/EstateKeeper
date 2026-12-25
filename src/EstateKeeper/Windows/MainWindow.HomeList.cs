@@ -211,16 +211,7 @@ internal sealed partial class MainWindow
             Moves: project is not null,
             Aside: progress.Needed > 0 ? ProjectText.Percent(progress) : "Empty",
             Wide: true);
-        var (opened, _, step) = DrawSideRow(
-            row,
-            (at, picture) => DrawProjectPicture(project, at, picture),
-            project is null ? null : () =>
-            {
-                if (ImGui.Selectable("Delete project"))
-                {
-                    deletePending = project.Id;
-                }
-            });
+        var (opened, _, step) = DrawSideRow(row, (at, picture) => DrawProjectPicture(project, at, picture));
         if (opened)
         {
             OpenProjectPage(id);

@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
         using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(20, 16) * scale);
         using var border = ImRaii.PushColor(ImGuiCol.Border, Theme.Middle);
         SaveHomeName();
+        SaveTypedName();
         using var popup = Widgets.Popup(PictureMenu);
         if (!popup)
         {

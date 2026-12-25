@@ -304,7 +304,8 @@ internal sealed partial class MainWindow
         using var low = new Widgets.Buttons(small ? 24 : 28);
         var add = project is null ? 0 : (small ? ImGui.GetFrameHeight() : Widgets.IconTextButtonWidth(FontAwesomeIcon.Plus, Add)) / scale;
         var addGap = small ? 9 : 14;
-        var room = width - tabs - (small ? 14 : 24) - (project is null ? 0 : add + addGap);
+        float pencil = home is null || project is null ? 0 : small ? 24 : 30;
+        var room = width - tabs - (small ? 14 : 24) - (project is null ? 0 : add + addGap) - pencil;
 
         var (font, line, gap, icon) = small ? (fonts.Stat, 22.5f, 7f, 10f) : (fonts.Heading, 26.4f, 9f, 12f);
         var name = project is null ? "No project yet" : home is null ? "Furnishings" : project.Name;
@@ -330,11 +331,17 @@ internal sealed partial class MainWindow
             Widgets.Outline(at, at + size, 4 * scale);
             if (open)
             {
-                renameProject = project.Name;
                 ImGui.OpenPopup(ProjectMenu);
             }
 
             end += gap + icon;
+
+            // A project without a home has its name, and the pencil, on the picture.
+            if (home is not null)
+            {
+                DrawPencil(pen, project, end + (small ? 5 : 7), 0, line, small ? 11 : 13, Theme.Text, pen.At(0, line + 6));
+                end += pencil;
+            }
         }
 
         // What it holds, where there's room beside the name.
@@ -342,7 +349,7 @@ internal sealed partial class MainWindow
         {
             var note = small ? fonts.Note : fonts.Body;
             float after = small ? 9 : 12;
-            if (end + after + pen.Width(note, holds) <= room)
+            if (end + after + pen.Width(note, holds) <= room + pencil)
             {
                 end = pen.Stand(note, end + after, pen.Foot(font, line), Theme.Muted, holds);
             }

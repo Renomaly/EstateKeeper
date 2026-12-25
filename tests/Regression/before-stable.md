@@ -36,6 +36,7 @@ A game patch can change this wording, so check these again after every major pat
 | 2.16 | Loading EstateKeeper | The first load after an update of the game reads the map files and may freeze once. Every load after it says "in the file from an earlier load" in the log, with the same number of merchants, and doesn't freeze | New in Release 17 (PR 131). |
 | 2.17 | Visiting another data centre for 8 minutes | The company house keeps its visit line and its members, there and back home | New in Release 17. |
 | 2.18 | A question and the Lottery history while the game's chat and another plugin's window are open | Both can be clicked and typed in, and the question stays open. The page behind it doesn't answer until the question is closed | New in Release 17. |
+| 2.19 | Visiting a home and its yard for a minute each without opening the furnishing list | "Placed" stays the same for both, also with walls on partitions. After opening the list, a piece that's picked up goes from "Placed" within 10 seconds | New in Release 17 (PR 135). The game only fills these lists once the furnishing list or the layout mode is opened. |
 
 Say so in the release notes if a check in this section is still open.
 

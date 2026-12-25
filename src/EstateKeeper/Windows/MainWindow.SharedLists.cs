@@ -1,5 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Keys;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
@@ -21,8 +23,9 @@ internal sealed partial class MainWindow
     /// <param name="prompt">The line above the box.</param>
     /// <param name="hint">The example shown in the empty box.</param>
     /// <param name="name">The name being typed.</param>
-    /// <returns>The trimmed name when Create (or Enter) was pressed, else null.</returns>
-    private static string? DrawNamePopup(string popupId, string prompt, string hint, ref string name)
+    /// <param name="save">What the button says.</param>
+    /// <returns>The trimmed name when the button (or Enter) was pressed, else null.</returns>
+    private static string? DrawNamePopup(string popupId, string prompt, string hint, ref string name, string save = "Create")
     {
         using var popup = Widgets.Popup(popupId);
         if (!popup)
@@ -44,9 +47,9 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         using (ImRaii.Disabled(name.Trim().Length == 0))
         {
-            enter |= Widgets.PrimaryButton("Create");
+            enter |= Widgets.PrimaryButton(save);
 #if TEST_COMMANDS
-            Qa.TestHook.Press($"{popupId.TrimStart('#')}.create", ref enter);
+            Qa.TestHook.Press($"{popupId.TrimStart('#')}.{save.ToLowerInvariant()}", ref enter);
 #endif
         }
 
@@ -61,7 +64,54 @@ internal sealed partial class MainWindow
         return made;
     }
 
-    /// <summary>The name box in a project's or list's menu. Enter saves the new name and closes the menu.</summary>
+    private const string RenameMenu = "##rename-project";
+    private string renameProject = string.Empty;
+
+    /// <summary>The pencil after a project's name, with the pop-up that renames it (Renomaly, 2026-12-25).</summary>
+    /// <param name="pen">Draws on the line the name is on.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="x">Where its button starts, at 100% UI scale.</param>
+    /// <param name="top">Where the line starts.</param>
+    /// <param name="line">How tall the line is.</param>
+    /// <param name="size">How large the pencil is.</param>
+    /// <param name="ink">Its colour.</param>
+    /// <param name="below">Where the pop-up opens on the screen.</param>
+    private void DrawPencil(Lettering pen, DecorProject project, float x, float top, float line, float size, Vector4 ink, Vector2 below)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var room = new Vector2(size + 12, line);
+        ImGui.SetCursorScreenPos(pen.At(x, top));
+        var clicked = ImGui.InvisibleButton("##project-pencil", room * scale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("project.rename", ref clicked);
+#endif
+        var lit = ImGui.IsItemHovered();
+        if (lit)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip("Rename this project");
+        }
+
+        Widgets.Outline(pen.At(x, top), pen.At(x + room.X, top + line), 4 * scale);
+        pen.Icon(FontAwesomeIcon.Pen, x + (room.X / 2), top + (line / 2) + 1, size, lit ? ink : Theme.WithAlpha(ink, 0.75f));
+        if (clicked)
+        {
+            renameProject = project.Name;
+            ImGui.OpenPopup(RenameMenu);
+        }
+
+        ImGui.SetNextWindowPos(below, ImGuiCond.Appearing);
+        if (DrawNamePopup(RenameMenu, "Rename the project", project.Name, ref renameProject, "Save") is { } name)
+        {
+            project.Name = name;
+            plugin.Store.Save();
+        }
+    }
+
+    // What was typed in a name box and isn't saved yet, and the last frame the box was drawn.
+    private (DecorProject Project, string Name, int Frame)? renaming;
+
+    /// <summary>The name box in a list's menu. Enter saves the new name and closes the menu, Escape keeps the old one.</summary>
     /// <param name="project">The project or list.</param>
     /// <param name="label">The line above the box.</param>
     /// <param name="buffer">The name being typed.</param>
@@ -69,11 +119,35 @@ internal sealed partial class MainWindow
     {
         ImGui.TextColored(Theme.Muted, label);
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputText($"##rename-{project.Id}", ref buffer, 60, ImGuiInputTextFlags.EnterReturnsTrue) && buffer.Trim().Length > 0)
+        var entered = ImGui.InputText($"##rename-{project.Id}", ref buffer, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+#if TEST_COMMANDS
+        Qa.TestHook.Text("list-menu.name", ref buffer, ref entered, 60);
+#endif
+        var name = buffer.Trim();
+        renaming = name.Length > 0 && name != project.Name && !Plugin.KeyState[VirtualKey.ESCAPE] ? (project, name, ImGui.GetFrameCount()) : null;
+        if (entered && name.Length > 0)
         {
-            project.Name = buffer.Trim();
-            plugin.Store.Save();
+            SaveNewName();
             ImGui.CloseCurrentPopup();
+        }
+    }
+
+    /// <summary>Saves a new name once its menu has closed, also when that was a click beside it.</summary>
+    private void SaveTypedName()
+    {
+        if (renaming is { } typed && ImGui.GetFrameCount() > typed.Frame + 1)
+        {
+            SaveNewName();
+        }
+    }
+
+    private void SaveNewName()
+    {
+        if (renaming is { } typed)
+        {
+            renaming = null;
+            typed.Project.Name = typed.Name;
+            plugin.Store.Save();
         }
     }
 

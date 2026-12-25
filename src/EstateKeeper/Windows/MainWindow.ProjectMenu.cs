@@ -79,7 +79,6 @@ internal sealed partial class MainWindow
         }
 
         Widgets.Divider();
-        DrawRenameField(project, "Name", ref renameProject);
         ImGui.TextColored(Theme.Muted, "Counts towards the goal");
         ImGui.SetNextItemWidth(220 * scale);
         using (var combo = Widgets.Combo("##project-goal", data.Budgets.FirstOrDefault(b => b.Id == project.GoalId)?.Name ?? "None"))
