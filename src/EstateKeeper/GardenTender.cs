@@ -65,13 +65,13 @@ internal sealed class GardenTender(Plugin plugin)
         }
 
         var choices = plugin.Configuration.GardeningChoices();
-        var fertilizer = choices.Fertilize ? Held(TendPlan.Fertilizer) : 0;
-        var crosses = choices.Plant ? Crosses(home, choices.Harvest, now) : CrossTending.None;
+        var fertilizer = Held(TendPlan.Fertilizer);
+        var crosses = Crosses(home, harvests: true, now);
         var planting = choices.Plant ? Planting.Of(garden, i => Held(i) - crosses.Takes(i)) : null;
         List<TendStep> steps = [];
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
-            var there = TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses);
+            var there = TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, Held);
             steps.AddRange(TendPlan.Due(there, now) ? there : []);
         }
 

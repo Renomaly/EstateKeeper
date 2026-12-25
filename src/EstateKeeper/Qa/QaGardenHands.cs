@@ -79,7 +79,7 @@ internal sealed class QaGardenHands : IGardenHands
             case TendJob.Plant when step.Crop is { } crop && step.Bed.Look == BedLook.Empty && Held(crop.Seed) > 0 && Held(step.Soil) > 0:
                 bags[crop.Seed]--;
                 bags[step.Soil]--;
-                step.Bed.Plant(crop, step.Soil, now);
+                step.Planter.Plant(step.Bed.Number, crop, step.Soil, now);
                 break;
             case TendJob.Plant:
                 return TendReply.NotAsExpected;

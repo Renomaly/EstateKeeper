@@ -183,6 +183,38 @@ public static class CrossPlanner
         }
     }
 
+    /// <summary>
+    /// Gets which two crops the best plan crosses for each crop on the way, or null when there's no plan. Seeds in the bags
+    /// may run out, so it says how to cross those too.
+    /// </summary>
+    public static IReadOnlyDictionary<int, CrossPair>? Route(CrossTable table, CrossRequest request)
+    {
+        if (Plan(table, request) is not { } plan)
+        {
+            return null;
+        }
+
+        var ways = Ways(table, request, request.Patches.Count(p => p.Kind != PlanterKind.Flowerpot), bags: false);
+        var last = plan.Steps.SelectMany(s => s.Beds).First(b => b.Gives.Id == request.Target).Pair;
+        if (!ways.ContainsKey(last.One) || !ways.ContainsKey(last.Other))
+        {
+            // It only works with what's in the bags. Another pair can be crossed for as long as it takes, if there's one.
+            return Route(table, request with { Seed = c => request.Seed(c) is { CanGet: false } bagged && table.For(c).Count > 0 ? bagged with { Owned = 0 } : request.Seed(c) });
+        }
+
+        Dictionary<int, CrossPair> route = new() { [request.Target] = last };
+        Queue<int> open = new(Parents(last));
+        while (open.TryDequeue(out var crop))
+        {
+            if (ways[crop].Pair is { } pair && route.TryAdd(crop, pair))
+            {
+                Array.ForEach(Parents(pair), open.Enqueue);
+            }
+        }
+
+        return route;
+    }
+
     private static DateTimeOffset Free(CrossPatch patch, CrossRequest request) => patch.FreeAt > request.Now ? patch.FreeAt.Value : request.Now;
 
     // The best way to come by each crop's seeds, as many as a patch takes: they're there, are bought or found, or two

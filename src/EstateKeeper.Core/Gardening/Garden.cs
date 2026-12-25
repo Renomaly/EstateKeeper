@@ -49,6 +49,9 @@ public sealed class Garden
     /// <summary>Gets or sets when the player was last told to water it, so that one round of watering is told once.</summary>
     public DateTimeOffset? WaterToldAt { get; set; }
 
+    /// <summary>Gets or sets what automatic gardening does here, or null when the player hasn't said.</summary>
+    public TendRule? Rule { get; set; }
+
     /// <summary>Gets or sets the crop (<see cref="Crop.Id"/>) the player wants in the patches' free beds, or 0 for nothing.</summary>
     public int FreeBedsGet { get; set; }
 
@@ -87,6 +90,21 @@ public sealed class Garden
         PlanterKind.Deluxe => 8,
         _ => 1,
     };
+
+    /// <summary>Gets the beds beside one, by their numbers. They're counted round the patch, and an oblong one has two that touch across it.</summary>
+    /// <param name="kind">The kind of patch.</param>
+    /// <param name="bed">The bed's number, from 1.</param>
+    public static IReadOnlyList<int> Beside(PlanterKind kind, int bed)
+    {
+        var beds = BedsIn(kind);
+        if (beds == 1 || bed < 1 || bed > beds)
+        {
+            return [];
+        }
+
+        int[] round = [bed == 1 ? beds : bed - 1, bed == beds ? 1 : bed + 1];
+        return kind == PlanterKind.Oblong && bed is 2 or 5 ? [.. round, 7 - bed] : round;
+    }
 }
 
 /// <summary>A garden patch or a flowerpot.</summary>
@@ -100,6 +118,25 @@ public sealed class Planter
 
     /// <summary>Gets or sets its beds, in the game's order. A flowerpot has one.</summary>
     public List<Bed> Beds { get; set; } = [];
+
+    /// <summary>A crop has been planted in one of its beds, beside what grows in the others.</summary>
+    /// <param name="number">The bed's number.</param>
+    /// <param name="crop">The crop.</param>
+    /// <param name="soil">The soil item, or 0 when it isn't known.</param>
+    /// <param name="now">When it was planted.</param>
+    public void Plant(int number, Crop crop, uint soil, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(crop);
+        if (Beds.Find(b => b.Number == number) is not { } bed)
+        {
+            return;
+        }
+
+        bed.Plant(crop, soil, now);
+        var near = Garden.Beside(Kind, number);
+        var others = Beds.Where(b => near.Contains(b.Number) && b.Crop != 0 && b.Crop != crop.Id && b.Look is BedLook.Well or BedLook.Wilting or BedLook.Ready).Select(b => b.Crop).Distinct().ToList();
+        bed.Beside = others.Count == 1 ? others[0] : 0;
+    }
 }
 
 /// <summary>
@@ -128,6 +165,18 @@ public sealed class Bed
 
     /// <summary>Gets or sets the soil item it was planted in, or 0 when that isn't known.</summary>
     public uint Soil { get; set; }
+
+    /// <summary>Gets or sets the crop that grew beside it when it was planted, which decides what it crosses to. 0 when there was none, more than one kind, or nobody saw it.</summary>
+    public int Beside { get; set; }
+
+    /// <summary>Gets or sets what automatic gardening does with this bed, whatever grows in it, or null for the same as in the garden.</summary>
+    public TendRule? Rule { get; set; }
+
+    /// <summary>Gets or sets the crop the player wants in this bed when it's free, 0 for none, or null for the same as in the garden.</summary>
+    public int? Then { get; set; }
+
+    /// <summary>Gets or sets the soil item that crop is planted in.</summary>
+    public uint ThenSoil { get; set; } = Soils.Potting;
 
     /// <summary>Gets or sets when it was planted, or null when nobody saw that.</summary>
     public DateTimeOffset? PlantedAt { get; set; }
@@ -203,7 +252,7 @@ public sealed class Bed
     public void Clear(DateTimeOffset now)
     {
         EmptySince = Look == BedLook.Empty ? EmptySince ?? now : now;
-        (Crop, Soil, Look, LookedAt, Fertilized) = (0, 0, BedLook.Empty, now, 0);
+        (Crop, Soil, Beside, Look, LookedAt, Fertilized) = (0, 0, 0, BedLook.Empty, now, 0);
         (PlantedAt, ReadyAt, WateredAt, FertilizedAt, WiltingFrom) = (null, null, null, null, null);
     }
 
@@ -258,7 +307,7 @@ public sealed class Bed
             || (grows && (Look is BedLook.Ready or BedLook.Dead || now - ReadyAt > LateAtMost)))
         {
             Crop = crop?.Id ?? (Look is BedLook.Well or BedLook.Wilting ? Crop : 0);
-            (Soil, PlantedAt, ReadyAt, WateredAt, FertilizedAt, Fertilized, WiltingFrom, Look, LookedAt) = (0, null, null, null, null, 0, null, BedLook.Unseen, null);
+            (Soil, Beside, PlantedAt, ReadyAt, WateredAt, FertilizedAt, Fertilized, WiltingFrom, Look, LookedAt) = (0, 0, null, null, null, null, 0, null, BedLook.Unseen, null);
         }
 
         // It was planted at the latest now, so this is the latest it can be ready.
