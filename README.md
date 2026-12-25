@@ -2,7 +2,7 @@
 
 **Find your home. Make it yours.**
 
-EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that covers the whole housing journey: finding a plot with live entry counts and estimated chances, tracking lottery entries on every character, keeping your home safe from demolition, planning budgets and relocations, and planning decoration projects with smart shopping.
+EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that keeps everything about housing in one window: the plots for sale with live entry counts and your estimated chances, the lottery entries of every character, your homes and the days left before demolition, decorating projects, and smart shopping for all of it.
 
 **Website, guides and changelog: [renomaly.github.io/EstateKeeper](https://renomaly.github.io/EstateKeeper/)**
 
@@ -13,22 +13,22 @@ EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that covers the whol
 EstateKeeper is in a custom plugin repository, not Dalamud's official list.
 
 1. In game, type `/xlsettings` and open the **Experimental** tab.
-2. Under **Custom Plugin Repositories**, paste this URL, tick **Enabled** and click the **+** button:
+2. Under **Custom Plugin Repositories**, paste this address into the empty line at the end of the list. If it's your first custom repository, Dalamud asks you to read a warning before that.
    ```
    https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json
    ```
-3. Click **Save and Close**, then type `/xlplugins`, search for **EstateKeeper** and install it.
-4. Type `/estate` to open it.
+3. Press the **+** that appears beside it, then **Save** at the foot of the window.
+4. Type `/xlplugins`, search for **EstateKeeper** and install it.
+5. Type `/estate` to open it. The setup asks what you're doing with housing.
 
-Stable is recommended. To try features early, turn on **Get plugin testing builds** in the same tab. More in the [install guide](https://renomaly.github.io/EstateKeeper/install/).
+Stable is recommended. To try features early, turn on **Get plugin testing builds** in the Experimental tab, then right-click EstateKeeper in the plugin installer and choose **Receive plugin testing versions**. More in the [install guide](https://renomaly.github.io/EstateKeeper/install/).
 
 ## What it does
 
-- **Find a plot**: open plots on your worlds with entry counts from PaissaDB, estimated chances, filters, saved search alerts, a watchlist and Compare.
-- **Enter the lottery**: entries record themselves on every character, with reminders for deadlines, claims and refunds, a To do list, a login summary of what needs you, and a strategy planner for one plot or several.
-- **Keep your home**: demolition reminders for every house, apartment and private chambers.
-- **Plan**: housing goals with a suggested next step, savings, goal paths, entry strategy and relocation costs.
-- **Decorate and shop**: Re:MakePlace imports you can update from the file, owned, missing and stored furnishings, shopping lists for any item (market board, NPC merchants and scrip exchanges) and a Shopping Planner with three strategies. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
+- **House Hunt**: every plot for sale on your worlds, with entry counts from PaissaDB, your estimated chance, saved search alerts, a watchlist and Compare. Entries, results and refunds record themselves on every character, with reminders in good time. Plan works out what a house costs and how to use your entries.
+- **Homes**: a page for every house, apartment and private chamber, with demolition reminders, chores and notes. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
+- **Shopping**: what your projects still need, and lists for any item, planned as one trip over market boards, NPC merchants and exchanges for Poetics or scrips. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
+- **While you play**: a mini window beside the game with only what's next, and reminders in good time.
 
 See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guides](https://renomaly.github.io/EstateKeeper/guides/).
 

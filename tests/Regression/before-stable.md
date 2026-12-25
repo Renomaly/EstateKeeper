@@ -22,13 +22,26 @@ A game patch can change this wording, so check these again after every major pat
 | 2.2 | "Live data paused" after a real connection loss | The line appears on This cycle, and goes away by itself once PaissaDB is connected again | Passed 2026-12-23 on a build that really drops the connection (PR 100). |
 | 2.3 | "Some features only work with the game in English" | Shows on This cycle of a French, German or Japanese client until Got it is pressed, and never on an English one | Passed 2026-12-23 in French, and never shown in English (PR 100). |
 | 2.4 | An exterior already installed on the house | Stand on the plot for 15 seconds. The exterior counts as owned, and the log has a "Furnishings: installed outside:" line | Passed 2026-12-23 on a Dev build of the release code (PR 100). Needs a house with a bought exterior. |
+| 2.5 | Travel to a bell, on a project's To retrieve | From a zone without a bell it teleports, walks to the bell and stops there. It never rings it. Stop ends the trip | New in Release 17 (PR 126). Costs a teleport fee. The QA build has no such trip. |
+| 2.6 | "You're here" on Open the layout | The blue dot is where the character stands, in a small, medium and large house and on every floor | New in Release 17 (PR 126). |
+| 2.7 | A home's own picture from a real GPose screenshot | It fills the header, and is still there after a restart | New in Release 17 (PR 126). |
+| 2.8 | The win screen after a real win | It shows once, with the right plot and claim day, and never again after a reload | New in Release 17 (PR 123). Results are out until 25 December 14:59 UTC, then again from 30 December 14:59 UTC. The QA build's `lottery` and `placard` commands passed. |
+| 2.9 | Click through, on the main window and the shopping run's window (Settings › Appearance) and on the mini window (Let clicks through it) | A click in the middle of a page reaches the game behind it. Settings still takes clicks, so it can be turned off again | New in Release 17. Before, only a window's edges let clicks through. Needs the real mouse: the QA build's commands press buttons without it. |
+| 2.10 | The mini window in a real duty | Hidden there, and back in its place after it. With Show it in duties it stays | New in Release 17. Any duty will do. |
+| 2.11 | A shopping run whose walk gets stuck | It goes round what's in the way within about 10 seconds, or takes another shard or bell. Stop still ends the walk at once | New in Release 17 (PR 129). The QA build has the scenarios `merchant-way-round`, `merchant-way-blocked`, `merchant-goblet-way-round` and `market-way-round`. |
+| 2.12 | A house's name from its placard | Open the placard of a house without a name: the home and its Address Book entry are called that. A name you typed or cleared stays | New in Release 17 (PR 129). |
+| 2.13 | The deadline at the top right, on Homes and Shopping | It's there only for a deadline of your own within a week, and a click opens what it's about: House Hunt's This cycle, or the home to visit. The names House Hunt, Homes and Shopping never move | New in Release 17. The QA build's `lottery` command shows it at any day. |
+| 2.14 | House pictures on This cycle behind Change, and in Best chances now, while entries are open | Each plot has its district's house, rows are equally tall and nothing is cut off | New in Release 17 (PR 129). From 26 December, 1:59 AM Sydney. |
+| 2.15 | Several characters on This cycle and in "Who enters here" | Each has a row of their own, with their own chance and trip | New in Release 17. The QA character is alone, so this needs a second one. |
+| 2.16 | Loading EstateKeeper | The first load after an update of the game reads the map files and may freeze once. Every load after it says "in the file from an earlier load" in the log, with the same number of merchants, and doesn't freeze | New in Release 17 (PR 131). |
+| 2.17 | Visiting another data centre for 8 minutes | The company house keeps its visit line and its members, there and back home | New in Release 17. |
 
 Say so in the release notes if a check in this section is still open.
 
 ## 3. Always
 | # | Check | Expected |
 |---|---|---|
-| 3.1 | Update from the current stable build | Entries, estates, projects and settings are all still there |
+| 3.1 | Update from the current stable build | Entries, estates, projects and settings are all still there. From Release 16 to 17, What's new opens once with "What moved" above the release's notes |
 | 3.2 | One small shopping run (under 2,000 gil) | It buys what the review showed, and the report matches |
 | 3.3 | Dalamud log after 10 minutes of play | No `update failed` lines and no exceptions from EstateKeeper |
 

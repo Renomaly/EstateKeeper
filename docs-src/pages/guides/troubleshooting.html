@@ -1,23 +1,25 @@
-<!--meta {"title": "Troubleshooting and bug reports · EstateKeeper guides", "description": "Fix common EstateKeeper problems: installation, missing companion plugins, unavailable market prices, travel failures, shopping interruptions, diagnostic exports and bug reports.", "nav": "Guides", "group": "Help", "short": "Troubleshooting", "order": 10, "summary": "Common problems, diagnostics and bug reports"} -->
-<h2 id="install">Installation problems</h2>
-<p>See <a href="{{base}}install/#troubleshooting">Install › Troubleshooting</a>: the repository URL, Dalamud updates and plugins after a game patch.</p>
-<h2 id="plugins">Missing companion plugins</h2>
-<p>Travel needs Lifestream; automatic shopping needs Lifestream and vnavmesh; Copy for Artisan needs Artisan. Settings › Integrations shows which are installed, what each adds and what happens without it. Each comes from its author's own plugin repository.</p>
-<h2 id="plots">No plot data</h2>
-<p>If the Overview says <b>Live data paused</b> or the Plots tab says it isn't connected, PaissaDB may be down or unreachable. Press <b>Reconnect</b> on the Overview to try again. EstateKeeper also retries by itself, and a world whose data fails to download is tried again. Settings › Data &amp; Privacy › Diagnostics shows the connection.</p>
-<h2 id="prices">Market prices unavailable</h2>
-<p>Prices come from Universalis. If it's down or has no recent listings for an item, the price is missing or marked as old. Check the feed under Settings › Integrations › Data services, then try again later. Very old prices are ignored or flagged according to Settings › Shopping › Market prices.</p>
-<h2 id="travel">Travel failures</h2>
-<p>Travel is done by Lifestream. If it stops, make sure Lifestream is up to date and that you're not in a duty or combat. A world too busy for a world or data centre visit is skipped for an hour on shopping runs.</p>
-<h2 id="language">Game language</h2>
-<p>EstateKeeper reads some things from the game's own text, which only works in English. On another language, the Overview says so.</p>
-<h2 id="recovery">Recovered saved data</h2>
-<p>If the save file is damaged or missing, EstateKeeper loads its latest copy and says which one it used. The damaged file is kept beside it in EstateKeeper's data folder.</p>
-<h2 id="shopping">Shopping interruptions</h2>
-<p>An interrupted run is reported the next time EstateKeeper starts, with any purchase it couldn't confirm for you to settle. See <a href="{{base}}guides/automatic-shopping/#interrupted">Interrupted runs</a>.</p>
-<h2 id="diagnostics">Diagnostic exports</h2>
-<p>Settings › Data &amp; Privacy › Diagnostics has <b>Export diagnostics</b>, which writes a report to an exports folder in EstateKeeper's data folder. Diagnostics contain no character names, gil, entries or houses. <b>Export history (CSV)</b> writes your entry counts and lottery results as spreadsheets.</p>
+<!--meta {"title": "Troubleshooting and bug reports · EstateKeeper guides", "description": "Fix common EstateKeeper problems: installing, plots or prices that don't load, companion plugins, travel that stops, interrupted shopping runs, saved data, diagnostics and bug reports.", "nav": "Guides", "group": "Help", "short": "Troubleshooting", "order": 10, "summary": "Common problems, diagnostics and bug reports"} -->
+<h2 id="install">Installing</h2>
+<p>If EstateKeeper doesn't show up in the plugin installer or asks for a newer Dalamud, see <a href="{{base}}install/#troubleshooting">the answers on the install page</a>.</p>
+<h2 id="moved">A page isn't where it was</h2>
+<p>Release 17 sorted the tabs into three places: House Hunt, Homes and Shopping. Nothing was deleted. <a href="{{base}}guides/getting-started/#moved">This table</a> says where everything is now, and so does the plugin, under Settings › Help and about › Changelog.</p>
+<h2 id="plots">Plots or entry counts don't load</h2>
+<p>If a line on This cycle says <b>Live data paused</b>, or Plots says that PaissaDB isn't connected, the service may be down or out of reach. EstateKeeper keeps trying by itself. Press <b>Reconnect</b> to try at once. Your goals, entries and homes work without it. Settings › Data and privacy › Diagnostics shows the state of the connection.</p>
+<h2 id="prices">Prices are missing or old</h2>
+<p>Prices come from Universalis. If it's down, or if nobody has seen a listing lately, a price is missing or marked as old. Look at the service under Settings › Integrations › Data services, and try again later. How old a price may be is up to you, in Settings › Shopping › Pricing.</p>
+<h2 id="plugins">A button is missing</h2>
+<p>Travel needs Lifestream. Automatic shopping needs Lifestream, and vnavmesh for walking. Copy for Artisan needs Artisan. Settings › Integrations › Companion plugins shows which of them you have and what works without them, with a button to install each. They come from their authors' own plugin repositories.</p>
+<h2 id="travel">Travel stops</h2>
+<p>Lifestream does the travelling. If it stops on the way, check that Lifestream is up to date and that you're not in combat or in a duty. Some worlds are too busy to let visitors in. A shopping run skips those for an hour.</p>
+<h2 id="shopping">A shopping run was cut off</h2>
+<p>EstateKeeper tells you the next time it starts, and asks about any purchase it couldn't confirm. Then you can continue with what's left. See <a href="{{base}}guides/automatic-shopping/#interrupted">Interrupted runs</a>.</p>
+<h2 id="language">The game isn't in English</h2>
+<p>EstateKeeper reads placards and lottery messages in English only, for now. In another language you can still record your entries and results yourself on This cycle, but automatic shopping doesn't work.</p>
+<h2 id="recovery">Saved data was recovered</h2>
+<p>If the file with your data is damaged or missing, EstateKeeper loads its latest copy and says which one it used. It keeps the damaged file beside it.</p>
+<h2 id="diagnostics">Diagnostics</h2>
+<p><b>Export diagnostics</b> in Settings › Data and privacy › Diagnostics writes a report you can share when you ask for help. It has no character names, gil, entries or houses in it. <b>Export history (CSV)</b> writes the entry counts and lottery results as spreadsheets. Both go into the exports folder in EstateKeeper's data folder.</p>
 <h2 id="bugs">Reporting a bug</h2>
-<p>Post in #bug-reports on the <a href="{{discord}}">Renomaly Plugins Discord</a>. Helpful details:</p>
-<ul><li>Your EstateKeeper version (Settings › Help &amp; About) and whether it's stable or testing.</li><li>What you did, what you expected and what happened instead.</li><li>A screenshot, with names blurred if you prefer.</li><li>For a shopping run: open its report and press <b>Copy details for a bug report</b>, then paste it in.</li><li>For travel problems: your Lifestream and vnavmesh versions.</li><li>For anything else: a diagnostics export.</li></ul>
-<p>Ideas go in #suggestions, and questions in #help.</p>
+<p>Post it in #bug-reports on the <a href="{{discord}}">Renomaly Plugins Discord</a>. These help the most:</p>
+<ul><li>Your version of EstateKeeper, from Settings › Help and about, and whether it's stable or testing.</li><li>What you did, what you expected and what happened instead.</li><li>A screenshot. Blur the names if you like.</li><li>For a shopping run: open its report and press <b>Copy details for a bug report</b>.</li><li>For travel: your versions of Lifestream and vnavmesh.</li><li>For anything else: the diagnostics.</li></ul>
+<p>Ideas are welcome in #suggestions, and questions in #help.</p>

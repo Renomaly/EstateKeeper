@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Builds the EstateKeeper website from docs-src/ into a folder GitHub Pages serves.
 
-Standard library only (Pillow is used for screenshots when it's installed). Usage:
+Needs Python 3.11 or newer and Pillow (`pip install pillow`). Usage:
 
     python docs-src/build.py --out _site            # what the Pages workflow runs
     python docs-src/build.py --out _site --preview  # also shows boxes where screenshots are still missing
 
 Release information comes from the plugin itself, so nothing is kept twice:
 - src/EstateKeeper.Core/Updates/Changelog.cs gives the changelog and "What's new".
+- src/EstateKeeper.Core/Lottery gives the days of the housing lottery, for the sky at the top of each page.
 - Renomaly-Plugins' pluginmaster.json gives the stable version (read at build time, never in the browser).
 """
 
@@ -32,16 +33,17 @@ GITHUB = "https://github.com/Renomaly/EstateKeeper"
 DISCORD = "https://discord.gg/eW2m95krF"
 SEARCH_CONSOLE = "Aw44gr8KCATRowmZ6jPGvoa1oatY7ihUMeQi4YjX40o"
 
-NAV = [("Home", ""), ("Features", "features/"), ("Guides", "guides/"), ("FAQ", "faq/"), ("Changelog", "changelog/"), ("Install", "install/")]
+NAV = [("Features", "features/"), ("Guides", "guides/"), ("FAQ", "faq/"), ("Changelog", "changelog/")]
 
 
 # ---------------------------------------------------------------- release data
 
 def read_changelog() -> list[dict]:
-    """Reads the stable releases from Changelog.cs, newest first."""
+    """Reads the stable releases from Changelog.cs, newest first: new features, then an optional second list of fixes."""
     text = (REPO / "src/EstateKeeper.Core/Updates/Changelog.cs").read_text(encoding="utf-8")
-    entry = re.compile(r'new\((\d+),\s*new DateOnly\((\d+),\s*(\d+),\s*(\d+)\),\s*"((?:[^"\\]|\\.)*)",\s*\[(.*?)\]\),', re.S)
-    string = re.compile(r'"((?:[^"\\]|\\.)*)"')
+    quoted = r'"((?:[^"\\]|\\.)*)"'
+    lines = r'\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?)*)\s*\]'
+    entry = re.compile(rf"new\((\d+),\s*new DateOnly\((\d+),\s*(\d+),\s*(\d+)\),\s*{quoted},\s*{lines}(?:,\s*{lines})?\),")
     unescape = lambda s: s.encode("utf-8").decode("unicode_escape").encode("latin-1").decode("utf-8")
     releases = []
     for m in entry.finditer(text):
@@ -49,7 +51,8 @@ def read_changelog() -> list[dict]:
             "release": int(m.group(1)),
             "date": dt.date(int(m.group(2)), int(m.group(3)), int(m.group(4))),
             "title": unescape(m.group(5)),
-            "changes": [unescape(s) for s in string.findall(m.group(6))],
+            "new": [unescape(s) for s in re.findall(quoted, m.group(6))],
+            "fixed": [unescape(s) for s in re.findall(quoted, m.group(7) or "")],
         })
     if not releases:
         sys.exit("No releases found in Changelog.cs; has its format changed?")
@@ -68,14 +71,32 @@ def read_stable_version() -> str | None:
     return None
 
 
+def read_lottery() -> tuple[int, int, int]:
+    """When a known entry period opened (in milliseconds, UTC), and how many days entries and results last."""
+    folder = REPO / "src/EstateKeeper.Core/Lottery"
+    opened = re.search(r"DefaultAnchor = new\((\d+), (\d+), (\d+), (\d+), (\d+), (\d+), TimeSpan\.Zero\)", (folder / "LotteryClock.cs").read_text(encoding="utf-8"))
+    days = re.search(r"Default \{ get; \} = new\(TimeSpan\.FromDays\((\d+)\), TimeSpan\.FromDays\((\d+)\)\)", (folder / "LotteryRules.cs").read_text(encoding="utf-8"))
+    if not opened or not days:
+        sys.exit("The lottery's days weren't found in LotteryClock.cs and LotteryRules.cs; has their format changed?")
+    at = dt.datetime(*(int(x) for x in opened.groups()), tzinfo=dt.timezone.utc)
+    return int(at.timestamp() * 1000), int(days.group(1)), int(days.group(2))
+
+
 def date_text(d: dt.date) -> str:
     return f"{d.day} {d:%B %Y}"
 
 
 # ---------------------------------------------------------------- screenshots
 
+# How far a picture's own round corners reach, by its width: the page rounds them, so no edge of the game shows.
+CORNERS = {1800: 20, 1376: 21, 1216: 21, 1008: 24, 920: 26, 882: 30, 762: 30, 624: 26}
+
+# How wide a picture is shown on a computer, so the browser can choose the smaller file.
+SHOWN = {"wide": 1160, "": 680, "slim": 440}
+
+
 class Shots:
-    """Screenshots live in docs-src/screenshots/<name>.png. Missing ones are left out of the live site."""
+    """Screenshots live in docs-src/screenshots/<name>.webp (or .png). Missing ones are left out of the live site."""
 
     def __init__(self, out: Path, preview: bool):
         self.dir = SRC / "screenshots"
@@ -83,34 +104,49 @@ class Shots:
         self.preview = preview
         self.missing: set[str] = set()
 
-    def figure(self, name: str, alt: str, caption: str = "", label: str = "EstateKeeper") -> str:
-        src = self.dir / f"{name}.png"
-        cap = f'<figcaption class="caption">{caption}</figcaption>' if caption else ""
-        if not src.exists():
+    def figure(self, name: str, alt: str, caption: str = "", kind: str = "") -> str:
+        """One picture that opens larger. `kind` is wide, slim or nothing (a column)."""
+        src = next((f for f in (self.dir / f"{name}.webp", self.dir / f"{name}.png") if f.exists()), None)
+        cap = f"<figcaption>{caption}</figcaption>" if caption else ""
+        classes = f"shot {kind}".strip()
+        if src is None:
             self.missing.add(name)
             if not self.preview:
                 return ""
-            return (f'<figure class="shot"><div class="bar"><img src="{BASE}img/logo-64.png" alt="">{label}</div>'
-                    f'<div class="ph"><div><b>Screenshot needed: {html.escape(name)}</b>{html.escape(alt)}</div></div>{cap}</figure>')
-        width, height, files = self._convert(src, name)
-        return (f'<figure class="shot real">'
-                f'<a class="zoom-link" href="{BASE}img/shots/{files[1]}"><picture><source type="image/webp" srcset="{BASE}img/shots/{files[0]}">'
-                f'<img src="{BASE}img/shots/{files[1]}" alt="{html.escape(alt)}" width="{width}" height="{height}" loading="lazy" decoding="async"></picture></a>{cap}</figure>')
+            return (f'<figure class="{classes}"><div class="ph"><div><b>Picture needed: {html.escape(name)}</b>{html.escape(alt)}</div></div>{cap}</figure>')
+        width, height, seen_through, small = self._convert(src, name)
+        if seen_through:
+            classes += " plain"
+        round_ = lambda w, h: "0" if seen_through else f"{CORNERS.get(w, 12) / w:.2%}/{CORNERS.get(w, 12) / h:.2%}"
+        style = f"--round:{round_(width, height)}"
+        file = f"{BASE}img/shots/{name}.webp"
+        choice = f' srcset="{BASE}img/shots/{small} 960w, {file} {width}w" sizes="(max-width: 900px) 94vw, {SHOWN[kind]}px"' if small else ""
+        img = f'<img src="{file}"{choice} alt="{html.escape(alt)}" width="{width}" height="{height}" loading="lazy" decoding="async">'
+        # Phones get the same page in a narrow window, where there is one: its words stay readable.
+        narrow = self.dir / f"{name}-narrow.webp"
+        if narrow.exists():
+            w, h, _, _ = self._convert(narrow, narrow.stem)
+            classes, style = classes + " two", f"{style};--round-narrow:{round_(w, h)}"
+            img = f'<picture><source media="(max-width: 620px)" srcset="{BASE}img/shots/{narrow.name}" width="{w}" height="{h}">{img}</picture>'
+        return f'<figure class="{classes}" style="{style}"><a class="zoom-link" href="{file}">{img}</a>{cap}</figure>'
 
-    def _convert(self, src: Path, name: str) -> tuple[int, int, tuple[str, str]]:
+    def _convert(self, src: Path, name: str) -> tuple[int, int, bool, str]:
+        """Copies a picture, with a smaller one for phones. Says its size, whether it's see-through, and the smaller file."""
+        from PIL import Image
+
         self.out.mkdir(parents=True, exist_ok=True)
-        try:
-            from PIL import Image
-        except ImportError:
-            shutil.copy(src, self.out / f"{name}.png")
-            return 1600, 1000, (f"{name}.png", f"{name}.png")
         with Image.open(src) as im:
-            im = im.convert("RGB")
-            if im.width > 2000:
-                im = im.resize((2000, round(im.height * 2000 / im.width)), Image.LANCZOS)
-            im.save(self.out / f"{name}.webp", "WEBP", quality=86, method=4)
-            im.save(self.out / f"{name}.png", "PNG")
-            return im.width, im.height, (f"{name}.webp", f"{name}.png")
+            seen_through = im.mode == "RGBA" and im.getextrema()[3][0] == 0
+            im = im.convert("RGBA" if seen_through else "RGB")
+            if src.suffix == ".webp":
+                shutil.copy(src, self.out / f"{name}.webp")
+            else:
+                im.save(self.out / f"{name}.webp", "WEBP", quality=86, method=4)
+            small = ""
+            if im.width > 1100:
+                small = f"{name}-960.webp"
+                im.resize((960, round(im.height * 960 / im.width)), Image.LANCZOS).save(self.out / small, "WEBP", quality=82, method=4)
+            return im.width, im.height, seen_through, small
 
 
 # ---------------------------------------------------------------- pages
@@ -131,28 +167,38 @@ class Page:
         self.source = path
 
 
+ISLES = "".join(f'<i class="isle i-{d}"></i>' for d in ("mist", "lavender", "goblet", "shirogane", "empyreum"))
+
+
 def header(current: str) -> str:
     cur = ' aria-current="page"'
     tabs = "".join(f'<a href="{BASE}{href}"{cur if name == current else ""}>{name}</a>' for name, href in NAV)
-    mobile = tabs
     return f'''<a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap">
-<a class="brand" href="{BASE}"><img src="{BASE}img/logo-64.png" alt="" width="26" height="26">EstateKeeper</a>
+<a class="brand" href="{BASE}"><img src="{BASE}img/logo-64.png" alt="" width="34" height="34">EstateKeeper</a>
 <nav class="tabs" aria-label="Main">{tabs}</nav>
-<div class="right"><a class="icon-link" href="{DISCORD}">Discord</a><a class="icon-link" href="{GITHUB}">GitHub</a><a class="btn primary sm" href="{BASE}install/">Get EstateKeeper</a>
+<div class="right"><a href="{DISCORD}">Discord</a><a href="{GITHUB}">GitHub</a><a class="btn next sm" href="{BASE}install/"><span class="long">Get EstateKeeper</span><span class="short">Install</span></a>
 <button class="btn sm menu-btn" type="button" aria-expanded="false" aria-controls="mobile-nav">Menu</button></div>
-</div><nav class="mobile-nav" id="mobile-nav" aria-label="Main">{mobile}<a href="{DISCORD}">Discord</a><a href="{GITHUB}">GitHub</a></nav></header>'''
+</div><nav class="mobile-nav" id="mobile-nav" aria-label="Main">{tabs}<a href="{BASE}install/">Install</a><a href="{DISCORD}">Discord</a><a href="{GITHUB}">GitHub</a></nav></header>'''
+
+
+def page_head(title: str, lead: str = "", crumbs: str = "") -> str:
+    """The low band of sky and sea that every page but the front one starts with."""
+    above = f'<p class="crumbs">{crumbs}</p>' if crumbs else ""
+    below = f'<p class="lead">{lead}</p>' if lead else ""
+    return (f'<div class="sky head"><div class="sea"></div><div class="isles" aria-hidden="true">{ISLES}</div>'
+            f'<div class="wrap">{above}<h1>{title}</h1>{below}</div></div>')
 
 
 def footer() -> str:
     year = dt.date.today().year
-    return f'''<footer><div class="wrap"><div class="fcols">
-<div><a class="brand" href="{BASE}"><img src="{BASE}img/logo-64.png" alt="" width="26" height="26">EstateKeeper</a><p style="margin-top:10px">A free FFXIV housing companion for Dalamud.</p></div>
-<div><h4>Product</h4><ul><li><a href="{BASE}features/">Features</a></li><li><a href="{BASE}install/">Install</a></li><li><a href="{BASE}changelog/">Changelog</a></li><li><a href="{BASE}roadmap/">Roadmap</a></li></ul></div>
-<div><h4>Help</h4><ul><li><a href="{BASE}guides/">Guides</a></li><li><a href="{BASE}faq/">FAQ</a></li><li><a href="{BASE}guides/troubleshooting/">Troubleshooting</a></li><li><a href="{BASE}guides/troubleshooting/#bugs">Report a bug</a></li><li><a href="{DISCORD}">Suggest a feature</a></li></ul></div>
-<div><h4>About</h4><ul><li><a href="{BASE}privacy/">Privacy</a></li><li><a href="{BASE}privacy/#services">Services and credits</a></li><li><a href="{DISCORD}">Discord</a></li><li><a href="{GITHUB}">GitHub</a></li><li><a href="{GITHUB}/blob/main/LICENSE">Licence (AGPL-3.0)</a></li></ul></div>
+    return f'''<footer><i class="isle"></i><div class="wrap"><div class="fcols">
+<div><a class="brand" href="{BASE}"><img src="{BASE}img/logo-64.png" alt="" width="34" height="34">EstateKeeper</a><p>A free FFXIV housing companion for Dalamud.</p></div>
+<div><h2>Plugin</h2><ul><li><a href="{BASE}features/">Features</a></li><li><a href="{BASE}install/">Install</a></li><li><a href="{BASE}changelog/">Changelog</a></li><li><a href="{BASE}roadmap/">Roadmap</a></li></ul></div>
+<div><h2>Help</h2><ul><li><a href="{BASE}guides/">Guides</a></li><li><a href="{BASE}faq/">FAQ</a></li><li><a href="{BASE}guides/troubleshooting/">Troubleshooting</a></li><li><a href="{BASE}guides/troubleshooting/#bugs">Report a bug</a></li><li><a href="{DISCORD}">Suggest a feature</a></li></ul></div>
+<div><h2>About</h2><ul><li><a href="{BASE}privacy/">Privacy</a></li><li><a href="{BASE}privacy/#services">Services and credits</a></li><li><a href="{DISCORD}">Discord</a></li><li><a href="{GITHUB}">GitHub</a></li><li><a href="{GITHUB}/blob/main/LICENSE">Licence (AGPL-3.0)</a></li></ul></div>
 </div><p class="legal">Copyright © {year} Renomaly. EstateKeeper is free software under the <a href="{GITHUB}/blob/main/LICENSE">GNU AGPL v3</a>.</p></div></footer>
-<dialog class="zoom" aria-label="Screenshot"><img alt=""><button class="btn sm" type="button">Close</button></dialog>'''
+<dialog class="zoom" aria-label="Picture"><img alt=""><button class="btn sm next" type="button">Close</button></dialog>'''
 
 
 def head(page: Page, ctx: dict) -> str:
@@ -167,7 +213,7 @@ def head(page: Page, ctx: dict) -> str:
             "@context": "https://schema.org", "@type": "SoftwareApplication", "name": "EstateKeeper",
             "alternateName": ["FFXIV housing tracker", "FF14 housing tracker", "FFXIV housing lottery tracker", "Final Fantasy XIV housing tracker"],
             "applicationCategory": "GameApplication", "applicationSubCategory": "Dalamud plugin", "operatingSystem": "Windows",
-            "description": "A free Dalamud plugin for Final Fantasy XIV housing: find plots with live entry counts and estimated chances, track lottery entries on every character, avoid demolition, plan budgets, and plan decoration projects with smart shopping.",
+            "description": "A free Dalamud plugin for Final Fantasy XIV housing: find plots with live entry counts and estimated chances, track lottery entries on every character, avoid demolition, plan budgets, and decorate homes and projects with smart shopping.",
             "url": SITE_URL, "codeRepository": GITHUB, "license": "https://www.gnu.org/licenses/agpl-3.0.html",
             "softwareVersion": ctx["version"] or None, "author": {"@type": "Person", "name": "Renomaly", "url": "https://github.com/Renomaly"},
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "image": SITE_URL + "img/social.png",
@@ -196,12 +242,32 @@ def head(page: Page, ctx: dict) -> str:
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#111318">
+<meta name="theme-color" content="#5fa8d0">
+<script>{ctx['sky']}</script>
+<link rel="preload" href="{BASE}fonts/jost-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{BASE}fonts/noto-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" type="image/png" sizes="32x32" href="{BASE}img/favicon-32.png">
 <link rel="apple-touch-icon" href="{BASE}img/apple-touch-icon.png">
 <link rel="stylesheet" href="{BASE}site.css?v={ctx['stamp']}">
 {ld}{extra}
 </head>'''
+
+
+def typographic(body: str) -> str:
+    """Curly apostrophes and quotation marks, and no line that starts with "›". Tags, code and addresses stay as they are."""
+    out, code = [], 0
+    for part in re.split(r"(<[^>]+>)", body):
+        if part.startswith("<"):
+            if re.match(r"<(code|script|style|span class=\"url\")", part):
+                code += 1
+            elif code and re.match(r"</(code|script|style|span)>", part):
+                code -= 1
+        elif not code:
+            part = re.sub(r"(?<=\w)'(?=\w)|(?<=\w)'(?=\s|$)", "\u2019", part)
+            part = re.sub(r'"([^"]*)"', "\u201c\\1\u201d", part)
+            part = part.replace(" \u203a ", "\u00a0\u203a ")
+        out.append(part)
+    return "".join(out)
 
 
 def render_tokens(body: str, ctx: dict, shots: Shots) -> str:
@@ -231,20 +297,21 @@ def guide_nav(guides: list[Page], current: Page) -> str:
 def guide_page(page: Page, guides: list[Page], body: str) -> str:
     toc = "".join(f'<a href="#{i}">{re.sub("<[^>]+>", "", t)}</a>' for i, t in re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body))
     i = guides.index(page)
-    prev = f'<a href="{BASE}{guides[i - 1].url}">← {guides[i - 1].meta["short"]}</a>' if i > 0 else "<span></span>"
-    nxt = f'<a href="{BASE}{guides[i + 1].url}">{guides[i + 1].meta["short"]} →</a>' if i + 1 < len(guides) else "<span></span>"
-    toc_html = f'<nav class="toc" aria-label="On this page"><p class="kicker">On this page</p>{toc}</nav>' if toc else "<div></div>"
-    return (f'<div class="wrap docs"><nav class="side-nav" aria-label="Guides">{guide_nav(guides, page)}</nav>'
-            f'<article class="article"><p class="crumbs"><a href="{BASE}guides/">Guides</a> › {page.meta["group"]}</p>'
-            f'<h1>{page.meta["short"]}</h1>{body}<div class="pager">{prev}{nxt}</div></article>{toc_html}</div>')
+    prev = f'<a href="{BASE}{guides[i - 1].url}">Back to {guides[i - 1].meta["short"]}</a>' if i > 0 else "<span></span>"
+    nxt = f'<a href="{BASE}{guides[i + 1].url}">Next: {guides[i + 1].meta["short"]}</a>' if i + 1 < len(guides) else "<span></span>"
+    toc_html = f'<nav class="toc" aria-label="On this page"><p>On this page</p>{toc}</nav>' if toc else "<div></div>"
+    return (page_head(page.meta["short"], page.meta["summary"], f'<a href="{BASE}guides/">Guides</a>, {page.meta["group"]}')
+            + f'<div class="wrap docs"><nav class="side-nav" aria-label="Guides">{guide_nav(guides, page)}</nav>'
+            f'<article class="article">{body}<div class="pager">{prev}{nxt}</div></article>{toc_html}</div>')
 
 
 def changelog_html(releases: list[dict]) -> str:
     out = []
     for i, r in enumerate(releases):
-        items = "".join(f"<li>{html.escape(c)}</li>" for c in r["changes"])
-        out.append(f'<details class="release-entry" id="release-{r["release"]}"{" open" if i == 0 else ""}><summary><span>Release {r["release"]}: {html.escape(r["title"])}'
-                   f'<span class="date">{date_text(r["date"])}</span></span></summary><ul>{items}</ul></details>')
+        parts = [(name, r[key]) for name, key in (("New", "new"), ("Fixed", "fixed")) if r[key]]
+        lists = "".join((f"<h3>{name}</h3>" if len(parts) > 1 else "") + "<ul>" + "".join(f"<li>{html.escape(c, quote=False)}</li>" for c in changes) + "</ul>" for name, changes in parts)
+        out.append(f'<details id="release-{r["release"]}"{" open" if i == 0 else ""}><summary><span>Release {r["release"]}: {html.escape(r["title"], quote=False)}'
+                   f'<span class="date">{date_text(r["date"])}</span></span></summary>{lists}</details>')
     return "".join(out)
 
 
@@ -257,22 +324,26 @@ def build(out: Path, preview: bool) -> None:
     install_copy = (f'<div class="copy"><span class="url" id="repo-url-{{n}}">{REPO_URL}</span>'
                     f'<button type="button" data-copy="repo-url-{{n}}">Copy</button></div>')
     counter = iter(range(1, 100))
-    version_line = f"Release {latest['release']} · {version}" if version else f"Release {latest['release']}"
+    version_line = f"Release {latest['release']}, {version}" if version else f"Release {latest['release']}"
     tokens = {
         "repo_url": REPO_URL,
         "discord": DISCORD,
         "github": GITHUB,
         "base": BASE,
         "stable_release": str(latest["release"]),
-        "stable_title": html.escape(latest["title"]),
+        "stable_title": html.escape(latest["title"], quote=False),
         "stable_date": date_text(latest["date"]),
         "stable_line": version_line,
+        "isles": ISLES,
         "changelog": changelog_html(releases),
-        "released": "".join(f'<li><span class="status released">Released</span><a href="{BASE}changelog/#release-{r["release"]}">Release {r["release"]}: {html.escape(r["title"])}</a> <span class="tag">{date_text(r["date"])}</span></li>' for r in releases[:6]),
+        "released": "".join(f'<li><a href="{BASE}changelog/#release-{r["release"]}">Release {r["release"]}: {html.escape(r["title"], quote=False)}</a>, {date_text(r["date"])}</li>' for r in releases[:6]),
         "faq_all": "".join(f"<details id=\"{re.sub('[^a-z0-9]+', '-', q.lower()).strip('-')}\"><summary>{html.escape(q)}</summary><p>{a}</p></details>" for q, a in faq),
         "faq_home": "".join(f"<details{' open' if i == 0 else ''}><summary>{html.escape(q)}</summary><p>{a}</p></details>" for i, (q, a) in enumerate(faq) if i in (0, 1, 2, 3, 5)),
     }
-    ctx = {"tokens": tokens, "version": version, "stamp": stamp, "faq": faq}
+    sky = "\n".join(line for line in (SRC / "sky.js").read_text(encoding="utf-8").splitlines() if not line.startswith("//"))
+    for name, value in zip(("OPENED", "ENTRIES", "RESULTS"), read_lottery()):
+        sky = sky.replace(name, str(value))
+    ctx = {"tokens": tokens, "version": version, "stamp": stamp, "faq": faq, "sky": sky}
 
     if out.exists():
         shutil.rmtree(out)
@@ -283,17 +354,22 @@ def build(out: Path, preview: bool) -> None:
 
     pages = sorted((Page(p) for p in (SRC / "pages").rglob("*.html")), key=lambda p: p.url)
     guides = sorted((p for p in pages if p.url.startswith("guides/") and p.url != "guides/"), key=lambda p: p.meta["order"])
-    tokens["guide_list"] = "".join(f'<a href="{BASE}{g.url}">{g.meta["short"]}<span>{g.meta["summary"]}</span></a>' for g in guides)
+    groups: dict[str, str] = {}
+    for g in guides:
+        groups[g.meta["group"]] = groups.get(g.meta["group"], "") + f'<a href="{BASE}{g.url}">{g.meta["short"]}<span>{g.meta["summary"]}</span></a>'
+    tokens["guide_list"] = "".join(f'<h2>{name}</h2><div class="guide-list">{links}</div>' for name, links in groups.items())
 
     urls = []
     for page in pages:
         body = page.body
         while "{{copy}}" in body:
             body = body.replace("{{copy}}", install_copy.replace("{n}", str(next(counter))), 1)
+        if "heading" in page.meta:
+            body = page_head(page.meta["heading"], page.meta.get("lead", "")) + body
         body = render_tokens(body, ctx, shots)
         if page in guides:
             body = guide_page(page, guides, body)
-        doc = f'{head(page, ctx)}<body>{header(page.meta.get("nav", ""))}<main id="main">{body}</main>{footer()}<script src="{BASE}site.js?v={stamp}" defer></script></body></html>\n'
+        doc = f'{head(page, ctx)}<body>{header(page.meta.get("nav", ""))}<main id="main">{typographic(body)}</main>{footer()}<script src="{BASE}site.js?v={stamp}" defer></script></body></html>\n'
         target = out / page.url / "index.html" if page.url else out / "index.html"
         if page.url == "404/":
             target = out / "404.html"

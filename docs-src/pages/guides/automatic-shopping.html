@@ -1,25 +1,28 @@
-<!--meta {"title": "Automatic shopping (beta) · EstateKeeper guides", "description": "EstateKeeper's optional automatic shopping beta for FFXIV: requirements, turning it on, spending limits, price tolerance, fallbacks, pausing, interrupted runs, reports, risks and limits.", "nav": "Guides", "group": "Decorating", "short": "Automatic shopping (beta)", "order": 9, "summary": "Requirements, safeguards, risks and limits"} -->
-<p><span class="pill beta">Beta</span> Automatic shopping lets a shopping run travel, walk to merchants and market boards, buy, and use your retainers for you. It's optional. Everything else in Decorate, including the Shopping Planner, map flags and the Export list, works without it.</p>
-<div class="callout warn"><b>Risks.</b> Third-party tools are against Square Enix's terms of service, and tools that act in the game (moving, travelling, buying) carry more risk than ones that only show information. Use automatic shopping at your own risk and stay at your keyboard while it runs.</div>
-<h2 id="requirements">Requirements</h2>
-<ul><li>The English game client.</li><li><b>Lifestream</b>, to travel between worlds and to merchants in housing districts.</li><li><b>vnavmesh</b>, to walk to each merchant. Without it, EstateKeeper teleports and flags the merchant for you to walk to.</li></ul>
-<p>Settings › Integrations shows which are installed.</p>
-<h2 id="enabling">Turning on the beta</h2>
-<p>It's off until you turn it on in Settings › Shopping › Automatic shopping. The first time, EstateKeeper shows what a run does and the risks, and you tick that you understand. Turn it off again at any time.</p>
+<!--meta {"title": "Automatic shopping (beta) · EstateKeeper guides", "description": "EstateKeeper's optional automatic shopping beta for FFXIV: what it needs, turning it on, spending limits, what happens when prices change, pausing, interrupted runs, reports, risks and limits.", "nav": "Guides", "group": "Shopping", "short": "Automatic shopping (beta)", "order": 9, "summary": "What a run does, what it needs, its limits and its risks"} -->
+<p>With automatic shopping, a <b>shopping run</b> makes the trip for you. It travels, walks to merchants and market boards, buys, and uses your retainers. It's an optional beta. Lists, plans, map flags and <b>Copy list</b> all work without it.</p>
+<div class="callout warn"><b>Read this first.</b> Third-party tools are against Square Enix's terms of service, and tools that act in the game (moving, travelling, buying) carry more risk than ones that only show information. Use automatic shopping at your own risk, and stay at your keyboard while it runs.</div>
+<h2 id="requirements">What it needs</h2>
+<ul><li>The game in English.</li><li><b>Lifestream</b>, to travel to other worlds and to merchants in the housing districts.</li><li><b>vnavmesh</b>, to walk to each merchant and market board. Without it you walk there yourself, and the run carries on from there. When something stands in the way, the run looks for a way round it.</li></ul>
+<p>Settings › Integrations shows which of them are installed.</p>
+<h2 id="enabling">Turning it on</h2>
+<p>It's off until you turn it on in Settings › Shopping. The first time, EstateKeeper says what a run does and what the risks are, and you tick that you understand. You can turn it off again at any time.</p>
 <h2 id="authorisation">Starting a run</h2>
-<p>From the Shopping Planner, click <b>Review shopping run</b>. The review shows the route, the most the run may spend and where it ends. Nothing is bought until you tick <b>I've checked the route and the spending limit</b> and start. If the plan changes after you tick, you're asked to check it again.</p>
-{{shot:shopping-run|The shopping run window during a run: the current stop, what has been bought, gil spent and the items up next||Shopping run (Beta)}}
-<h2 id="safeguards">Spending safeguards</h2>
-<ul><li>The run never spends more than the limit you confirmed, and never leaves you with less gil than the amount you choose to keep.</li><li>Each purchase is checked against your bags and gil, and saved as it happens.</li><li>The limit and what's spent include the 5% market tax. Teleport and travel fees are paid on top and aren't counted.</li></ul>
-<h2 id="tolerance">Price tolerance</h2>
-<p>Set how far over the planned price the run may go, for one listing and for the whole run (0 = only the planned prices). Listing prices are compared before tax.</p>
-<h2 id="fallback">When a planned listing is gone</h2>
-<p>Choose what another seller or world may charge for the same piece: <b>Keep the planned price ceiling</b>, <b>Allow a limited increase</b> (the default) or <b>Allow any price within the run's limit</b>. The increase counts from the price first planned, so several fallbacks can't raise it step by step. A world too busy to visit is skipped for an hour.</p>
-<h2 id="pausing">Pausing and stopping</h2>
-<p><b>Pause</b> finishes the purchase in progress, then waits where you are. <b>Stop</b> ends the run; everything bought so far stays bought. Combat or a duty stops the run. If your bags fill up, the run can hand purchases to your retainers and carry on, or stop, depending on your settings.</p>
+<p>Plan a trip in <a href="{{base}}guides/smart-shopping/#strategies">Shopping</a> and press <b>Review the run</b>. You see the route, what it collects from your retainers first, the total it expects and the most it may spend. Nothing is bought until you tick <b>I've checked the route and the spending limit</b> and press <b>Start shopping</b>. If the plan changes after your tick, you're asked to check it again.</p>
+{{shot:run-review|Before a run: the route, 14 pieces to collect, the expected total, the most it may spend and what is always left in your bags||slim}}
+<h2 id="safeguards">Spending limits</h2>
+<ul><li>A run never spends more than the limit you confirmed, and never leaves you with less gil than you chose to keep.</li><li>Every purchase is checked against your bags and your gil, and saved as it happens.</li><li>The limit includes the 5% market tax. Teleport fees come on top.</li></ul>
+<h2 id="tolerance">When a price has gone up</h2>
+<p><b>Pay up to</b> says how far over the planned price a run may go, for one listing and for the whole run. At 0% it pays only the planned prices. Listings are compared before tax.</p>
+<h2 id="fallback">When a listing is gone</h2>
+<p>The run then looks at the next cheapest seller or world. In Settings › Shopping, or under More for one trip, choose what that one may charge: <b>Keep the planned price ceiling</b>, <b>Allow a limited increase</b> or <b>Allow any price within the run's limit</b>. The increase counts from the price you planned with, so it can't creep up from seller to seller. A world that's too busy to let visitors in is skipped for an hour.</p>
+<h2 id="pausing">While it runs</h2>
+<p><b>Pause</b> finishes the purchase in progress, then waits where you are. <b>Stop</b> ends the run, and what it bought so far stays bought. In combat or in a duty it pauses by itself. When your bags are full it stops, or hands the purchases to your retainers and carries on. Choose which in Settings › Shopping › Retainers.</p>
+{{shot:run|During a run: stop three of six on Faerie, buying the third of five pieces, with what comes next and what was spent so far||slim}}
 <h2 id="interrupted">Interrupted runs</h2>
-<p>If a run is cut off by a crash, a reload or a disconnect, EstateKeeper reports it the next time it starts. For any purchase it couldn't confirm, it asks whether the item is in your bags (Bought or Not bought), and a new run can't start until you answer. You can then continue the run: it buys only what was missed, at fresh prices, and shows how much of the first limit is left.</p>
-<h2 id="reports">Purchase reports</h2>
-<p>Every run keeps a report in the shopping run window: what was bought, where and for how much, and why anything wasn't. If something goes wrong, press <b>Copy details for a bug report</b> and paste it into #bug-reports. It leaves out character, retainer and list names.</p>
-<h2 id="limits">Known limitations</h2>
-<ul><li>English game client only.</li><li>Market boards are used in Limsa Lominsa.</li><li>Exchanges work with Poetics and crafters' or gatherers' scrips. Items sold for seals, company credits, tokens or other currencies are listed for you to get by hand.</li><li>Prices come from Universalis, so a listing may be gone when the run arrives; it then tries the next cheapest world within your limits. A new plan skips worlds the run found too dear, until you close the game or newer prices arrive.</li><li>A beta can stop partway or leave pieces to buy by hand. The report says what and why.</li></ul>
+<p>If a crash, a reload or a lost connection cuts a run off, EstateKeeper says so the next time it starts. When it couldn't see whether a purchase went through, it asks <b>Was this bought?</b>, and a new run waits for your answer. After that, <b>Continue</b> buys only what was missed, at fresh prices, and shows what's left of the first limit.</p>
+<h2 id="reports">Reports</h2>
+<p>Every run keeps a report of what it bought, where and for how much, and why it missed something. <b>Past runs</b> in Shopping has all of them.</p>
+{{shot:past-runs|Past runs: one that was interrupted with a button to continue it, and two that finished, each with its report}}
+<p>If something went wrong, open the whole report, press <b>Copy details for a bug report</b> and paste it into #bug-reports on Discord. It leaves out the names of your characters, retainers and lists.</p>
+<h2 id="limits">Known limits</h2>
+<ul><li>A run uses the market boards in Limsa Lominsa.</li><li>At exchanges it can pay with Poetics and with crafters' or gatherers' scrips. Items sold for seals, company credits, tokens and other currencies are listed for you to get by hand.</li><li>Prices come from Universalis, so a listing may be gone when the run arrives. A new plan leaves out worlds the last run found too dear, until newer prices arrive or you close the game.</li><li>As a beta it can stop partway, or leave pieces for you to buy by hand. The report says which and why.</li></ul>

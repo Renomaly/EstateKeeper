@@ -2,82 +2,131 @@
  "title": "EstateKeeper: FFXIV Housing Tracker & Lottery Tracker (FF14)",
  "og_title": "EstateKeeper: your FFXIV housing companion",
  "description": "Free FFXIV / FF14 housing tracker for Dalamud. Find plots with live entry counts and estimated chances, track lottery entries on every character, avoid demolition, and plan decorating with smart shopping.",
- "nav": "Home"
+ "nav": ""
 } -->
-<div class="hero"><div class="wrap">
-<p class="kicker">FFXIV housing tracker · Dalamud plugin</p>
-<h1>Find your home. Make it yours.</h1>
-<p class="lead">EstateKeeper is your complete FFXIV housing companion. From finding the right plot and tracking your lottery entries to planning, managing and furnishing your estate, all inside the game.</p>
-<div class="actions"><a class="btn primary" href="{{base}}install/">Get EstateKeeper</a><a class="btn" href="{{base}}features/">Explore features</a></div>
-<ul class="facts"><li>Free and open source</li><li>Built for Dalamud</li><li>Your data stays on your computer</li><li>No analytics or tracking</li></ul>
-</div></div>
+<section class="sky hero">
+<div class="arc" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100Q50-100 100 100"/></svg><svg class="later" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100Q50-100 100 100"/></svg><i></i><i></i><i></i><i></i><b></b></div>
 <div class="wrap">
-{{shot:overview|The Overview tab: what needs your attention, progress towards your housing goal and the best plot for you|The Overview: what needs your attention, your goal's progress and the best plot for you right now.}}
-<nav class="journey" aria-label="The housing journey">
-<a href="{{base}}features/#find"><span class="n">1</span><span class="t"><span class="dot" style="background:var(--accent)"></span>Find a plot</span><span class="d">Browse, filter, watch</span></a>
-<a href="{{base}}features/#lottery"><span class="n">2</span><span class="t"><span class="dot" style="background:var(--results)"></span>Enter the lottery</span><span class="d">Chances, entries, deadlines</span></a>
-<a href="{{base}}features/#estates"><span class="n">3</span><span class="t"><span class="dot" style="background:var(--entry)"></span>Keep your home</span><span class="d">Demolition reminders</span></a>
-<a href="{{base}}features/#planner"><span class="n">4</span><span class="t"><span class="dot" style="background:var(--accent)"></span>Plan</span><span class="d">Goals, budgets, relocation</span></a>
-<a href="{{base}}features/#decorate"><span class="n">5</span><span class="t"><span class="dot" style="background:var(--shop)"></span>Decorate</span><span class="d">Projects, Re:MakePlace</span></a>
-<a href="{{base}}features/#shopping"><span class="n">6</span><span class="t"><span class="dot" style="background:var(--shop)"></span>Shop smarter</span><span class="d">Less gil, fewer trips</span></a>
-</nav>
+<h1>Find your home. <span>Make it yours.</span></h1>
+<p class="lead">EstateKeeper is an FFXIV housing tracker that lives inside the game. It helps you pick a plot, follows every lottery entry, looks after your homes and finds the furnishings for them.</p>
+<div class="actions"><a class="btn next" href="{{base}}install/">Get EstateKeeper</a><a class="btn" href="{{base}}features/">Explore features</a></div>
+<ul class="facts"><li>Free and open source</li><li>Built for Dalamud</li><li>Your data stays on your computer</li><li>No analytics or tracking</li></ul>
 </div>
+<div class="sea"></div>
+<div class="isles" role="img" aria-label="Five painted islands: Mist, the Lavender Beds, the Goblet, Shirogane and Empyreum">{{isles}}</div>
+<p class="now" hidden>Housing lottery: <b></b> <span></span></p>
+</section>
 
-<section class="band" id="features"><div class="wrap split">
-<div class="text"><p class="kicker" style="color:var(--accent)">1 · Find your perfect plot</p><h2>See what's open, and what you're up against</h2>
-<p class="muted">Every open plot on the worlds you watch, with its entries and how fresh the count is. Filter by district, size and your housing goal, watch the plots you like, and get an alert when one opens or its competition changes.</p>
-<ul class="ticks"><li><b>Live entry counts</b> from PaissaDB, such as "140 entries · 25m ago"</li><li><b>Estimated chance</b> with a likely range and expected final entries</li><li><b>Compare</b> up to three watched plots side by side</li></ul>
-<p class="note-inline">Chances are estimates from past lotteries, not guarantees.</p>
+<section class="band under-sea" id="places"><div class="wrap pick">
+<h2 class="vh">Three places in one window</h2>
+<input type="radio" name="place" id="pick-hunt" checked><input type="radio" name="place" id="pick-homes"><input type="radio" name="place" id="pick-shopping">
+<div class="stage">
+<label for="pick-hunt" style="left:2.4%;width:18%" aria-hidden="true"></label><label for="pick-homes" style="left:24%;width:13%" aria-hidden="true"></label><label for="pick-shopping" style="left:38.6%;width:15%" aria-hidden="true"></label>
+{{shot:plots|House Hunt: the list of open plots with entries, expected entries and chances, and the details of one plot in the Goblet beside it||wide}}
+{{shot:home|Homes: Amberdome, a small Free Company house in the Goblet, with its decorating in five steps and the list of furnishings to acquire||wide}}
+{{shot:shopping|Shopping: what one project still needs, with the cheapest world and price of each furnishing||wide}}
+</div>
+<div class="three">
+<label for="pick-hunt"><b>House Hunt</b><span>Open plots with their entries and your estimated chance, every character's entry, and a plan for your gil.</span></label>
+<label for="pick-homes"><b>Homes</b><span>A page for each house, apartment and chamber: its decorating, its upkeep and the days left before demolition.</span></label>
+<label for="pick-shopping"><b>Shopping</b><span>What your homes still need, the cheapest way to get it, and lists for anything else.</span></label>
+</div>
+<p class="caption">The homes, characters and prices in these pictures are made up.</p>
+</div></section>
+
+<section class="band mist" id="features"><div class="wrap">
+<div class="split">
+<div class="words"><h2>See what's open, and what you're up against</h2>
+<p class="soft">Every open plot on the worlds you watch, with its entries and how fresh the count is. Filter by district, size and goal, star the ones you like, and compare up to three side by side.</p>
+<ul class="ticks"><li><b>Live entry counts</b> from PaissaDB, such as "140 entries, observed 25m ago"</li><li><b>Your estimated chance</b>, with a likely range and the entries expected at close</li><li><b>Alerts</b> when a plot you watch opens, gets busier or gets quieter</li></ul>
+<p class="soft small">Chances are estimates from past lotteries, not guarantees.</p>
 <p><a class="more" href="{{base}}features/#find">More about finding a plot</a></p></div>
-<div>{{shot:plots-split|Plots tab, Browse in Split view: a list of open plots with one plot's details beside it}}</div></div></section>
-
-<section class="band" id="lottery"><div class="wrap split rev">
-<div class="text"><p class="kicker" style="color:var(--results)">2 · Never miss your lottery</p><h2>Every entry, every character, every deadline</h2>
-<p class="muted">Entries record themselves when the game confirms them, with your lottery number. EstateKeeper reminds you before entries and results close, keeps track of wins to claim and deposits to collect, and builds your lottery record per character.</p>
-<p><a class="more" href="{{base}}guides/lottery/">How lottery tracking works</a></p></div>
-<div>{{shot:lottery|The Lottery tab: timer strip, this cycle's entries and the lottery record}}</div></div></section>
-
-<section class="band" id="estates"><div class="wrap two">
-<div><p class="kicker" style="color:var(--entry)">3 · Manage your estates</p><h2>Never lose a home to demolition</h2><p class="muted">Houses, apartments and private chambers on every character, with warnings at 30, 40 and 44 days without a visit, read alongside the game's own Timers notice.</p>{{shot:estates|Example of the Estates tab with two made-up homes, a demolition timer, chores and notes|Example with made-up homes, not real player data.|Estates}}<p><a class="more" href="{{base}}guides/estates/">Estate management</a></p></div>
-<div><p class="kicker" style="color:var(--accent)">4 · Plan your next home</p><h2>Know the cost before you spend</h2><p class="muted">Housing goals with savings read from your characters and retainers, an entry planner across characters, relocation costs after the refund, and furnishing budgets.</p>{{shot:planner|The Housing Planner with a fully funded goal, its preferences and goal path||Housing Planner}}<p><a class="more" href="{{base}}guides/planner/">The Housing Planner</a></p></div>
-</div></section>
-
-<section class="band" id="shopping"><div class="wrap">
-<p class="kicker" style="color:var(--shop)">5 and 6 · Decorate and shop smarter</p>
-<h2>More decorating. Less shopping.</h2>
-<p class="muted" style="max-width:720px">Bring a Re:MakePlace design or start a project by hand. EstateKeeper counts what you already own, finds the cheapest way to get the rest and plans the trip. Shopping lists do the same for any other item.</p>
-<ol class="steps-row"><li><b>Import or create</b>a Re:MakePlace layout or a project by hand</li><li><b>Count what you own</b>bags, retainers, storerooms and houses</li><li><b>Review what's missing</b>merchant, market board or craft</li><li><b>Pick a strategy</b>gil saved against travel</li><li><b>Follow the stops</b>numbered, by data centre and world</li><li><b>Shop</b>by hand, or with the automatic beta</li></ol>
-<div class="split" style="align-items:start">
-<div>
-<h3>Three ways to shop the same list</h3>
-<div class="scroll-x"><table class="strategies"><thead><tr><th scope="col">Strategy</th><th scope="col">Gil</th><th scope="col">World visits</th></tr></thead><tbody>
-<tr><td>Maximum Savings<br><span class="small muted">Lowest total price</span></td><td class="num">1,284,000</td><td class="num">22</td></tr>
-<tr class="pick"><td>Balanced (default)<br><span class="small muted">Skips trips that save little</span></td><td class="num">1,319,000</td><td class="num">6</td></tr>
-<tr><td>Fastest<br><span class="small muted">Fewest stops</span></td><td class="num">1,402,000</td><td class="num">2</td></tr></tbody></table></div>
-<p class="caption"><span class="pill ill">Illustrative</span> Example figures, not from a real plan. Prices come from Universalis and change all the time, so savings vary and aren't guaranteed.</p>
+{{shot:plot-details|The details of a plot in the Goblet: the chance to win, a graph of its entries over the entry period and what fits your goal||slim}}
 </div>
-<div>{{shot:shopping-planner|The Shopping Planner comparing Maximum Savings, Balanced and Fastest, with numbered shopping stops}}</div></div>
-<div class="beta-box" style="margin-top:28px"><h3>Automatic shopping <span class="pill beta">Beta</span></h3>
-<p class="muted" style="margin:0">Optional, and off until you turn it on in Settings › Shopping. A run travels with Lifestream, walks with vnavmesh, buys within the spending limit you confirm and saves every purchase as it happens. It's third-party automation, which is against Square Enix's terms of service, so use it at your own risk and stay at your keyboard. Everything else works without it. <a href="{{base}}guides/automatic-shopping/">Risks, safeguards and limits</a></p></div>
+<div class="over gap" id="lottery"><h2>Every entry, every character, every deadline</h2>
+<p class="lead">This cycle shows who enters where, for each goal you have, and how likely it is that one of you wins.</p></div>
+{{shot:this-cycle|This cycle: two days and four hours until entries close, with each character's plot, chance and entries under the goal they share||wide}}
+<div class="cols under"><div><h3>Entries record themselves</h3><p>When the game confirms an entry, EstateKeeper keeps it with your lottery number and deposit.</p></div>
+<div><h3>Reminders in good time</h3><p>Before entries close, before a win has to be claimed and before a deposit is lost.</p></div>
+<div><h3>A record of every lottery</h3><p>Past entries, results and refunds, for all your characters. <a href="{{base}}guides/lottery/">How lottery tracking works</a></p></div></div>
 </div></section>
 
-<section class="band" id="whats-new"><div class="wrap release">
-<div class="meta"><p class="kicker">What's new</p><b>Release {{stable_release}}</b>{{stable_title}}<br>{{stable_date}}<br><a href="{{base}}changelog/">Full changelog</a></div>
-<ul><li>A clearer Overview, Lottery tab and Housing Planner, with what to do next</li><li>Lottery wins and claims that record themselves</li><li>Re:MakePlace projects you can update from the file, or split into interior and exterior</li><li>Yards, apartments, partition walls and dyed pieces count as owned</li><li>Shopping plans that don't travel to save a few gil, and steadier automatic runs</li><li>Safer saved data, with recovery from the latest copy</li></ul>
+<section class="band night" id="results"><div class="wrap">
+<div class="over"><h2>When entries close, night falls</h2>
+<p class="lead">The sky in EstateKeeper follows the lottery, and so does the one on this page. At night, This cycle shows who won, what to claim and which deposits to collect. A win gets its own fireworks.</p></div>
+<div class="split even">
+{{shot:results|Results night: Rho won a plot in the Goblet, Kai can collect a deposit and Tam's placard still needs a look}}
+{{shot:win|The win screen: "It's yours" with fireworks over a house in the Goblet at night, and what to do next}}
+</div></div></section>
+
+<section class="scene s-shirogane" id="estates"><div class="wrap"><h2>A page for<br>every home</h2><p>Houses, apartments and private chambers, on every character you play.</p></div></section>
+<section class="band shirogane low"><div class="wrap">
+<div class="split">
+<div class="words"><h2>Never lose a home to demolition</h2>
+<p class="soft">EstateKeeper sees when you walk in and counts the days from there. It warns you at 30, 40 and 44 days without a visit, and reads the game's own notice in Timers.</p>
+<p class="soft">Chores and notes have their place too, from watering the garden to who holds the keys.</p>
+<p><a class="more" href="{{base}}guides/estates/">How homes are looked after</a></p></div>
+{{shot:upkeep|Upkeep and notes of Violet Rest: the last visit, the days left before demolition, chores and notes}}
+</div>
+<div class="split flip gap" id="decorate">
+<div class="words"><h2>More decorating. Less shopping.</h2>
+<p class="soft">Bring a Re:MakePlace design, or pick pieces from everything in the game. EstateKeeper counts what you own already and sorts each piece into one of five steps.</p>
+<ul class="steps">
+<li style="--c:#ffae78"><b>Needs review</b><span>Reserved for another project, or not seen for a while</span></li>
+<li style="--c:#fffdf9"><b>To acquire</b><span>From the market board, a merchant or a crafter</span></li>
+<li style="--c:#93c5fa"><b>To retrieve</b><span>With a retainer or in a storeroom</span></li>
+<li style="--c:#4a90e8"><b>Ready to place</b><span>In your bags</span></li>
+<li style="--c:#86e3b4"><b>Placed</b><span>They tick themselves off as you place them</span></li></ul></div>
+{{shot:home-retrieve|To retrieve: the pieces to collect, by the retainer or storeroom that holds them}}
+</div></div></section>
+
+<section class="scene s-project" id="projects"><div class="wrap"><h2>No house yet?<br>Decorate anyway</h2><p>Import a layout or browse every furnishing in the game, see what it would cost, and start collecting. Choose the home when you have one.</p><a class="btn" href="{{base}}guides/decorate/">Projects without a home</a></div></section>
+
+<section class="band mist" id="shopping"><div class="wrap">
+<div class="over"><h2>One trip for all of it</h2><p class="lead">What your homes and projects still need, and lists for anything else, planned across the worlds you can reach.</p></div>
+<div class="split top-aligned">
+<div class="ways"><div class="way"><h3>Maximum Savings</h3><p class="sum">1,276,565 gil</p><p>Seven worlds and a data centre transfer, for the lowest price there is.</p></div>
+<div class="way picked"><h3>Balanced</h3><p class="sum">1,337,613 gil</p><p>Four worlds. It skips the trips that save little.</p></div>
+<div class="way"><h3>Fastest</h3><p class="sum">1,468,305 gil</p><p>Two worlds, for the fewest stops.</p></div></div>
+{{shot:shopping-plan|The shopping plan: three strategies with their prices, and the stops of the trip in order|The same 59 pieces, three ways. Real prices come from Universalis and change all the time, so savings vary and aren't guaranteed.}}
+</div>
+<div class="beta gap"><h3>Automatic shopping <span class="pill">BETA</span></h3>
+<p class="soft">Optional, and off until you turn it on in Settings. A run travels with Lifestream, walks with vnavmesh, buys within the spending limit you confirm and saves every purchase as it happens. It's third-party automation, which is against Square Enix's terms of service, so use it at your own risk and stay at your keyboard. Everything else works without it. <a href="{{base}}guides/automatic-shopping/">Risks, safeguards and limits</a></p></div>
 </div></section>
 
-<section class="band" id="install"><div class="wrap install">
-<div><h2>Install in under a minute</h2><p class="muted">EstateKeeper is in Renomaly's custom plugin repository, not Dalamud's official list.</p>
-<ol class="olist"><li>In game, type <code>/xlsettings</code> and open <b>Experimental</b>.</li><li>Under <b>Custom Plugin Repositories</b>, paste this URL, tick <b>Enabled</b>, click <b>+</b>, then <b>Save and Close</b>.{{copy}}</li>
+<section class="band look" id="look"><div class="wrap">
+<div class="over"><h2>Every home in its own colours</h2><p class="lead">Each district brings its landscape and its palette. Pick one, try it at night, and see how small it gets.</p></div>
+<div class="demo" aria-hidden="true">
+<div class="demo-sky"><p class="demo-nav"><b>House Hunt</b><b class="on">Homes</b><b>Shopping</b></p>
+<p class="demo-name"><span class="n-mist">Gull Cottage</span><span class="n-lavender">Violet Rest</span><span class="n-goblet">Amberdome</span><span class="n-shirogane">Maple Gate</span><span class="n-empyreum">Frostlantern</span></p>
+<p class="demo-at"><span class="n-mist">Mist, Ward 5, Plot 30</span><span class="n-lavender">Lavender Beds, Ward 16, Plot 38</span><span class="n-goblet">Goblet, Ward 3, Plot 9</span><span class="n-shirogane">Shirogane, Ward 11, Plot 7</span><span class="n-empyreum">Empyreum, Ward 6, Plot 34</span></p></div>
+<div class="demo-page"><p><b>116</b> Placed, of 258</p><div class="meter"><i></i></div><ul><li><span>Glade Pillar</span><span>×4</span><span>ready to place</span></li><li><span>Hingan Bookshelf</span><span>×3</span><span>ready to place</span></li><li><span>Longcase Chronometer</span><span>×1</span><span>with Mira</span></li></ul></div>
+</div>
+<div class="demo-set">
+<fieldset><legend>District</legend><div class="discs"><label><input type="radio" name="d" id="d-mist"><img src="{{base}}img/scenery/disc-mist.webp" alt="" width="56" height="56">Mist</label><label><input type="radio" name="d" id="d-lavender"><img src="{{base}}img/scenery/disc-lavender.webp" alt="" width="56" height="56">Lavender Beds</label><label><input type="radio" name="d" id="d-goblet" checked><img src="{{base}}img/scenery/disc-goblet.webp" alt="" width="56" height="56">Goblet</label><label><input type="radio" name="d" id="d-shirogane"><img src="{{base}}img/scenery/disc-shirogane.webp" alt="" width="56" height="56">Shirogane</label><label><input type="radio" name="d" id="d-empyreum"><img src="{{base}}img/scenery/disc-empyreum.webp" alt="" width="56" height="56">Empyreum</label></div></fieldset>
+<fieldset><legend>Light</legend><div class="seg"><label><input type="radio" name="l" id="l-day" checked>Day</label><label><input type="radio" name="l" id="l-night">Night</label></div></fieldset>
+<fieldset><legend>Size</legend><div class="seg"><label><input type="radio" name="s" id="s-immersive" checked>Immersive</label><label><input type="radio" name="s" id="s-compact">Compact</label><label><input type="radio" name="s" id="s-minimal">Minimal</label></div></fieldset>
+</div>
+<p class="center soft">In game, the light follows Eorzea time, and any home can wear a picture of your own instead.</p>
+</div></section>
+
+<section class="band" id="whats-new"><div class="wrap split top-aligned">
+<div class="words"><h2>What's new in Release {{stable_release}}</h2><p class="soft">{{stable_title}}<br>{{stable_date}}</p><p><a class="more" href="{{base}}changelog/">Every release</a></p></div>
+<ul class="ticks"><li><b>A new look</b>: painted districts, a sky that follows the lottery, and three sizes to choose from</li><li><b>Three places instead of a row of tabs</b>: House Hunt, Homes and Shopping</li><li><b>A page for every home and project</b>, with decorating in five steps</li><li><b>Browse furnishings</b>: every piece in the game, with or without a house</li><li><b>Everything you own</b> in one list, and which project it's reserved for</li><li><b>A mini window</b> for while you play, with only what's next</li><li><b>Travel</b> on every to-do, plot and home</li></ul>
+</div></section>
+
+<section class="band mist" id="install"><div class="wrap split wide top-aligned">
+<div class="words"><h2>Install in under a minute</h2><p class="soft">EstateKeeper is in Renomaly's custom plugin repository, not Dalamud's official list.</p>
+<ol class="olist"><li>In game, type <code>/xlsettings</code> and open <b>Experimental</b>.</li><li>Under <b>Custom Plugin Repositories</b>, paste this address into the empty line, press <b>+</b> and then <b>Save</b>.{{copy}}</li>
 <li>Type <code>/xlplugins</code>, search for <b>EstateKeeper</b>, install it and follow the setup.</li></ol>
 <p><a class="more" href="{{base}}install/">Full install guide and troubleshooting</a></p></div>
-<div class="panel"><h3>You need</h3><ul><li>FFXIV with XIVLauncher and Dalamud</li><li>The English game client</li></ul><h3>Optional</h3><ul><li>Lifestream, for travel</li><li>vnavmesh, for automatic shopping</li><li>PaissaHouse, to help keep counts fresh</li></ul><p class="tag">Stable: {{stable_line}}</p></div>
+<div class="panel"><h3>You need</h3><ul><li>FFXIV with XIVLauncher and Dalamud</li><li>The English game client</li></ul><h3>Optional</h3><ul><li>Lifestream, for travel</li><li>vnavmesh, for automatic shopping</li><li>PaissaHouse, to help keep counts fresh</li></ul><p class="soft small">Stable: {{stable_line}}</p></div>
 </div></section>
 
-<section class="band" id="faq"><div class="wrap two">
+<section class="band" id="faq"><div class="wrap split even top-aligned">
 <div><h2>Questions</h2>
 {{faq_home}}
-<p style="margin-top:14px"><a class="more" href="{{base}}faq/">All questions</a></p></div>
-<div><h2>Community and support</h2><p class="muted">Questions, bug reports and ideas go to the Renomaly Plugins Discord. If a shopping run goes wrong, open its report and press <b>Copy details for a bug report</b>.</p>
-<div class="community" style="grid-template-columns:1fr 1fr"><a href="{{discord}}">Discord<span>#help, #bug-reports, #suggestions</span></a><a href="{{github}}">GitHub<span>Source code</span></a><a href="{{base}}guides/">Guides<span>How each part works</span></a><a href="{{base}}guides/troubleshooting/">Troubleshooting<span>Common problems</span></a></div></div>
+<p><a class="more" href="{{base}}faq/">All questions</a></p></div>
+<div><h2>Community and support</h2><p class="soft">Questions, bug reports and ideas go to the Renomaly Plugins Discord. If a shopping run goes wrong, open its report and press <b>Copy details for a bug report</b>.</p>
+<div class="links"><a href="{{discord}}">Discord<span>#help, #bug-reports, #suggestions</span></a><a href="{{github}}">GitHub<span>Source code</span></a><a href="{{base}}guides/">Guides<span>How each part works</span></a><a href="{{base}}guides/troubleshooting/">Troubleshooting<span>Common problems</span></a></div></div>
 </div></section>

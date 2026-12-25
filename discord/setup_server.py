@@ -260,6 +260,10 @@ def main():
                     tags = [{k: tg[k] for k in keys if k in tg} for tg in existing.get("available_tags", [])]
                     new_tags = [tag_spec(spec["name"], t, next((tg for tg in tags if tg["name"] == t), None))
                                 for t in spec.get("tags", [])]
+                    if any(tg["name"] in kit.CATEGORY_RENAMES for tg in tags):
+                        # Setting them here would take the old tags off the posts.
+                        todo.append(f"#{spec['name']}: run Discord bugs with the action tags first, then this again.")
+                        new_tags = tags
                     if new_tags != tags:
                         try:
                             existing = call("PATCH", f"/channels/{existing['id']}",

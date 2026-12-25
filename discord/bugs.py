@@ -185,10 +185,34 @@ def do_reply(thread_id, message, tag):
         print(f"Tagged it {tag}.")
 
 
+def was_called(old_name, forum):
+    """What a forum's old tag is called now, or None when it wasn't renamed."""
+    if old_name in kit.CATEGORY_RENAMES:
+        return kit.CATEGORY_RENAMES[old_name]
+    if old_name in kit.TAG_RENAMES:
+        return kit.TAG_RENAMES[old_name] or kit.DEFAULT_STATUS.get(forum)
+    return None
+
+
+def move_posts(fid, moves):
+    """Gives posts the tag that takes another's place, before the other is removed: Discord takes it off them then."""
+    moved = 0
+    for t in threads_in({fid: None}, archived_limit=100).values() if moves else []:
+        applied = list(dict.fromkeys(moves.get(x, x) for x in t.get("applied_tags", [])))
+        if applied == t.get("applied_tags", []):
+            continue
+        archived = t.get("thread_metadata", {}).get("archived")
+        discord("PATCH", f"/channels/{t['id']}", {"applied_tags": applied, **({"archived": False} if archived else {})})
+        if archived:
+            discord("PATCH", f"/channels/{t['id']}", {"archived": True})
+        moved += 1
+    return moved
+
+
 def do_tags():
     specs = {c["name"]: c for cat in kit.CATEGORIES for c in cat["channels"]}
     keys = ("id", "name", "moderated", "emoji_id", "emoji_name")
-    for fid, f in forums(set(kit.FORUM_STATUS)).items():
+    for fid, f in forums(set(kit.FORUM_STATUS) | {"help"}).items():
         spec = specs[f["name"]]
         ch = discord("GET", f"/channels/{fid}")
         old = [{k: t[k] for k in keys if k in t} for t in ch.get("available_tags", [])]
@@ -196,8 +220,7 @@ def do_tags():
         for name in spec["tags"]:
             match = next((t for t in old if t["name"] == name and t["id"] not in used), None)
             if match is None:
-                match = next((t for t in old if t["id"] not in used and t["name"] in kit.TAG_RENAMES
-                              and (kit.TAG_RENAMES[t["name"]] or kit.DEFAULT_STATUS[f["name"]]) == name),
+                match = next((t for t in old if t["id"] not in used and was_called(t["name"], f["name"]) == name),
                              None)
             tag = {"id": match["id"]} if match else {}
             if match:
@@ -205,13 +228,18 @@ def do_tags():
             tag.update({"name": name, "moderated": name in kit.STATUS_TAGS,
                         "emoji_name": kit.TAG_EMOJI.get(name), "emoji_id": None})
             tags.append(tag)
+        now = {t["name"]: t["id"] for t in tags if "id" in t}
+        moves = {t["id"]: now[new] for t in old
+                 if t["id"] not in used and (new := was_called(t["name"], f["name"])) in now}
+        moved = move_posts(fid, moves)
         body = {"available_tags": tags, "flags": (ch.get("flags") or 0) | (1 << 4)}
         if (ch.get("topic") or "") != spec["topic"]:
             body["topic"] = spec["topic"]
         discord("PATCH", f"/channels/{fid}", body)
         dropped = [t["name"] for t in old if t["id"] not in used]
         print(f"#{f['name']}: {len(tags)} tags ({', '.join(spec['tags'])})"
-              + (f"; removed {', '.join(dropped)}" if dropped else ""))
+              + (f"; removed {', '.join(dropped)}" if dropped else "")
+              + (f"; {moved} posts got the tag that took its place" if moved else ""))
 
 
 def testers_category():

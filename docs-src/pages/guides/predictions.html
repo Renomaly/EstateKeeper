@@ -1,16 +1,18 @@
-<!--meta {"title": "Understanding predictions · EstateKeeper guides", "description": "How EstateKeeper estimates FFXIV housing lottery entries and win chances: current and expected entries, ranges, confidence, historical data, freshness and limits.", "nav": "Guides", "group": "Housing", "short": "Understanding predictions", "order": 3, "summary": "Entries, chances, confidence and limits"} -->
-<p>Every lottery plot gets an estimated chance of winning. Here's where the numbers come from and how far to trust them.</p>
-<h2 id="entries">Current and expected entries</h2>
-<p><b>Entries</b> is the latest count, such as "140 entries", with how long ago it was scanned. <b>Expected entries</b> is EstateKeeper's estimate of the final count when entries close. It's a total, and never below the current count.</p>
-{{shot:plot-details|Plot details with the How sure section open: estimated chance, its range, expected entries and confidence||Plot details}}
-<h2 id="chance">Estimated chance</h2>
-<p>Your chance is your entries against the expected total, shown with a likely range. Cards assume one entry until you enter; add more of your own (several characters, an FC, planned entries) and they're counted without double counting. <b>Chance if entries closed now</b> uses only the current count.</p>
+<!--meta {"title": "Understanding predictions · EstateKeeper guides", "description": "How EstateKeeper estimates FFXIV housing lottery entries and win chances: current and expected entries, ranges, confidence, historical data, freshness and limits.", "nav": "Guides", "group": "House Hunt", "short": "Predictions", "order": 3, "summary": "Where the chances come from, and how far to trust them"} -->
+<p>Every plot in a lottery gets an estimated chance. Here's where the numbers come from and how far to trust them.</p>
+<h2 id="entries">Entries now and at close</h2>
+<p><b>Entries</b> is the latest count, such as "140 entries", with how long ago it was observed. It has everyone's entries, yours too if they were in by then. <b>At close</b> is how many entries other players will probably have made when entries close. It never includes yours.</p>
+{{shot:plot-details|The details of a plot: a 12% chance, likely 8 to 17%, with a graph of its entries so far and where they may end||slim}}
+<h2 id="chance">Your chance</h2>
+<p>Your chance is worked out over every count the plot may end at, and shown with a likely range. About half of all lotteries finish inside that range, and it's wider when less is known. Without entries of yours it's the chance of a single entry. Once you enter, or choose the plot for your characters, it's the chance of all your entries there together.</p>
+<p>Point at the large number in a plot's details for the chance if entries closed now. A wave in front of a chance marks a rough estimate, with little data behind it.</p>
 <div class="callout"><b>Estimates, not guarantees.</b> Each lottery is a random draw, and a plot can get a late rush. Use chances to decide where to enter, not as a promise.</div>
-<h2 id="confidence">Confidence</h2>
-<p>Each estimate has a confidence: High, Moderate, Low or Insufficient data. Low and insufficient-data estimates carry a quiet "~". Popularity (High demand to Very quiet) and trends (Accelerating, Slower than expected, Late surge expected) add context.</p>
-<h2 id="history">Historical data</h2>
-<p>Expected entries are learned from the plot itself, the same spot in other wards, similar plots, your world and your data centre, with recent lotteries counting more. Past lottery counts for all worlds ship with EstateKeeper, so predictions don't start from nothing, and the counts you see build up over time. Settings › Help &amp; About › Predictions explains the method in plain words.</p>
-<h2 id="freshness">Data freshness</h2>
-<p>A count turns amber when it may be out of date and red after a day. Counts come from players running the PaissaHouse plugin as they walk the wards, so quiet worlds update less often. Opening a placard yourself updates that plot's count in EstateKeeper straight away.</p>
-<h2 id="limits">Limitations</h2>
-<ul><li>Counts are only as fresh as the last scan.</li><li>New or unusual periods have less history to learn from.</li><li><code>/estate backtest</code> replays your finished lotteries and shows how estimates compared with real counts. Settings › Data &amp; Privacy › Diagnostics shows collected data and accuracy.</li></ul>
+<h2 id="confidence">How sure it is</h2>
+<p><b>How sure</b> in a plot's details has three parts:</p>
+<ul><li><b>Confidence</b>, from High to Insufficient data, says how much there is to learn from: how much history, how recent, how fresh the count is and how much time is left.</li><li><b>Popularity</b>, from High demand to Very quiet, compares the plot's past lotteries with plots of the same size and buyers.</li><li><b>Pace of entries</b>, such as Steady or Late surge expected, is about this lottery only.</li></ul>
+<h2 id="history">What it learns from</h2>
+<p>The entries to expect are learned from the plot itself, the same spot in other wards, similar plots, your world and your data centre, and recent lotteries count more. Past counts for all worlds come with EstateKeeper, so it doesn't start from nothing, and the counts you see add to them. Early in a lottery the estimate leans on that history. As the close gets nearer, the current count matters more and more. Settings › Help and about › Predictions explains the method in plain words.</p>
+<h2 id="freshness">How fresh a count is</h2>
+<p>The time beside a count turns orange when it may be out of date. Counts come from players who run the PaissaHouse plugin and open placards, so quiet worlds are seen less often. Open a placard yourself, and that plot's count is up to date in EstateKeeper straight away.</p>
+<h2 id="limits">Limits</h2>
+<ul><li>A count is only as fresh as the last time somebody looked.</li><li>New or unusual times have less history to learn from.</li><li><code>/estate backtest</code> replays your finished lotteries and shows how the estimates compared with the real counts. Settings › Data and privacy › Diagnostics shows what has been collected and how accurate it has been.</li></ul>

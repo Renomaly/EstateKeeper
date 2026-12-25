@@ -1,100 +1,171 @@
 <!--meta {
  "title": "Features · EstateKeeper FFXIV housing tracker",
- "description": "Everything EstateKeeper does for FFXIV housing: plot browser with live entry counts, estimated chances, lottery tracking, demolition reminders, the Housing Planner, decoration projects and smart shopping.",
+ "description": "Everything EstateKeeper does for FFXIV housing: open plots with live entry counts and estimated chances, lottery tracking, demolition reminders, a plan for your gil, decorating in five steps and smart shopping.",
+ "heading": "Features",
+ "lead": "Everything EstateKeeper does, place by place. All of it is in the stable release unless it's marked Beta.",
  "nav": "Features"
 } -->
-<div class="wrap" style="padding-top:36px">
-<h1>Features</h1>
-<p class="muted" style="max-width:700px">Everything EstateKeeper does, in the order you'll need it. Everything here is in the stable release unless it's marked Beta.</p>
-<nav class="subnav scroll-x" aria-label="Features"><a href="#find">Find a plot</a><a href="#lottery">Lottery</a><a href="#estates">Estates</a><a href="#planner">Planner</a><a href="#decorate">Decorate</a><a href="#shopping">Smart shopping</a><a href="#address-book">Address Book</a><a href="#alerts">Alerts</a></nav>
+<section class="band"><div class="wrap"><nav class="contents" aria-label="Features">
+<div><h2>House Hunt</h2><a href="#find">Find a plot</a><a href="#lottery">Follow your entries</a><a href="#planner">Plan your gil</a></div>
+<div><h2>Homes</h2><a href="#estates">Look after every home</a><a href="#decorate">Decorate in five steps</a><a href="#address-book">Address Book</a></div>
+<div><h2>Shopping</h2><a href="#shopping">Lists and trips</a><a href="#automatic">Automatic shopping, beta</a></div>
+<div><h2>Everywhere</h2><a href="#alerts">Alerts your way</a><a href="#mini">Mini window</a><a href="#look">The look</a><a href="#services">Services and plugins</a></div>
+</nav></div></section>
 
-<div class="chapter" id="find" style="--c:var(--accent)"><div><p class="label">1 · Find your perfect plot</p><h2>Browse, filter and watch</h2><p class="muted">Open plots on every world you watch, ranked by your estimated chance, with live entry counts from PaissaDB.</p><p><a class="more" href="{{base}}guides/finding-a-house/">Finding a house</a></p></div>
-<div>{{shot:plots-cards|Plots tab, Browse in Cards view: plot cards with estimated chance, likely range, entries and scan age}}
-<div class="flist">
-<div><h3>Browse three ways</h3><p>Table, Cards or Split, with Districts, Size, Ownership and Sort by filters, a ward or plot search, and presets for each housing goal.</p></div>
-<div><h3>Live entry counts</h3><p>Every plot shows its entries and when they were scanned, in amber when the count may be stale and red after a day.</p></div>
-<div><h3>Estimated chance</h3><p>A likely range, expected final entries and how sure the estimate is. <a href="{{base}}guides/predictions/">How predictions work</a>.</p></div>
-<div><h3>Watchlist and alerts</h3><p>Mark plots Favourite, Would like or Backup, and get alerts when one opens, its competition changes or a better plot fits the same goal.</p></div>
-<div><h3>Saved search alerts</h3><p>Ring the bell on a saved preset and get told when a new plot that matches it comes up for sale.</p></div>
-<div><h3>Compare</h3><p>Up to three watched plots side by side, with the best chance, fewest entries and lowest price marked.</p></div>
-<div><h3>Notes, checklist and photos</h3><p>Rate plots, tick your own viewing checklist with must-haves, and attach screenshots you take at the plot.</p></div>
-<div><h3>Placards</h3><p>Open a For Sale placard to watch the plot or record your entry in one click. Its entry count updates the plot straight away.</p></div>
-<div><h3>Map and travel</h3><p>Show any plot on the game map, copy its address, or travel there with Lifestream. Trips within a district stay in the district.</p></div>
-</div></div></div>
-
-<div class="chapter" id="lottery" style="--c:var(--results)"><div><p class="label">2 · Never miss your lottery</p><h2>Entries that record themselves</h2><p class="muted">Every entry on every character, with the deadlines that matter and a record of how you've done.</p><p><a class="more" href="{{base}}guides/lottery/">Lottery tracking</a></p></div>
-<div>{{shot:lottery|The Lottery tab: timer strip, this cycle's entries and the lottery record}}
-<div class="flist">
-<div><h3>Automatic recording</h3><p>Entries save themselves with your lottery number when the game confirms them. After the draw, the placard records a win or a loss, buying the plot marks a win claimed, and collecting the deposit marks a loss refunded.</p></div>
-<div><h3>To do</h3><p>Plots to claim, refunds to collect and results to check, each with its character and deadline.</p></div>
-<div><h3>Deadlines and reminders</h3><p>A countdown and the full 9-day schedule, with reminders before entries and results close, for the claim deadline and the refund window.</p></div>
-<div><h3>Entry planner</h3><p>Which plot each character should enter for the best chance that at least one wins, within your deposit budget.</p></div>
-<div><h3>Lottery record</h3><p>Wins, losses, win rate and a breakdown per character, plus a table of earlier cycles.</p></div>
-</div></div></div>
-
-<div class="chapter" id="estates" style="--c:var(--entry)"><div><p class="label">3 · Manage your estates</p><h2>Keep every home safe</h2><p class="muted">Houses, apartments and private chambers your characters own, and your Free Company house.</p><p><a class="more" href="{{base}}guides/estates/">Estate management</a></p></div>
-<div>{{shot:estates|Example of the Estates tab with two made-up homes, a demolition timer, chores and notes|Example with made-up homes, not real player data.|Estates}}
-<div class="flist">
-<div><h3>Demolition reminders</h3><p>Warnings at 30, 40 and 44 days without a visit, read alongside the game's Timers notice. Record an auto-demolition suspension to pause the timer.</p></div>
-<div><h3>Per character</h3><p>Each home is kept with the character who owns it, with when it was last visited.</p></div>
-<div><h3>Visitor alerts</h3><p>A doorbell when someone arrives at your home and a chime when they leave while you're inside, optionally naming them.</p></div>
-<div><h3>Home notes</h3><p>Free-form notes on each of your homes.</p></div>
-</div></div></div>
-
-<div class="chapter" id="planner" style="--c:var(--accent)"><div><p class="label">4 · Plan your next home</p><h2>Know the cost before you spend</h2><p class="muted">Turn a housing goal into a plan, and see whether your gil covers it before you commit.</p><p><a class="more" href="{{base}}guides/planner/">The Housing Planner</a></p></div>
-<div>{{shot:planner|The Housing Planner with a fully funded goal, its preferences and goal path||Housing Planner}}
-<div class="flist">
-<div><h3>Housing goals</h3><p>Primary and secondary goals with size, districts and budget, reused across the plugin for recommendations and alerts.</p></div>
-<div><h3>Next step</h3><p>Each goal says whether you're ready to buy and what to do next: find matching plots, collect refunds or keep saving.</p></div>
-<div><h3>Goal paths</h3><p>Plan one home after another. Steps are costed in order, with the refund for the plot you leave.</p></div>
-<div><h3>Savings and budgets</h3><p>Gil per character and retainer, read automatically, with lottery deposits kept apart from spendable gil.</p></div>
-<div><h3>Relocation</h3><p>The cost of moving after the refund, and which furnishings won't come along.</p></div>
-<div><h3>Furnishing budget</h3><p>Decoration projects linked to a goal count towards what it costs.</p></div>
-<div><h3>Lottery strategy</h3><p>Enter one plot, spread your characters across several, or take the best mix, compared with estimated chances for each.</p></div>
-</div></div></div>
-
-<div class="chapter" id="decorate" style="--c:var(--shop)"><div><p class="label">5 · Bring your design to life</p><h2>Decoration projects</h2><p class="muted">One project per room or house, imported from Re:MakePlace or built by hand.</p><p><a class="more" href="{{base}}guides/decorate/">Decoration projects</a></p></div>
-<div>{{shot:furnishings|A decoration project's Furnishings view: required, owned and missing pieces grouped by category}}
-<div class="flist">
-<div><h3>Re:MakePlace import</h3><p>Every furnishing in a layout, dyes and paintings included. Bring in the interior, the exterior or both, and update the project from its file when the design changes.</p></div>
-<div><h3>For one of your homes</h3><p>Choose which home a project is for, so pieces already placed there count, with a warning when a design is over that home's item limit.</p></div>
-<div><h3>What you own</h3><p>Counted from your bags, retainers, storerooms, homes and yards, including walls on partitions and pieces already dyed the right colour.</p></div>
-<div><h3>Furnishings checklist</h3><p>Required, owned and missing for each piece, with filters, a Requires Retrieval toggle and optional columns.</p></div>
-<div><h3>Retrieval</h3><p>What to collect from each retainer and storeroom before you buy anything.</p></div>
-<div><h3>How to get each piece</h3><p>Merchant, market board or crafting, with "Cheapest in" prices across your region from Universalis, kept current while a project is open.</p></div>
-</div></div></div>
-
-<div class="chapter" id="shopping" style="--c:var(--shop)"><div><p class="label">6 · Shop smarter</p><h2>Shopping lists and the planner</h2><p class="muted">Shopping lists for any item, side by side with your Decorate projects. Get everything they need for the least gil, the fewest trips, or a balance of both.</p><p><a class="more" href="{{base}}guides/smart-shopping/">Smart shopping</a></p></div>
-<div>{{shot:shopping-planner|The Shopping Planner comparing Maximum Savings, Balanced and Fastest, with numbered shopping stops}}
-<div class="flist">
-<div><h3>Any item</h3><p>Paste or search items for a list, pick NQ, HQ or either, and plan several lists and projects as one trip.</p></div>
-<div><h3>Gil or scrips</h3><p>Market board, NPC merchants, or exchanges paid with Poetics and crafters' or gatherers' scrips.</p></div>
-<div><h3>Three strategies</h3><p>Maximum Savings, Balanced and Fastest side by side, in worlds, data centre transfers and gil.</p></div>
-<div><h3>Quantity-aware prices</h3><p>Plans buy across several listings when one doesn't have enough, and include the market tax.</p></div>
-<div><h3>Numbered stops</h3><p>Every stop by data centre and world, in the order you'd take them, with map flags for merchants.</p></div>
-<div><h3>Shop by hand</h3><p>Follow the stops yourself, or use the Export list.</p></div>
-<div><h3>Retainers first</h3><p>Pieces your retainers already hold are collected before anything is bought.</p></div>
-<div><h3>Past runs</h3><p>Each shopping run keeps its report, so you can see what was bought, where and for how much.</p></div>
+<section class="scene place s-project"><div class="wrap"><h2>House Hunt</h2><p>Every plot for sale on your worlds, every entry you made, and a plan for your gil.</p></div></section>
+<section class="band project" id="find"><div class="wrap">
+<div class="over"><h2>Find a plot</h2><p class="lead">Plots lists what's for sale on the worlds you watch, with live entry counts from PaissaDB and your estimated chance at each one.</p></div>
+{{shot:plots-cards|Plots as cards: each with its status, its estimated chance and likely range, its entries and when they were observed, and buttons for its details, the map, travel and who enters||wide}}
+<div class="points">
+<div><h3>As a table, cards or split</h3><p>A full-width list, a card for each plot, or the list with a plot's details beside it. Badges mark the plots that match your goal and the ones you rated Favourite.</p></div>
+<div><h3>Live entry counts</h3><p>Every count says when it was observed. The time turns orange once the count may be out of date.</p></div>
+<div><h3>Your estimated chance</h3><p>With a likely range, the entries expected at close and how sure the estimate is. <a href="{{base}}guides/predictions/">How predictions work</a></p></div>
+<div><h3>Searches that keep looking</h3><p>Narrow the list by district, size, buyer and price, or use the search made from your goal. Save your own, ring its bell, and hear when a new plot matches.</p></div>
+<div><h3>Placards count too</h3><p>Open a For Sale placard and EstateKeeper offers to watch the plot. The count you just read updates your list straight away.</p></div>
+<div><h3>Map and Travel</h3><p>Show a plot on the game's map, copy its address, or travel to it with Lifestream.</p></div>
 </div>
-<div class="beta-box" style="margin-top:24px"><h3>Automatic shopping <span class="pill beta">Beta</span></h3><p class="muted" style="margin:0">Optional and off by default. A run can travel, buy from market boards, merchants and scrip exchanges and use your retainers for you, within the limit you confirm. It needs Lifestream and vnavmesh, works on the English client only, and carries real risk. <a href="{{base}}guides/automatic-shopping/">Read before turning it on</a></p></div>
-</div></div>
-
-<div class="chapter" id="address-book" style="--c:var(--accent)"><div><p class="label">Also</p><h2>Address Book</h2><p class="muted">The houses you go back to, in one place.</p></div>
-<div class="flist" style="margin-top:0">
-<div><h3>Friends and venues</h3><p>Save friends' houses from the Friend List right-click menu, bookmark venues from their placard, and find your own FC house already listed.</p></div>
-<div><h3>Travel to the door</h3><p>With Lifestream. Copy addresses, add notes and pin favourites. A floating button opens it from anywhere.</p></div>
-</div></div>
-
-<div class="chapter" id="alerts" style="--c:var(--accent)"><div><p class="label">Also</p><h2>Alerts your way</h2><p class="muted">Lottery and property alerts, set up in Settings › Notifications.</p></div>
-<div>{{shot:notifications|Settings › Notifications › Delivery: chat, pop-up and sound, quiet hours and the login summary||EstateKeeper Settings}}
-<div class="flist">
-<div><h3>Cards, chat or sound</h3><p>EstateKeeper's own pop-up cards with quick buttons, chat messages, or its own sounds, heard even with the game muted.</p></div>
-<div><h3>Nothing missed</h3><p>Alerts that fire while you're offline are shown at your next login.</p></div>
-<div><h3>Price drop alerts</h3><p>Told when an item you still need gets cheaper on the market board, checked against live listings.</p></div>
-<div><h3>Quiet hours</h3><p>No sounds or pop-ups during the hours you choose, with a catch-up card when they end. Let urgent alerts through if you like.</p></div>
-</div></div></div>
-
-<div class="chapter" style="--c:var(--muted)"><div><p class="label">Works with</p><h2>Services and plugins</h2></div>
-<div><p class="muted">PaissaDB for plot data, Universalis for prices, and optional plugins (Lifestream, vnavmesh, Artisan, PaissaHouse). EstateKeeper isn't affiliated with any of them. <a href="{{base}}privacy/#services">What each one does and what works without it</a>.</p>
-<p style="margin-top:20px"><img src="{{base}}img/mist.svg" alt="Mist" width="36" height="36"> <img src="{{base}}img/lavender-beds.svg" alt="The Lavender Beds" width="36" height="36"> <img src="{{base}}img/goblet.svg" alt="The Goblet" width="36" height="36"> <img src="{{base}}img/shirogane.svg" alt="Shirogane" width="36" height="36"> <img src="{{base}}img/empyreum.svg" alt="Empyreum" width="36" height="36"></p></div></div>
+<div class="split even top-aligned gap">
+{{shot:watching|The watchlist: six starred plots with their ratings, notes, checklists, entries and chances|<b>Watching.</b> Star a plot to follow it, also while it isn't for sale. Rate it Favourite, Would like or Backup, and keep a note, photos and your own viewing checklist with it.}}
+{{shot:compare|Three watched plots side by side, with the best chance, the fewest entries and the best checklist marked|<b>Compare.</b> Up to three of them side by side, with the best chance, the fewest entries, the lowest price and the best checklist marked.}}
 </div>
+<p class="foot"><a class="more" href="{{base}}guides/finding-a-house/">Guide: finding a house</a></p>
+</div></section>
+
+<section class="band mist" id="lottery"><div class="wrap">
+<div class="split">
+<div class="words"><h2>Follow your entries</h2><p class="soft">This cycle has each of your goals with the characters who enter for it: their plot, the chance, the entries so far and what's left to do.</p>
+<p class="soft">Once the draw is over it turns to night, with who won, what to claim and which deposits to collect.</p>
+<p><a class="more" href="{{base}}guides/lottery/">Guide: lottery tracking</a></p></div>
+{{shot:past-lotteries|Past lotteries: eight entries by three characters with their results and what became of each deposit, and a lifetime record with the win rate}}
+</div>
+<div class="points">
+<div><h3>Entries record themselves</h3><p>When the game confirms an entry, it's saved with your lottery number and deposit. If one was missed, you can add it by hand.</p></div>
+<div><h3>So do results</h3><p>After the draw, the placard tells EstateKeeper whether you won. Buying the plot marks it claimed, and picking up your deposit marks it collected.</p></div>
+<div><h3>Reminders in good time</h3><p>Before entries close, before the results end, before a win is forfeited and before a refund expires.</p></div>
+<div><h3>All dates</h3><p>When entries open and close for the coming lotteries, in your own time zone, with the deadline ready to copy for your Free Company.</p></div>
+</div>
+</div></section>
+
+<section class="band empyreum" id="planner"><div class="wrap">
+<div class="split flip">
+<div class="words"><h2>Plan your gil</h2><p class="soft">Say what you're saving for, and Plan works out what it costs, how much of the gil is there and how to use your entries.</p>
+<p><a class="more" href="{{base}}guides/planner/">Guide: planning a house</a></p></div>
+{{shot:plan|Plan: two goals that are ready, the gil to spend on three characters, and three ways to use this cycle's entries with the chance of each}}
+</div>
+<div class="points">
+<div><h3>Goals</h3><p>A house of your own, one for the Free Company, an apartment or something else. Each says Ready, or how much gil is to go.</p></div>
+<div><h3>The whole cost</h3><p>The plot, the permit, furnishings and anything you add, less what you get back for a house you give up.</p></div>
+<div><h3>One after another</h3><p>Goals get your gil in the order you put them, and one can follow another: a small house now, a larger plot later.</p></div>
+<div><h3>Gil you can spend</h3><p>What your characters carry and what their retainers hold, less what you always keep and what's in the lottery.</p></div>
+<div><h3>The best use of your entries</h3><p>One plot each, everyone on one plot, or your own mix, each with the chance that one of you wins.</p></div>
+<div><h3>Odds calculator</h3><p>The chance of any number of entries, on one plot or spread over plots like it.</p></div>
+</div>
+</div></section>
+
+<section class="scene place s-lavender"><div class="wrap"><h2>Homes</h2><p>A page for each house, apartment and private chamber, and for the projects that still wait for one.</p></div></section>
+<section class="band lavender" id="estates"><div class="wrap">
+<div class="over"><h2>Look after every home</h2><p class="lead">All your homes on one page, whichever character owns them, with the days left until each needs a visit.</p></div>
+{{shot:homes|Your homes: four homes you own and one shared with you, each with its painting, its project and when it needs a visit, and two projects without a home||wide}}
+<div class="points">
+<div><h3>Visits and demolition</h3><p>EstateKeeper sees when you walk in, and warns you at 30, 40 and 44 days without a visit. From 30 days it reads the game's own notice in Timers too.</p></div>
+<div><h3>Upkeep and notes</h3><p>Chores that come round, with a reminder when they're due, and a place for anything you want to remember.</p></div>
+<div><h3>Free Company houses</h3><p>A visit by any of your characters in the company counts.</p></div>
+<div><h3>Shared with you</h3><p>Houses where you're a tenant get a page too. Only the owner's visits reset their timer, and the page says so.</p></div>
+<div><h3>Demolition on hold</h3><p>When Square Enix stops auto-demolition for a data centre, record it, and the timer waits with it.</p></div>
+<div><h3>Visitors</h3><p>A doorbell when someone arrives while you're inside, a soft chime when they leave, and who it was if you like.</p></div>
+</div>
+<p class="foot"><a class="more" href="{{base}}guides/estates/">Guide: looking after your homes</a></p>
+</div></section>
+
+<section class="band goblet" id="decorate"><div class="wrap">
+<div class="over"><h2>Decorate in five steps</h2><p class="lead">One project for a room, a yard or a whole house. Every piece is in one of five steps: Needs review, To acquire, To retrieve, Ready to place or Placed.</p></div>
+<div class="split even top-aligned">
+{{shot:home-review|Needs review: pieces reserved for another project with "Use them here" and "Get 4 more", and pieces that can't be counted for sure|<b>Needs review.</b> Pieces another project keeps, and pieces nobody has seen for a while. You choose, so nothing is bought twice.}}
+{{shot:floor-plan|A plan of the ground floor drawn from the layout, with the pieces in your bags marked where they go|<b>Where it goes.</b> A plan of each floor, drawn from your layout, shows where the pieces in your bags belong.}}
+</div>
+<div class="points">
+<div><h3>Re:MakePlace layouts</h3><p>Import a design and every furnishing in it is on the list, with its dyes and paintings. When the design changes, update the project from its file.</p></div>
+<div><h3>What you own already</h3><p>Counted from your bags, retainers, storerooms, homes and yards, walls on partitions included.</p></div>
+<div><h3>Buy it or craft it</h3><p>The cheapest price in your region next to what the materials cost. What you craft copies as a list for Artisan.</p></div>
+<div><h3>Made for a home</h3><p>Choose which home a project is for, and the pieces placed there count. A note says so when the design holds more than the house can.</p></div>
+</div>
+<div class="split even top-aligned gap">
+{{shot:browse|Browse furnishings: every furnishing in the game as pictures with prices, by kind, adding to a project|<b>Browse furnishings.</b> Every piece in the game, with or without a house. Filter by what you own, can craft or can buy from a merchant, and add pieces to a project as you go.}}
+{{shot:owned|Everything you own: 633 furnishings of 47 kinds, with how many, where they are and when each was last seen|<b>Everything you own.</b> One list for all your characters: where each piece is, which project it's reserved for and when it was last seen.}}
+</div>
+<p class="foot"><a class="more" href="{{base}}guides/decorate/">Guide: decorating a home</a></p>
+</div></section>
+
+<section class="band" id="address-book"><div class="wrap split">
+<div class="words"><h2>Address Book</h2><p class="soft">The houses you go back to, with Travel all the way to the door.</p>
+<ul class="ticks"><li><b>Friends</b>, from the right-click menu in your Friend List</li><li><b>Venues and other places</b>, bookmarked at their placard</li><li><b>Your Free Company's house</b>, there already</li><li><b>A small floating button</b> that opens it from anywhere, and hides in duties if you like</li></ul></div>
+{{shot:address-book|The Address Book: pinned houses, friends, Free Companies and places, each with a note and a Travel button}}
+</div></section>
+
+<section class="scene place s-market"><div class="wrap"><h2>Shopping</h2><p>What your homes and projects still need, and lists for anything else.</p></div></section>
+<section class="band mist" id="shopping"><div class="wrap">
+<div class="split">
+<div class="words"><h2>Lists and trips</h2><p class="soft">Your projects are there by themselves. Add lists for raid food, crafting materials or anything else, and plan one trip for all of them.</p>
+<p><a class="more" href="{{base}}guides/smart-shopping/">Guide: smart shopping</a></p></div>
+{{shot:shopping-list|A shopping list for raid night: the items, how many, the cheapest world, the price there and at home, and the total}}
+</div>
+<div class="points">
+<div><h3>Any item</h3><p>Search for items or paste a list, from the market board, merchants and exchanges for Poetics or scrips. Ask for NQ, HQ or either.</p></div>
+<div><h3>Prices in your region</h3><p>The cheapest world for each item beside the price at home, with the 5% market tax included.</p></div>
+<div><h3>Three ways to shop</h3><p>Maximum Savings, Balanced and Fastest side by side, in gil, worlds and data centre transfers.</p></div>
+<div><h3>Stops in order</h3><p>Your retainers first, then merchants and market boards by world, with a map flag for each merchant.</p></div>
+<div><h3>Shop by hand</h3><p>Follow the stops yourself, or copy the list. None of this needs automatic shopping.</p></div>
+<div><h3>Past runs</h3><p>Every run keeps its report: what was bought, where, for how much, and what was missed.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="automatic"><div class="wrap">
+<div class="over"><h2>Automatic shopping <span class="pill">BETA</span></h2><p class="lead">Optional, and off until you turn it on in Settings. A run can travel, walk, buy and use your retainers, within the limit you confirm.</p></div>
+<div class="trio">
+{{shot:run-review|Before a run: the route, what is collected first, the expected total and the most the run may spend|<b>Before.</b> You check the route and the spending limit.|slim}}
+{{shot:run|During a run: stop three of six on Faerie, buying the third of five pieces, with Stop and Pause|<b>During.</b> You can pause or stop at any time.|slim}}
+{{shot:run-report|After a run: 59 pieces bought in 14 minutes, what was spent and what is ready to place|<b>After.</b> The report has every purchase.|slim}}
+</div>
+<div class="callout warn gap"><b>Read this first.</b> Third-party automation is against Square Enix's terms of service, and tools that act in the game carry more risk than ones that only show information. Use it at your own risk and stay at your keyboard. It needs Lifestream, vnavmesh for walking, and the English game client. <a href="{{base}}guides/automatic-shopping/">Requirements, safeguards and limits</a></div>
+</div></section>
+
+<section class="band night" id="alerts"><div class="wrap">
+<div class="over"><h2>Alerts your way</h2><p class="lead">A card with the next step on it, a chat message only you see, or a sound you hear even with the game muted. Choose what's worth one in Settings › Notifications.</p></div>
+<div class="cards">
+{{shot:card-entries|A card: lottery entries closing in one day, with Open House Hunt and Remind me in 1h||slim}}
+{{shot:card-summary|The login summary: four things that need you, from a house to visit to a shopping run that stopped partway||slim}}
+{{shot:card-prices|A card: three items you need got cheaper, with their new prices and worlds||slim}}
+</div>
+<div class="points">
+<div><h3>Login summary</h3><p>One card after you log in, with what needs you on all your characters and what happened while you were away.</p></div>
+<div><h3>Quiet hours</h3><p>No sounds or pop-ups while you sleep, and one card with what you missed. Let the urgent ones through if you like.</p></div>
+<div><h3>Price drops</h3><p>Hear when something you still need gets cheaper. EstateKeeper looks every three hours while you play.</p></div>
+<div><h3>Only what concerns you</h3><p>Once all your characters have entered, the reminders to enter go quiet.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="mini"><div class="wrap split">
+<div class="words"><h2>A mini window while you play</h2><p class="soft">Close the window, and a small one can stay open beside the game with only what's next: who still has to enter, which home needs a visit and what to buy at the next stop.</p>
+<ul class="ticks"><li><b>One click</b> on a place's name folds it away or opens it</li><li><b>See-through</b>, locked in its place or out of the way of your clicks, as you like</li><li><b>Hidden in duties</b>, unless you want it there</li><li><b>Pause and Stop</b> for a shopping run</li></ul>
+<p><a class="more" href="{{base}}guides/getting-started/#mini">How to open it</a></p></div>
+{{shot:mini|The mini window: three characters and what each still has to do, two homes to see to, and the next stop of a shopping trip||slim}}
+</div></section>
+
+<section class="band shirogane" id="look"><div class="wrap">
+<div class="over"><h2>The look</h2><p class="lead">Each home wears its district's colours and landscape. Choose how much of it you see, for all homes or for one.</p></div>
+<div class="trio">
+{{shot:display-immersive|Amberdome with its full landscape in the header|<b>Immersive.</b> The full landscape.|slim}}
+{{shot:display-compact|Amberdome with a shallow landscape and more rows|<b>Compact.</b> Shallow, with more rows.|slim}}
+{{shot:display-minimal|Amberdome without a landscape, with the most rows|<b>Minimal.</b> Details only, most rows.|slim}}
+</div>
+<div class="split even top-aligned gap">
+{{shot:home-own|Amberdome with a screenshot of the house at dusk in place of the painting|<b>Your own picture.</b> Put a screenshot of the house in place of the painting.}}
+{{shot:home-night|Frostlantern in Empyreum by night|<b>Day and night.</b> The light follows Eorzea time, or stays as you like it.}}
+</div>
+</div></section>
+
+<section class="band" id="services"><div class="wrap split wide top-aligned">
+<div class="words"><h2>Services and plugins</h2><p class="soft">Plots and entry counts come from PaissaDB, prices from Universalis. Four other plugins add something, and none is needed: Lifestream for travel, vnavmesh for walking, Artisan for crafting lists and PaissaHouse to keep the counts fresh. EstateKeeper isn't affiliated with any of them.</p>
+<p><a class="more" href="{{base}}privacy/#services">What each one does, and what works without it</a></p></div>
+<div class="panel"><h3>Ready to try it?</h3><p class="soft">It's free, and installs in under a minute.</p><p><a class="btn next" href="{{base}}install/">Get EstateKeeper</a></p></div>
+</div></section>

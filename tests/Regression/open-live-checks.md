@@ -6,6 +6,8 @@ Run them on the Testing build from main. Report on PR #48 with one row per check
 
 This file is test documentation only. It doesn't ship.
 
+**Names since Release 17:** Decorate is a project's or home's page in Homes, Retrieval is To retrieve, Furnishings you own is Everything you own, the Shopping Planner is Shopping › Plan, and the Watchlist is Plots › Watching.
+
 **Budget:** keep live runs under ~2,000 gil. Use the scrip and Poetics checks only if the character has tokens.
 
 ## 1. Decorate and Shopping restructure (left over from `decorate-shopping-restructure.md`)
