@@ -66,13 +66,14 @@ internal sealed class GardenTender(Plugin plugin)
 
         var choices = plugin.Configuration.GardeningChoices();
         var fertilizer = Held(TendPlan.Fertilizer);
+        var away = plugin.Store.Data.Holiday?.At(home, now);
         var crosses = Crosses(home, harvests: true, now);
         var planting = choices.Plant ? Planting.Of(garden, i => Held(i) - crosses.Takes(i)) : null;
         List<TendStep> steps = [];
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
-            var there = TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, Held);
-            steps.AddRange(TendPlan.Due(there, now) ? there : []);
+            var there = TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, Held, away);
+            steps.AddRange(TendPlan.Due(there, now, away) ? there : []);
         }
 
         return steps;
@@ -87,7 +88,7 @@ internal sealed class GardenTender(Plugin plugin)
     /// <param name="home">The home.</param>
     /// <param name="harvests">Whether crops that are ready are harvested before that.</param>
     /// <param name="now">The time now.</param>
-    public CrossTending Crosses(Estate home, bool harvests, DateTimeOffset now) => Progress(now)?.In(home, harvests, Held) ?? CrossTending.None;
+    public CrossTending Crosses(Estate home, bool harvests, DateTimeOffset now) => Progress(now)?.In(home, harvests, Held, plugin.Store.Data.Holiday?.At(home, now)) ?? CrossTending.None;
 
     /// <summary>Starts on what there is to do where the player stands.</summary>
     public void Start(Estate home, bool indoors, DateTimeOffset now) => Start(home, ToDo(home, indoors, now));

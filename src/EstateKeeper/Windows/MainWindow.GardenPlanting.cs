@@ -37,7 +37,7 @@ internal sealed partial class MainWindow
 
         var held = plugin.Gardener.Held;
         var progress = plugin.Gardener.Progress(now);
-        var crosses = progress?.In(home, harvests: false, held) ?? CrossTending.None;
+        var crosses = progress?.In(home, harvests: false, held, plugin.Store.Data.Holiday?.At(home, now)) ?? CrossTending.None;
         var chooses = page.Garden.Planters.Any(p => p.Kind != PlanterKind.Flowerpot && !crosses.Patches.Contains(p.Number));
         var missing = crosses.Lacks != 0 ? $"no {plugin.Crops.Name(crosses.Lacks)} in your bags"
             : chooses ? Planting.Of(page.Garden, held)?.Missing(page, plugin.Crops.Name(page.Garden.FreeBedsSoil)) ?? string.Empty

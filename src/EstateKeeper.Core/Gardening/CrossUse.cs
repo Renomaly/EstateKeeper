@@ -20,6 +20,9 @@ public sealed class CrossUse
     /// <summary>Gets or sets how many steps one round has.</summary>
     public int StepsInRound { get; set; } = 1;
 
+    /// <summary>Gets or sets a value indicating whether the player paused it: its crops are still watered and harvested, and nothing new is planted.</summary>
+    public bool Paused { get; set; }
+
     /// <summary>Gets or sets every patch of every round, in order.</summary>
     public List<CrossPlanting> Plantings { get; set; } = [];
 
@@ -158,7 +161,8 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     /// <param name="home">The home.</param>
     /// <param name="harvests">Whether crops that are ready are harvested before that.</param>
     /// <param name="held">How many of an item are in the player's bags.</param>
-    public CrossTending In(Estate home, bool harvests, Func<uint, int> held)
+    /// <param name="away">When the player is away from the garden, or null. Crops that would die until they're back wait for them.</param>
+    public CrossTending In(Estate home, bool harvests, Func<uint, int> held, GardenBreak? away = null)
     {
         ArgumentNullException.ThrowIfNull(home);
         ArgumentNullException.ThrowIfNull(held);
@@ -170,7 +174,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
 
         List<TendStep> steps = [];
         var lacks = 0u;
-        foreach (var number in patches.Order())
+        foreach (var number in patches.Order().Where(_ => !use.Paused))
         {
             if (Turn(home.Id, number, harvests) is not { } planting || PlanterOf(planting) is not { } planter)
             {
@@ -180,6 +184,12 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
             // A new step takes the whole patch. One that was begun goes on with the beds that haven't been planted since.
             var begun = planting.PlantedAt;
             if (begun is null && !planter.Beds.All(b => b.Look == BedLook.Empty || (harvests && Ready(b))))
+            {
+                continue;
+            }
+
+            // Both crops have to live, because they cross with each other.
+            if (away is not null && !(away.Keeps(Crops.Find(planting.One)!, now) && away.Keeps(Crops.Find(planting.Other)!, now)))
             {
                 continue;
             }

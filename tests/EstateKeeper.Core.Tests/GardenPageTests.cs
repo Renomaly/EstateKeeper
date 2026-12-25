@@ -154,7 +154,7 @@ public class GardenPageTests
                 ("Ready", "about Wed 30 Dec, 12 PM"),
                 ("Last watered", "Sat 26 Dec, 9:50 PM"),
                 ("Planted", "Sun 20 Dec, 2:20 PM"),
-                ("Fertilized", "twice, 3 hours sooner"),
+                ("Fertilised", "twice, 3 hours sooner"),
             ],
             page.FactsOf(page.Spots[7]).Select(f => (f.Name, f.Text.Words)));
         onion.See(BedLook.Wilting, Crops.Find(ThavnairianOnion), Ago(2));

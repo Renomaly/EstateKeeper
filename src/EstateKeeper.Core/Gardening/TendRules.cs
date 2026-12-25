@@ -16,6 +16,9 @@ public enum TendRule
 
     /// <summary>Nothing is done there.</summary>
     LeaveAlone = 3,
+
+    /// <summary>It's harvested, and nothing else.</summary>
+    HarvestOnly = 4,
 }
 
 /// <summary>
@@ -50,6 +53,7 @@ public static class TendRules
         {
             TendRule.LeaveAlone => false,
             TendRule.OnlyWater => job == TendJob.Water,
+            TendRule.HarvestOnly => job == TendJob.Harvest,
             TendRule.WaterAndFertilize => job is TendJob.Water or TendJob.Fertilize,
             _ => job switch { TendJob.Water => choices.Water, TendJob.Harvest => choices.Harvest, TendJob.Plant => choices.Plant, _ => choices.Fertilize },
         };

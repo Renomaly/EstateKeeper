@@ -14,10 +14,11 @@ public sealed record CrossAim(int Target, int Wanted, bool Crops = false);
 /// <param name="From">When it's planted.</param>
 /// <param name="To">When it's harvested.</param>
 /// <param name="Likely">How many seeds or crops it's likely to give.</param>
-public sealed record CrossGrowth(CrossPatch Patch, CrossPair? Pair, int Gives, int Beds, DateTimeOffset From, DateTimeOffset To, double Likely)
+/// <param name="Lost">How many of its beds die while the player is away.</param>
+public sealed record CrossGrowth(CrossPatch Patch, CrossPair? Pair, int Gives, int Beds, DateTimeOffset From, DateTimeOffset To, double Likely, int Lost = 0)
 {
     /// <summary>Gets how many it gives at most. The first bed planted has no neighbour yet, so it's never crossed.</summary>
-    public int UpTo => Pair is null ? Beds : Beds - 1;
+    public int UpTo => Math.Max(0, Beds - Lost - (Pair is null ? 0 : 1));
 }
 
 /// <summary>What a plan starts from: a new one from what the player has, and one in use from what came out so far.</summary>
@@ -25,7 +26,8 @@ public sealed record CrossGrowth(CrossPatch Patch, CrossPair? Pair, int Gives, i
 /// <param name="Seeds">How many seeds of a crop the player has.</param>
 /// <param name="Growing">What the plan has planted already.</param>
 /// <param name="Grown">How many of the wanted crops have been harvested, when it's the crops they want.</param>
-public sealed record CrossStand(DateTimeOffset Now, Func<int, int> Seeds, IReadOnlyList<CrossGrowth> Growing, int Grown = 0);
+/// <param name="Holiday">When the player is away, or null. The plan waits for them and goes on when they're back.</param>
+public sealed record CrossStand(DateTimeOffset Now, Func<int, int> Seeds, IReadOnlyList<CrossGrowth> Growing, int Grown = 0, Holiday? Holiday = null);
 
 /// <summary>How a plan is likely to go.</summary>
 /// <param name="Growths">What grows where and when if every harvest gives about what it does on average, in order.</param>
@@ -177,11 +179,18 @@ public sealed class CrossOutlook
         private readonly Luck? luck;
         private readonly Dictionary<int, double> seeds = [];
         private readonly List<CrossGrowth> growing;
+        private readonly Holiday? holiday;
         private double grown;
 
         public State(CrossOutlook plan, CrossStand stand, Luck? luck)
         {
             (this.plan, this.luck, At, growing, grown) = (plan, luck, stand.Now, [.. stand.Growing], stand.Grown);
+            holiday = stand.Holiday?.BackAt > At ? stand.Holiday : null;
+            for (var n = 0; n < growing.Count; n++)
+            {
+                growing[n] = Until(growing[n]);
+            }
+
             foreach (var crop in plan.route.Keys)
             {
                 seeds[crop] = stand.Seeds(crop);
@@ -198,10 +207,16 @@ public sealed class CrossOutlook
         // Plants every patch that's free, as long as there's something useful for it.
         public IReadOnlyList<CrossGrowth> Plant()
         {
+            // The last round, at the moment the player leaves, still plants what can be left alone.
             List<CrossGrowth> planted = [];
+            if (At > holiday?.LeavesAt && At < holiday.BackAt)
+            {
+                return planted;
+            }
+
             foreach (var patch in plan.patches.Where(p => !(p.FreeAt > At) && growing.All(g => !Same(g.Patch, p))))
             {
-                if (Pick(patch) is not { } next)
+                if (Pick(patch) is not { } pick || Until(pick) is not { Lost: 0 } next)
                 {
                     continue;
                 }
@@ -235,7 +250,8 @@ public sealed class CrossOutlook
         // Goes on to the next harvest, or to the next patch that comes free. Returns whether there is one.
         public bool Wait()
         {
-            var next = growing.Select(g => g.To).Concat(plan.patches.Where(p => p.FreeAt > At).Select(p => p.FreeAt!.Value)).DefaultIfEmpty(DateTimeOffset.MaxValue).Min();
+            DateTimeOffset[] back = holiday?.BackAt is { } at && at > At ? [at] : [];
+            var next = back.Concat(growing.Select(g => g.To)).Concat(plan.patches.Where(p => p.FreeAt > At).Select(p => p.FreeAt!.Value)).DefaultIfEmpty(DateTimeOffset.MaxValue).Min();
             if (next == DateTimeOffset.MaxValue)
             {
                 return false;
@@ -251,11 +267,37 @@ public sealed class CrossOutlook
             return true;
         }
 
+        // What becomes of a patch while the player is away: what's ripe waits for them, and what has to be watered dies.
+        private CrossGrowth Until(CrossGrowth growth)
+        {
+            if (holiday?.At(growth.Patch.Home, At) is not { } away || growth.To <= away.LeavesAt)
+            {
+                return growth;
+            }
+
+            // The last round harvests what's ripe by then.
+            if (growth.To - Waits <= away.LeavesAt)
+            {
+                return growth with { To = away.LeavesAt };
+            }
+
+            (Crop Crop, int Beds)[] crops = growth.Pair is { } pair
+                ? [(Crops.Find(pair.One)!, (growth.Beds + 1) / 2), (Crops.Find(pair.Other)!, growth.Beds / 2)]
+                : [(Crops.Find(growth.Gives)!, growth.Beds)];
+            var watered = growth.From > away.LeavesAt ? growth.From : away.LeavesAt;
+            var left = growth with { Lost = crops.Where(c => !away.Lasts(watered + c.Crop.Wilts, growth.From + c.Crop.Grows)).Sum(c => c.Beds) };
+            return left with
+            {
+                To = left.Lost == growth.Beds || growth.To < away.BackAt ? away.BackAt : growth.To,
+                Likely = growth.UpTo == 0 ? 0 : growth.Likely * left.UpTo / growth.UpTo,
+            };
+        }
+
         private void Harvest(CrossGrowth growth)
         {
             if (growth.Pair is not { } pair)
             {
-                grown += growth.Beds;
+                grown += growth.UpTo;
                 return;
             }
 
@@ -287,7 +329,7 @@ public sealed class CrossOutlook
         {
             // Crops that are planted already need no seeds any more.
             var (target, crops) = (plan.aim.Target, plan.aim.Crops);
-            var planted = crops ? grown + growing.Where(g => g.Pair is null).Sum(g => g.Beds) : 0;
+            var planted = crops ? grown + growing.Where(g => g.Pair is null).Sum(g => g.UpTo) : 0;
             var need = plan.aim.Wanted - planted - seeds[target] - Coming(target);
             if (need > Hair)
             {

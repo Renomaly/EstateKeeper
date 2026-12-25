@@ -13,7 +13,7 @@ namespace EstateKeeper.Core.Gardening;
 public sealed record TendRow(TendStep Step, string Name, string Crop, TendStand Stand, string Word);
 
 /// <summary>The beds the same is done to.</summary>
-/// <param name="Name">"Water", "Harvest", "Plant" or "Fertilize".</param>
+/// <param name="Name">"Water", "Harvest", "Plant" or "Fertilise".</param>
 /// <param name="Rows">The beds, in order.</param>
 public sealed record TendGroup(string Name, IReadOnlyList<TendRow> Rows);
 
@@ -153,11 +153,11 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
         };
     }
 
-    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", _ => "Fertilizing" };
+    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", _ => "Fertilising" };
 
-    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", _ => "Fertilize" };
+    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", _ => "Fertilise" };
 
-    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", _ => "fertilized" };
+    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", _ => "fertilised" };
 
     private static string Word(TendItem item) => item.Stand switch
     {

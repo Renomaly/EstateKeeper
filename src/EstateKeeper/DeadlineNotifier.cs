@@ -251,9 +251,9 @@ internal sealed class DeadlineNotifier
             where home is { NotListedSince: null, Garden.Planters.Count: > 0 }
             select new HomeGarden(home, new GardenPage(home.Garden!, now, TimeZoneInfo.Local, plugin.Crops.Name))];
 
-    // What has to be watered comes first, the most urgent before the rest.
+    // What has to be watered comes first, the most urgent before the rest. Nobody is reminded of their gardens on holiday.
     private List<GardenReminder> DueGardens(DateTimeOffset since, DateTimeOffset now) =>
-        [.. GardensAt(now).SelectMany(g => GardenReminders.Due(g, since, now, configuration.GardenReminders())).OrderBy(r => r.Kind).ThenBy(r => r.DueAt)];
+        store.Data.Holiday?.Away(now) == true ? [] : [.. GardensAt(now).SelectMany(g => GardenReminders.Due(g, since, now, configuration.GardenReminders())).OrderBy(r => r.Kind).ThenBy(r => r.DueAt)];
 
     private void RemindOfGardens(List<GardenReminder> reminders, DateTimeOffset now)
     {

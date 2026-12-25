@@ -31,6 +31,9 @@ public sealed class EstateData
     /// <summary>Gets or sets what the player's gardens gave, or null before the first harvest.</summary>
     public Gardening.HarvestLog? Harvests { get; set; }
 
+    /// <summary>Gets or sets when the player is away from their gardens, or null.</summary>
+    public Gardening.Holiday? Holiday { get; set; }
+
     /// <summary>Gets or sets the plots the player picked for their characters to enter for, in the lottery that's on or the next; null until there are any.</summary>
     public List<PlotChoice>? PlotChoices { get; set; }
 

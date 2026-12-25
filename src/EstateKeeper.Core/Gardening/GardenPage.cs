@@ -244,7 +244,7 @@ public sealed class GardenPage
             if (bed.Fertilized > 0)
             {
                 var sooner = bed is { PlantedAt: { } since, ReadyAt: { } end, Growing: { } crop } ? (int)Math.Round((since + crop.Grows - end).TotalHours) : 0;
-                Add("Fertilized", $"{(bed.Fertilized == 1 ? "once" : bed.Fertilized == 2 ? "twice" : $"{bed.Fertilized} times")}{(sooner > 0 ? $", {HeaderWords.Counted(sooner, "hour")} sooner" : string.Empty)}");
+                Add("Fertilised", $"{(bed.Fertilized == 1 ? "once" : bed.Fertilized == 2 ? "twice" : $"{bed.Fertilized} times")}{(sooner > 0 ? $", {HeaderWords.Counted(sooner, "hour")} sooner" : string.Empty)}");
             }
         }
 

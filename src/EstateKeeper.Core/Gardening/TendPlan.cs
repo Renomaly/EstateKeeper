@@ -75,7 +75,8 @@ public static class TendPlan
     /// <param name="planting">What the free beds get, or null for nothing.</param>
     /// <param name="crosses">What a crossbreeding plan has planted there, or null when none uses the garden.</param>
     /// <param name="held">How many of an item are in the player's bags, for beds that get a crop of their own.</param>
-    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null, CrossTending? crosses = null, Func<uint, int>? held = null)
+    /// <param name="away">When the player is away from the garden, or null. Until they're back only crops are planted that can be left alone.</param>
+    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null, CrossTending? crosses = null, Func<uint, int>? held = null, GardenBreak? away = null)
     {
         ArgumentNullException.ThrowIfNull(garden);
         ArgumentNullException.ThrowIfNull(choices);
@@ -85,13 +86,13 @@ public static class TendPlan
             .ToList();
 
         // A patch that's watered is watered whole, with the crops that would be ready before they wilt.
-        var watered = beds.Where(b => Allowed(b, TendJob.Water) && Thirsty(b.Bed, b.Reading, now)).Select(b => b.Planter).ToHashSet();
+        var watered = beds.Where(b => Allowed(b, TendJob.Water) && Thirsty(b.Bed, b.Reading, now, away)).Select(b => b.Planter).ToHashSet();
 
         // What wilts first, by when it dies. The rest patch by patch, to walk less.
         List<TendStep> steps =
         [
             .. beds
-                .Where(b => Allowed(b, TendJob.Water) && (Thirsty(b.Bed, b.Reading, now) || (watered.Contains(b.Planter) && Along(b.Bed, b.Reading, now))))
+                .Where(b => Allowed(b, TendJob.Water) && (Thirsty(b.Bed, b.Reading, now, away) || (watered.Contains(b.Planter) && Along(b.Bed, b.Reading, now))))
                 .OrderBy(b => b.Reading.State switch { BedState.Wilting => 0, BedState.WaterSoon => 1, BedState.Growing => 2, _ => 3 })
                 .ThenBy(b => b.Reading.State == BedState.Wilting ? b.Reading.DiesAt ?? DateTimeOffset.MinValue : DateTimeOffset.MaxValue)
                 .ThenBy(b => (b.Planter.Number, b.Bed.Number))
@@ -108,7 +109,7 @@ public static class TendPlan
         foreach (var at in beds.Where(b => !InPlan(b.Planter) && Allowed(b, TendJob.Plant) && (b.Reading.State == BedState.Empty || (b.Reading.State == BedState.Ready && Allowed(b, TendJob.Harvest)))))
         {
             var (crop, soil) = at.Bed.Then is { } own ? (Crops.Find(own), at.Bed.ThenSoil) : (planting?.Crop, planting?.Soil ?? 0);
-            if (crop is { PotOnly: false } && Left(crop.Seed) > 0 && Left(soil) > 0)
+            if (crop is { PotOnly: false } && away?.Keeps(crop, now) != false && Left(crop.Seed) > 0 && Left(soil) > 0)
             {
                 steps.Add(new TendStep(at.Planter, at.Bed, TendJob.Plant, crop, soil));
             }
@@ -138,10 +139,11 @@ public static class TendPlan
     /// <summary>Whether something needs doing now. Crops that wilt within a day are watered along, but are no reason to start.</summary>
     /// <param name="steps">What there is to do.</param>
     /// <param name="now">The time now.</param>
-    public static bool Due(IReadOnlyList<TendStep> steps, DateTimeOffset now)
+    /// <param name="away">When the player is away from the garden, or null. What has to be watered before they leave is a reason to start.</param>
+    public static bool Due(IReadOnlyList<TendStep> steps, DateTimeOffset now, GardenBreak? away = null)
     {
         ArgumentNullException.ThrowIfNull(steps);
-        return steps.Any(s => s.Job != TendJob.Water || BedReading.Of(s.Bed, now).State != BedState.Growing);
+        return steps.Any(s => s.Job != TendJob.Water || BedReading.Of(s.Bed, now).State != BedState.Growing || away?.Saves(s.Bed, now) == true);
     }
 
     /// <summary>Says what will be done, such as "Waters 4, harvests 1, plants 2".</summary>
@@ -151,14 +153,14 @@ public static class TendPlan
         var words = string.Join(", ", steps.GroupBy(s => s.Job).OrderBy(g => g.Key).Select(g => $"{Verb(g.Key)} {g.Count()}"));
         return words.Length == 0 ? string.Empty : HeaderWords.Capital(words);
 
-        static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", _ => "fertilizes" };
+        static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", _ => "fertilises" };
     }
 
     // One that should be dead by now may have been watered by someone else, so it's looked at.
-    private static bool Thirsty(Bed bed, BedReading reading, DateTimeOffset now) => reading.State switch
+    private static bool Thirsty(Bed bed, BedReading reading, DateTimeOffset now, GardenBreak? away) => reading.State switch
     {
         BedState.Wilting or BedState.WaterSoon => true,
-        BedState.Growing => reading.WaterBy is not null && Along(bed, reading, now),
+        BedState.Growing => (reading.WaterBy is not null && Along(bed, reading, now)) || away?.Saves(bed, now) == true,
         BedState.Dead => !reading.Seen,
         _ => false,
     };
