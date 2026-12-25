@@ -146,7 +146,7 @@ internal sealed partial class ConfigWindow
             Bullet("How sure, in the details, says how far to trust the range. Confidence (High, Moderate, Low or Insufficient data) looks at how much relevant history there is, how recent and consistent it is, how fresh the count is, the time left and, once there are enough finished lotteries, how close past projections were. High is only shown when that evidence is there.");
             Bullet("Popularity (High demand, Popular, Average, Quiet, Very quiet) compares the plot's past lotteries with similar plots. Pace of entries (Accelerating, Steady, Slower than expected, Late surge expected) is about this lottery only.");
             Bullet("Similar plots are the ones on the same world, of the same size and open to the same buyers. When few of them are for sale, entries tend to bunch up. When many are, they spread out. EstateKeeper only lets this change its projections once finished lotteries show it helps, and only from full world data.");
-            Bullet("Who enters here picks the characters who enter for the plot, and shows the odds with them. For a Free Company, add the other members who enter there too. Your entries in the count, further down, says whether the count already has yours.");
+            Bullet("Who enters here picks the characters who enter for the plot, and shows the odds with them. For a Free Company, Additional FC entries counts the other members who enter there too. Your entries in the count, further down, says whether the count already has yours.");
             EndFold();
         }
 
@@ -158,7 +158,7 @@ internal sealed partial class ConfigWindow
             Bullet("The graph in a plot's details shows this lottery's entries so far, the range expected at the close and, as faint lines, the plot's last few lotteries. Similar plots, below it, lists the ones with a better chance.");
             Bullet("Alerts about good chances on the plots you watch are off until you turn them on in Notifications › Lottery.");
             Bullet("Rate the plots you watch as Favourite, Would like or Backup. When EstateKeeper looks for plots for your goals, favourites count double and backups half.");
-            Bullet("Plan compares the ways to use a lottery's entries for a goal: everyone on a plot of their own, everyone on one plot, or a mix of your own. Each says how likely it is that one of the entries wins, and what it costs if two do, because only one win can be kept. Nothing is entered for you: Use this only writes down who enters where.");
+            Bullet("Plan compares the ways to use a lottery's entries for a goal: everyone on a plot of their own, everyone on one plot, or a mix of your own. Each says how likely it is that one of the entries wins, and what it costs if two do, because only one win can be kept. Nothing is entered for you: Save entry plan only writes down who enters where.");
             Bullet("The Odds calculator, at the foot of Plan, works out the chance of any number of entries, on one plot or spread over plots like it. Pick a plot to start from its own count and price.");
             EndFold();
         }

@@ -84,11 +84,11 @@ internal sealed partial class ConfigWindow
         new("Lock position and size", Page.Appearance, 0, "window lock move resize"),
         new("Click through", Page.Appearance, 0, "window clickthrough mouse"),
         new("Background", Page.Appearance, 0, "window transparency opacity alpha see through"),
-        new("Bring back the mini window", Page.Appearance, 0, "show small compact overlay hud while playing close closing", Row: "Bring it back"),
+        new("Mini window when closing", Page.Appearance, 0, "show bring it back small compact overlay hud while playing close", Row: "Show mini window when closing"),
         new("Mini window in duties", Page.Appearance, 0, "show hide duty dungeon raid", Row: "Show it in duties"),
         new("Lock the mini window", Page.Appearance, 0, "move position place", Row: "Lock its place"),
-        new("Click through the mini window", Page.Appearance, 0, "clickthrough clicks mouse", Row: "Let clicks through it"),
-        new("Background of the mini window", Page.Appearance, 0, "transparency opacity alpha see through", Row: "Its background"),
+        new("Mini window click through", Page.Appearance, 0, "clickthrough clicks mouse", Row: "Let clicks through it"),
+        new("Mini window background", Page.Appearance, 0, "transparency opacity alpha see through", Row: "Its background"),
         new("PaissaDB", Page.Integrations, 0, "live data connection reconnect plots entry counts paissa"),
         new("Universalis", Page.Integrations, 0, "prices market board live feed"),
         new("PaissaHouse", Page.Integrations, 1, "plugin companion install paissa"),
@@ -216,6 +216,7 @@ internal sealed partial class ConfigWindow
         {
             var entry = results[i];
             var at = ImGui.GetCursorScreenPos();
+            var space = (width / scale) - 16;
             if (ImGui.InvisibleButton($"##found-{i}", size))
             {
                 Go(entry);
@@ -226,11 +227,15 @@ internal sealed partial class ConfigWindow
             {
                 draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Theme.Surface2), 8 * scale);
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                if (new Lettering(draw, at).Width(fonts.Medium, entry.Label) > space)
+                {
+                    // The side list is narrower than the longest names.
+                    Widgets.Tooltip(entry.Label);
+                }
             }
 
             Widgets.Outline(at, at + size, 8 * scale);
             var pen = new Lettering(draw, at);
-            var space = (width / scale) - 16;
             pen.Write(fonts.Medium, 8, 3, 21, Theme.Text, pen.Fit(fonts.Medium, entry.Label, space));
             pen.Write(fonts.Note, 8, 23, 17, Theme.Muted, pen.Fit(fonts.Note, PathOf(entry), space));
             ImGui.SetCursorScreenPos(at + new Vector2(0, size.Y + (2 * scale)));
