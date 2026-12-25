@@ -137,6 +137,12 @@ internal sealed unsafe class EstateTracker
     internal static string WorldName(uint id) =>
         Plugin.DataManager.GetExcelSheet<World>().GetRowOrDefault(id) is { } world ? world.Name.ToString() : string.Empty;
 
+    /// <summary>
+    /// Gets whether the character is on their home world. Elsewhere the game may leave out their homes and its demolition
+    /// notice, so nothing is concluded from what's missing there.
+    /// </summary>
+    private static bool AtHome => Plugin.PlayerState.HomeWorld.RowId is > 0 and var home && Plugin.PlayerState.CurrentWorld.RowId == home;
+
     /// <summary>Asks the game for the character's homes. A kind it lists none of is passed over with <paramref name="onlyFound"/>.</summary>
     private void ScanOwned(ulong characterId, DateTimeOffset now, bool onlyFound = false)
     {
@@ -176,7 +182,8 @@ internal sealed unsafe class EstateTracker
         }
 
         var estates = plugin.Store.Estates;
-        foreach (var estate in estates.Reconcile(characterId, listings, now))
+        var atHome = AtHome;
+        foreach (var estate in estates.Reconcile(characterId, listings, now, atHome))
         {
             // Only houses have a demolition timer; apartments and private chambers never get one.
             Announce(estate, "Your home", $"Found your {Estate.KindName(estate.Kind).ToLowerInvariant()}", estate.CanBeDemolished ? " Go inside once so EstateKeeper can confirm its demolition timer." : string.Empty);
@@ -184,7 +191,7 @@ internal sealed unsafe class EstateTracker
 
         if (!onlyFound && SharedHomes() is { } theirs)
         {
-            foreach (var home in estates.ReconcileShared(characterId, theirs, now))
+            foreach (var home in estates.ReconcileShared(characterId, theirs, now, atHome))
             {
                 Announce(home, "Shared with you", "Found a house someone shares with you", string.Empty);
             }
@@ -254,8 +261,9 @@ internal sealed unsafe class EstateTracker
     private void ReadGameTimers(ulong characterId, DateTimeOffset now)
     {
         // Every 30 seconds, and on every scan while the Timers window is open (the game refreshes it then).
+        // Not abroad: an open Timers window without the notice would count as a visit.
         var open = GameTimerReader.WindowOpen;
-        if (!open && now < nextGameTimerRead)
+        if (!AtHome || (!open && now < nextGameTimerRead))
         {
             return;
         }

@@ -13,6 +13,51 @@ public class DemolitionTests
 
     private static OwnedListing Listed(EstateKind kind, HouseAddress address) => new(kind, "Adamantoise", address);
 
+    [Fact]
+    public void A_visit_to_another_world_says_nothing_about_homes_the_game_leaves_out()
+    {
+        var book = new EstateBook([]);
+        var house = Assert.Single(book.Reconcile(1, [Listed(EstateKind.FreeCompanyHouse, Fc)], Now));
+        var mine = Assert.Single(book.Reconcile(1, [Listed(EstateKind.PersonalHouse, Home)], Now));
+        OwnedListing[] nothing = [None(EstateKind.FreeCompanyHouse), None(EstateKind.PersonalHouse)];
+
+        // Two scans before leaving don't count towards those after coming back.
+        book.Reconcile(1, nothing, Now.AddMinutes(2));
+        book.Reconcile(1, nothing, Now.AddMinutes(4));
+        for (var i = 3; i < 300; i++)
+        {
+            book.Reconcile(1, nothing, Now.AddMinutes(2 * i), atHome: false);
+        }
+
+        book.Reconcile(1, nothing, Now.AddMinutes(600));
+        book.Reconcile(1, nothing, Now.AddMinutes(602));
+        Assert.Equal([1UL], house.Members);
+        Assert.Null(mine.NotListedSince);
+        Assert.NotEqual(DemolitionState.NoMembers, book.Status(house, Now.AddMinutes(602)).State);
+        Assert.Contains(book.DueWarnings(Now.AddDays(29), Now.AddDays(31)), w => w.Estate == house);
+        Assert.Contains(book.DueWarnings(Now.AddDays(29), Now.AddDays(31)), w => w.Estate == mine);
+
+        // At home, a third one in a row does.
+        book.Reconcile(1, nothing, Now.AddMinutes(604));
+        Assert.Empty(house.Members);
+        Assert.NotNull(mine.NotListedSince);
+    }
+
+    [Fact]
+    public void A_character_dropped_on_another_world_is_a_member_again_at_home_and_no_visit_is_lost()
+    {
+        // What builds before this one may have saved.
+        var book = new EstateBook([]);
+        var house = Assert.Single(book.Reconcile(1, [Listed(EstateKind.FreeCompanyHouse, Fc)], Now));
+        house.LastVisitAt = Now.AddDays(1);
+        house.LastVisitSource = VisitSource.Seen;
+        house.Members.Clear();
+
+        book.Reconcile(1, [Listed(EstateKind.FreeCompanyHouse, Fc)], Now.AddDays(3));
+        Assert.Equal([1UL], house.Members);
+        Assert.Equal((Now.AddDays(1), VisitSource.Seen), (house.LastVisitAt, house.LastVisitSource));
+    }
+
     private static OwnedListing None(EstateKind kind) => new(kind, null, null);
 
     private static HouseVisit VisitTo(ulong character, HouseAddress a) => new(character, "Adamantoise", a.District, a.Ward, a.Plot);
