@@ -109,17 +109,12 @@ internal static class Question
         var cover = Cover(name, asking);
 
         var scale = ImGuiHelpers.GlobalScale;
-        var screen = ImGui.GetMainViewport();
-        var room = screen.Size - new Vector2(24 * scale);
+        var (corner, screen) = Beside(asking);
+        var room = screen - new Vector2(24 * scale);
         var size = Vector2.Min(new Vector2(width, tallest) * scale, room);
         ImGui.SetNextWindowSizeConstraints(size with { Y = 0 }, size);
-        var middle = asking.Pos + (asking.Size / 2);
-        if (asking.ViewportId == screen.ID)
-        {
-            var edge = (screen.Size - room + new Vector2(size.X, Math.Min(last.Tall, size.Y))) / 2;
-            middle = Vector2.Clamp(middle, screen.Pos + edge, screen.Pos + screen.Size - edge);
-        }
-
+        var edge = (screen - room + new Vector2(size.X, Math.Min(last.Tall, size.Y))) / 2;
+        var middle = Vector2.Clamp(asking.Pos + (asking.Size / 2), corner + edge, corner + screen - edge);
         ImGui.SetNextWindowPos(middle, last.Grew ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f));
         using (ImRaii.PushColor(ImGuiCol.WindowBg, ImGui.GetColorU32(ImGuiCol.PopupBg)))
         {
@@ -152,6 +147,35 @@ internal static class Question
     }
 
     private const ImGuiWindowFlags Still = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoDocking;
+
+    // With Dalamud's multi-monitor windows, a window that leaves the game's own is a window of the system, in front of the
+    // game's. Its question is one too then, and belongs to it, so that it's always in front: in the game's window it stood
+    // behind it (DalamudQA, 2026-12-25). Returns the screen the question has to fit on.
+    private static (Vector2 Corner, Vector2 Size) Beside(ImGuiWindowPtr asking)
+    {
+        var game = ImGui.GetMainViewport();
+        var inGame = asking.ViewportId == game.ID;
+        var beside = ImGui.GetWindowViewport();
+
+        // A window that has just opened has no window of the system yet to belong to: for that moment, inside it.
+        var own = !inGame && HasSystemWindow(beside);
+        var place = new ImGuiWindowClass(parentViewportId: own ? asking.ViewportId : uint.MaxValue, viewportFlagsOverrideSet: own ? ImGuiViewportFlags.NoAutoMerge : ImGuiViewportFlags.None, dockingAllowUnclassed: true);
+        ImGui.SetNextWindowClass(ref place);
+        if (!own)
+        {
+            ImGui.SetNextWindowViewport(asking.ViewportId);
+        }
+
+        if (inGame)
+        {
+            return (game.Pos, game.Size);
+        }
+
+        var monitor = ImGuiP.GetViewportPlatformMonitor(beside);
+        return (monitor.WorkPos, monitor.WorkSize);
+    }
+
+    private static unsafe bool HasSystemWindow(ImGuiViewportPtr viewport) => viewport.Handle->PlatformHandle is not null;
 
     // Lies on the window that asks: darkens it, and takes the clicks meant for it.
     private static ImGuiWindowPtr Cover(string name, ImGuiWindowPtr asking)
