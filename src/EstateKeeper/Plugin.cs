@@ -1531,6 +1531,7 @@ public sealed class Plugin : IDisposable
                 Gardener.Stop(DateTimeOffset.UtcNow);
                 Gardener.Hands = qaGarden.Pretends ? qaGarden.Hands : null;
                 Gardener.Held = qaGarden.Pretends ? qaGarden.Hands.Held : GardenTender.InBags;
+                Store.Data.Rounds = null;
             }
 
             mainWindow.QaStanding = qaGarden is { Standing: { } where, First: { } first } ? (where == "away" ? null : first, where == "yard") : null;
@@ -1596,6 +1597,7 @@ public sealed class Plugin : IDisposable
         (Gardener.Hands, Gardener.Held) = (null, GardenTender.InBags);
         if (qaGarden.PutBack())
         {
+            Store.Data.Rounds = null;
             mainWindow.QaGardenChanged();
             Store.Save();
         }

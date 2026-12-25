@@ -31,6 +31,9 @@ public sealed class EstateData
     /// <summary>Gets or sets what the player's gardens gave, or null before the first harvest.</summary>
     public Gardening.HarvestLog? Harvests { get; set; }
 
+    /// <summary>Gets or sets the rounds through gardens that are going on or broke off, one for each home; null until there is one.</summary>
+    public List<Gardening.Round>? Rounds { get; set; }
+
     /// <summary>Gets or sets when the player is away from their gardens, or null.</summary>
     public Gardening.Holiday? Holiday { get; set; }
 

@@ -13,20 +13,23 @@ public enum TendStart
     InYard = 1,
 }
 
-/// <summary>What is done to a bed.</summary>
+/// <summary>What is done to a bed. Saved as numbers: never renumber them.</summary>
 public enum TendJob
 {
     /// <summary>It's watered.</summary>
-    Water,
+    Water = 0,
 
     /// <summary>It's harvested.</summary>
-    Harvest,
+    Harvest = 1,
 
     /// <summary>A crop is planted in it.</summary>
-    Plant,
+    Plant = 2,
 
     /// <summary>It gets fertilizer.</summary>
-    Fertilize,
+    Fertilize = 3,
+
+    /// <summary>It's only looked at, because the last round there was interrupted.</summary>
+    Look = 4,
 }
 
 /// <summary>What the player lets EstateKeeper do in the garden.</summary>
@@ -76,7 +79,8 @@ public static class TendPlan
     /// <param name="crosses">What a crossbreeding plan has planted there, or null when none uses the garden.</param>
     /// <param name="held">How many of an item are in the player's bags, for beds that get a crop of their own.</param>
     /// <param name="away">When the player is away from the garden, or null. Until they're back only crops are planted that can be left alone.</param>
-    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null, CrossTending? crosses = null, Func<uint, int>? held = null, GardenBreak? away = null)
+    /// <param name="holds">Whether nothing may be used in a bed, because a round broke off there (<see cref="RoundCheck.Holds"/>), or null.</param>
+    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null, CrossTending? crosses = null, Func<uint, int>? held = null, GardenBreak? away = null, Func<Bed, bool>? holds = null)
     {
         ArgumentNullException.ThrowIfNull(garden);
         ArgumentNullException.ThrowIfNull(choices);
@@ -105,8 +109,8 @@ public static class TendPlan
         }
 
         // A bed that's harvested on the way is free by then. A crossbreeding plan has its patches to itself.
-        steps.AddRange(crosses?.Steps.Where(s => TendRules.Allow(TendJob.Plant, garden, s.Bed, inPlan: true, choices)) ?? []);
-        foreach (var at in beds.Where(b => !InPlan(b.Planter) && Allowed(b, TendJob.Plant) && (b.Reading.State == BedState.Empty || (b.Reading.State == BedState.Ready && Allowed(b, TendJob.Harvest)))))
+        steps.AddRange(crosses?.Steps.Where(s => !Held(s.Bed) && TendRules.Allow(TendJob.Plant, garden, s.Bed, inPlan: true, choices)) ?? []);
+        foreach (var at in beds.Where(b => !InPlan(b.Planter) && !Held(b.Bed) && Allowed(b, TendJob.Plant) && (b.Reading.State == BedState.Empty || (b.Reading.State == BedState.Ready && Allowed(b, TendJob.Harvest)))))
         {
             var (crop, soil) = at.Bed.Then is { } own ? (Crops.Find(own), at.Bed.ThenSoil) : (planting?.Crop, planting?.Soil ?? 0);
             if (crop is { PotOnly: false } && away?.Keeps(crop, now) != false && Left(crop.Seed) > 0 && Left(soil) > 0)
@@ -117,10 +121,12 @@ public static class TendPlan
 
         // Flowerpots take pomace, which colours the flowers and saves no time.
         steps.AddRange(beds
-            .Where(b => b.Reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting && b.Bed.TakesFertilizer(now) && Allowed(b, TendJob.Fertilize))
+            .Where(b => b.Reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting && b.Bed.TakesFertilizer(now) && !Held(b.Bed) && Allowed(b, TendJob.Fertilize))
             .Take(Math.Max(0, fertilizer))
             .Select(b => Step(b, TendJob.Fertilize)));
         return steps;
+
+        bool Held(Bed bed) => holds?.Invoke(bed) == true;
 
         bool InPlan(Planter planter) => planter.Kind != PlanterKind.Flowerpot && crosses?.Patches.Contains(planter.Number) == true;
 
@@ -153,7 +159,7 @@ public static class TendPlan
         var words = string.Join(", ", steps.GroupBy(s => s.Job).OrderBy(g => g.Key).Select(g => $"{Verb(g.Key)} {g.Count()}"));
         return words.Length == 0 ? string.Empty : HeaderWords.Capital(words);
 
-        static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", _ => "fertilises" };
+        static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", TendJob.Look => "looks at", _ => "fertilises" };
     }
 
     // One that should be dead by now may have been watered by someone else, so it's looked at.

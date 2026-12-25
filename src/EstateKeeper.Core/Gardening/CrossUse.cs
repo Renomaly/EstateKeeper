@@ -162,7 +162,8 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     /// <param name="harvests">Whether crops that are ready are harvested before that.</param>
     /// <param name="held">How many of an item are in the player's bags.</param>
     /// <param name="away">When the player is away from the garden, or null. Crops that would die until they're back wait for them.</param>
-    public CrossTending In(Estate home, bool harvests, Func<uint, int> held, GardenBreak? away = null)
+    /// <param name="holds">Whether nothing may be used in a bed, because a round broke off there (<see cref="RoundCheck.Holds"/>), or null.</param>
+    public CrossTending In(Estate home, bool harvests, Func<uint, int> held, GardenBreak? away = null, Func<Bed, bool>? holds = null)
     {
         ArgumentNullException.ThrowIfNull(home);
         ArgumentNullException.ThrowIfNull(held);
@@ -195,7 +196,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
             }
 
             List<TendStep> beds = [];
-            foreach (var bed in planter.Beds.Where(b => begun is null || (b.Look == BedLook.Empty && b.EmptySince < begun)))
+            foreach (var bed in planter.Beds.Where(b => holds?.Invoke(b) != true && (begun is null || (b.Look == BedLook.Empty && b.EmptySince < begun))))
             {
                 // Every bed after the first has a crop beside it to cross with. Without the next seed the ones after it wait too.
                 var crop = Crops.Find(planting.CropOf(bed.Number))!;

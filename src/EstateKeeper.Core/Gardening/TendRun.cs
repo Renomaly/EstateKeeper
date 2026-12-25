@@ -66,7 +66,7 @@ public interface IGardenHands
     /// <summary>Gets why the work can't go on, or <see cref="TendEnd.None"/>. Asked while a bed is worked on.</summary>
     TendEnd Hindered { get; }
 
-    /// <summary>Starts on a bed: walks to it and looks at it.</summary>
+    /// <summary>Starts on a bed: walks to it and looks at it. Nothing is done to it before <see cref="Work"/>.</summary>
     void Begin(TendStep step);
 
     /// <summary>Goes on with the bed it began on.</summary>
@@ -89,7 +89,8 @@ public sealed class TendItem(TendStep step)
 /// <summary>
 /// Works through what there is to do in a garden, one bed at a time. The player can pause and stop it, or take over by
 /// moving; it also stops for a fight, when the bags are full and when the game doesn't answer. It writes nothing down about
-/// the beds: what the game says while it works is recorded as it is when the player does the same.
+/// the beds: what the game says while it works is recorded as it is when the player does the same. How far it got is kept
+/// in a <see cref="Round"/>.
 /// </summary>
 public sealed class TendRun
 {
@@ -98,19 +99,21 @@ public sealed class TendRun
 
     private readonly IGardenHands hands;
     private readonly List<TendItem> items;
-    private Func<IReadOnlyList<TendStep>>? then;
+    private readonly Func<IReadOnlyList<TendStep>>? then;
+    private int asks;
     private DateTimeOffset since;
 
     /// <summary>Initializes a new instance of the <see cref="TendRun"/> class.</summary>
     /// <param name="hands">What does the work.</param>
     /// <param name="steps">What there is to do, in order.</param>
-    /// <param name="then">Asked once, when all of that is done: what can be planted now, with the seeds that were just harvested.</param>
+    /// <param name="then">Asked once, when all of that is done: what can be planted now, with the seeds that were just harvested. Asked twice when beds are looked at first, because only that tells what there is to do.</param>
     public TendRun(IGardenHands hands, IReadOnlyList<TendStep> steps, Func<IReadOnlyList<TendStep>>? then = null)
     {
         ArgumentNullException.ThrowIfNull(hands);
         ArgumentNullException.ThrowIfNull(steps);
         this.hands = hands;
         this.then = then;
+        asks = then is null ? 0 : steps.Any(s => s.Job == TendJob.Look) ? 2 : 1;
         items = [.. steps.Select(s => new TendItem(s))];
     }
 
@@ -189,10 +192,10 @@ public sealed class TendRun
         {
             item.Stand = stand;
             hands.LetGo();
-            if (Current is null && then is { } more)
+            while (Current is null && asks > 0)
             {
-                then = null;
-                items.AddRange(more().Where(s => items.All(i => i.Step.Bed != s.Bed || i.Stand != TendStand.LeftAlone)).Select(s => new TendItem(s)));
+                asks--;
+                items.AddRange(then!().Where(s => items.All(i => i.Step.Bed != s.Bed || i.Stand != TendStand.LeftAlone)).Select(s => new TendItem(s)));
             }
 
             if (Current is null)

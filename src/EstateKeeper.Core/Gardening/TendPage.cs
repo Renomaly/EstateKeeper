@@ -153,11 +153,11 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
         };
     }
 
-    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", _ => "Fertilising" };
+    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", TendJob.Look => "Looking at", _ => "Fertilising" };
 
-    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", _ => "Fertilise" };
+    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", TendJob.Look => "Look at", _ => "Fertilise" };
 
-    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", _ => "fertilised" };
+    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", TendJob.Look => "looked at", _ => "fertilised" };
 
     private static string Word(TendItem item) => item.Stand switch
     {

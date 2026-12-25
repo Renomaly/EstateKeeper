@@ -67,17 +67,26 @@ internal sealed class GardenTender(Plugin plugin)
         var choices = plugin.Configuration.GardeningChoices();
         var fertilizer = Held(TendPlan.Fertilizer);
         var away = plugin.Store.Data.Holiday?.At(home, now);
-        var crosses = Crosses(home, harvests: true, now);
+
+        // After a round that broke off, its beds are looked at first. What's planted in them is decided once that's done.
+        var check = Broken(home);
+        Func<Bed, bool>? holds = check is null ? null : check.Holds;
+        var crosses = Crosses(home, harvests: true, now, holds);
         var planting = choices.Plant ? Planting.Of(garden, i => Held(i) - crosses.Takes(i)) : null;
         List<TendStep> steps = [];
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
-            var there = TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, Held, away);
+            IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, Held, away, holds)];
             steps.AddRange(TendPlan.Due(there, now, away) ? there : []);
         }
 
         return steps;
     }
+
+    /// <summary>Gets how the round at a home that's going on or broke off compares with its garden, or null when there is none.</summary>
+    /// <param name="home">The home.</param>
+    public RoundCheck? Broken(Estate home) =>
+        home.Garden is { } garden && plugin.Store.Data.Rounds?.Find(r => r.Home == home.Id) is { } round ? new(round, garden, Held, Working) : null;
 
     /// <summary>Gets how far the crossbreeding plan the player uses is, or null when they use none.</summary>
     /// <param name="now">The time now.</param>
@@ -88,7 +97,8 @@ internal sealed class GardenTender(Plugin plugin)
     /// <param name="home">The home.</param>
     /// <param name="harvests">Whether crops that are ready are harvested before that.</param>
     /// <param name="now">The time now.</param>
-    public CrossTending Crosses(Estate home, bool harvests, DateTimeOffset now) => Progress(now)?.In(home, harvests, Held, plugin.Store.Data.Holiday?.At(home, now)) ?? CrossTending.None;
+    /// <param name="holds">Whether nothing may be used in a bed.</param>
+    public CrossTending Crosses(Estate home, bool harvests, DateTimeOffset now, Func<Bed, bool>? holds = null) => Progress(now)?.In(home, harvests, Held, plugin.Store.Data.Holiday?.At(home, now), holds) ?? CrossTending.None;
 
     /// <summary>Starts on what there is to do where the player stands.</summary>
     public void Start(Estate home, bool indoors, DateTimeOffset now) => Start(home, ToDo(home, indoors, now));
@@ -102,8 +112,30 @@ internal sealed class GardenTender(Plugin plugin)
         }
 
         travelled = null;
-        Last = (home.Id, new TendRun(Hands!, steps, () => steps[0].Pot ? [] : [.. ToDo(home, false, DateTimeOffset.UtcNow).Where(s => s.Job == TendJob.Plant)]));
+        var looks = steps.Any(s => s.Job == TendJob.Look);
+        Last = (home.Id, new TendRun(Hands!, steps, Then));
+
+        // A round that broke off goes on. It's written down before anything is done.
+        var rounds = plugin.Store.Data.Rounds ??= [];
+        if (rounds.Find(r => r.Home == home.Id) is { } broken)
+        {
+            broken.GoOn();
+        }
+        else
+        {
+            rounds.Add(new() { Home = home.Id, StartedAt = DateTimeOffset.UtcNow });
+        }
+
+        plugin.Store.Save();
         Plugin.Log.Information($"[garden] starts on {steps.Count} beds: {TendPlan.Promise(steps)}");
+
+        // What the beds that were looked at need, and then what can be planted with the seeds that were just harvested.
+        IReadOnlyList<TendStep> Then()
+        {
+            var (everything, pots) = (looks, steps[0].Pot);
+            looks = false;
+            return pots && !everything ? [] : [.. ToDo(home, pots, DateTimeOffset.UtcNow).Where(s => everything || s.Job == TendJob.Plant)];
+        }
     }
 
     /// <summary>Starts once the player gets to a home they're travelling to.</summary>
@@ -195,9 +227,30 @@ internal sealed class GardenTender(Plugin plugin)
         }
 
         run.Tick(now);
+        var rounds = plugin.Store.Data.Rounds;
+        var round = rounds?.Find(r => r.Home == home);
+        var news = round?.Follow(run, Held, now) == true;
+        var garden = plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).FirstOrDefault(h => h.Id == home)?.Garden;
+        RoundCheck? Check() => garden is null ? null : new(round!, garden, Held, goesOn: true);
+        if (news && Check() is { } check)
+        {
+            Round.Settle(check);
+        }
+
         if (run.End == TendEnd.None)
         {
+            if (news)
+            {
+                plugin.Store.Save();
+            }
+
             return;
+        }
+
+        if (round?.Close(run.End, Check()) == false)
+        {
+            rounds!.Remove(round);
+            plugin.Store.Data.Rounds = rounds.Count == 0 ? null : rounds;
         }
 
         plugin.Store.Save();
