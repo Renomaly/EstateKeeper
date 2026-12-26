@@ -147,7 +147,9 @@ internal sealed partial class MainWindow
 
         // In a narrow window the figures stand closer to each other, or the signs alone say which is which.
         var names = x + 18 + pen.Width(fonts.Note, "Harvest") + 6;
-        first = first < names && names + pen.Width(fonts.NoteStrong, Now) + 6 <= second ? names : first;
+        var last = second - pen.Width(fonts.NoteStrong, Now) - 6;
+        first = first < names && names <= last ? names : first;
+        first = Math.Max(first, Math.Min(last, x + pen.Width(fonts.NoteStrong, day.Name) + 8));
         pen.Write(fonts.NoteStrong, x, y, 18.9f, Theme.Text, pen.Fit(fonts.NoteStrong, day.Name, first - x - 8));
         pen.Write(fonts.NoteStrong, first, y, 18.9f, Theme.Text, Now);
         pen.Write(fonts.Note, second, y, 18.9f, Theme.Muted, Forecast);
