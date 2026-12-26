@@ -1793,6 +1793,7 @@ public sealed class Plugin : IDisposable
                 toasts.Add(new AlertToast(AlertTone.Risk, Dalamud.Interface.FontAwesomeIcon.Save, "Your data", notice.Title, notice.Body, Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview))
                 {
                     Key = "save-error",
+                    Prop = Core.Look.Props.AlertProp.FullChest,
                     Duration = null,
                     Buttons = [new AlertButton("Open folder", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }), Primary: true, Closes: false)],
                 });

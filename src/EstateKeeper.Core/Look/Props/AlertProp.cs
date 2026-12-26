@@ -62,4 +62,16 @@ public enum AlertProp
 
     /// <summary>A book from which a district's island folds up: a home was found, or written down.</summary>
     PopUpBook,
+
+    /// <summary>Curtains that open on a new day: the login summary.</summary>
+    Curtains,
+
+    /// <summary>A cat that wakes up: quiet hours are over.</summary>
+    Cat,
+
+    /// <summary>A bell that rings: reminders came on.</summary>
+    Bell,
+
+    /// <summary>A chest that is too full to close: saving doesn't work.</summary>
+    FullChest,
 }
