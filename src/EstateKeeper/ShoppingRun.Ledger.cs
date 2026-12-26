@@ -26,6 +26,12 @@ internal sealed partial class ShoppingRun
 
         /// <summary>Gets what each of those lists wants of each item.</summary>
         public IReadOnlyList<RunShare> Shares { get; init; } = [];
+
+        /// <summary>Gets the most the run may spend as the review showed it, or null for the estimate and the tolerance.</summary>
+        public long? Limit { get; init; }
+
+        /// <summary>Gets the lists with a spending limit of their own.</summary>
+        public IReadOnlyList<RunCap> Caps { get; init; } = [];
     }
 
     /// <summary>One list of a run that shops for several.</summary>
@@ -443,6 +449,7 @@ internal sealed partial class ShoppingRun
             OriginalLimit = originalLimit,
             SpentBefore = spentBefore,
             LimitRaised = limitRaised,
+            Caps = context is { Caps.Count: > 0 } capped ? [.. capped.Caps] : null,
             KeepGil = keepGil,
             TolerancePercent = capPercent,
             Needed = haveBefore?.Needed ?? 0,
@@ -521,6 +528,9 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    // Why a purchase would take a list over its own limit.
+    private static string OverCap(RunCap cap, long price) => $"{price:N0} gil is more than the {cap.Left:N0} left for {cap.Name}";
+
     /// <summary>
     /// Writes a purchase into the ledger and saves it. Returns null when it may be sent to the game, otherwise the
     /// reason it must not be. The caller sends only on null.
@@ -562,7 +572,7 @@ internal sealed partial class ShoppingRun
         var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now, currency, currencyName, hq);
         if (entry is null)
         {
-            return $"it would take the run over its limit of {ledger.Limit:N0} gil";
+            return currency == 0 && ledger.OverCap(itemId, hq, quantity, price) is { } cap ? OverCap(cap, price) : $"it would take the run over its limit of {ledger.Limit:N0} gil";
         }
 
 #if DEV_BUILD

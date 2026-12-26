@@ -342,6 +342,25 @@ internal sealed class SimulatedShopping : IShoppingGame
         return items.GetValueOrDefault(itemId);
     }
 
+    /// <summary>
+    /// The shops, bags and gil are as a scenario says from now on. The character stays where they are, and the record of
+    /// actions goes on. Not while a run is under way.
+    /// </summary>
+    /// <param name="scenario">The scenario.</param>
+    public void Restock(ShoppingScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        Scenario = scenario;
+        boards = scenario.Worlds.ToDictionary(w => w.Key, w => w.Value.Listings.Select(l => new SimulatedListing { ItemId = l.ItemId, Quantity = l.Quantity, UnitPrice = l.UnitPrice, Hq = l.Hq }).ToList(), StringComparer.OrdinalIgnoreCase);
+        items.Clear();
+        foreach (var (item, count) in scenario.Owned)
+        {
+            items[item] = count;
+        }
+
+        GilLeft = scenario.Gil;
+    }
+
     /// <summary>Gets a copy of everything the character holds now, by item id.</summary>
     /// <returns>The held items.</returns>
     public Dictionary<uint, int> HeldItems()

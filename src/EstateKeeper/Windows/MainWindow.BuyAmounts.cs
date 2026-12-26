@@ -31,6 +31,14 @@ internal sealed partial class MainWindow
             return (x, pen.Write(font, x, look.Middle - (look.Tall / 2), look.Tall, Theme.Muted, shown));
         }
 
+        // A growing plan knows how many it takes, and writes its list again when that changes.
+        if (row.Lines is [{ Source.Project.PlanId: not null }])
+        {
+            var sure = $"{look.Sign}{Figure(row.Amount)}";
+            var at = look.FromRight ? look.X - 9 - pen.Width(font, sure) : look.X;
+            return (at, pen.Write(font, at, look.Middle - (look.Tall / 2), look.Tall, look.Ink, sure));
+        }
+
         if (row.Lines is [var only])
         {
             return DrawLineAmount($"buy.amount.{row.Name}", only, row.Amount, row.Amount + row.Later, pen, font, look);
@@ -64,6 +72,13 @@ internal sealed partial class MainWindow
     /// <param name="look">Where it stands.</param>
     private (float Start, float End) DrawLineAmount(string name, (SourceItems Source, WishlistItem Item) line, int now, int all, Lettering pen, IFontHandle font, in Widgets.AmountLook look)
     {
+        if (line.Source.Project?.PlanId is not null)
+        {
+            var sure = $"{look.Sign}{Figure(now)}";
+            var at = look.FromRight ? look.X - 9 - pen.Width(font, sure) : look.X;
+            return (at, pen.Write(font, at, look.Middle - (look.Tall / 2), look.Tall, look.Ink, sure));
+        }
+
         var typed = now;
         var changed = Widgets.AmountBox(pen, AmountId(line.Item), ref typed, MostOf(line.Item.ItemId), font, Fewer(look, now, all), out var start, out var end);
 #if TEST_COMMANDS

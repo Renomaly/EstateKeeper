@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         var across = width >= 1000 ? 3 : width >= 620 ? 2 : 1;
         var at = ImGui.GetCursorScreenPos();
         var wide = (width - ((across - 1) * Gap)) / across;
-        DrawPlanNeeds("Remaining materials", ShopListOf(use), [.. needs.Select(n => (n.Item, n.Kept, n.Takes, plugin.CrossPlans.Offer(n.Item, n.Kept).For(use.Gathers)))], CrossPage.BuysLater(use, progress, plugin.Crops.Names), wide);
+        DrawPlanNeeds("Remaining materials", [.. needs.Select(n => (n.Item, n.Kept, n.Takes, plugin.CrossPlans.Offer(n.Item, n.Kept).For(use.Gathers)))], CrossPage.BuysLater(use, progress, plugin.Crops.Names), wide);
         var low = ImGui.GetCursorScreenPos().Y;
         if (next is null || progress.PlanterOf(next.Home, next.Patch) is not { } planter)
         {
@@ -128,38 +128,18 @@ internal sealed partial class MainWindow
 
     /// <summary>The seeds and soils the plan still takes, where they come from, and how many the player has.</summary>
     /// <param name="title">What it's called.</param>
-    /// <param name="list">The shopping list that all of it can go on, or null.</param>
     /// <param name="needs">What it takes, how many are there for it, and what one costs.</param>
     /// <param name="later">What's only bought later, or nothing.</param>
-    private void DrawPlanNeeds(string title, string? list, IReadOnlyList<(uint Item, int Kept, int Takes, SeedOffer Offer)> needs, string later, float width)
+    private void DrawPlanNeeds(string title, IReadOnlyList<(uint Item, int Kept, int Takes, SeedOffer Offer)> needs, string later, float width)
     {
         const float Row = 46, Picture = 34;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var missing = needs.Sum(n => n.Takes - n.Kept);
-        var buys = needs.Where(n => n.Kept < n.Takes && !n.Offer.Gathers).ToList();
-        var end = width;
-        if (list is not null && buys.Count > 0)
-        {
-            const string All = "Add all to Shopping";
-            end -= Widgets.LinkWidth(All) / scale;
-            ImGui.SetCursorScreenPos(pen.At(end, 2));
-            var clicked = Widgets.LinkText($"{All}##plan-shop-all", "Puts the seeds and soils you don't have for the whole plan on a shopping list of their own.", quiet: true);
-#if TEST_COMMANDS
-            Qa.TestHook.Press("plan.shop-all", ref clicked);
-#endif
-            if (clicked)
-            {
-                ShopFor(list, [.. buys.Select(n => (n.Item, n.Takes))]);
-            }
-
-            end -= 12;
-        }
-
-        var after = pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, pen.Fit(fonts.Stat, title, end)) + 11;
+        var after = pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, pen.Fit(fonts.Stat, title, width)) + 11;
         var says = missing == 0 ? "You have everything" : $"{Figure(missing)} to get";
-        if (after + pen.Width(fonts.Note, says) <= end)
+        if (after + pen.Width(fonts.Note, says) <= width)
         {
             pen.Stand(fonts.Note, after, pen.Foot(fonts.Stat, 22.5f), Theme.Muted, says);
         }
@@ -178,7 +158,7 @@ internal sealed partial class MainWindow
             Widgets.Rule(pen.At(0, y), width * scale);
             Widgets.PiecePicture(plugin.Crops.Icon(item), pen.At(0, y + ((Row - Picture) / 2)), Picture * scale);
             var done = kept >= takes;
-            end = pen.Right(fonts.Body, width, y, Row, done ? Theme.Good : Theme.Text, $"{Figure(kept)} of {Figure(takes)}") - 8;
+            var end = pen.Right(fonts.Body, width, y, Row, done ? Theme.Good : Theme.Text, $"{Figure(kept)} of {Figure(takes)}") - 8;
             if (done)
             {
                 pen.Icon(FontAwesomeIcon.Check, end - 5, y + (Row / 2), 11, Theme.Good);

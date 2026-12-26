@@ -213,6 +213,21 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     /// <param name="patch">The patch's number.</param>
     public Planter? PlanterOf(Guid home, int patch) => HomeOf(home)?.Garden?.Planters.Find(p => p.Kind != PlanterKind.Flowerpot && p.Number == patch);
 
+    /// <summary>Gets how many of an item are left of those its shopping trips bought. What it had at the start is planted first.</summary>
+    /// <param name="item">The seed or soil.</param>
+    public int LeftOfTrips(uint item)
+    {
+        var bought = use.Trips.SelectMany(t => t.Bought).Where(b => b.Item == item).Sum(b => b.Count);
+        if (bought == 0)
+        {
+            return 0;
+        }
+
+        var planted = use.Plantings.Where(p => p.PlantedAt is not null).Sum(p => (!p.Crossed && Crops.Find(p.Crop)?.Seed == item ? p.Beds.Count + p.Temporary.Count - Bare(p).Count : 0)
+            + (item == Soils.Potting ? p.Temporary.Count : 0) + p.Beds.Except(Bare(p).Select(b => b.Number)).Count(b => p.SoilOf(b) == item));
+        return Math.Clamp(use.Had.GetValueOrDefault(item) + bought - planted, 0, bought);
+    }
+
     /// <summary>
     /// Gets how many seeds of a crop the plan has bought by now, of those it also crosses: what's there and in the ground, less
     /// what was there before and what its own harvests gave.
@@ -482,9 +497,9 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     private CrossSowing? Turn(Guid home, int patch, bool harvests = false, bool begins = false)
     {
         var there = Sowings.Where(s => (s.Home, s.Patch) == (home, patch)).ToList();
-        if (there.Find(s => s.Parts.Any(p => Bare(p).Count > 0)) is { } begun)
+        if (there.Find(s => s.PlantedAt is not null && !Passed(s) && Whole(s).Parts.Any(p => Bare(p).Count > 0)) is { } begun)
         {
-            return begun;
+            return Whole(begun);
         }
 
         if (there.Find(s => s.PlantedAt is null) is not { } next)
@@ -495,8 +510,39 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         // Other crops of the plan may still stand in its beds.
         var stands = there.SelectMany(s => s.Parts).Where(p => p.PlantedAt is not null && !Over(p)).ToList();
         return stands.Exists(p => p.Beds.Exists(b => next.CropOf(b) is not null) && !(harvests && Over(p, home))) ? null
-            : next.From <= now || begins || (harvests && stands.Exists(p => Over(p, home))) ? next
+            : next.From <= now || begins || (harvests && stands.Exists(p => Over(p, home))) ? Whole(next)
             : null;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether only the crops of a planting are left that stay, and what was crossed beside them has been
+    /// harvested. The beds they still lack are then planted with what comes next (<see cref="Whole"/>).
+    /// </summary>
+    /// <param name="sowing">What was planted there.</param>
+    public bool Passed(CrossSowing sowing)
+    {
+        ArgumentNullException.ThrowIfNull(sowing);
+        return sowing.PlantedAt is not null && sowing.Parts.Any(p => p.Stays && !Over(p)) && !sowing.Parts.All(p => p.Stays) && sowing.Passing.All(p => Over(p));
+    }
+
+    /// <summary>
+    /// Gets what a patch is planted with, together with the beds that crops of an earlier visit still lack: those stay for what's
+    /// crossed beside them, and nothing crosses in a bed of theirs that was left bare.
+    /// </summary>
+    /// <param name="sowing">What's planted there.</param>
+    public CrossSowing Whole(CrossSowing sowing)
+    {
+        ArgumentNullException.ThrowIfNull(sowing);
+        List<CrossPlanting> lacks =
+        [
+            .. from other in Sowings.Where(s => (s.Home, s.Patch) == (sowing.Home, sowing.Patch) && s.Step < sowing.Step && Passed(s))
+               from part in other.Parts
+               where part.Stays && sowing.Parts.Any(p => p.Beside == part.Crop)
+               let bare = Bare(part).Select(b => b.Number).Where(b => sowing.CropOf(b) is null).ToList()
+               where bare.Count > 0
+               select part.In(bare),
+        ];
+        return lacks.Count == 0 || Passed(sowing) ? sowing : new([.. sowing.Parts, .. lacks]);
     }
 
     // One of the crops that were planted then stands in a bed.

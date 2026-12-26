@@ -600,6 +600,89 @@ public partial class CrossUseTests
     }
 
     [Fact]
+    public void WhatTheTripsPaidReplacesTheEstimate()
+    {
+        // The player had nothing. What the first trip bought cost twice as much as it was worked out with.
+        var use = Begin();
+        Plant(amberdome);
+        Plant(frostlantern);
+        var before = Spent();
+        Assert.True(before > 0);
+        var krakkas = use.Plantings.Where(p => p.PlantedAt is not null && p.Crop == Krakka).Sum(p => p.Beds.Count);
+        use.Trips.Add(new() { Run = Guid.NewGuid(), At = now, Bought = [new() { Item = Seed(Krakka), Count = krakkas, Gil = krakkas * 200 }] });
+        Assert.Equal(before + (krakkas * 100), Spent());
+
+        // Two more are in the bags for its next step. They're paid for once, at what they did cost.
+        use.Trips[0].Bought[0] = new() { Item = Seed(Krakka), Count = krakkas + 2, Gil = (krakkas + 2) * 200 };
+        Assert.Equal(before + ((krakkas + 2) * 100), Spent());
+        Assert.Equal((2, 0), (At().LeftOfTrips(Seed(Krakka)), At().LeftOfTrips(Seed(Cabbage))));
+
+        long Spent() => Course().Spent(use, Offer);
+    }
+
+    [Fact]
+    public void WhatAPlanBoughtStaysWithIt()
+    {
+        // The second plan bought four gourd seeds for itself. The first one has to buy its own, though it goes first.
+        var first = Begin();
+        CrossUse second = new() { Target = Onion, Wanted = 3, StartedAt = now, Strategy = first.Strategy, Plantings = JsonSerializer.Deserialize<List<CrossPlanting>>(JsonSerializer.Serialize(first.Plantings.Where(p => p.Home == amberdome.Id && p.Step == 1)))! };
+        uses.Add(second);
+        bags[Seed(Krakka)] = 4;
+        Assert.Equal((4, 0), (Shares().Of(first, Seed(Krakka)), Shares().Of(second, Seed(Krakka))));
+        second.Trips.Add(new() { Run = Guid.NewGuid(), At = now, Bought = [new() { Item = Seed(Krakka), Count = 4, Gil = 400 }] });
+        Assert.Equal((0, 4), (Shares().Of(first, Seed(Krakka)), Shares().Of(second, Seed(Krakka))));
+        Assert.Equal((0, 4), (Shares().Has(first, Seed(Krakka)), Shares().Has(second, Seed(Krakka))));
+    }
+
+    [Fact]
+    public void ABareBedOfACropThatStaysIsPlantedWithTheNextStep()
+    {
+        // Gourds stay in the odd beds for two crosses. One has died, and what was crossed beside them is harvested.
+        var use = Begin();
+        CrossPlanting Of(int step, int crop, int beside, List<int> beds) => new() { Step = step, Home = amberdome.Id, Patch = 1, Crop = crop, Beside = beside, Gives = Onion, Soil = Soils.Best.Item, Beds = beds };
+        use.Plantings = [Of(1, Mimett, Kukuru, [1, 3, 5, 7]), Of(1, Kukuru, Mimett, [2, 4, 6, 8]), Of(2, Kukuru, Mimett, [2, 4, 6, 8])];
+        use.Plantings[0].Stays = true;
+        use.Plantings[0].PlantedAt = use.Plantings[1].PlantedAt = now;
+        var planter = amberdome.Garden!.Planters[0];
+        foreach (var number in new[] { 1, 3, 5 })
+        {
+            planter.Plant(number, Crops.Find(Mimett)!, Soils.Best.Item, now);
+        }
+
+        now = now.AddDays(5);
+        var (standing, next) = (At().Sowings[0], At().Sowings[1]);
+        planter.Beds.Where(b => b.Look == BedLook.Empty).ToList().ForEach(b => b.Clear(now));
+        use.Plantings[1].HarvestedAt = now;
+        Assert.True(At().Passed(standing));
+        Assert.False(At().Passed(next));
+        var whole = At().Whole(next);
+        Assert.Equal([(Kukuru, "2 4 6 8"), (Mimett, "7")], whole.Parts.Select(p => (p.Crop, string.Join(" ", p.Beds))));
+
+        // Its seed is on the list for that visit.
+        Assert.Contains(Today().Next(_ => 0, [])!.Items, i => (i.Item, i.Need) == (Seed(Mimett), 1));
+    }
+
+    [Theory]
+    [InlineData(900, 599, true)]
+    [InlineData(900, 600, false)]
+    [InlineData(900, 1_200, false)]
+    [InlineData(900, null, false)]
+    [InlineData(0, 0, false)]
+    public void SeedsAreWorthAnotherLookOnceTheyCostAThirdLess(long then, int? today, bool looks) => Assert.Equal(looks, CrossUse.Cheaper(then, today));
+
+    [Fact]
+    public void SaysThatSeedsOnTheWayAreCheapToday()
+    {
+        var use = Begin();
+        use.News = new() { At = now, Home = amberdome.Id, Gives = Mimett, UpTo = 7, Buys = 4, Each = 312, More = -1, LateBefore = use.Late };
+        GardenClock clock = new(now, Zone);
+        var (title, line) = CrossPage.News(use, HomeOf, Names, clock);
+        Assert.Equal("Plan adjusted to today's prices", title);
+        Assert.StartsWith("Mimett Gourd Seeds are cheap today, about 312 gil each, so 4 are bought instead of grown.", line, StringComparison.Ordinal);
+        Assert.Equal(("4 Mimett Gourd Seeds to buy", "About 312 gil each today"), CrossPage.Changes(use, HomeOf, Names, clock) is [var row, ..] ? (row.Title, row.About) : default);
+    }
+
+    [Fact]
     public void IsSavedWhole()
     {
         var use = Begin(crops: true);

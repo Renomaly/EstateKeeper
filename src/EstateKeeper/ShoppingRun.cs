@@ -886,7 +886,7 @@ internal sealed partial class ShoppingRun
 
         // A run that continues an interrupted one may spend what that run left of its limit, and no more.
         // Its price ceilings count from the prices first authorised, so they can't climb from run to run.
-        spendLimit = carry is not null ? Math.Max(0, carry.Limit) : SpendGuard.Limit(cheapest, cap);
+        spendLimit = carry is not null ? Math.Max(0, carry.Limit) : Math.Min(SpendGuard.Limit(cheapest, cap), about?.Limit ?? long.MaxValue);
 #if DEV_BUILD
         spendLimit = TestLimit?.Lower(spendLimit) ?? spendLimit;
 #endif
@@ -2329,8 +2329,25 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // The list it's for may have less left than the run. Its other pieces, and the other lists, go on.
+        var amount = decision.Amount;
+        while (amount > 0 && ledger?.OverCap(need.ItemId, false, amount, amount * need.UnitPrice) is not null)
+        {
+            amount--;
+        }
+
+        if (amount == 0)
+        {
+            var over = ledger!.OverCap(need.ItemId, false, 1, need.UnitPrice)!;
+            results.Add(MerchantResult(stop, need, boughtOfItem, OverCap(over, need.UnitPrice)));
+            Plugin.Log.Information($"{Tag} {need.Name}: {OverCap(over, need.UnitPrice)}");
+            itemIndex++;
+            boughtOfItem = 0;
+            return;
+        }
+
         // A full bag still takes pieces that fit the stacks already carried (merchants sell normal quality only).
-        if (!FitsBags(need.ItemId, decision.Amount, false))
+        if (!FitsBags(need.ItemId, amount, false))
         {
             if (!TryDropOff(true))
             {
@@ -2347,7 +2364,6 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        var amount = decision.Amount;
         if (Authorise(need.ItemId, need.Name, stop.Vendor.Vendor.Name, false, amount, amount * need.UnitPrice) is { } refusedBuy)
         {
             Stop($"stopped before {need.Name}: {refusedBuy}.");
@@ -3117,7 +3133,7 @@ internal sealed partial class ShoppingRun
             return new ReplanChoice(ReplanKind.None, string.Empty, 0, 0, null);
         }
 
-        var room = ledger?.Remaining ?? (spendLimit - SpentSoFar(spentOfItem));
+        var room = ledger?.RoomFor(need.ItemId, need.SplitHq, left) ?? (spendLimit - SpentSoFar(spentOfItem));
         var ahead = market.Skip(marketIndex + 1).Select(m => m.World).ToList();
         var (worldMustSave, transferMustSave) = runPrefs.DetourMustSave;
         return Replanner.Decide(
@@ -3354,6 +3370,13 @@ internal sealed partial class ShoppingRun
 
         var pick = decision.Index;
         var price = decision.Price;
+        if (ledger?.OverCap(need.ItemId, need.SplitHq, options[pick].Quantity, price) is { } over)
+        {
+            // No more of this item on this trip. The run goes on with the next one.
+            MarketResult(need, OverCap(over, price));
+            return;
+        }
+
         if (!FitsBags(need.ItemId, options[pick].Quantity, listings[pick].IsHqItem))
         {
             if (!TryDropOff(false))

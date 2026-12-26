@@ -62,6 +62,10 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         _ => Local(at).ToString("d MMM", CultureInfo.InvariantCulture),
     };
 
+    /// <summary>Gets the name of a day, such as "Monday".</summary>
+    /// <param name="at">The time.</param>
+    public string Weekday(DateTimeOffset at) => Local(at).ToString("dddd", CultureInfo.InvariantCulture);
+
     /// <summary>Says a day without its name, such as "30 Dec".</summary>
     public string ShortDate(DateTimeOffset at) => Local(at).ToString("d MMM", CultureInfo.InvariantCulture);
 

@@ -65,14 +65,15 @@ public static class GardenRound
     /// <summary>Gets the gardens of the round, in the order they're visited.</summary>
     /// <param name="gardens">The homes with a garden.</param>
     /// <param name="toDo">Gets what there is to do at a home.</param>
-    public static IReadOnlyList<GardenStop> Stops(IEnumerable<HomeGarden> gardens, Func<Estate, IReadOnlyList<TendStep>> toDo)
+    /// <param name="shops">Gets how many beds a home's plans would plant if the round shopped for them first, or null when it doesn't shop.</param>
+    public static IReadOnlyList<GardenStop> Stops(IEnumerable<HomeGarden> gardens, Func<Estate, IReadOnlyList<TendStep>> toDo, Func<Estate, int>? shops = null)
     {
         ArgumentNullException.ThrowIfNull(toDo);
         return
         [
             .. from garden in GardenList.Sorted(gardens)
                let steps = toDo(garden.Home)
-               let jobs = steps.Count > 0 ? Say(garden.Page, steps) : string.Empty
+               let jobs = Say(garden.Page, steps, shops?.Invoke(garden.Home) ?? 0)
                where jobs.Length > 0
                select new GardenStop(garden.Home, garden.Page, jobs, Why(garden.Page)),
         ];
@@ -96,10 +97,18 @@ public static class GardenRound
     /// <summary>Says what there is to do in a garden, such as "Water 4, harvest 1, plant 2" or "Harvest both flowerpots".</summary>
     /// <param name="page">The garden.</param>
     /// <param name="steps">What there is to do.</param>
-    public static string Say(GardenPage page, IReadOnlyList<TendStep> steps)
+    /// <param name="shops">How many more beds are planted once the round has shopped for them.</param>
+    public static string Say(GardenPage page, IReadOnlyList<TendStep> steps, int shops = 0)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(steps);
+        if (shops > 0)
+        {
+            var now = steps.Count == 0 ? string.Empty : Say(page, steps);
+            var later = $"plant {shops}{(now.Contains("lant ", StringComparison.Ordinal) ? " more" : string.Empty)} after shopping";
+            return now.Length == 0 ? HeaderWords.Capital(later) : $"{now}, {later}";
+        }
+
         int Count(TendJob job) => steps.Count(s => s.Job == job);
         var (water, harvest, plant, clear) = (Count(TendJob.Water), Count(TendJob.Harvest), Count(TendJob.Plant), Count(TendJob.Clear));
         var looks = Count(TendJob.Look);

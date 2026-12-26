@@ -1,8 +1,10 @@
 // Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
 #if QA_BUILD
 using System.Text.Json;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Storage;
 
 namespace EstateKeeper.Qa;
@@ -20,6 +22,8 @@ internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTim
 
     private Dictionary<Guid, string?>? setAside;
     private (List<CrossUse>? Plans, HarvestLog? Harvests, List<Round>? Rounds) others;
+    private readonly HashSet<Guid> lists = [];
+    private (List<DecorProject> Lists, List<WishlistItem> Items, List<DecorReservation> Kept) ofPlans;
 
     /// <summary>Gets a value indicating whether the gardens are a test's.</summary>
     public bool Pretends => setAside is not null;
@@ -146,8 +150,10 @@ internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTim
         {
             setAside = Homes.ToDictionary(h => h.Id, h => h.Garden is null ? null : JsonSerializer.Serialize(h.Garden));
             others = (data.Crossbreeding, data.Harvests, data.Rounds);
+            ofPlans = TakeLists(p => p.PlanId is not null);
         }
 
+        ForgetLists();
         (data.Crossbreeding, data.Harvests, data.Rounds) = (null, null, null);
     }
 
@@ -178,13 +184,46 @@ internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTim
 
         setAside = null;
         (data.Crossbreeding, data.Harvests, data.Rounds) = others;
-        others = default;
+        ForgetLists();
+        data.DecorProjects.AddRange(ofPlans.Lists);
+        data.Wishlist.AddRange(ofPlans.Items);
+        data.DecorReservations.AddRange(ofPlans.Kept);
+        (others, ofPlans) = (default, default);
         foreach (var home in Homes)
         {
             home.Garden = before.GetValueOrDefault(home.Id) is { } own ? JsonSerializer.Deserialize<Garden>(own) : null;
         }
 
         return true;
+    }
+
+    /// <summary>Remembers the shopping lists of a test's plans, which stay behind when a plan is stopped.</summary>
+    public void NoteLists()
+    {
+        if (setAside is not null)
+        {
+            lists.UnionWith(data.DecorProjects.Where(p => p.PlanId is not null).Select(p => p.Id));
+        }
+    }
+
+    // The lists of a test's plans go with them.
+    private void ForgetLists()
+    {
+        NoteLists();
+        TakeLists(p => lists.Contains(p.Id));
+        lists.Clear();
+    }
+
+    // Takes shopping lists out of the data, with what's on them and what they keep.
+    private (List<DecorProject> Lists, List<WishlistItem> Items, List<DecorReservation> Kept) TakeLists(Predicate<DecorProject> which)
+    {
+        var gone = data.DecorProjects.FindAll(p => p.IsShoppingList && which(p));
+        var ids = gone.Select(p => p.Id).ToHashSet();
+        var (items, kept) = (data.Wishlist.FindAll(w => w.ProjectId is { } list && ids.Contains(list)), data.DecorReservations.FindAll(r => ids.Contains(r.ProjectId)));
+        data.DecorProjects.RemoveAll(gone.Contains);
+        data.Wishlist.RemoveAll(items.Contains);
+        data.DecorReservations.RemoveAll(kept.Contains);
+        return (gone, items, kept);
     }
 }
 #endif

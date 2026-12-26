@@ -35,6 +35,7 @@ internal static class QaWorldShops
                 ["Adamantoise"] = new() { Listings = [.. sold.Where(s => !s.Offer.Merchant).SelectMany(s => Enumerable.Range(0, s.Count).Select(_ => new SimulatedListing { ItemId = s.Item, Quantity = 1, UnitPrice = (uint)s.Offer.Each }))] },
             },
             Merchants = merchant.Items.Count > 0 ? [merchant] : [],
+            Retainers = world.Retainer.Count > 0 ? [new() { Name = QaWorldHost.Retainer, Items = new(world.Retainer) }] : [],
         };
     }
 }

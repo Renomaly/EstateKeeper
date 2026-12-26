@@ -27,6 +27,12 @@ internal sealed partial class MainWindow
     private (string For, PlanStage? Stage)? growFirst;
 
     /// <summary>Gets what the player wants to grow, and how.</summary>
+    // Whether Shopping buys the next plan's supplies, or null for how the player shops otherwise.
+    private bool? growShops;
+
+    // Shopping's own switch goes first. While that's off nothing is bought, whatever was chosen here.
+    private bool GrowShops => (growShops ?? true) && plugin.Supplies.CanBuy;
+
     private GrowWish GrowsFor => new(GrowAim, plugin.Configuration.CrossGathers, growLimit);
 
     /// <summary>Gets the most the shown plan may cost: what the player typed, or a third above what it's likely to take.</summary>
@@ -210,6 +216,26 @@ internal sealed partial class MainWindow
         return y + 10;
     }
 
+    /// <summary>
+    /// Who buys a plan's supplies. Without automatic shopping its own notice comes first, and whoever doesn't agree to that
+    /// keeps buying themselves. Returns the choice when it has changed.
+    /// </summary>
+    private bool? DrawSupplyChoice(string id, bool shops)
+    {
+        var which = shops ? 1 : 0;
+        if (!Widgets.Segmented(id, ["I'll buy them", "Buy them for me"], ref which) || (which == 1) == shops)
+        {
+            return null;
+        }
+
+        if (which == 1 && !plugin.Supplies.CanBuy)
+        {
+            plugin.ShowShoppingBeta(fromSwitch: true);
+        }
+
+        return which == 1;
+    }
+
     /// <summary>What the plan may cost, and how its supplies come in. Returns how tall it is.</summary>
     /// <param name="bought">Whether buying the crops is shown, and this is about growing them instead.</param>
     private float DrawGrowTerms(Lettering pen, CrossChoice choice, CrossWay way, GrowWish wish, float width, DateTimeOffset now, bool bought = false)
@@ -254,6 +280,17 @@ internal sealed partial class MainWindow
         if (!bought)
         {
             Section("Supplies");
+            using (new Widgets.Buttons(28))
+            {
+                ImGui.SetCursorScreenPos(pen.At(Pad, y + 1));
+                if (DrawSupplyChoice("grow-supplies", GrowShops) is { } shops)
+                {
+                    growShops = shops;
+                }
+
+                y += (ImGui.GetItemRectSize().Y / scale) + 8;
+            }
+
             y = Lines(GrowPage.Supplies(GrowStage(choice, way, wish with { Limit = GrowLimitOf(way) }, now), item => plugin.CrossPlans.Offer(item, 0).For(wish.Gathers)), y, Theme.Muted) + 13;
         }
 

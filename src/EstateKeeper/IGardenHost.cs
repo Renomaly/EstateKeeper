@@ -68,6 +68,16 @@ internal interface IGardenHost
     /// <param name="crop">The crop.</param>
     string NameOf(Crop crop);
 
+    /// <summary>Gets what the game calls an item.</summary>
+    /// <param name="item">The item.</param>
+    string ItemName(uint item);
+
+    /// <summary>Gets what the game calls the crops.</summary>
+    CropNames Names { get; }
+
+    /// <summary>Gets Shopping, which buys what the plans take.</summary>
+    IGardenShops Shops { get; }
+
     /// <summary>Sets off to a home.</summary>
     /// <param name="home">The home.</param>
     /// <returns>Whether a way there is known.</returns>
@@ -75,6 +85,39 @@ internal interface IGardenHost
 
     /// <summary>Stops wherever the player is on the way.</summary>
     void StopTravel();
+}
+
+/// <summary>Shopping, as far as the growing plans have to do with it. It decides on its own where, at what price and whether a trip starts.</summary>
+internal interface IGardenShops
+{
+    /// <summary>Gets a value indicating whether the player lets Shopping buy for them. It has its own switch, with its own notice.</summary>
+    bool On { get; }
+
+    /// <summary>Gets a value indicating whether a shopping trip is going on.</summary>
+    bool Going { get; }
+
+    /// <summary>Its lists have changed, so it reads them again.</summary>
+    void Changed();
+
+    /// <summary>Opens its review of one trip for some lists. Nothing is bought before the player has ticked it and pressed Start shopping.</summary>
+    /// <param name="lists">The lists, the one that goes first in front.</param>
+    void Review(IReadOnlyList<Guid> lists);
+}
+
+/// <summary>The plugin's Shopping, for its gardening.</summary>
+internal sealed class PluginGardenShops(Plugin plugin) : IGardenShops
+{
+    /// <inheritdoc/>
+    public bool On => Features.AutomaticShopping;
+
+    /// <inheritdoc/>
+    public bool Going => plugin.ShoppingBusy;
+
+    /// <inheritdoc/>
+    public void Changed() => plugin.Planner.Invalidate();
+
+    /// <inheritdoc/>
+    public void Review(IReadOnlyList<Guid> lists) => plugin.ReviewLists(lists);
 }
 
 /// <summary>Prices on the market board, looked up a few at a time.</summary>
@@ -141,6 +184,15 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
 
     /// <inheritdoc/>
     public string NameOf(Crop crop) => plugin.Crops.Name(crop);
+
+    /// <inheritdoc/>
+    public string ItemName(uint item) => plugin.Crops.Name(item);
+
+    /// <inheritdoc/>
+    public CropNames Names => plugin.Crops.Names;
+
+    /// <inheritdoc/>
+    public IGardenShops Shops { get; } = new PluginGardenShops(plugin);
 
     /// <inheritdoc/>
     public bool GoTo(Estate home)

@@ -45,10 +45,13 @@ public sealed class CrossShares
         (this.homes, this.held) = (homes, held);
         Dictionary<uint, int> left = [];
         List<Dictionary<uint, int>> takes = [];
-        foreach (var use in uses)
+        var all = uses.Select(u => (Use: u, Progress: new CrossProgress(u, homes, now))).Select(p => (p.Use, p.Progress, p.Progress.Takes)).ToList();
+
+        // What a plan bought for itself stays with it, whichever goes first. Otherwise both would buy the same again.
+        int Bought(uint item) => all.Skip(plans.Count + 1).Sum(o => Math.Min(o.Takes.GetValueOrDefault(item), o.Progress.LeftOfTrips(item)));
+        foreach (var (use, progress, most) in all)
         {
-            CrossProgress progress = new(use, homes, now);
-            Dictionary<uint, int> needs = new(progress.Takes), kept = [], buys = [];
+            Dictionary<uint, int> needs = new(most), kept = [], buys = [];
 
             // What it buys although it also grows it: a few seeds to start with, and the last crops.
             if (!progress.Done)
@@ -71,7 +74,7 @@ public sealed class CrossShares
             foreach (var (item, need) in needs.Where(n => !kept.ContainsKey(n.Key)))
             {
                 var have = left.TryGetValue(item, out var rest) ? rest : held(item);
-                kept[item] = Math.Min(have, need);
+                kept[item] = Math.Min(Math.Max(0, have - Bought(item)), need);
                 left[item] = have - kept[item];
             }
 
@@ -105,6 +108,11 @@ public sealed class CrossShares
 
     /// <summary>Gets how many of an item are kept for a plan.</summary>
     public int Of(CrossUse use, uint item) => plans.Find(p => p.Use == use).Kept?.GetValueOrDefault(item) ?? 0;
+
+    /// <summary>Gets how many of an item the player has for a plan: all but what's kept for the other plans.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="item">The item.</param>
+    public int Has(CrossUse use, uint item) => Math.Max(0, held(item) - plans.Where(p => p.Use != use).Sum(p => p.Kept.GetValueOrDefault(item)));
 
     /// <summary>Leaves the crops that stay for more crosses in their beds, also once they're ripe, and no others.</summary>
     public void Mark() => Mark(homes, plans.SelectMany(p => p.Progress.Kept));
@@ -192,12 +200,11 @@ public sealed class CrossShares
     private IReadOnlyList<(uint Item, int Need, int Missing)> Gets(IEnumerable<CrossUse> uses)
     {
         var some = uses.ToHashSet();
-        var own = plans.SelectMany(p => p.Use.Strategy.Crosses.Keys).Select(c => Crops.Find(c)?.Seed ?? 0).ToHashSet();
         return
         [
             .. from kept in Kept
-               let parts = kept.Plans.Where((_, n) => some.Contains(plans[n].Use)).ToList()
-               let missing = own.Contains(kept.Item) ? plans.Where(p => some.Contains(p.Use)).Sum(p => p.Buys.GetValueOrDefault(kept.Item)) : parts.Sum(p => p.Takes - p.Kept)
+               let parts = kept.Plans.Select((p, n) => (p.Kept, p.Takes, Plan: plans[n])).Where(p => some.Contains(p.Plan.Use)).ToList()
+               let missing = parts.Sum(p => p.Plan.Use.Strategy.Crosses.Keys.Any(c => Crops.Find(c)?.Seed == kept.Item) ? p.Plan.Buys.GetValueOrDefault(kept.Item) : p.Takes - p.Kept)
                where missing > 0
                select (kept.Item, parts.Sum(p => p.Kept) + missing, missing),
         ];

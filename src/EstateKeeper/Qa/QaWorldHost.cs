@@ -20,8 +20,12 @@ namespace EstateKeeper.Qa;
 /// <param name="homes">EstateKeeper's homes, and those shared with the player.</param>
 /// <param name="nameOf">What the game calls a crop.</param>
 /// <param name="save">Saves the data.</param>
-internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, EstateData data, Configuration configuration, Func<IReadOnlyCollection<Estate>> homes, Func<Crop, string> nameOf, Func<bool> save) : IGardenHost
+/// <param name="shops">Shopping, which buys in the world's shops.</param>
+internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, EstateData data, Configuration configuration, Func<IReadOnlyCollection<Estate>> homes, Func<Crop, string> nameOf, Func<bool> save, IGardenShops shops) : IGardenHost
 {
+    /// <summary>What the player's retainer in a world is called.</summary>
+    public const string Retainer = "Mimiko";
+
     // As long as a teleport and the walk to the plot take.
     private static readonly TimeSpan Way = TimeSpan.FromSeconds(30);
 
@@ -81,7 +85,7 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
     public int Owned(uint item, int inBags) => inBags + world.Retainer.GetValueOrDefault(item);
 
     /// <inheritdoc/>
-    public string? KeeperOf(uint item) => world.Retainer.GetValueOrDefault(item) > 0 ? "Mimiko" : null;
+    public string? KeeperOf(uint item) => world.Retainer.GetValueOrDefault(item) > 0 ? Retainer : null;
 
     /// <inheritdoc/>
     public IGardenPrices NewPrices() => new Prices(world);
@@ -94,6 +98,15 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
 
     /// <inheritdoc/>
     public string NameOf(Crop crop) => nameOf(crop);
+
+    /// <inheritdoc/>
+    public string ItemName(uint item) => GardenBooks.Name(item);
+
+    /// <inheritdoc/>
+    public CropNames Names { get; } = new(nameOf, c => $"{nameOf(c)}s", c => $"{nameOf(c)} Seeds");
+
+    /// <inheritdoc/>
+    public IGardenShops Shops => shops;
 
     /// <inheritdoc/>
     public bool GoTo(Estate home)

@@ -8,6 +8,9 @@ namespace EstateKeeper.Core.Gardening;
 /// </summary>
 public sealed class CrossUse
 {
+    /// <summary>Gets or sets its id. Its shopping list names it.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
+
     /// <summary>Gets or sets the crop that's wanted.</summary>
     public int Target { get; set; }
 
@@ -22,6 +25,12 @@ public sealed class CrossUse
 
     /// <summary>Gets or sets a value indicating whether the player gathers its seeds and soils themselves where that's possible, and doesn't buy them.</summary>
     public bool Gathers { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether Shopping buys its supplies for the player, trip by trip. Otherwise it only keeps the list.</summary>
+    public bool Shops { get; set; }
+
+    /// <summary>Gets or sets what was bought for it on shopping trips.</summary>
+    public List<CrossTrip> Trips { get; set; } = [];
 
     /// <summary>Gets or sets when the player started to use it.</summary>
     public DateTimeOffset StartedAt { get; set; }
@@ -65,6 +74,12 @@ public sealed class CrossUse
     /// <summary>Gets or sets what it's likely to cost in all, with what was spent already, as it was last worked out.</summary>
     public long? Costs { get; set; }
 
+    /// <summary>
+    /// Gets or sets what the seeds of its own crosses cost when it was last weighed whether to buy some of them instead.
+    /// Once they're a good deal cheaper that's weighed again (<see cref="Cheaper"/>).
+    /// </summary>
+    public Dictionary<int, long> Weighed { get; set; } = [];
+
     /// <summary>Gets or sets how many of the wanted crops have been harvested, when it's the crops the player wants.</summary>
     public int Grown { get; set; }
 
@@ -83,6 +98,11 @@ public sealed class CrossUse
     /// <summary>Gets how many of the wanted crops there are towards it: those it grew, and others the player counts.</summary>
     [JsonIgnore]
     public int Ready => Grown + Counted;
+
+    /// <summary>Gets whether the seeds of one of its own crosses cost so much less than when they were last weighed that buying them may be better now.</summary>
+    /// <param name="then">What they cost then.</param>
+    /// <param name="now">What they cost now, or null when nobody sells them.</param>
+    public static bool Cheaper(long then, long? now) => now is { } gil && gil * 3 < then * 2;
 
     /// <summary>Gets what it's for.</summary>
     internal CrossAim Aim => new(Target, Wanted, Crops);
@@ -159,6 +179,15 @@ public sealed class CrossPlanting
     /// <summary>Gets the soil of one of its beds.</summary>
     /// <param name="bed">The bed's number.</param>
     public uint SoilOf(int bed) => Alone.Contains(bed) ? Soils.Potting : Soil;
+
+    /// <summary>Gets the same crop in only some of its beds.</summary>
+    /// <param name="beds">Their numbers.</param>
+    internal CrossPlanting In(IReadOnlyCollection<int> beds)
+    {
+        var part = (CrossPlanting)MemberwiseClone();
+        (part.Beds, part.Alone, part.Temporary) = ([.. Beds.Where(beds.Contains)], [.. Alone.Where(beds.Contains)], [.. Temporary.Where(beds.Contains)]);
+        return part;
+    }
 
     /// <summary>Gets a value indicating whether it's the same patch as that of another one.</summary>
     internal bool IsIn(Guid home, int patch) => Home == home && Patch == patch;

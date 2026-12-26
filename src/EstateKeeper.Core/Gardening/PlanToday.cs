@@ -177,7 +177,8 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
     /// <summary>Gets what the next stage takes, or null when nothing is needed any more.</summary>
     /// <param name="kept">How many of an item are there for the plan.</param>
     /// <param name="gets">What the plan as a whole still lacks (<see cref="CrossShares.For"/>): at its end the crops it buys.</param>
-    public PlanStage? Next(Func<uint, int> kept, IReadOnlyList<(uint Item, int Need, int Missing)> gets)
+    /// <param name="holds">Whether a round broke off at a bed that hasn't been looked at since, or null. It may have been planted.</param>
+    public PlanStage? Next(Func<uint, int> kept, IReadOnlyList<(uint Item, int Need, int Missing)> gets, Func<Bed, bool>? holds = null)
     {
         ArgumentNullException.ThrowIfNull(kept);
         ArgumentNullException.ThrowIfNull(gets);
@@ -186,23 +187,46 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
             return null;
         }
 
-        if (progress.Later is not [var first, ..] later)
+        // Beds that were left without a seed or soil go first. The next step needn't be waited for then.
+        List<(int Step, uint Seed, uint Soil)> bare =
+        [
+            .. from sowing in progress.Sowings
+               where sowing.PlantedAt is not null && !progress.Passed(sowing)
+               from planting in progress.Whole(sowing).Parts
+               from bed in progress.Bare(planting)
+               where holds?.Invoke(bed) != true
+               select (sowing.Step, Crops.Find(planting.Crop)!.Seed, planting.SoilOf(bed.Number)),
+        ];
+        var later = progress.Later;
+        if (bare.Count == 0 && later.Count == 0)
         {
             return gets.Count == 0 ? null : new(clock.Now, [.. gets.Select(g => new StageItem(g.Item, g.Need, g.Need - g.Missing))], Last: true);
         }
 
-        var stage = later.Where(s => s.Step == first.Step).ToList();
+        var step = bare.Count > 0 ? bare.Min(b => b.Step) : later[0].Step;
+        var stage = later.Where(s => s.Step == step).Select(progress.Whole).ToList();
         Dictionary<uint, int> takes = [];
+        foreach (var (_, seed, soil) in bare)
+        {
+            Add(seed, 1);
+            Add(soil, 1);
+        }
+
         foreach (var part in stage.SelectMany(s => s.Parts))
         {
-            Add(Crops.Find(part.Crop)!.Seed, part.Beds.Count + part.Temporary.Count);
-            Add(Soils.Potting, part.Alone.Count + part.Temporary.Count);
-            Add(part.Soil, part.Beds.Count - part.Alone.Count);
+            var held = holds is null ? [] : progress.PlanterOf(part.Home, part.Patch)?.Beds.Where(holds).Select(b => b.Number).ToHashSet() ?? [];
+            var temporary = part.Temporary.Count(b => !held.Contains(b));
+            Add(Crops.Find(part.Crop)!.Seed, part.Beds.Count(b => !held.Contains(b)) + temporary);
+            Add(Soils.Potting, temporary);
+            foreach (var bed in part.Beds.Where(b => !held.Contains(b)))
+            {
+                Add(part.SoilOf(bed), 1);
+            }
         }
 
         // Seeds from a harvest that's still to come aren't bought.
         var grows = progress.Growing.Where(s => !s.Grows).GroupBy(s => s.Gives).ToDictionary(g => Crops.Find(g.Key)?.Seed ?? 0, g => g.Max(s => progress.ReadyAt(s) ?? s.To));
-        var from = stage.Min(s => s.From) + progress.Behind;
+        var from = bare.Count > 0 ? clock.Now : stage.Min(s => s.From) + progress.Behind;
         return new(from > clock.Now ? from : clock.Now, [.. takes.Select(t => new StageItem(t.Key, t.Value, Math.Min(t.Value, kept(t.Key)), kept(t.Key) < t.Value && grows.TryGetValue(t.Key, out var at) ? at : null)).OrderBy(i => i.Have >= i.Need).ThenBy(i => Crops.All.All(c => c.Seed != i.Item))]);
 
         void Add(uint item, int count)
@@ -220,15 +244,15 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
     /// <param name="bags">How many of them are in the player's bags for the plan.</param>
     /// <param name="keeper">The retainer that has some, or null.</param>
     /// <param name="area">Where it's gathered, or null when nobody knows.</param>
-    public string Source(StageItem item, SeedOffer offer, int bags, string? keeper, string? area = null)
+    /// <param name="shops">Whether Shopping gets it, and not the player.</param>
+    public string Source(StageItem item, SeedOffer offer, int bags, string? keeper, string? area = null, bool shops = false)
     {
         ArgumentNullException.ThrowIfNull(item);
         var left = item.Need - item.Have;
-        return left <= 0 ? bags >= item.Need ? "In your bags" : keeper is null ? "Owned" : $"With your retainer {keeper}"
+        return left <= 0 ? bags >= item.Need ? "In your bags" : keeper is null ? "Owned" : shops ? "Fetched from a retainer" : $"With your retainer {keeper}"
             : item.Comes is { } at ? clock.Days(at) <= 0 ? "From the next harvest" : $"From the harvest on {clock.ShortDate(at)}"
             : offer.Gathers || offer is { Price: null, CanGather: true } ? $"Gather {left}{(area is null ? string.Empty : $", {area}")}"
-            : offer.Price is { } each ? $"Buy {left}, about {CrossPage.Near(left * each)} gil"
-            : $"Buy {left}, price unknown";
+            : $"{(shops ? "Buying" : "Buy")} {left}, {(offer.Price is { } each ? $"about {CrossPage.Near(left * each)} gil" : "price unknown")}";
     }
 
     // A patch that's still to be harvested or cleared comes after that.

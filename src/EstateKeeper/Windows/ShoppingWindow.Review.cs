@@ -68,6 +68,7 @@ internal sealed partial class ShoppingWindow
                 DrawRaises(view, auth, continuing, over);
             }
 
+            DrawPlanRaises(view);
             DrawWarnings(preview, refused, needed, free);
             DrawTick(stamp);
             if (plugin.Shopping.Report is { Count: > 0 } report)
@@ -104,6 +105,7 @@ internal sealed partial class ShoppingWindow
                 !Features.AutomaticShopping ? ShoppingAutomation.Off
                     : gil is null ? "Log in with your character first."
                     : refused is not null ? refused
+                    : auth.Short.Count > 0 ? "The plan's spending limit doesn't cover this trip. Tick the box that raises it, or leave items out."
                     : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Tick the box that raises it, or leave items out."
                     : nothingLeft ? "Every piece is above its price ceiling and unticked, so there's nothing left to buy."
                     : !preview.CanStart ? "There's nothing to buy yet."
@@ -111,7 +113,7 @@ internal sealed partial class ShoppingWindow
                     : "Buys from merchants and exchanges first, then travels to each world and buys from its market board. It pauses by itself in combat or a duty, and you can stop it at any time.",
                 FontAwesomeIcon.Play,
                 Main: true,
-                On: Features.AutomaticShopping && gil is not null && confirmed && preview.CanStart && refused is null && !auth.CarriedTooLittle && !nothingLeft)]);
+                On: Features.AutomaticShopping && gil is not null && confirmed && preview.CanStart && refused is null && !auth.CarriedTooLittle && auth.Short.Count == 0 && !nothingLeft)]);
     }
 
     /// <summary>Lists what the run does: its route, what it may spend, and where that leaves the player.</summary>
@@ -158,6 +160,18 @@ internal sealed partial class ShoppingWindow
                 auth.CarriedTooLittle ? Theme.Lost : auth.IsRaised ? Theme.Attention : null,
                 auth.IsRaised ? $"raised by you from {Sum(continuing.Left)}" : $"left of the last run's {Sum(continuing.LastLimit)}",
                 tolerance);
+        }
+
+        // What a growing plan's own limit leaves. The trip never spends more for it (approved mock-up, 2026-12-26).
+        var plans = plugin.Planner.PlanCaps(view);
+        foreach (var cap in plans)
+        {
+            Fact(
+                plans.Count == 1 ? "Left for this plan" : $"Left for {cap.Cap.Name}",
+                Sum(cap.Cap.Left),
+                cap.Raised ? Theme.Attention : cap.Raise is null ? null : Theme.Lost,
+                cap.Raised ? $"raised by you to {Sum(cap.Raise!.Value)} in all" : null,
+                $"The spending limit of {cap.Cap.Name}, less what has been spent for it so far. This run stops buying for it before it's over.");
         }
 
         // In words, not only when pointed at: a run with a limit of 10 gil cost 79 (DalamudQA, 2026-12-23).
@@ -269,6 +283,27 @@ internal sealed partial class ShoppingWindow
         }
     }
 
+    /// <summary>Asks before a trip takes a growing plan over its spending limit. Without the tick it can't start.</summary>
+    private void DrawPlanRaises(ShoppingPlanner.View view)
+    {
+        foreach (var cap in plugin.Planner.PlanCaps(view).Where(c => c.Raise is not null))
+        {
+            var raised = cap.Raised;
+            Say(raised ? Theme.Attention : Theme.Lost, $"These pieces cost about {Sum(cap.Part)} for {cap.Cap.Name}. That's more than its spending limit leaves.");
+            var ticked = WrappedCheckbox($"raise-plan-{cap.Use.Id}", $"Raise the plan's limit to {cap.Raise:N0} gil", ref raised);
+#if TEST_COMMANDS
+            var asked = false;
+            Qa.TestHook.Press("shopping-run.raise-plan", ref asked, raised ? "on" : null);
+            (raised, ticked) = asked ? (!raised, true) : (raised, ticked);
+#endif
+            if (ticked)
+            {
+                plugin.Planner.AcceptPlanLimit(cap, raised);
+                confirmedStamp = string.Empty;
+            }
+        }
+    }
+
     private void DrawWarnings(Preview preview, string? refused, int needed, int? free)
     {
         if (refused is not null)
@@ -354,6 +389,7 @@ internal sealed partial class ShoppingWindow
             $"retry:{view.Retrying}",
             $"selection:{view.Key}",
         };
+        terms.AddRange(plugin.Planner.PlanCaps(view).Where(c => c.Raise is not null).Select(c => $"plan:{c.Use.Id}:{c.Raise}:{c.Raised}"));
         terms.AddRange(plugin.Planner.OverCeiling(view).Select(o => $"price:{o.ItemId}:{o.Now}:{o.Ceiling}:{plugin.Planner.PriceAccepted(o.ItemId, o.Now)}"));
         if (preview.For is { } lists)
         {

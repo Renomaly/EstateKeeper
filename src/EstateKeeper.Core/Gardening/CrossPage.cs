@@ -422,7 +422,7 @@ public static class CrossPage
 
         List<string> says = [];
         var what = news.Crops ? names.Many(crop) : names.Seeds(crop);
-        says.Add(news.Got is { } got ? $"{got} of {news.UpTo} possible {what} harvested." : $"{homeOf(news.Home) ?? "A patch"} harvested.");
+        says.Add(news.Buys > 0 ? $"{names.Seeds(crop)} are cheap today, about {Gil(news.Each)} gil each, so {news.Buys} are bought instead of grown." :news.Got is { } got ? $"{got} of {news.UpTo} possible {what} harvested." : $"{homeOf(news.Home) ?? "A patch"} harvested.");
         if (news is { More: > 0, NextHome: { } next } && homeOf(next) is { } home)
         {
             says.Add($"{(news.More == 1 ? "One more patch" : $"{HeaderWords.Capital(HeaderWords.Spelled(news.More))} more patches, the next")} in {home}{(news.NextAt > clock.Now ? $" from {clock.Date(news.NextAt.Value)}" : string.Empty)}.");
@@ -435,7 +435,7 @@ public static class CrossPage
         var days = Moved(use);
         says.Add(Math.Abs(days) < Same ? "Estimated completion unchanged."
             : $"Estimated completion {Days(TimeSpan.FromDays(Math.Abs(days)))} {(days > 0 ? "later" : "sooner")}.");
-        return (news.More != 0 || Math.Abs(days) >= Same ? "Plan adjusted after harvest" : "Plan unchanged after harvest", string.Join(" ", says));
+        return (news.Buys > 0 ? "Plan adjusted to today's prices" : news.More != 0 || Math.Abs(days) >= Same ? "Plan adjusted after harvest" : "Plan unchanged after harvest", string.Join(" ", says));
     }
 
     /// <summary>Gets the same item by item, held against what the player allowed.</summary>
@@ -457,14 +457,14 @@ public static class CrossPage
 
         List<TendDeed> rows = [];
         var what = news.Crops ? names.Many(crop) : names.Seeds(crop);
-        rows.Add(new(crop, news.Got is { } got ? $"{got} of {news.UpTo} {what} harvested" : $"{what} harvested", $"Expected: about {Math.Max(0, Math.Round(news.Likely)):0}", Tone.Plain));
+        rows.Add(news.Buys > 0 ? new(crop, $"{news.Buys} {what} to buy", $"About {Gil(news.Each)} gil each today", Tone.Good) : new(crop, news.Got is { } got ? $"{got} of {news.UpTo} {what} harvested" : $"{what} harvested", $"Expected: about {Math.Max(0, Math.Round(news.Likely)):0}", Tone.Plain));
         if (news.More != 0)
         {
             var more = Math.Abs(news.More) == 1 ? "One" : HeaderWords.Capital(HeaderWords.Spelled(Math.Abs(news.More)));
             var patch = Math.Abs(news.More) == 1 ? "patch" : "patches";
             rows.Add(news.More > 0
                 ? new(null, $"{more} more {patch} to plant", news is { NextHome: { } next, NextAt: { } at } && homeOf(next) is { } home ? $"Next: {home}, {(at > clock.Now ? clock.Date(at) : "now")}" : "In free beds", Tone.Pending)
-                : new(null, $"{more} fewer {patch} to plant", "Harvests were better than expected", Tone.Good));
+                : new(null, $"{more} fewer {patch} to plant", news.Buys > 0 ? "Their seeds are bought instead" : "Harvests were better than expected", Tone.Good));
         }
 
         if (use.Limits is { } limits)

@@ -119,6 +119,14 @@ internal static class ShoppingSimulation
         return $"Shopping simulation \"{scenario.Name}\" loaded: {scenario.Description}";
     }
 
+    /// <summary>The loaded shops are the same ones, with what they sell and what the character has as they are now. Not while a run is under way.</summary>
+    /// <param name="scenario">The scenario.</param>
+    public static void Restock(ShoppingScenario scenario)
+    {
+        Game.Restock(scenario);
+        ScriptPrices(scenario);
+    }
+
     /// <summary>
     /// Makes the QA store's remembered stocks match the simulation: while a scenario is loaded they hold only the
     /// simulated bags and retainers, so the planner never counts the real character's inventory, retainers or house; when

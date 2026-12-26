@@ -39,6 +39,9 @@ internal sealed partial class MainWindow
 
     // What the player is changing about a plan's limits, and what the plan is likely to need.
     private CrossLimits limitsNow = new();
+
+    // Who buys the plan's supplies from now on, or null while the question leaves that as it is.
+    private bool? limitsShop;
     private long? limitsCost;
 
     /// <summary>How a new plan goes in one place, and how many days later the others are done.</summary>
@@ -60,6 +63,7 @@ internal sealed partial class MainWindow
                 limitsCost = use.Costs;
             }
 
+            limitsShop = null;
             (pauseKeepsBeds, forkWay) = (false, use.Fork?.Best);
             Question.Open(asked);
         }
@@ -116,6 +120,7 @@ internal sealed partial class MainWindow
 
     private void StartPlan(CrossUse use, bool first, DateTimeOffset now)
     {
+        use.Shops = GrowShops;
         plugin.CrossPlans.Start(use, first ? 0 : plugin.CrossPlans.All.Count, now);
         GardenChanged();
         OpenPlan(use);
@@ -327,11 +332,15 @@ internal sealed partial class MainWindow
     {
         List<CrossUse> before = [.. plugin.CrossPlans.All];
         var title = CrossPage.TitleOf(use, plugin.Crops.Names);
+        var data = plugin.Store.Data;
+        var list = data.DecorProjects.Find(p => p.PlanId == use.Id)?.Id;
+        var keeps = list is not null && data.Wishlist.Exists(w => w.ProjectId == list) ? " Its shopping list is yours to keep or delete." : string.Empty;
         plugin.CrossPlans.Put([.. before.Where(u => u != use)], now);
         GardenChanged();
         openPlan = null;
-        OfferUndo(use.DoneAt is null ? $"Plan stopped: {title}. Its crops stay in their beds." : $"Plan removed: {title}.", () =>
+        OfferUndo(use.DoneAt is null ? $"Plan stopped: {title}. Its crops stay in their beds.{keeps}" : $"Plan removed: {title}.", () =>
         {
+            NextSupplies.Return(data, use, list);
             plugin.CrossPlans.Put(before, plugin.GardenTime.Now);
             GardenChanged();
         });
@@ -386,6 +395,8 @@ internal sealed partial class MainWindow
                 }
             }
         });
+        var buys = limitsShop ?? plugin.Supplies.BuysFor(use);
+        LimitRow("Supplies", string.Empty, Widgets.SegmentSwitchWidth([new("I'll buy them"), new("Buy them for me")]) / scale, () => limitsShop = DrawSupplyChoice("limit-supplies", buys) ?? limitsShop);
         LimitRow("Use what another plan keeps", string.Empty, ImGui.CalcTextSize("Always asks").X / scale, () => ImGui.TextColored(Theme.Muted, "Always asks"), centred: true);
         if (Question.Answers(("Save limits", Answer.Next)) is null)
         {
@@ -393,6 +404,7 @@ internal sealed partial class MainWindow
         }
 
         use.Limits = limitsNow;
+        use.Shops = limitsShop ?? use.Shops;
         CrossLimits.Recheck(use);
         limitsNow = new();
         plugin.CrossPlans.Changed(clock.Now);
@@ -443,7 +455,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        Question.Explain($"{NameOfHome(last.Home) ?? "Harvested"}, {clock.Date(last.At)}");
+        Question.Explain(last.Buys > 0 ? $"Market board, {clock.Date(last.At)}" : $"{NameOfHome(last.Home) ?? "Harvested"}, {clock.Date(last.At)}");
         var rows = CrossPage.Changes(use, NameOfHome, plugin.Crops.Names, clock, BehindOf(use, clock));
         DrawPlanDeeds(rows);
         if (rows.All(r => r.Tone != Tone.Attention))
@@ -512,7 +524,11 @@ internal sealed partial class MainWindow
         }
 
         CrossLimits.Allow(use, slower: pressed < answers.Count - 1, behind);
-        use.News!.Seen = true;
+        if (use.News is { } news)
+        {
+            news.Seen = true;
+        }
+
         plugin.CrossPlans.Changed(clock.Now);
         GardenChanged();
     }

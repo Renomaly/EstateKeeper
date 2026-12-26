@@ -19,8 +19,9 @@ namespace EstateKeeper.Qa;
 /// <param name="time">Gardening's clock.</param>
 /// <param name="nameOf">What the game calls a crop.</param>
 /// <param name="save">Saves the data.</param>
+/// <param name="shops">Shopping, which buys in the world's shops.</param>
 /// <param name="make">Makes what works in the gardens for a host.</param>
-internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>> homes, Configuration configuration, GardenTime time, Func<Crop, string> nameOf, Func<bool> save, Func<IGardenHost, GardenWork> make)
+internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>> homes, Configuration configuration, GardenTime time, Func<Crop, string> nameOf, Func<bool> save, IGardenShops shops, Func<IGardenHost, GardenWork> make)
 {
     /// <summary>What the player has when a world begins, unless a test says otherwise.</summary>
     private const long Gil = 1_000_000;
@@ -42,6 +43,12 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     /// <summary>Gets the shops of the world, for the simulated shopping run.</summary>
     /// <returns>The scenario, or null when no world stands.</returns>
     public ShoppingScenario? Shops() => world is null ? null : QaWorldShops.Open(world, world.Shops.Keys.ToDictionary(i => i, _ => 60));
+
+    /// <summary>Gets what <see cref="Shops"/> follows from. While it stays the same the shops needn't be opened again.</summary>
+    public string ShopsBasis => world is null ? string.Empty
+        : string.Join(";", [$"{world.Gil}", Of(world.Bags), Of(world.Retainer), .. world.Shops.OrderBy(s => s.Key).Select(s => $"{s.Key}:{s.Value.Each}")]);
+
+    private static string Of(IReadOnlyDictionary<uint, int> items) => string.Join(",", items.OrderBy(i => i.Key).Select(i => $"{i.Key}:{i.Value}"));
 
     /// <summary>The shopping run bought something in the world's shops.</summary>
     /// <param name="item">The item.</param>
@@ -184,6 +191,19 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 doneBy = p.Limits?.DoneBy,
                 asks = p.Asks is { } asks && p.Limits is { } limits ? limits.Beyond(asks).Select(b => b.ToString()) : null,
                 likely = p.Costs,
+
+                // Who buys its supplies, what its trips paid by Shopping's own records, and what its limit leaves.
+                shops = p.Shops,
+                buysNow = Work.Supplies.BuysFor(p),
+                spent = Work.Supplies.Of(p).Spent,
+                left = Work.Supplies.Left(p) is < long.MaxValue and var left ? left : (long?)null,
+                trips = p.Trips.Select(t => new { at = t.At, gil = t.Gil, bought = t.Bought.Select(b => $"{b.Count} {GardenBooks.Name(b.Item)} for {b.Gil}") }),
+                list = Work.Supplies.ListOf(p) is { } list ? new
+                {
+                    name = list.Name,
+                    items = data.Wishlist.Where(w => w.ProjectId == list.Id).Select(w => new { item = GardenBooks.Name(w.ItemId), wanted = w.Quantity, buys = Work.Supplies.Of(p).Lines.FirstOrDefault(l => l.Item == w.ItemId)?.Buys }),
+                    kept = data.DecorReservations.Where(r => r.ProjectId == list.Id).Select(r => new { item = GardenBooks.Name(r.ItemId), count = r.Count }),
+                } : null,
                 crosses = p.Strategy.Crosses.Select(c => new { gives = nameOf(Crops.Find(c.Key)!), one = nameOf(Crops.Find(c.Value.One)!), other = nameOf(Crops.Find(c.Value.Other)!), soil = c.Value.Soil, layout = c.Value.Layout.ToString(), temporary = c.Value.Temporary }),
 
                 // A cross that keeps failing, or a way that has become better, and the ways on from there.
@@ -347,7 +367,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     private void Load(bool keep)
     {
         gardens = new QaWorldGardens(world!, [.. homes()], keep);
-        host = new QaWorldHost(world!, gardens, data, configuration, homes, nameOf, save);
+        host = new QaWorldHost(world!, gardens, data, configuration, homes, nameOf, save, shops);
         hands = new QaWorldHands(world!, gardens, data);
         Work = make(host);
         (Work.Gardener.Hands, Work.Gardener.Held) = (hands, world!.Held);

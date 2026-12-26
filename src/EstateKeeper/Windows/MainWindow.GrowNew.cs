@@ -138,7 +138,7 @@ internal sealed partial class MainWindow
                 Space(10);
                 DrawGrowRoute(way, aim, width);
                 Space(18);
-                DrawPlanNeeds("Seeds and soils", null, [.. way.Needs.Select(n => (n.Item, n.Have, n.Need, n.Offer))], string.Empty, Math.Min(width, 600));
+                DrawPlanNeeds("Seeds and soils", [.. way.Needs.Select(n => (n.Item, n.Have, n.Need, n.Offer))], string.Empty, Math.Min(width, 600));
                 Space(6);
             }
 
@@ -748,7 +748,7 @@ internal sealed partial class MainWindow
     private void ShopFor(string title, IReadOnlyList<(uint Item, int Need)> needs)
     {
         var data = plugin.Store.Data;
-        var list = data.DecorProjects.Find(p => p.IsShoppingList && p.Name == title) ?? NewShoppingList(title);
+        var list = data.DecorProjects.Find(p => p.IsOwnList && p.Name == title) ?? NewShoppingList(title);
         foreach (var (item, need) in needs)
         {
             // A list counts what the player has by itself, so it gets all that the plan takes.

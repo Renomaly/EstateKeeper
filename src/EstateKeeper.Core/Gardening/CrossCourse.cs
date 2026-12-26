@@ -27,6 +27,12 @@ public sealed class CrossNews
     /// <summary>Gets or sets how many it was likely to give.</summary>
     public double Likely { get; set; }
 
+    /// <summary>Gets or sets how many of its seeds are bought instead of crossed, because they got cheap. Then nothing was harvested.</summary>
+    public int Buys { get; set; }
+
+    /// <summary>Gets or sets what one of them costs.</summary>
+    public long Each { get; set; }
+
     /// <summary>Gets or sets how many more patches are planted than before, or fewer.</summary>
     public int More { get; set; }
 
@@ -114,6 +120,9 @@ public sealed record CrossPlanned(CrossUse Use)
     /// <summary>Gets until when the crops stay that are left standing for others.</summary>
     public IReadOnlyList<(CrossPlanting Planting, DateTimeOffset To)> Stays { get; init; } = [];
 
+    /// <summary>Gets what the seeds of its own crosses cost when it was last weighed whether to buy them (<see cref="CrossUse.Weighed"/>).</summary>
+    public Dictionary<int, long> Weighed { get; init; } = [];
+
     /// <summary>Gets when it's done at the earliest.</summary>
     public DateTimeOffset? Early { get; init; }
 
@@ -146,6 +155,7 @@ public sealed record CrossPlanned(CrossUse Use)
         }
 
         (Use.Strategy, Use.DoneAt, Use.Early, Use.Late, Use.Costs, Use.News, Use.Limits, Use.Asks, Use.Fork) = (Strategy, DoneAt, Early, Late, Costs, News, Limits, Asks, Fork);
+        Use.Weighed = Weighed;
     }
 }
 
@@ -210,6 +220,7 @@ public sealed class CrossCourse
         // Seeds in the ground count as seeds, so planting them alone changes nothing.
         string.Join(",", c.Strategy.Crosses.Keys.Order().Select(s => $"{s}:{held(Crops.Find(s)!.Seed) + c.Ground.GetValueOrDefault(s)}")),
         string.Join(",", c.Buys.OrderBy(b => b.Key).Select(b => $"{b.Key}:{b.Value}")) + $"+{c.Last}",
+        $"{c.Paid.Values.Sum(p => p.Gil)}",
         string.Join(",", c.Turn.Growing.Select(g => $"{g.Patch.Home?.Id:N}{g.Patch.Number}:{g.Crop}x{g.Beds.Count}")),
         string.Join(",", c.Turn.Plan.Patches.Select(f => $"{f.Home?.Id:N}{f.Number}:{f.FreeAt?.ToUnixTimeSeconds() / 3600}")),
     })));
@@ -392,8 +403,10 @@ public sealed class CrossCourse
             CrossProgress progress = new(use, homes, now);
             (Use, Aim, Now, Way, DayWorth, Gathers) = (use, use.Aim, now, use.Way, use.DayWorth, use.Gathers);
             (Early, Late, Costs, News, Asks, Fork) = (use.Early, use.Late, use.Costs, use.News, use.Asks, use.Fork);
+            Weighed = use.Weighed;
             Limits = use.Limits is { } limits ? new() { Gil = limits.Gil, Each = limits.Each, Homes = [.. limits.Homes], DoneBy = limits.DoneBy } : null;
             Whole = use.Strategy.Copy();
+            Paid = CrossTrip.Of(use);
             (Had, Planted, Later) = (new(use.Had), [.. use.Plantings.Where(p => p.PlantedAt is not null)], [.. use.Plantings.Where(p => p.PlantedAt is null)]);
             Halved = progress.Growing.Any(progress.Halved);
             Records = use.Strategy.Crosses.Keys.ToDictionary(c => c, c => CrossRecord.Of(use, c));
@@ -456,6 +469,8 @@ public sealed class CrossCourse
 
         public CrossFork? Fork { get; }
 
+        public Dictionary<int, long> Weighed { get; }
+
         public CrossLimits? Limits { get; }
 
         /// <summary>Gets the strategy as it's saved, from the start of the plan.</summary>
@@ -473,6 +488,9 @@ public sealed class CrossCourse
         public IReadOnlyDictionary<int, int> Gave { get; }
 
         public Dictionary<uint, int> Had { get; }
+
+        /// <summary>Gets how many of each item its shopping trips bought, and for how much.</summary>
+        public IReadOnlyDictionary<uint, (int Count, long Gil)> Paid { get; }
 
         /// <summary>Gets everything it has planted.</summary>
         public IReadOnlyList<CrossPlanting> Planted { get; }
@@ -504,7 +522,8 @@ public sealed class CrossCourse
 
         public CrossTurn? Turn { get; }
 
-        private IReadOnlyList<uint> BareItems { get; }
+        /// <summary>Gets the seeds and soils that those beds lack.</summary>
+        public IReadOnlyList<uint> BareItems { get; }
 
         /// <summary>Gets how many seeds of a crop were bought or found for it by now.</summary>
         /// <param name="crop">The crop.</param>
@@ -560,7 +579,9 @@ public sealed class CrossCourse
 
             // The soil and what stood beside a bed say whether it can cross. When nobody saw that, it's as it was planned.
             var alone = stands.Where(b => b.Soil != 0 ? b.Beside == 0 || b.Soil == Soils.Potting : planting.Alone.Contains(b.Number)).Concat(bare.Where(b => planting.Alone.Contains(b.Number)));
-            var to = (stands.Max(b => b.ReadyAt) ?? (planting.PlantedAt + crop.Grows)) + CrossOutlook.Waits;
+            // Crops that stay wait for nobody once they're ripe: whoever harvests those beside them can clear them too.
+            var ripe = stands.Max(b => b.ReadyAt) ?? (planting.PlantedAt + crop.Grows);
+            var to = planting.Stays && ripe <= progress.Now ? progress.Now : ripe + CrossOutlook.Waits;
             CrossGrowth growth = new(new(progress.HomeOf(planting.Home), planter.Kind, planter.Number), planting.Crop, planting.Beside, planting.Gives, BedSet.Of(stands.Concat(bare).Select(b => b.Number)), planting.PlantedAt!.Value, to > progress.Now ? to.Value : progress.Now, 0)
             {
                 Alone = planting.Grows ? default : BedSet.Of(alone.Select(b => b.Number)),

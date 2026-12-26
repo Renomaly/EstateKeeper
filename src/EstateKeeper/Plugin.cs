@@ -30,6 +30,8 @@ public sealed class Plugin : IDisposable
     private readonly Qa.QaLottery qaLottery;
     private readonly Qa.QaGarden qaGarden;
     private readonly Qa.QaWorld qaWorld;
+    private string qaShops = string.Empty;
+    private long qaShopsAt;
 #endif
 #if DEV_BUILD
     private readonly Dev.DevIpc? devIpc;
@@ -192,7 +194,7 @@ public sealed class Plugin : IDisposable
         Qa.QaStage.Fonts = QaFonts;
         qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries, Store.Data.PlotChoices!);
         qaGarden = new Qa.QaGarden(Store.Data, Store.Estates, () => GardenTime.Now);
-        qaWorld = new Qa.QaWorld(Store.Data, () => [.. Store.Estates.All, .. Store.Estates.Shared], Configuration, GardenTime, c => Crops.Name(c), Store.Save, NewGardens);
+        qaWorld = new Qa.QaWorld(Store.Data, () => [.. Store.Estates.All, .. Store.Estates.Shared], Configuration, GardenTime, c => Crops.Name(c), Store.Save, new PluginGardenShops(this), NewGardens);
         Qa.ShoppingSimulation.Game.Bought += QaBought;
         qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage, QaPretend);
 #endif
@@ -391,6 +393,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets the player's crossbreeding plans.</summary>
     internal CrossPlans CrossPlans => gardens.Plans;
+
+    /// <summary>Gets the supplies of those plans, and their shopping lists.</summary>
+    internal GardenSupplies Supplies => gardens.Supplies;
 
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
@@ -753,6 +758,21 @@ public sealed class Plugin : IDisposable
     {
         shoppingWindow.ShowPlan = true;
         shoppingWindow.OpenWhole();
+    }
+
+    /// <summary>Opens the review of one trip for some lists, whichever tab or list is open. A round and a growing plan's page ask for it.</summary>
+    /// <param name="lists">The lists, the one that goes first in front.</param>
+    internal void ReviewLists(IReadOnlyList<Guid> lists)
+    {
+        if (lists.Count == 0 || shopping is { Running: true })
+        {
+            return;
+        }
+
+        Planner.ClearRetry();
+        Planner.SetExtras(lists[0], lists.Skip(1));
+        Planner.Pin(lists[0]);
+        ShowShoppingPlan();
     }
 
     private ShoppingRun CreateShopping()
@@ -1521,6 +1541,7 @@ public sealed class Plugin : IDisposable
             pretends = qaGarden.Pretends,
             world = qaWorld.State(),
             standing = qaGarden.Standing,
+            round = Rounds.Tour is { } tour ? new { phase = tour.Phase.ToString(), stop = tour.Stop, of = tour.Homes.Count, comesBack = tour.ComesBack, fellShort = Rounds.FellShort } : null,
             button = Configuration.GardenButton.ToString(),
             tending = Gardener.Last is var (_, run) ? new { working = Gardener.Working, end = run.End.ToString(), paused = run.Paused, steps = run.Items.Select(i => $"{i.Step.Job} {i.Step.Bed.Number}: {i.Stand}") } : null,
             homes = Store.Estates.All.Concat(Store.Estates.Shared).Where(h => h.Garden is not null).Select(h => new
@@ -1653,7 +1674,7 @@ public sealed class Plugin : IDisposable
                 return "a shopping run is under way";
             }
 
-            UseShops(() => Qa.ShoppingSimulation.Use(shops), running: false);
+            OpenQaShops(shops);
             return null;
         }
 
@@ -1663,11 +1684,54 @@ public sealed class Plugin : IDisposable
             qaGarden.SetAside();
         }
 
+        if (request.Id == "restart")
+        {
+            // A trip breaks off, and is found again in what was saved.
+            shopping?.Dispose();
+            shopping = null;
+        }
+
         var no = qaWorld.Do(request.Id, request.Text);
         gardens = qaWorld.Work ?? gardens;
+        if (request.Id == "start" && qaWorld.Shops() is { } opens && shopping?.Running != true)
+        {
+            // Automatic shopping counts as on while there are simulated shops, so a plan can have its supplies bought.
+            OpenQaShops(opens);
+        }
+
+        FollowQaShops(atOnce: true);
         mainWindow.QaStanding = qaWorld.Stands ? qaWorld.Standing : null;
         mainWindow.QaGardenChanged();
         return no;
+    }
+
+    private void OpenQaShops(Qa.ShoppingScenario shops)
+    {
+        UseShops(() => Qa.ShoppingSimulation.Use(shops), running: false);
+        qaShops = qaWorld.ShopsBasis;
+    }
+
+    // The world's shops, bags and gil change with every command and every bed. Shopping sees that before it plans the next
+    // trip.
+    private void FollowQaShops(bool atOnce = false)
+    {
+        qaGarden.NoteLists();
+        var ticks = Environment.TickCount64;
+        if (!qaWorld.Stands || Qa.ShoppingSimulation.Game.Scenario?.Name != Qa.QaWorldShops.Name || shopping?.Running == true || (!atOnce && ticks - qaShopsAt < 1_000))
+        {
+            return;
+        }
+
+        qaShopsAt = ticks;
+        var basis = qaWorld.ShopsBasis;
+        if (basis != qaShops)
+        {
+            qaShops = basis;
+            Qa.ShoppingSimulation.Restock(qaWorld.Shops()!);
+            Qa.ShoppingSimulation.IsolateStocks(Store.Data.Furnishings, PlayerState.IsLoaded ? PlayerState.ContentId : 0);
+            ownedCache = null;
+            Planner.Invalidate();
+        }
     }
 
     // What the simulated run buys in a world's shops goes into that world's bags.
@@ -1749,6 +1813,8 @@ public sealed class Plugin : IDisposable
             mainWindow.QaStanding = qaWorld.Standing;
             mainWindow.QaGardenChanged();
         }
+
+        FollowQaShops();
 
         Qa.QaMode.MarkWindows(windowSystem);
         Qa.QaWindows.BeginFrame(windowSystem, Qa.QaProbe.Commands.Background);

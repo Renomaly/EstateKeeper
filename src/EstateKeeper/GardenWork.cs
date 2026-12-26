@@ -11,6 +11,7 @@ internal sealed class GardenWork
         Plans = new CrossPlans(this);
         Gardener = new GardenTender(this);
         Rounds = new GardenRounds(this);
+        Supplies = new GardenSupplies(this);
         Gardener.Ended += Rounds.Ended;
     }
 
@@ -26,11 +27,15 @@ internal sealed class GardenWork
     /// <summary>Gets the player's crossbreeding plans.</summary>
     public CrossPlans Plans { get; }
 
+    /// <summary>Gets the supplies of those plans, and their shopping lists.</summary>
+    public GardenSupplies Supplies { get; }
+
     /// <summary>Goes on with all of it. Called every frame.</summary>
     public void Tick()
     {
         var now = Host.Now;
         Plans.Follow(now);
+        Supplies.Follow(now);
         if (Gardener.Possible)
         {
             Gardener.Tick(Host.Standing, now);

@@ -261,7 +261,7 @@ internal sealed partial class MainWindow
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var width = ImGui.GetContentRegionAvail().X / scale;
         var foot = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (QuickFoot * scale);
-        var stop = tour is null ? string.Empty : $"Stop {tour.Stop} of {tour.Homes.Count}";
+        var stop = tour is null ? string.Empty : tour.Phase == TourPhase.Shops ? ShoppingStop().Trip : $"Stop {tour.Stop} of {tour.Homes.Count}";
         var about = tending is { } work ? tour is null ? work.Page.LineAt(name) : $"{stop} · {name}"
             : here is { Home: var at } ? at.Nickname is { Length: > 0 } ? HomeText.Address(at) : HomeText.About(at, HouseSize(at), NameOf)
             : tour is not null ? stop
@@ -427,6 +427,7 @@ internal sealed partial class MainWindow
     private void DrawQuickTour(AllGardens all, GardenTour tour, float width)
     {
         DrawQuickLines(TourNote(all, tour), width);
+        var tall = TourControlsTall(tour);
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         using (new Widgets.Buttons(36))
         {
@@ -434,7 +435,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetCursorScreenPos(pen.At(0, 0));
-        ImGui.Dummy(new Vector2(width, 36) * ImGuiHelpers.GlobalScale);
+        ImGui.Dummy(new Vector2(width, tall) * ImGuiHelpers.GlobalScale);
     }
 
     /// <summary>The round away from the gardens: its stops, the gardens that need nothing, and the button that starts it.</summary>
@@ -453,7 +454,7 @@ internal sealed partial class MainWindow
             {
                 if (HomeOf(all, tour.Homes[i]) is { } home)
                 {
-                    var (past, current) = (i < tour.Stop - 1, i == tour.Stop - 1);
+                    var (past, current) = (i < tour.Behind, i == tour.Behind);
                     var stop = all.Stops.FirstOrDefault(s => s.Home == home);
                     DrawQuickRow(home, past ? string.Empty : stop?.Jobs ?? string.Empty, past ? new("Tended", Tone.Good) : !current ? null
                         : plugin.Rounds.Lost ? new("Not there yet", Tone.Attention) : tour.Phase == TourPhase.Travels ? new("On the way", Tone.Pick) : null, width);

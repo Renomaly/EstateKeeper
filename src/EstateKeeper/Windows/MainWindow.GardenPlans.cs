@@ -169,17 +169,24 @@ internal sealed partial class MainWindow
             Space(16);
         });
 
-        // What the player gathers for every plan that needs it isn't bought.
-        bool Gathers(uint item) => plugin.Crops.Gathered(item) && shares.Plans.Where(p => shares.For(p.Use).Any(g => g.Item == item && g.Missing > 0)).All(p => p.Use.Gathers);
-        var all = shares.ToGet;
-        var missing = all.Where(g => !Gathers(g.Item)).ToList();
-        var count = missing.Sum(k => k.Missing);
-        List<WindowFrame.Button> buttons = count == 0 ? [] : [ShopButton("Growing plans", [.. missing.Select(k => (k.Item, k.Need))], count, small)];
-        DrawPlanFoot("plans", count == 0 ? all.Count > 0 ? "Nothing left to buy: the rest is gathered." : "You have everything these plans still take." : small ? $"{count:N0} to get" : "A bed, seed or soil belongs to one plan at a time. Free beds never take them.", buttons, foot, small);
+        // Each plan has a shopping list of its own for its next stage. One trip buys for all of them.
+        var supplies = plugin.Supplies;
+        var lacks = shares.Plans.Select(p => p.Use).Where(u => supplies.Of(u).ToBuy > 0 && supplies.ListOf(u) is not null).ToList();
+        var bought = lacks.Where(supplies.BuysFor).ToList();
+        var words = bought.Count > 0 ? "Shop now" : lacks.Count > 1 ? "Shopping lists" : "Shopping list";
+        List<WindowFrame.Button> buttons = lacks.Count == 0 ? [] :
+        [
+            new(
+                "shop",
+                words,
+                () => ShopForPlans(bought.Count > 0 ? bought : lacks, bought.Count > 0),
+                bought.Count > 0 ? "Opens Shopping's review. Nothing is bought until you start it." : "Each plan keeps a shopping list for its next stage. This opens it.",
+                FontAwesomeIcon.ShoppingCart,
+                Main: true),
+        ];
+        var count = lacks.Sum(u => supplies.Of(u).Lines.Sum(l => l.Buys));
+        DrawPlanFoot("plans", lacks.Count == 0 ? "Nothing to buy right now." : small ? $"{count:N0} to buy" : "A bed, seed or soil belongs to one plan at a time. Free beds never take them.", buttons, foot, small);
     }
-
-    private WindowFrame.Button ShopButton(string list, IReadOnlyList<(uint Item, int Need)> needs, int count, bool small, bool main = true) =>
-        new("shop", small ? $"Add {Figure(count)} to Shopping" : "Add missing materials to Shopping", () => ShopFor(list, needs), "Puts the seeds and soils you don't have on a shopping list of their own.", FontAwesomeIcon.ShoppingCart, Main: main);
 
     /// <summary>The plans in their order, with buttons to pause them and to move them.</summary>
     private void DrawPlanRows(CrossShares shares, float width, DateTimeOffset now)

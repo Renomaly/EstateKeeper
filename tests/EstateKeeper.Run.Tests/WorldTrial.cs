@@ -21,11 +21,31 @@ internal enum Buying
     /// <summary>What can be planted by their next visit takes it.</summary>
     WhatsNext,
 
-    /// <summary>All that the plans still take, as "Add missing materials to Shopping" puts it on the list.</summary>
+    /// <summary>All that the plans still take, at once.</summary>
     Everything,
+
+    /// <summary>What's on the plans' own shopping lists, on trips the plans and rounds ask for ("Buy them for me").</summary>
+    ForThem,
 
     /// <summary>Nothing.</summary>
     Nothing,
+}
+
+/// <summary>Shopping, for a plan in a pretend world. It says which trips the player was asked to review.</summary>
+internal sealed class TrialShops : IGardenShops
+{
+    public bool On { get; set; } = true;
+
+    public bool Going { get; set; }
+
+    /// <summary>Gets or sets the lists whose review is open.</summary>
+    public IReadOnlyList<Guid>? Open { get; set; }
+
+    public int Changes { get; private set; }
+
+    public void Changed() => Changes++;
+
+    public void Review(IReadOnlyList<Guid> lists) => Open = lists;
 }
 
 /// <summary>
@@ -89,6 +109,24 @@ internal sealed class WorldTrial
     /// <summary>Gets what the player has agreed to in EstateKeeper's notice, and has it do.</summary>
     public Configuration Settings { get; } = new() { AutomaticGardening = true, ShoppingUseRetainers = false };
 
+    /// <summary>Gets Shopping as the plans know it.</summary>
+    public TrialShops Shopping { get; } = new();
+
+    /// <summary>Gets what each trip's review said.</summary>
+    public List<string> Reviews { get; } = [];
+
+    /// <summary>Gets how often a trip couldn't start, because the player didn't raise the plan's limit.</summary>
+    public int Refused { get; private set; }
+
+    /// <summary>Gets or sets a value indicating whether they raise a plan's limit when a trip costs more than it leaves.</summary>
+    public bool Raises { get; set; } = true;
+
+    /// <summary>Gets or sets what happens on the way of every trip, or null.</summary>
+    public Action<ShoppingRun>? OnTheWay { get; set; }
+
+    /// <summary>Gets the last trip's report.</summary>
+    public IReadOnlyList<ShoppingResult> LastReport { get; private set; } = [];
+
     /// <summary>Gets how often the player went shopping.</summary>
     public int Trips { get; private set; }
 
@@ -117,6 +155,9 @@ internal sealed class WorldTrial
 
     /// <summary>Gets or sets the most a plan they start may cost, or null for what follows from the plan.</summary>
     public long? Limit { get; set; }
+
+    /// <summary>Gets or sets whether the player goes on without the trip whose review a round has opened, or null when they never do.</summary>
+    public Func<bool>? GoesWithout { get; set; }
 
     /// <summary>Gets or sets what's checked at the end of every visit.</summary>
     public Action? Always { get; set; }
@@ -149,6 +190,7 @@ internal sealed class WorldTrial
     public CrossUse Start(Crop target, int wanted, CrossWay way, double day, bool crops = true, int? place = null, IReadOnlyList<Estate>? homes = null)
     {
         var use = Work.Plans.New(way, day, new(new(target.Id, wanted, crops), Gathers, Limit), homes ?? Homes, Time.Now);
+        use.Shops = Buys == Buying.ForThem;
         Work.Plans.Start(use, place ?? Work.Plans.All.Count, Time.Now);
         return use;
     }
@@ -204,6 +246,13 @@ internal sealed class WorldTrial
     {
         Tick();
         Answer();
+        if (Buys == Buying.ForThem)
+        {
+            // The round itself says when to shop.
+            Tend();
+            Always?.Invoke();
+            return;
+        }
 
         // After a round that broke off, nobody knows what's missing before its beds have been looked at.
         World.Fetch();
@@ -228,7 +277,11 @@ internal sealed class WorldTrial
         Tick();
         Answer();
         World.Fetch();
-        Shop(Stage());
+        if (Buys != Buying.ForThem)
+        {
+            Shop(Stage());
+        }
+
         var did = Player.Follow(Work, leaves: leaves);
         Always?.Invoke();
         return did;
@@ -245,7 +298,13 @@ internal sealed class WorldTrial
     /// <summary>The player has every garden tended that needs it.</summary>
     public void Tend()
     {
-        List<Guid> stops = [.. Homes.Where(h => Work.Gardener.Any(h, Time.Now)).Select(h => h.Id)];
+        List<Guid> stops = [.. Homes.Where(h => Work.Gardener.Any(h, Time.Now) || Work.Supplies.BringsTo(h.Id) > 0).Select(h => h.Id)];
+        if (stops.Count == 0 && Work.Supplies.ForRound([]) is { Count: > 0 } last)
+        {
+            // Nothing to do in any garden, but a plan lacks the last things it buys: "Shop now" on its page.
+            Trip([.. last.Select(l => l.List)], OnTheWay);
+        }
+
         Work.Rounds.Start(stops, Time.Now);
         var again = 0;
         Until(() =>
@@ -254,6 +313,22 @@ internal sealed class WorldTrial
             if (Work.Rounds.Tour?.Phase == TourPhase.Holds)
             {
                 (again++ == 0 ? Work.Rounds.Again : (Action<DateTimeOffset>)Work.Rounds.GoOn)(Time.Now);
+            }
+
+            // The review of a trip is open. They tick it and start, once: what a second trip can't get isn't there.
+            if (Work.Rounds.Tour?.Phase == TourPhase.Shops && Shopping.Open is { } lists)
+            {
+                Shopping.Open = null;
+                if (GoesWithout?.Invoke() != true)
+                {
+                    Trip(lists, OnTheWay);
+                }
+
+                Work.Tick();
+                if (Work.Rounds.Tour?.Phase == TourPhase.Shops)
+                {
+                    Work.Rounds.GoOn(Time.Now);
+                }
             }
 
             return !Work.Rounds.Going;
@@ -299,7 +374,67 @@ internal sealed class WorldTrial
     /// <param name="lacks">What it buys, or null for what the player usually buys (<see cref="Buys"/>).</param>
     public void Shop(Dictionary<uint, int>? lacks = null)
     {
-        var sold = (lacks ?? Lacks()).Where(k => World.Shops.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => (Missing: k.Value, Offer: World.Shops[k.Key]));
+        Buy(lacks ?? Lacks(), new FakeHost());
+        Assert.All(LastReport, line => Assert.True(line.Problem is null, $"{line.Name}: {line.Problem}"));
+    }
+
+    /// <summary>
+    /// A trip for the plans' own shopping lists. Shopping counts what the player owns, less what other lists keep, and buys
+    /// the rest. The player has read the review and pressed Start shopping.
+    /// </summary>
+    /// <param name="lists">The lists.</param>
+    /// <param name="during">What happens on the way, looked at four times a second, or null.</param>
+    public void Trip(IReadOnlyList<Guid> lists, Action<ShoppingRun>? during = null)
+    {
+        List<RunShare> shares = [];
+        Dictionary<uint, int> used = [];
+        foreach (var list in lists)
+        {
+            foreach (var line in Data.Wishlist.Where(w => w.ProjectId == list).ToList())
+            {
+                var kept = Data.DecorReservations.Where(r => r.ItemId == line.ItemId && r.ProjectId != list).Sum(r => r.Count);
+                var there = Math.Max(0, World.Everything.GetValueOrDefault(line.ItemId) - kept - used.GetValueOrDefault(line.ItemId));
+                used[line.ItemId] = used.GetValueOrDefault(line.ItemId) + Math.Min(there, line.Quantity);
+                if (line.Quantity > there)
+                {
+                    shares.Add(new(list, line.ItemId, line.Quantity - there));
+                }
+            }
+        }
+
+        World.Fetch();
+        var lacks = shares.GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
+        var parts = RunCosts.Of(shares, lists[0], [.. lacks.Where(l => World.Shops.ContainsKey(l.Key)).Select(l => (l.Key, l.Value, Cost(l.Key, l.Value)))]).SelectMany(p => p).ToLookup(p => p.ProjectId, p => p.Gil);
+        RunAuthorisation says = new(lacks.Where(l => World.Shops.ContainsKey(l.Key)).Sum(l => Cost(l.Key, l.Value)), 10, 0) { Capped = [.. Work.Supplies.Caps(lists.Select(l => (Guid?)l)).Select(c => (c, parts[c.ListId].Sum()))] };
+        if (says.Short.Count > 0 && !Raises)
+        {
+            Refused++;
+            return;
+        }
+
+        foreach (var (cap, part) in says.Short)
+        {
+            var use = Work.Supplies.PlanOf(cap.ListId)!;
+            Work.Supplies.Raise(use, CrossLimits.Covering(use.Limits!.Gil - cap.Left + says.WithTolerance(part)));
+        }
+
+        Reviews.Add($"{Time.Now:d MMM HH:mm}: {string.Join(", ", lacks.Select(l => $"{l.Value} {GardenBooks.Name(l.Key)}"))}, at most {says.Limit}{string.Concat(says.Capped.Select(c => $", {c.Cap.Left} left for {c.Cap.Name}"))}");
+        Buy(lacks, new FakeHost { Data = Data }, new ShoppingRun.RunContext(lists[0], "Balanced", "Region", null, 0, null!)
+        {
+            Lists = lists.Count == 1 ? [] : [.. lists.Select(l => new ShoppingRun.RunList(l, Data.DecorProjects.Find(p => p.Id == l)!.Name, () => (0, 0)))],
+            Shares = lists.Count == 1 ? [] : shares,
+            Limit = says.Limit,
+            Caps = [.. Work.Supplies.Caps(lists.Select(l => (Guid?)l))],
+        }, during);
+        Work.Supplies.Follow(Time.Now, atOnce: true);
+
+        long Cost(uint item, int count) => World.Shops[item] is var offer && offer.Merchant ? offer.Each * count : MarketRun.WithTax(offer.Each) * count;
+    }
+
+    private void Buy(Dictionary<uint, int> lacks, FakeHost host, ShoppingRun.RunContext? about = null, Action<ShoppingRun>? during = null)
+    {
+        LastReport = [];
+        var sold = lacks.Where(k => World.Shops.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => (Missing: k.Value, Offer: World.Shops[k.Key]));
         if (sold.Count == 0)
         {
             return;
@@ -310,7 +445,6 @@ internal sealed class WorldTrial
         var game = new SimulatedShopping(() => Time.Now.ToUnixTimeMilliseconds(), (_, _) => { });
         game.Load(shops);
         game.Bought += (item, count, gil) => Assert.Equal(WorldReply.Done, World.Buy(QaWorldHands.Who, item, count, gil));
-        var host = new FakeHost();
         if (shops.Merchants is [var merchant])
         {
             host.Spots[1] = merchant.AllSpots;
@@ -322,6 +456,7 @@ internal sealed class WorldTrial
         List<MarketNeed> board = [.. sold.Where(s => !s.Value.Offer.Merchant).Select(s => new MarketNeed(s.Key, $"Item {s.Key}", s.Value.Missing, s.Value.Offer.Each, "Adamantoise"))];
         var vendor = new ItemSources.Vendor("Housing merchant", "Limsa Lominsa Lower Decks", game.MerchantTerritory, 0, -90, 6, string.Empty, 1, 20.77f);
         var run = new ShoppingRun(null!, game, host, new ShoppingAutomation(true));
+        Shopping.Going = true;
         run.Start(
             new ShoppingRun.RunPlan(
                 new Dictionary<uint, IReadOnlyList<WorldPrice>>(),
@@ -334,16 +469,22 @@ internal sealed class WorldTrial
                 sold.Values.Sum(s => MarketRun.WithTax(s.Offer.Each) * s.Missing)),
             cap: 10,
             goHome: false,
-            keepAtLeast: 0);
+            keepAtLeast: 0,
+            about: about);
         for (var n = 0; run.Running && !run.Paused; n++)
         {
             Assert.True(n < 40_000, $"the shopping run never ended: {run.Status}");
             Time.MoveOn(TimeSpan.FromMilliseconds(250));
             run.Tick();
+            during?.Invoke(run);
+            if (about is not null)
+            {
+                Work.Tick();
+            }
         }
 
         Assert.Equal(World.Gil, game.Gil);
-        Assert.All(run.Report!, line => Assert.True(line.Problem is null, $"{line.Name}: {line.Problem}"));
+        (Shopping.Going, LastReport) = (false, run.Report ?? []);
     }
 
     // What the plans lack, for all that's still to come or only for what can be planted by the next visit.
@@ -352,7 +493,7 @@ internal sealed class WorldTrial
         var shares = Work.Plans.Shares(Time.Now);
         if (Buys != Buying.WhatsNext)
         {
-            return Buys == Buying.Nothing ? [] : shares.ToGet.ToDictionary(k => k.Item, k => k.Missing);
+            return Buys is Buying.Nothing or Buying.ForThem ? [] : shares.ToGet.ToDictionary(k => k.Item, k => k.Missing);
         }
 
         // One stage at a time: what's planted by the next visit, and the seeds and crops a plan starts or ends with.
@@ -391,6 +532,7 @@ internal sealed class WorldTrial
             .. World.Homes.SelectMany(h => h.Patches).Select(p => $"{p.Home.Name}: {string.Join(" ", p.Beds.Select(b => $"{b.Number} {World.LookAt(b)} {b.Seed}"))}"),
             .. Player.Tasks(Work).Select(t => $"{t.Task.Title}, {t.Task.Where}: {t.Task.When.Words}{string.Concat(t.Task.Guide?.Missing(World.Held).Select(m => $", lacks {m.Count} {GardenBooks.Name(m.Item)}") ?? [])}"),
             $"to buy {string.Join(", ", Stage().Select(s => $"{s.Value} {GardenBooks.Name(s.Key)}"))}; lacks {string.Join(", ", shares.ToGet.Select(g => $"{g.Missing} {GardenBooks.Name(g.Item)}"))}",
+            $"list {string.Join(", ", Work.Supplies.Of(use).Lines.Select(l => $"{l.Buys} of {l.Quantity} {GardenBooks.Name(l.Item)}"))}; shops {Work.Supplies.BuysFor(use)}, lacks in {Work.Supplies.Of(use).Lacking.Count} gardens, ripe in {Work.Supplies.Of(use).Ripe.Count}",
             $"bags {string.Join(", ", World.Bags.Select(b => $"{b.Value} {GardenBooks.Name(b.Key)}"))}",
         ]);
     }
@@ -408,7 +550,7 @@ internal sealed class WorldTrial
     private (QaWorldGardens, GardenWork, QaWorldHost, QaWorldHands) Load(EstateData data, bool keep)
     {
         var gardens = new QaWorldGardens(World, data.Estates, keep);
-        var host = new QaWorldHost(World, gardens, data, Settings, () => data.Estates, c => GardenRules.Of(c.Seed)?.Name ?? $"Crop {c.Id}", () => true);
+        var host = new QaWorldHost(World, gardens, data, Settings, () => data.Estates, c => GardenRules.Of(c.Seed)?.Name ?? $"Crop {c.Id}", () => true, Shopping);
         var work = new GardenWork(host);
         var tends = hands(World, gardens, data);
         (work.Gardener.Hands, work.Gardener.Held) = (tends, World.Held);

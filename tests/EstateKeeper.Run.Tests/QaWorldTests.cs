@@ -1,8 +1,10 @@
 #if QA_BUILD
 using System.Text.Json;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Storage;
 using EstateKeeper.Qa;
 
@@ -25,7 +27,7 @@ public sealed class QaWorldTests
         homes[1].Garden!.Planter(PlanterKind.Round, 1).Beds[0].Plant(Crops.Find(49)!, 0, computer.AddHours(-1));
         time = new GardenTime { Computer = () => computer };
         aside = new QaGarden(data, new EstateBook(homes), () => time.Now);
-        world = new QaWorld(data, () => homes, settings, time, c => GardenNames.GetValueOrDefault(c.Id, $"Crop {c.Id}"), () => true, host => new GardenWork(host));
+        world = new QaWorld(data, () => homes, settings, time, c => GardenNames.GetValueOrDefault(c.Id, $"Crop {c.Id}"), () => true, new TrialShops(), host => new GardenWork(host));
     }
 
     private static Dictionary<int, string> GardenNames => new() { [49] = "Krakka Root", [50] = "Thavnairian Onion", [46] = "Mimett Gourd" };
@@ -167,6 +169,51 @@ public sealed class QaWorldTests
         Assert.Equal("3 Thavnairian Onion", plan.GetProperty("wants").GetString());
         Assert.All(plan.GetProperty("plantings").EnumerateArray(), p => Assert.NotEqual(JsonValueKind.Null, p.GetProperty("harvested").ValueKind));
         Assert.Contains(state.GetProperty("books").EnumerateArray(), l => l.GetString()!.Contains("Harvested", StringComparison.Ordinal));
+    }
+
+    // What DalamudQA needs for a shopping trip: the plan's list, what it may still spend, and shops that follow the world.
+    [Fact]
+    public void A_plan_that_shops_shows_its_list_and_the_shops_follow_the_world()
+    {
+        DecorProject own = new() { Name = "My plan's list", Kind = ListKind.Shopping, PlanId = Guid.NewGuid() };
+        data.DecorProjects.Add(own);
+        data.Wishlist.Add(new WishlistItem { ItemId = 7, Quantity = 2, ProjectId = own.Id });
+        Begin("deluxe 500000");
+        Assert.Empty(data.DecorProjects);
+
+        CrossAim aim = new(50, 3, true);
+        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways();
+        var use = world.Work.Plans.New(choice.Best!, choice.Day, new(aim), homes, time.Now);
+        use.Shops = true;
+        world.Work.Plans.Start(use, 0, time.Now);
+        world.Work.Tick();
+        aside.NoteLists();
+
+        var plan = Assert.Single(State.GetProperty("plans").EnumerateArray());
+        var items = plan.GetProperty("list").GetProperty("items").EnumerateArray().ToList();
+        Assert.NotEmpty(items);
+        Assert.All(items, i => Assert.InRange(i.GetProperty("buys").GetInt32(), 1, i.GetProperty("wanted").GetInt32()));
+        Assert.Equal((true, 0, use.Limits!.Gil), (plan.GetProperty("shops").GetBoolean(), plan.GetProperty("spent").GetInt64(), plan.GetProperty("left").GetInt64()));
+
+        // The shops only open again when something in the world has changed.
+        var (basis, bought) = (world.ShopsBasis, data.Wishlist[0].ItemId);
+        world.Work.Tick();
+        Assert.Equal(basis, world.ShopsBasis);
+        Assert.Null(world.Do("give", $"{bought} 40"));
+        Assert.NotEqual(basis, world.ShopsBasis);
+        Assert.Equal(40, world.Shops()!.Owned[bought]);
+        Assert.Null(world.Do("move", "1h"));
+        world.Work.Tick();
+        Assert.DoesNotContain(data.Wishlist, w => w.ItemId == bought && world.Work.Supplies.Of(data.Crossbreeding![0]).Lines.First(l => l.Item == bought).Buys > 0);
+
+        // The list of a stopped plan stays with the player, but not when the plan was a test's.
+        world.Work.Plans.Put([], time.Now);
+        Assert.Null(world.Do("move", "1h"));
+        world.Work.Tick();
+        Assert.Null(Assert.Single(data.DecorProjects).PlanId);
+        Assert.True(world.End());
+        Assert.True(aside.PutBack());
+        Assert.Equal((own, 7u), (Assert.Single(data.DecorProjects), Assert.Single(data.Wishlist).ItemId));
     }
 
     // The same plan by hand: it only takes "hand", which does what the pages ask for.

@@ -130,13 +130,20 @@ internal sealed class GardenTender(GardenWork work)
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
             IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, plans.Free, Holds)];
-            if (TendPlan.Due(there, now))
+            if (TendPlan.Due(there, now) || (!Working && WaitsForLooks(inside)))
             {
                 steps.AddRange([.. Working ? [] : Firsts(garden, inside).Where(l => there.All(s => (s.Bed, s.Job) != (l.Bed, l.Job))), .. there]);
             }
         }
 
         return steps;
+
+        // Whether there's something to do as soon as its beds have been looked at, such as planting in empty ones.
+        bool WaitsForLooks(bool inside)
+        {
+            bool Broke(Bed bed) => check?.Holds(bed) == true;
+            return Firsts(garden, inside).Any() && TendPlan.Due(TendPlan.For(garden, inside, choices, fertilizer, now, planting, plans.In(home, harvests: true, Broke), plans.Free, Broke), now);
+        }
     }
 
     // The beds to look at first since it was turned on.

@@ -52,6 +52,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             Limits = own.Limits,
             Asks = own.Asks,
             Fork = own.Fork,
+            Weighed = own.Weighed,
         };
         var strategy = own.Strategy;
         if (own.Last == 0 && OutlookOf(strategy).Done(asking.Stand))
@@ -62,6 +63,21 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         var first = own.Late is null;
         if (harvested is null && own.Asks is null && !first && own.Fork is not { Stops: true } && DatesOf(strategy, 0) is { } quick)
         {
+            // Seeds it would cross itself may be cheap today. Then they're bought, and that cross is left out ("Buy them and
+            // drop the stage", specification approved by Renomaly, 2026-12-26). What waits for the rest of a harvest is
+            // weighed after it.
+            if (Priced && !own.Halved && !own.Whole.Custom)
+            {
+                var prices = Weighed(strategy);
+                var cheap = prices.Any(p => own.Weighed.TryGetValue(p.Key, out var then) && CrossUse.Cheaper(then, p.Value));
+                if (cheap && Bought(before, strategy) is { } bought)
+                {
+                    return bought with { Weighed = prices };
+                }
+
+                before = before with { Weighed = cheap || prices.Keys.Any(c => !own.Weighed.ContainsKey(c)) ? prices : own.Weighed };
+            }
+
             // Nothing came out that was still in doubt, so its dates stay as they are. Whatever changed, it may not go beyond
             // what the player allowed. While a patch is only half harvested, nobody knows yet whether it has to: the plan
             // stays as it is until the rest is in.
@@ -100,6 +116,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             Late = dates.Late,
             Costs = change.Gil,
             Limits = LimitsFor(change),
+            Weighed = Priced ? Weighed(strategy) : own.Weighed,
         };
 
         // The player has just started it, or changed something about it.
@@ -156,6 +173,51 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
 
         const int Tries = 120;
         return at.Strategy != strategy && search.Tried(strategy, Tries) is { } was && search.Tried(at.Strategy, Tries) is { } then && Weighed(then) < Weighed(was) * Better ? at.Strategy : strategy;
+    }
+
+    // What the seeds cost that it crosses itself on the way to what's wanted.
+    private Dictionary<int, long> Weighed(CrossStrategy strategy) =>
+        strategy.Crosses.Keys.Where(c => c != own.Aim.Target || own.Aim.Crops).Select(c => (Crop: c, asking.Offers(Crops.Find(c)!.Seed).Costs)).Where(c => c.Costs is not null).ToDictionary(c => c.Crop, c => c.Costs!.Value);
+
+    // The plan with seeds bought that it was going to cross, when that's better at today's prices and within what the player allowed.
+    private CrossPlanned? Bought(CrossPlanned before, CrossStrategy strategy)
+    {
+        var other = Settled(strategy);
+        var more = other.Crosses.Keys.Select(c => (Crop: c, Count: other.Starts.GetValueOrDefault(c) - strategy.Starts.GetValueOrDefault(c))).MaxBy(c => c.Count);
+        if (more.Count <= 0 || DatesOf(other, CrossOutlook.Tries) is not { } dates)
+        {
+            return null;
+        }
+
+        var plantings = PlantingsOf(other, dates.Growths);
+        var change = ChangeOf(other, dates, plantings);
+        var limits = LimitsFor(change);
+        if (limits.Beyond(change).Count > 0)
+        {
+            return null;
+        }
+
+        Growths = dates.Growths;
+        return before with
+        {
+            Strategy = WholeOf(other),
+            Plantings = plantings,
+            Stays = StaysOf(dates.Growths),
+            Early = dates.Early,
+            Late = dates.Late,
+            Costs = change.Gil,
+            Limits = limits,
+            News = new()
+            {
+                At = Now,
+                Gives = more.Crop,
+                Buys = more.Count,
+                Each = Price(Crops.Find(more.Crop)!.Seed),
+                More = CrossSowing.Of(plantings).Count - CrossSowing.Of(own.Later).Count,
+                Gil = change.Gil,
+                LateBefore = own.Late,
+            },
+        };
     }
 
     // The strategy as it's saved: with the seeds that were bought already.
@@ -246,7 +308,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     private double GilOf(CrossStrategy strategy, CrossTakes takes)
     {
         var last = own.Aim.Crops ? Math.Max(0, strategy.BuysLast - (own.Whole.BuysLast - own.Last)) : strategy.BuysLast;
-        return spending.With([.. takes.Seeds.Where(s => !strategy.Crosses.ContainsKey(s.Key)).Select(s => (Crops.Find(s.Key)!.Seed, s.Value)), .. takes.Soils.Select(s => (s.Key, s.Value))])
+        return spending.With([.. takes.Seeds.Where(s => !strategy.Crosses.ContainsKey(s.Key)).Select(s => (Crops.Find(s.Key)!.Seed, s.Value)), .. takes.Soils.Select(s => (s.Key, s.Value)), .. own.BareItems.Select(i => (i, 1))])
             + strategy.Starts.Concat(takes.Lost).Sum(s => s.Value * Price(Crops.Find(s.Key)!.Seed)) + (last * Price(Wanted));
     }
 

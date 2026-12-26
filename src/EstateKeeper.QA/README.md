@@ -36,7 +36,7 @@ DalamudQA sends the command `{"op":"world","id":"…","text":"…"}` in backgrou
 | `luck` | `average`, `none`, `poor 1`, `rolled 1`, `without 7750 1` | How crosses turn out. The same number always gives the same luck, so two plans can be compared. |
 | `give`, `fetch` | `7731 4`, `7731 4 retainer` | Puts items into the bags or with the retainer, or fetches what the retainer has. |
 | `price` | `8183 95000`, `8183 none` | What one costs on the market board from now on, or that nobody sells it. |
-| `shop` | | Loads the world's shops into the simulated shopping run, with the bags and gil as they are now. Send it before each run. |
+| `shop` | | Loads the world's shops into the simulated shopping run again, after a scenario or `off` was loaded instead. `start` does it too, and from then on the shops, bags and gil follow the world by themselves. Automatic shopping counts as on while they're loaded. |
 | `player`, `neighbour` | `water 1.1.3`, `harvest 1.1.3`, `remove 1.1.3`, `plant 1.1.3 8182` | Someone does something EstateKeeper doesn't see, at a home, patch and bed. |
 | `hand` | nothing, or `1` | The player does all of today's tasks their supplies are there for, bed by bed as the plans' pages and planting guides say, and EstateKeeper sees it. With a number only at that home. For playing a plan with automatic gardening off. |
 | `hinder` | `moved`, `fight`, `left`, `silent`, `unseen` or nothing | Breaks the work off, stops the game answering, or loses the connection right after the next step was done. |
@@ -46,6 +46,8 @@ DalamudQA sends the command `{"op":"world","id":"…","text":"…"}` in backgrou
 | `end` | | The world goes away, and the store's own gardens, plans and harvests come back. That also happens when background mode ends. |
 
 The snapshot's `garden.world` holds the clock, the bags, every bed as it is beside what EstateKeeper thinks it is, the plans, the last lines of the world's books, and `wrong`: what those books find wrong. It has to stay empty. `tests/EstateKeeper.Run.Tests/GardenMistakeTests.cs` makes mistakes on purpose and checks that each is named there.
+
+A growing plan with "Buy them for me" writes its own shopping list, and trips for it run through Shopping's real review and the simulated shopping run. Each plan in the snapshot has `list` (what its next stage needs, and how many of it have to be bought), `trips`, `spent` and `left`, and `garden.round` says where a round is: `Shops` while it waits for a trip. To test one: start a world, create a plan with "Buy them for me", start the round, tick the review and start shopping. The round goes on by itself afterwards. `price` between the review and the start makes a price rise, `restart` during a trip breaks it off, and two plans at once share their soil. The same five cases run offline as `plan-*.shopping.json` and `plans-share-soil.shopping.json` in `tests/EstateKeeper.Run.Tests/Scenarios`.
 
 ## Two kinds of testing
 

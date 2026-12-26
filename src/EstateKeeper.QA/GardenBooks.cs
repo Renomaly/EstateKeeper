@@ -137,7 +137,14 @@ public sealed class GardenBooks
 
         foreach (var item in lines.Where(l => l.Deed == WorldDeed.Bought).SelectMany(l => l.Gave.Keys).Distinct())
         {
-            var spare = Math.Min(Count(item, WorldDeed.Bought).In, world.Everything.GetValueOrDefault(item));
+            // What came first was used first, so what's left is what came last. Seeds that harvests gave aren't a waste.
+            var (left, spare) = (world.Everything.GetValueOrDefault(item), 0);
+            foreach (var line in lines.Where(l => l.Gave.ContainsKey(item)).Reverse())
+            {
+                var here = Math.Min(left, line.Gave[item]);
+                (left, spare) = (left - here, spare + (line.Deed == WorldDeed.Bought ? here : 0));
+            }
+
             if (spare > terms.SpareAtMost)
             {
                 wrong.Add($"{spare} {Name(item)} were bought and never used");

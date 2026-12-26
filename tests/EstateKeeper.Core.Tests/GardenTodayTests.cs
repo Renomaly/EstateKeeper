@@ -222,6 +222,64 @@ public class GardenTodayTests
     }
 
     [Fact]
+    public void ARoundShopsBeforeTheFirstGarden()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        GardenTour tour = new([first, second]);
+        Assert.Null(tour.Shopped(_ => true));
+        tour.ShopFirst();
+        Assert.Equal((TourPhase.Shops, null, first, 0, false), (tour.Phase, tour.Now, tour.Next, tour.Behind, tour.ComesBack));
+
+        // The gardens still ahead are visited whatever the trip brought: there's water to give as well.
+        Assert.Equal(first, tour.Shopped(_ => false));
+        Assert.Equal((TourPhase.Travels, first, second), (tour.Phase, tour.Now, tour.Next));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARoundShopsAfterTheLastHarvestAndComesBackOnlyToPlant(bool brought)
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        GardenTour tour = new([first, second]);
+        tour.Done(Now, shops: true);
+        Assert.Equal(second, tour.GoOn());
+
+        // After the last garden it looks at once whether there's something to buy for the beds that are free now.
+        tour.Began();
+        tour.Done(Now, shops: true);
+        Assert.Equal((TourPhase.GoesOn, Now, null), (tour.Phase, tour.GoesOnAt, tour.Next));
+        tour.ShopThen([first, second]);
+        Assert.Equal((TourPhase.Shops, null, first, 2, true), (tour.Phase, tour.Now, tour.Next, tour.Behind, tour.ComesBack));
+
+        // It goes back only where there's something to plant, and doesn't shop a second time.
+        Assert.Equal(brought ? second : null, tour.Shopped(h => brought && h == second));
+        if (brought)
+        {
+            Assert.Equal((TourPhase.Travels, null), (tour.Phase, tour.Next));
+            tour.Began();
+            tour.Done(Now, shops: true);
+        }
+
+        Assert.Equal((TourPhase.Over, null), (tour.Phase, tour.Now));
+    }
+
+    [Fact]
+    public void ARoundSaysWhatItPlantsAfterShopping()
+    {
+        var garden = Home("Amberdome");
+        Grow(Beds(garden), ThavnairianOnion, 40, 23);
+        var stops = GardenRound.Stops([Read(garden)], ByHand, _ => 6);
+        Assert.Equal("Water 6, plant 6 after shopping", stops.Single().Jobs);
+
+        // One where nothing else is to do is visited only for that, and says it when something else is planted there already.
+        Assert.Equal("Plant 6 after shopping", GardenRound.Say(Read(garden).Page, [], 6));
+        var planter = garden.Home.Garden!.Planters[0];
+        TendStep plants = new(planter, planter.Beds[0], TendJob.Plant, Crops.Find(KrakkaRoot)) { Soil = Soils.Potting };
+        Assert.Equal("Plant 1, plant 6 more after shopping", GardenRound.Say(Read(garden).Page, [plants], 6));
+    }
+
+    [Fact]
     public void ARoundThatBeginsInTheHouseGoesOnInTheYard()
     {
         var home = Home("Amberdome");

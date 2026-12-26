@@ -220,8 +220,11 @@ internal sealed partial class MainWindow
         var on = plugin.Gardener.On;
         var room = width - (2 * Pad);
         var done = all.Done;
+        List<Guid> homes = [.. stops.Select(s => s.Home.Id)];
         var note = stops.Count == 0 ? NothingToDo(all)
             : !on ? pen.Fit(fonts.Note, ["Each task is ticked off when you've done it.", "Ticked off when you've done them."], room)
+            : plugin.Supplies.ForRound(homes).Count > 0 ? "Shopping's review opens first. You can stop at any time."
+            : plugin.Supplies.AfterHarvest(homes) ? "Shopping's review opens after the harvest. You can stop at any time."
             : stops.Count == 1 ? "Travels there and tends it. You can stop at any time." : "Travels to each garden and tends it. You can stop at any time.";
         var lines = pen.Wrap(fonts.Note, note, room);
         var shown = Math.Min(stops.Count, stops.Count == StopsShown + 1 ? stops.Count : StopsShown);
@@ -366,6 +369,8 @@ internal sealed partial class MainWindow
 
         return null;
     }
+
+    private string ReviewWords => plugin.Rounds.FellShort ? "Buy the rest" : "Open the review";
 
     private const string Skip = "Skip";
     private const string Include = "Include";
@@ -516,28 +521,48 @@ internal sealed partial class MainWindow
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var now = plugin.GardenTime.Now;
         List<HomeGarden> homes = tour is null ? [alone!] : [.. tour.Homes.Select(id => all.Homes.FirstOrDefault(h => h.Home.Id == id)).OfType<HomeGarden>()];
-        var at = tour is null ? 0 : tour.Stop - 1;
-        var from = Math.Clamp(at - 1, 0, Math.Max(0, homes.Count - StopsShown));
-        var shown = homes.Skip(from).Take(StopsShown).ToList();
+        var shops = tour is { Phase: TourPhase.Shops };
+        var at = tour is null ? 0 : shops ? tour.Behind : tour.Stop - 1;
+
+        // Shopping is a stop of its own, before the garden it goes to next.
+        List<HomeGarden?> stops = [.. homes];
+        if (shops)
+        {
+            stops.Insert(at, null);
+        }
+
+        var from = Math.Clamp(at - 1, 0, Math.Max(0, stops.Count - StopsShown));
+        var shown = stops.Skip(from).Take(StopsShown).ToList();
         var here = homes[Math.Min(at, homes.Count - 1)];
-        var work = TendingAt(here.Home, here.Page, now);
+        var work = shops ? null : TendingAt(here.Home, here.Page, now);
         var lost = tour is { Phase: TourPhase.Travels } && plugin.Rounds.Lost;
         var room = width - (2 * Pad);
         var note = work is not null ? "Move your character to take over." : tour is not null ? TourNote(all, tour) : string.Empty;
         var lines = pen.Wrap(fonts.Note, note, room);
         const float Bar = 7;
-        var tall = Pad + 26.4f + 12 + (shown.Count * Row) + (work is null ? 0 : Bar + 10) + 36 + 9 + (lines.Count * 18.9f) + Pad - 2;
+        var controls = tour is null ? 36 : TourControlsTall(tour);
+        var tall = Pad + 26.4f + 12 + (shown.Count * Row) + (work is null ? 0 : Bar + 10) + controls + 9 + (lines.Count * 18.9f) + Pad - 2;
         CardGround(pen, width, tall);
 
-        var end = homes.Count == 1 ? width - Pad : pen.Right(fonts.Note, width - Pad, Pad + 5, 18.9f, Theme.Muted, $"stop {at + 1} of {homes.Count}");
+        var end = homes.Count == 1 || shops ? width - Pad : pen.Right(fonts.Note, width - Pad, Pad + 5, 18.9f, Theme.Muted, $"stop {at + 1} of {homes.Count}");
         pen.Write(fonts.Heading, Pad, Pad, 26.4f, Theme.Pale, pen.Fit(fonts.Heading, tour is null ? "At work" : GardenRound.Title(here.Page.Clock), end - Pad - 10));
         var y = Pad + 26.4f + 12;
         for (var i = 0; i < shown.Count; i++)
         {
-            var (number, home) = (from + i, shown[i].Home);
-            var (past, current) = (number < at, number == at);
-            DrawStopNumber(pen, Pad + Circle, y + 12, number + 1, first: current, joins: i < shown.Count - 1 ? Row : 0, past ? FontAwesomeIcon.Check : tour is null ? FontAwesomeIcon.Seedling : null, past ? Theme.Good : null);
             var x = Pad + (2 * Circle) + 13;
+            if (shown[i] is not { Home: var home })
+            {
+                var (trip, stands, tone) = ShoppingStop();
+                DrawStopNumber(pen, Pad + Circle, y + 12, 0, first: true, joins: i < shown.Count - 1 ? Row : 0, FontAwesomeIcon.ShoppingCart);
+                pen.Write(fonts.Strong, x, y, 21, Theme.Text, pen.Fit(fonts.Strong, trip, width - Pad - x));
+                pen.Write(fonts.NoteStrong, x, y + 21, 18.9f, tone, pen.Fit(fonts.Note, stands, width - Pad - x));
+                y += Row;
+                continue;
+            }
+
+            var number = from + i - (shops && from + i > at ? 1 : 0);
+            var (past, current) = (number < at, number == at && !shops);
+            DrawStopNumber(pen, Pad + Circle, y + 12, number + 1, first: current, joins: i < shown.Count - 1 ? Row : 0, past ? FontAwesomeIcon.Check : tour is null ? FontAwesomeIcon.Seedling : null, past ? Theme.Good : null);
             var says = past ? "Tended"
                 : !current ? all.Stops.FirstOrDefault(s => s.Home == home)?.Jobs ?? string.Empty
                 : lost ? "Not there yet"
@@ -568,7 +593,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        y += 36 + 9;
+        y += controls + 9;
         foreach (var line in lines)
         {
             pen.Write(fonts.Note, (width - pen.Width(fonts.Note, line)) / 2, y, 18.9f, Theme.Muted, line);
@@ -584,14 +609,57 @@ internal sealed partial class MainWindow
         tour.Phase == TourPhase.Travels && plugin.Rounds.Lost && HomeOf(all, tour.Now!.Value) is { } to ? $"The way there broke off. Go to {HomeText.Name(to)} yourself, and it goes on once you're there."
         : tour.Phase == TourPhase.Inside ? "The flowerpots are inside. Go into the house, and it goes on there."
         : tour.Phase == TourPhase.Outside ? "The rest is in the yard. Go outside, and it goes on there."
+        : tour.Phase == TourPhase.Shops ? plugin.Shopping.Running ? "It goes on by itself after the trip."
+            : plugin.Rounds.FellShort ? "It can plant what's there, and get the rest next time."
+            : "Nothing is bought until you start it. Then it goes on by itself."
         : "It goes on once you're there.";
+
+    // The trip a round is waiting for: what it's for, how it stands, and in which colour.
+    private (string Trip, string Stands, Vector4 Ink) ShoppingStop()
+    {
+        var wanted = plugin.Rounds.Tour is { } tour ? plugin.Supplies.ForRound(tour.Homes) : [];
+        var trip = wanted switch
+        {
+            [_] => "Shopping for your plan",
+            { Count: > 1 } => $"Shopping for {HeaderWords.Spelled(wanted.Count)} plans",
+            _ => "Shopping",
+        };
+        return plugin.Shopping.Running ? (trip, "Under way", Theme.Accent)
+            : plugin.Rounds.FellShort ? (trip, "Supplies still missing", Theme.Attention)
+            : (trip, "Waits for your OK", Theme.Attention);
+    }
+
+    // While it waits for a trip, the way to Shopping's review stands over the others.
+    private float TourControlsTall(GardenTour tour) => tour.Phase == TourPhase.Shops && !plugin.Shopping.Running ? 36 + 9 + 36 : 36;
 
     // End the round, and Pause while it's at work.
     private void DrawTourControls(Lettering pen, float x, float y, float width, TendRun? run)
     {
         const float Gap = 9;
         var scale = ImGuiHelpers.GlobalScale;
-        var wide = run is null ? width : (width - Gap) / 2;
+        var waits = run is null && plugin.Rounds.Tour is { Phase: TourPhase.Shops } && !plugin.Shopping.Running;
+        var wide = run is null && !waits ? width : (width - Gap) / 2;
+        if (waits)
+        {
+            ImGui.SetCursorScreenPos(pen.At(x, y));
+            var reviews = Widgets.PrimaryButton($"{ReviewWords}##round-review", new Vector2(width * scale, 0), FontAwesomeIcon.ShoppingCart);
+            y += 36 + 9;
+            ImGui.SetCursorScreenPos(pen.At(x + wide + Gap, y));
+            var without = Widgets.Button("Go on without##round-without", new Vector2(wide * scale, 0));
+#if TEST_COMMANDS
+            Qa.TestHook.Press("gardens.review", ref reviews);
+            Qa.TestHook.Press("gardens.without", ref without);
+#endif
+            if (reviews)
+            {
+                plugin.Rounds.Review();
+            }
+            else if (without)
+            {
+                plugin.Rounds.GoOn(plugin.GardenTime.Now);
+            }
+        }
+
         ImGui.SetCursorScreenPos(pen.At(x, y));
         var ends = Widgets.Button("End the round##round-end", new Vector2(wide * scale, 0));
 #if TEST_COMMANDS
@@ -796,6 +864,40 @@ internal sealed partial class MainWindow
         }
         else if (plugin.Rounds.Tour is { Phase: not TourPhase.Over } tour)
         {
+            if (tour.Phase == TourPhase.Shops && !plugin.Shopping.Running)
+            {
+                end -= Widgets.IconTextButtonWidth(FontAwesomeIcon.ShoppingCart, ReviewWords) / scale;
+                ImGui.SetCursorScreenPos(pen.At(end, Top));
+                var reviews = Widgets.PrimaryButton($"{ReviewWords}##foot", icon: FontAwesomeIcon.ShoppingCart);
+#if TEST_COMMANDS
+                Qa.TestHook.Press("gardens.review", ref reviews);
+#endif
+                if (reviews)
+                {
+                    plugin.Rounds.Review();
+                }
+
+                end -= 9;
+
+                // Where there's no room for it, it's in the garden button's window.
+                var without = Widgets.ButtonWidth("Go on without") / scale;
+                if (end - without - (Widgets.ButtonWidth("End the round") / scale) - Side > 175)
+                {
+                    end -= without;
+                    ImGui.SetCursorScreenPos(pen.At(end, Top));
+                    var goes = Widgets.Button("Go on without##foot");
+#if TEST_COMMANDS
+                    Qa.TestHook.Press("gardens.without", ref goes);
+#endif
+                    if (goes)
+                    {
+                        plugin.Rounds.GoOn(now);
+                    }
+
+                    end -= 9;
+                }
+            }
+
             end -= Widgets.ButtonWidth("End the round") / scale;
             ImGui.SetCursorScreenPos(pen.At(end, Top));
             var ends = Widgets.Button("End the round##foot");
@@ -807,7 +909,14 @@ internal sealed partial class MainWindow
                 plugin.Rounds.End(now);
             }
 
-            (first, second) = (HomeOf(all, tour.Now!.Value) is { } to ? HomeText.Name(to) : "Your round", $"stop {tour.Stop} of {tour.Homes.Count}");
+            if (tour.Now is not { } next)
+            {
+                (first, second, ink) = ShoppingStop();
+            }
+            else
+            {
+                (first, second) = (HomeOf(all, next) is { } to ? HomeText.Name(to) : "Your round", $"stop {tour.Stop} of {tour.Homes.Count}");
+            }
         }
         else
         {

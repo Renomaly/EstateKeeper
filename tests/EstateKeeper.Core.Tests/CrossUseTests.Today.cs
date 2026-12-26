@@ -120,6 +120,33 @@ public partial class CrossUseTests
     }
 
     [Fact]
+    public void BedsThatWereLeftBareComeBeforeTheNextStage()
+    {
+        // The seeds ran out in the middle of a patch, so one bed of it is still to be planted, today.
+        Begin();
+        Plant(amberdome);
+        Plant(frostlantern);
+        var bare = amberdome.Garden!.Planters[0].Beds[2];
+        bare.Clear(Start.AddDays(-1));
+        now = now.AddHours(1);
+        var stage = Today().Next(_ => 0, [])!;
+        Assert.Equal(now, stage.From);
+        Assert.Equal([(Soils.Best.Item, 1)], stage.Items.Where(i => Soils.Crossing(i.Item) is not null).Select(i => (i.Item, i.Need)));
+
+        // A round broke off right there, and nobody has looked since. It may have been planted, so nothing is bought for it.
+        Assert.True(Today().Next(_ => 0, [], b => b == bare)!.From > now.AddDays(1));
+    }
+
+    [Fact]
+    public void ABedNobodyHasLookedAtSinceIsntBoughtFor()
+    {
+        Begin();
+        var held = amberdome.Garden!.Planters[0].Beds[1];
+        int Best(Func<Bed, bool>? holds) => Today().Next(_ => 0, [], holds)!.Items.Single(i => i.Item == Soils.Best.Item).Need;
+        Assert.Equal(1, Best(null) - Best(b => b == held));
+    }
+
+    [Fact]
     public void SaysWhatComesUpWhenNothingIsToDo()
     {
         Begin();

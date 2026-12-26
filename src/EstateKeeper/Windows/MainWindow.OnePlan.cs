@@ -364,6 +364,10 @@ internal sealed partial class MainWindow
     // How much later than expected a plan goes on by now.
     private TimeSpan BehindOf(CrossUse use, GardenClock clock) => new CrossProgress(use, plugin.CrossPlans.Homes, clock.Now).Behind;
 
+    // Whether a round can start from the plan's page.
+    private bool RoundStarts(PlanView view, AllGardens all) =>
+        plugin.Gardener.On && view.Any && all.Stops.Count > 0 && !plugin.Rounds.Going && !plugin.Gardener.Working && !view.Use.Paused;
+
     private void DrawOnePlanFoot(PlanView view, float tall, bool small, DateTimeOffset now)
     {
         var use = view.Use;
@@ -376,9 +380,8 @@ internal sealed partial class MainWindow
 
         var all = GardensNow();
         var on = plugin.Gardener.On;
-        var going = plugin.Rounds.Going || plugin.Gardener.Working;
         List<WindowFrame.Button> buttons = [];
-        if (on && view.Any && all.Stops.Count > 0 && !going && !use.Paused)
+        if (RoundStarts(view, all))
         {
             buttons.Add(new("round", small ? "Start" : $"Start {(view.Says.Tonight ? "tonight" : "today")}'s round", () => StartRound(), "Waters, harvests and plants in all gardens that need it.", FontAwesomeIcon.Seedling, Main: true));
         }
@@ -453,6 +456,4 @@ internal sealed partial class MainWindow
 
         return null;
     }
-
-    private string ShopListOf(CrossUse use) => $"{(Crops.Find(use.Target) is { } crop ? plugin.Crops.Name(crop) : "Growing")} plan";
 }

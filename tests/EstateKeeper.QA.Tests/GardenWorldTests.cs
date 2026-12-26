@@ -245,6 +245,34 @@ public class GardenWorldTests
         Assert.Equal((40L, 60L, 1), (world.Gil, world.Books.Spent, world.Held(Krakka)));
     }
 
+    [Fact]
+    public void Only_what_was_bought_and_is_left_over_counts_as_a_waste()
+    {
+        // Two seeds bought and one planted: one too many. Seeds that come out of a harvest afterwards are no waste.
+        var world = new GardenWorld(() => now, [new WorldHome("Home", WorldPatchKind.Round, WorldPatchKind.Round)], 1_000) { Luck = Sure() };
+        world.Shops[Kukuru] = new WorldOffer(60);
+        foreach (var item in new[] { SunLemon, Fig, GardenRules.PottingSoil, GardenRules.BestSoil })
+        {
+            world.Give(item, 4);
+        }
+
+        Assert.Equal(WorldReply.Done, world.Buy(You, Kukuru, 2, 120));
+        world.Plant(You, Bed(world, 1, patch: 2), Kukuru, GardenRules.PottingSoil);
+        Assert.Contains($"1 {GardenBooks.Name(Kukuru)} were bought and never used", world.Books.Judge(world, You, new WorldTerms(Kukuru, 0)));
+
+        world.Plant(You, Bed(world, 1), SunLemon, GardenRules.PottingSoil);
+        world.Plant(You, Bed(world, 2), Fig, GardenRules.BestSoil);
+        now = now.AddHours(48);
+        Assert.All(new[] { Bed(world, 1), Bed(world, 2), Bed(world, 1, patch: 2) }, bed => Assert.Equal(WorldReply.Done, world.Water(You, bed)));
+        now = now.AddHours(48);
+        Assert.All(new[] { Bed(world, 1), Bed(world, 2), Bed(world, 1, patch: 2) }, bed => Assert.Equal(WorldReply.Done, world.Water(You, bed)));
+        now = now.AddHours(26);
+        Assert.Equal(Kukuru, world.Harvest(You, Bed(world, 2)).Seed);
+        world.Plant(You, Bed(world, 2, patch: 2), Kukuru, GardenRules.PottingSoil);
+        Assert.Equal(1, world.Held(Kukuru));
+        Assert.DoesNotContain(world.Books.Judge(world, You, new WorldTerms(Kukuru, 0)), w => w.Contains("never used", StringComparison.Ordinal));
+    }
+
     // A crossing soil in which every seed crosses, and always to the first it can give.
     private static GardenLuck Sure()
     {

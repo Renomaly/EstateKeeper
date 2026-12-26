@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Look;
@@ -75,7 +76,7 @@ internal sealed partial class MainWindow
         var inBags = all.Plans;
         int Bags(uint item) => inBags.Of(use, item) + Math.Max(0, inBags.Free(item));
         var tasks = plans.Today(use, says, shares, all.Homes.Select(h => h.Home), Bags, now);
-        var stage = says.Next(item => shares.Of(use, item), shares.For(use));
+        var stage = plugin.Supplies.StageOf(use, shares, now);
         return planViews[use] = new(
             ticks,
             use,
@@ -84,7 +85,7 @@ internal sealed partial class MainWindow
             says.Coming(all.Week),
             !gardener.On || !plugin.Configuration.GardeningChoices().Plant,
             stage,
-            [.. (stage?.Items ?? []).Select(i => says.Source(i, plans.Offer(i.Item, i.Have).For(use.Gathers), Bags(i.Item), plans.KeeperOf(i.Item), plugin.Crops.GatheredAt(i.Item)))],
+            [.. (stage?.Items ?? []).Select(i => says.Source(i, plans.Offer(i.Item, i.Have).For(use.Gathers), Bags(i.Item), plans.KeeperOf(i.Item), plugin.Crops.GatheredAt(i.Item), plugin.Supplies.BuysFor(use)))],
             Bags,
             plugin.Crops.Gathered,
             plans.Spent(use, now),
@@ -368,6 +369,47 @@ internal sealed partial class MainWindow
         });
     }
 
+    // When a round would shop for the plan by itself. Players who garden by hand have no round.
+    private string[] JoinsRound(PlanView view, GardenClock clock)
+    {
+        if (!plugin.Gardener.On || !plugin.Configuration.GardeningChoices().Plant || view.Stage is not { } stage)
+        {
+            return ["you start each trip yourself", "you start each trip"];
+        }
+
+        var days = stage.From <= clock.Now ? 0 : clock.Days(stage.From);
+        return stage.Last ? ["or it joins your next round", "or with the next round"]
+            : days == 0 ? [$"or it joins {clock.Today}'s round", $"or with {clock.Today}'s round"]
+            : [$"or it joins the round on {(days < 7 ? clock.Weekday(stage.From) : clock.ShortDate(stage.From))}", $"or on {(days < 7 ? clock.Weekday(stage.From) : clock.ShortDate(stage.From))}"];
+    }
+
+    /// <summary>Opens the plans' own shopping lists, or Shopping's review of one trip for them.</summary>
+    private void ShopForPlans(IEnumerable<CrossUse> uses, bool now)
+    {
+        plugin.Supplies.Follow(plugin.GardenTime.Now, atOnce: true);
+        var lists = uses.Select(plugin.Supplies.ListOf).OfType<Core.Decorating.DecorProject>().ToList();
+        if (lists.Count == 0)
+        {
+            return;
+        }
+
+        if (now)
+        {
+            plugin.ReviewLists([.. lists.Select(l => l.Id)]);
+            return;
+        }
+
+        // Several lists are ticked together, so their trip is planned as one.
+        SelectShoppingAlone(ShoppingSource.Of(lists[0]));
+        if (!plugin.Shopping.Running)
+        {
+            plugin.Planner.SetExtras(lists[0].Id, lists.Skip(1).Select(l => l.Id));
+        }
+
+        ShowShoppingView(0);
+        OpenPage(MainTab.Shopping);
+    }
+
     private static float PlanSuppliesTall(PlanView view) => TaskHead + (Math.Max(1, view.Stage?.Items.Count ?? 0) * TaskRow) + 56 + (view.ToBuy.Count == 0 ? 0 : 44);
 
     /// <summary>What the next stage takes, what has been spent so far, and the way to the shopping list.</summary>
@@ -434,24 +476,28 @@ internal sealed partial class MainWindow
         y += 45;
         if (view.ToBuy is { Count: > 0 } toBuy)
         {
-            const string List = "Shopping list";
+            // While Shopping buys for the plan the trip can start here, or with the round that needs the supplies.
+            var shops = plugin.Supplies.BuysFor(view.Use);
+            var list = shops ? "Shop now" : "Shopping list";
             using var panel = Theme.OnPanel();
             using var low = new Widgets.Buttons(30);
             ImGui.SetCursorScreenPos(pen.At(TaskPad, y));
-            var clicked = view.Waits ? Widgets.PrimaryButton($"{List}##plan-shop", icon: FontAwesomeIcon.ShoppingCart) : Widgets.IconTextButton(FontAwesomeIcon.ShoppingCart, $"{List}##plan-shop");
+
+            // One button stands out. A round that shops by itself goes first.
+            var clicked = view.Waits && !RoundStarts(view, GardensNow()) ? Widgets.PrimaryButton($"{list}##plan-shop", icon: FontAwesomeIcon.ShoppingCart) : Widgets.IconTextButton(FontAwesomeIcon.ShoppingCart, $"{list}##plan-shop");
 #if TEST_COMMANDS
-            Qa.TestHook.Press("plan.shop", ref clicked);
+            Qa.TestHook.Press("plan.shop", ref clicked, shops ? "now" : null);
 #endif
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("Puts what you don't have yet on a shopping list of its own.");
+                Widgets.Tooltip(shops ? "Opens Shopping's review. Nothing is bought until you start it." : "The plan keeps a shopping list for its next stage. This opens it.");
             }
 
-            var after = TaskPad + (Widgets.IconTextButtonWidth(FontAwesomeIcon.ShoppingCart, List) / scale) + 13;
-            pen.Write(fonts.Note, after, y, 28, Theme.Muted, pen.Fit(fonts.Note, ["where to buy, and at what price", "places and prices"], width - TaskPad - after));
+            var after = TaskPad + (Widgets.IconTextButtonWidth(FontAwesomeIcon.ShoppingCart, list) / scale) + 13;
+            pen.Write(fonts.Note, after, y, 28, Theme.Muted, pen.Fit(fonts.Note, shops ? JoinsRound(view, clock) : ["where to buy, and at what price", "places and prices"], width - TaskPad - after));
             if (clicked)
             {
-                ShopFor(ShopListOf(view.Use), toBuy);
+                ShopForPlans([view.Use], shops);
             }
         }
 

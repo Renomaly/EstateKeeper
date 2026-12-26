@@ -101,6 +101,10 @@ public sealed class CrossLimits
         return step < 1 ? (long)Math.Ceiling(most) : (long)(Math.Ceiling((most / step) - 1e-9) * step);
     }
 
+    /// <summary>Gets the limit that lets a plan spend so much, in a figure one can think in, such as 210,000.</summary>
+    /// <param name="gil">What it has to cover.</param>
+    public static long Covering(long gil) => Up(gil, 2);
+
     /// <summary>Gets what a new plan may do until the player says something else: a third more gil, and a week more.</summary>
     /// <param name="plan">The plan as the player starts it.</param>
     /// <param name="gil">The gil it may take, when the player said so.</param>

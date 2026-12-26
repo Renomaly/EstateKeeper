@@ -85,7 +85,12 @@ internal sealed class CrossPlans(GardenWork work)
     /// <summary>Gets what has been spent for a plan so far.</summary>
     /// <param name="use">The plan.</param>
     /// <param name="now">The time now.</param>
-    public long Spent(CrossUse use, DateTimeOffset now) => Course(now).Spent(use, item => Offer(item, Owned(item)));
+    public long Spent(CrossUse use, DateTimeOffset now) => Spent(use, Course(now));
+
+    /// <summary>Gets what has been spent for a plan so far.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="course">How the plans go on from here.</param>
+    public long Spent(CrossUse use, CrossCourse course) => course.Spent(use, item => Offer(item, Owned(item)));
 
     /// <summary>Gets what to do for a plan today, with what was done already in front.</summary>
     /// <param name="use">The plan.</param>
@@ -218,7 +223,15 @@ internal sealed class CrossPlans(GardenWork work)
     }
 
     // The ways on are only held against each other once the prices are there.
-    private string BasisOf(CrossCourse course) => $"{course.Basis};{Priced}";
+    private string BasisOf(CrossCourse course) => $"{course.Basis};{Priced};{string.Join(",", Cheap())}";
+
+    // Seeds on the way that have become so cheap that it's weighed again whether to buy them.
+    private IEnumerable<string> Cheap() =>
+        from use in All
+        where use is { DoneAt: null, Paused: false, Strategy.Custom: false }
+        from seed in use.Weighed
+        where CrossUse.Cheaper(seed.Value, Offer(Crops.Find(seed.Key)!.Seed, 0).Costs)
+        select $"{use.Id}:{seed.Key}";
 
     private bool Priced => Supplies.All(i => Prices.Of(i).Known) && All.All(u => planPrices.Of(Crops.Find(u.Target)!.Item).Known);
 
