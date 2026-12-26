@@ -90,7 +90,8 @@ public sealed class GardenBooks
     /// <param name="world">The world, as it is now.</param>
     /// <param name="player">Who tends the gardens for the player.</param>
     /// <param name="terms">What the player agreed to, or null when there's nothing to end up with yet.</param>
-    public IReadOnlyList<string> Judge(GardenWorld world, string player, WorldTerms? terms = null)
+    /// <param name="before">Who tended them before that, or null. Temporary seeds of theirs may be pulled out too.</param>
+    public IReadOnlyList<string> Judge(GardenWorld world, string player, WorldTerms? terms = null, string? before = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         List<string> wrong = [];
@@ -115,7 +116,7 @@ public sealed class GardenBooks
 
         // The game would have refused it, so EstateKeeper shouldn't have tried.
         wrong.AddRange(lines.Where(l => l.Deed == WorldDeed.Refused && l.Who == player).Select(l => $"refused: {l}"));
-        wrong.AddRange(lines.Where((l, at) => l.Deed == WorldDeed.Removed && l.Who == player && l.Note != GardenWorld.WasWithered && !Temporary(at, player)).Select(l => $"a crop that lived was pulled out: {l}"));
+        wrong.AddRange(lines.Where((l, at) => l.Deed == WorldDeed.Removed && l.Who == player && l.Note != GardenWorld.WasWithered && !Temporary(at, player) && !(before is not null && Temporary(at, before))).Select(l => $"a crop that lived was pulled out: {l}"));
         wrong.AddRange(lines.Where(l => l.Deed == WorldDeed.Withered).Select(l => $"a crop withered: {l}"));
         wrong.AddRange(lines.Where(l => l.Deed == WorldDeed.Harvested && l.Who == player && l.Note.Length > 0).Select(l => $"someone else's crop was taken: {l}"));
         if (terms is null)
@@ -147,8 +148,8 @@ public sealed class GardenBooks
     }
 
     // Whether what's pulled out in a line is a temporary seed: the same one put it there within the last quarter of an hour.
-    private bool Temporary(int at, string player) =>
-        lines.Take(at).LastOrDefault(l => l.Where == lines[at].Where && l.Deed == WorldDeed.Planted) is { } planted && planted.Who == player && lines[at].At - planted.At < TimeSpan.FromMinutes(15);
+    private bool Temporary(int at, string who) =>
+        lines.Take(at).LastOrDefault(l => l.Where == lines[at].Where && l.Deed == WorldDeed.Planted) is { } planted && planted.Who == who && lines[at].At - planted.At < TimeSpan.FromMinutes(15);
 
     /// <summary>Writes a line.</summary>
     /// <param name="line">The line.</param>

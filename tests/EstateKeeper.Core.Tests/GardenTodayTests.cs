@@ -137,7 +137,7 @@ public class GardenTodayTests
         Grow(Beds(later), ThavnairianOnion, 40, 19.5);
         HomeGarden[] all = [Read(tonight), Read(later)];
         var week = GardenWeek.Of(all, Clock, All);
-        var round = GardenRound.Stops([all[0]]);
+        var round = GardenRound.Stops([all[0]], ByHand);
 
         // Frostlantern isn't in the round, so its visit later tonight is the first one after it.
         Assert.Equal(["Frostlantern", "Amberdome", "Frostlantern"], GardenWeek.After(week, round, 3).Select(v => v.Home.Nickname));
@@ -152,11 +152,11 @@ public class GardenTodayTests
         Grow(Beds(ripe), KrakkaRoot, 80, 2);
         Grow(Beds(fine), KrakkaRoot, 20, 2);
         HomeGarden[] all = [.. new[] { fine, ripe, soon, dying }.Select(h => Read(h))];
-        var stops = GardenRound.Stops(all);
+        var stops = GardenRound.Stops(all, ByHand);
         Assert.Equal(
             [("Dying", "Water 6", "dies in 2h", Tone.Lost), ("Soon", "Water 6", "wilts in 1h", Tone.Attention), ("Ripe", "Harvest 6", "ready", Tone.Good)],
             stops.Select(s => (s.Home.Nickname, s.Jobs, s.When.Words, s.When.Tone)));
-        Assert.Equal("Tonight's round", GardenRound.Title(Clock));
+        Assert.Equal(("Tonight's round", "Tonight's tasks"), (GardenRound.Title(Clock), GardenRound.Title(Clock, byHand: true)));
 
         // With automatic gardening it's what that does: planting too, and nothing for a garden it leaves alone.
         (all[1].Page.Garden.FreeBedsGet, all[1].Page.Garden.FreeBedsSoil) = (KrakkaRoot, Soils.Potting);
@@ -167,6 +167,34 @@ public class GardenTodayTests
         });
         Assert.Equal(["Water 6", "Harvest 6, plant 6"], tended.Select(s => s.Jobs));
         Assert.Equal(string.Empty, GardenRound.Promise(0, 0, 0));
+    }
+
+    // What there is to do when the player does it all, with nothing to plant.
+    private static IReadOnlyList<TendStep> ByHand(Estate home) =>
+        TendPlan.For(home.Garden!, false, TendChoices.ByHand, 0, Now) is var steps && TendPlan.Due(steps, Now) ? steps : [];
+
+    [Fact]
+    public void TheBedsAndHarvestsSayWhatWasDoneToday()
+    {
+        var garden = Home("Amberdome");
+        var home = garden.Home;
+        Grow(Beds(garden), ThavnairianOnion, 40, 23);
+        HarvestLog log = new();
+        Assert.False(GardenDone.Of(home, Clock, log).Any);
+
+        // Two are watered, one is harvested and planted again, and the rest wait.
+        var beds = Beds(garden);
+        beds[0].Water(Now);
+        beds[1].Water(Now);
+        log.Add(home.Id, home.Garden!.Planters[0], beds[2], 3, 0, Now);
+        beds[2].Clear(Now);
+        beds[2].Plant(Crops.Find(KrakkaRoot)!, Soils.Potting, Now);
+        var done = GardenDone.Of(home, Clock, log);
+        Assert.Equal((2, 1, 1, "Watered 2, harvested 1, planted 1"), (done.Water, done.Harvest, done.Plant, done.Words));
+
+        // Tomorrow it's all to do again, and another home's harvest is none of it.
+        Assert.False(GardenDone.Of(home, new GardenClock(Now.AddDays(1), TimeZoneInfo.Utc), log).Any);
+        Assert.Equal(string.Empty, GardenDone.Of(Home("Frostlantern").Home, Clock, log).Words);
     }
 
     [Fact]

@@ -49,6 +49,10 @@ internal interface IGardenHost
     /// <param name="inBags">How many of them are in their bags. The places EstateKeeper remembers come on top.</param>
     int Owned(uint item, int inBags);
 
+    /// <summary>Gets the name of a retainer that has some of an item, or null when none does.</summary>
+    /// <param name="item">The item.</param>
+    string? KeeperOf(uint item);
+
     /// <summary>Gets prices on the market board, for one place that shows or needs them.</summary>
     IGardenPrices NewPrices();
 
@@ -120,6 +124,11 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
 
     /// <inheritdoc/>
     public int Owned(uint item, int inBags) => plugin.MaterialHave(item, inBags);
+
+    /// <inheritdoc/>
+    public string? KeeperOf(uint item) => Plugin.PlayerState.IsLoaded
+        ? plugin.Store.Data.Furnishings.Find(s => s.Place == StockPlace.Retainer && s.CharacterId == Plugin.PlayerState.ContentId && s.Items.GetValueOrDefault(item) > 0)?.Label
+        : null;
 
     /// <inheritdoc/>
     public IGardenPrices NewPrices() => new BrowsePrices(plugin);

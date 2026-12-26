@@ -30,9 +30,11 @@ internal sealed partial class MainWindow
     /// <param name="Ready">How many are ready.</param>
     /// <param name="Plans">The player's plans, with the beds, seeds and soils that are kept for them.</param>
     /// <param name="Week">What the next days ask for.</param>
-    /// <param name="Stops">The gardens of today's round, in order.</param>
+    /// <param name="Stops">The gardens of today's round, in order, or of the player's own tasks while they garden by hand.</param>
     /// <param name="Skipped">Those the player left out of it for today.</param>
-    private sealed record AllGardens(long At, IReadOnlyList<HomeGarden> Homes, HeaderWords Words, int ToWater, int Ready, CrossShares Plans, IReadOnlyList<GardenDate> Week, IReadOnlyList<GardenStop> Stops, IReadOnlyList<GardenStop> Skipped)
+    /// <param name="Left">What automatic gardening leaves to the player.</param>
+    /// <param name="Done">The gardens the player has seen to today, while they garden by hand.</param>
+    private sealed record AllGardens(long At, IReadOnlyList<HomeGarden> Homes, HeaderWords Words, int ToWater, int Ready, CrossShares Plans, IReadOnlyList<GardenDate> Week, IReadOnlyList<GardenStop> Stops, IReadOnlyList<GardenStop> Skipped, IReadOnlyList<GardenStop> Left, IReadOnlyList<GardenDone> Done)
     {
         /// <summary>Gets the plan a patch is kept for now, or null.</summary>
         public CrossUse? Keeps(Estate home, Planter planter) => KeptBy(Plans, home, planter);
@@ -71,7 +73,9 @@ internal sealed partial class MainWindow
 
         homes = [.. homes.OrderBy(h => gardenOrder.IndexOf(h.Home.Id) is >= 0 and var at ? at : int.MaxValue)];
         var round = homes.Where(h => !h.Page.Garden.NotInRounds).ToLookup(h => h.Page.Garden.SkippedToday(clock));
-        Func<Estate, IReadOnlyList<TendStep>>? toDo = gardener.On ? home => gardener.ToDo(home, null, now) : null;
+        IReadOnlyList<TendStep> ToDo(Estate home) => gardener.On ? gardener.ToDo(home, null, now) : gardener.Tasks(home, null, now);
+        var stops = GardenRound.Stops(round[false], ToDo);
+        var choices = gardener.On ? plugin.Configuration.GardeningChoices() : TendChoices.ByHand;
         return allGardens = new AllGardens(
             ticks,
             homes,
@@ -79,9 +83,11 @@ internal sealed partial class MainWindow
             homes.Sum(h => h.Page.Counts.ToWater),
             homes.Sum(h => h.Page.Counts.Ready),
             plans,
-            GardenWeek.Of(homes, clock, plugin.Configuration.GardeningChoices(), [.. plans.Plans.SelectMany(p => p.Progress.Ahead)]),
-            GardenRound.Stops(round[false], toDo),
-            GardenRound.Stops(round[true], toDo));
+            GardenWeek.Of(homes, clock, choices, [.. plans.Plans.SelectMany(p => p.Progress.Ahead)]),
+            stops,
+            GardenRound.Stops(round[true], ToDo),
+            gardener.On ? GardenRound.Stops(homes, home => gardener.Tasks(home, null, now)) : [],
+            gardener.On ? [] : [.. homes.Where(h => stops.All(s => s.Home != h.Home)).Select(h => GardenDone.Of(h.Home, clock, plugin.Store.Data.Harvests)).Where(d => d.Any)]);
     }
 
     /// <summary>The most urgent thing about a home's garden, after a small sign. Returns where it ends.</summary>

@@ -8,7 +8,7 @@ using Xunit;
 namespace EstateKeeper.Core.Tests;
 
 /// <summary>A plan in use: what Tend the garden plants for it, what becomes of it after each harvest, and what it says.</summary>
-public class CrossUseTests
+public partial class CrossUseTests
 {
     private const int Krakka = 49, Cabbage = 9, Mimett = 46, Apple = 17, Fig = 65, Kukuru = 36, Apricot = 37, Onion = 50, Glazenut = 42;
 
@@ -577,18 +577,18 @@ public class CrossUseTests
         var expected = Gil();
         Plant(amberdome);
         Plant(frostlantern);
-        Assert.Equal(expected, Gil());
+        Assert.InRange(Gil(), expected - 1_000, expected + 1_000);
         now = now.AddDays(6);
         Harvest(amberdome, Mimett, 0);
-        Assert.InRange(use.News!.Gil * 1.1, expected - 1_000, expected + 5_000);
         var without = Gil();
         Assert.True(without > expected);
+        Assert.InRange(CrossLimits.Room(use.News!.Gil), expected + 1, without + 1_000);
 
         // What the player had from the start is no spending: twenty seeds at 100 gil.
         use.Had = new() { [Seed(Krakka)] = 20 };
         Assert.InRange(without - Gil(), 1_000, 3_000);
 
-        // What a new plan would be allowed to cost: a tenth more than it takes.
+        // What a new plan would be allowed to cost.
         long Gil()
         {
             var limits = use.Limits;

@@ -204,7 +204,10 @@ internal sealed partial class MainWindow
 
     private static Estate? HomeOf(AllGardens all, Guid id) => all.Homes.FirstOrDefault(h => h.Home.Id == id)?.Home;
 
-    /// <summary>What the next round has to do, and the button that starts it.</summary>
+    /// <summary>
+    /// What the next round has to do, and the button that starts it. While the player gardens by hand it's their tasks, garden
+    /// by garden, and the way to the next one (Renomaly approved the mock-up, 2026-12-26).
+    /// </summary>
     private void DrawRoundAhead(AllGardens all, float width)
     {
         const float Pad = 17, Row = 55, Circle = 13;
@@ -216,22 +219,35 @@ internal sealed partial class MainWindow
         var stops = all.Stops;
         var on = plugin.Gardener.On;
         var room = width - (2 * Pad);
+        var done = all.Done;
         var note = stops.Count == 0 ? NothingToDo(all)
-            : on ? stops.Count == 1 ? "Travels there and tends it. You can stop at any time." : "Travels to each garden and tends it. You can stop at any time."
-            : string.Empty;
-        var lines = note.Length == 0 ? [] : pen.Wrap(fonts.Note, note, room);
+            : !on ? pen.Fit(fonts.Note, ["Each task is ticked off when you've done it.", "Ticked off when you've done them."], room)
+            : stops.Count == 1 ? "Travels there and tends it. You can stop at any time." : "Travels to each garden and tends it. You can stop at any time.";
+        var lines = pen.Wrap(fonts.Note, note, room);
         var shown = Math.Min(stops.Count, stops.Count == StopsShown + 1 ? stops.Count : StopsShown);
         var more = stops.Count - shown;
-        var skipped = all.Skipped;
+        var (skipped, left) = (all.Skipped, all.Left);
         var skips = skipped.Count == 0 ? 0 : SkipHead + (skipped.Count * SkipRow) + 10;
-        var button = stops.Count > 0 && (on || Trip.For(stops[0].Home) is not null);
-        var tall = Pad + 26.4f + 12 + (shown * Row) + (more > 0 ? 24 : 0) + skips + (button ? 4 + 36 + 9 : 0) + (lines.Count * 18.9f) + Pad - (lines.Count > 0 ? 2 : 4);
+        var lefts = left.Count == 0 ? 0 : SkipHead + (left.Count * SkipRow) + 10;
+        var button = on ? stops.Count > 0 : NextByHand(all) is not null;
+        var link = !on && plugin.Gardener.Possible;
+        var tall = Pad + 26.4f + 12 + ((done.Count + shown) * Row) + (more > 0 ? 24 : 0) + skips + lefts + (button ? 4 + 36 + 9 : 0) + (lines.Count * 18.9f) + (link ? 24 : 0) + Pad - 2;
         CardGround(pen, width, tall);
 
-        var title = GardenRound.Title(clock);
-        var end = pen.Right(fonts.Note, width - Pad, Pad + 5, 18.9f, Theme.Muted, stops.Count == 0 ? string.Empty : HeaderWords.Counted(stops.Count, "stop"));
+        var title = GardenRound.Title(clock, byHand: !on);
+        var end = pen.Right(fonts.Note, width - Pad, Pad + 5, 18.9f, Theme.Muted, stops.Count == 0 ? string.Empty : HeaderWords.Counted(stops.Count, on ? "stop" : "garden"));
         pen.Write(fonts.Heading, Pad, Pad, 26.4f, Theme.Pale, pen.Fit(fonts.Heading, title, end - Pad - 10));
         var y = Pad + 26.4f + 12;
+        for (var i = 0; i < done.Count; i++)
+        {
+            DrawStopNumber(pen, Pad + Circle, y + 12, i + 1, first: false, joins: i < done.Count + shown - 1 ? Row : 0, FontAwesomeIcon.Check, Theme.Good);
+            var x = Pad + (2 * Circle) + 13;
+            var to = pen.Right(fonts.NoteStrong, width - Pad, y + 1, 21, Theme.Good, "done") - 10;
+            pen.Write(fonts.Strong, x, y, 21, Theme.Muted, pen.Fit(fonts.Strong, HomeText.Name(done[i].Home), to - x));
+            pen.Write(fonts.Note, x, y + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, done[i].Words, width - Pad - x));
+            y += Row;
+        }
+
         for (var i = 0; i < shown; i++)
         {
             var stop = stops[i];
@@ -251,7 +267,7 @@ internal sealed partial class MainWindow
             }
 
             Widgets.Outline(min, max, 9 * scale);
-            DrawStopNumber(pen, Pad + Circle, y + 12, i + 1, first: i == 0, joins: i < shown - 1 ? Row : 0);
+            DrawStopNumber(pen, Pad + Circle, y + 12, done.Count + i + 1, first: i == 0, joins: i < shown - 1 ? Row : 0);
             var x = Pad + (2 * Circle) + 13;
             var font = stop.When.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong;
             var to = pen.Right(font, width - Pad, y + 1, 21, Theme.Quiet(stop.When.Tone), stop.When.Words) - 10;
@@ -282,10 +298,17 @@ internal sealed partial class MainWindow
             y += skips;
         }
 
+        if (left.Count > 0)
+        {
+            DrawLeftToYou(left, pen, Pad, y, room);
+            y += lefts;
+        }
+
         if (button)
         {
             y += 4;
             using var high = new Widgets.Buttons(36);
+            using var stands = Theme.OnPanel();
             ImGui.SetCursorScreenPos(pen.At(Pad, y));
             DrawStartRound(all, room);
             y += 36 + 9;
@@ -297,8 +320,51 @@ internal sealed partial class MainWindow
             y += 18.9f;
         }
 
+        if (link)
+        {
+            const string Automate = "Automate gardening";
+            var wide = Widgets.LinkWidth(Automate) / scale;
+            ImGui.SetCursorScreenPos(pen.At(button ? (width - wide) / 2 : Pad, y + 3));
+            var asks = Widgets.LinkText(Automate, "EstateKeeper then walks to your beds and does the tasks. You read what that means before it's turned on.", quiet: true);
+#if TEST_COMMANDS
+            Qa.TestHook.Press("gardens.automate", ref asks);
+#endif
+            if (asks)
+            {
+                AutomationNotice.Open(TurnsOnHere);
+            }
+        }
+
         ImGui.SetCursorScreenPos(pen.At(0, 0));
         ImGui.Dummy(new Vector2(width, tall) * scale);
+    }
+
+    private const string TurnsOnHere = "gardens-automate";
+
+    /// <summary>The notice before automatic gardening is turned on from Gardening's pages.</summary>
+    private void DrawAutomationNotice()
+    {
+        if (AutomationNotice.Draw(plugin, TurnsOnHere))
+        {
+            allGardens = null;
+            tendWays.Clear();
+        }
+    }
+
+    /// <summary>Gets the way to the next garden of the player's own tasks, or null when they're at the only one. While they still have something to do where they are, it isn't the page's main button.</summary>
+    private (GardenStop Stop, Trip Trip, bool Here)? NextByHand(AllGardens all)
+    {
+        var at = GardenStanding()?.Home.Id;
+        var here = all.Stops.Any(s => s.Home.Id == at);
+        foreach (var stop in all.Stops)
+        {
+            if (stop.Home.Id != at && Trip.For(stop.Home) is { } trip)
+            {
+                return (stop, trip, here);
+            }
+        }
+
+        return null;
     }
 
     private const string Skip = "Skip";
@@ -326,6 +392,21 @@ internal sealed partial class MainWindow
                 SkipToday(stop.Home, false);
             }
 
+            y += SkipRow;
+        }
+    }
+
+    /// <summary>What automatic gardening doesn't do, because the player switched it off.</summary>
+    private void DrawLeftToYou(IReadOnlyList<GardenStop> left, Lettering pen, float x, float y, float width)
+    {
+        var fonts = plugin.Fonts;
+        Widgets.Rule(pen.At(x, y - 6), width * ImGuiHelpers.GlobalScale);
+        pen.Write(fonts.NoteStrong, x, y + 1, 18.9f, Theme.Muted, "Left for you");
+        y += SkipHead;
+        foreach (var stop in left)
+        {
+            var from = pen.Right(fonts.Note, x + width, y, SkipRow - 6, Theme.Muted, stop.Jobs) - 10;
+            pen.Write(fonts.Body, x, y, SkipRow - 6, Theme.Text, pen.Fit(fonts.Body, HomeText.Name(stop.Home), from - x));
             y += SkipRow;
         }
     }
@@ -386,12 +467,11 @@ internal sealed partial class MainWindow
     private void DrawStartRound(AllGardens all, float width, bool brief = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var stops = all.Stops;
         if (!plugin.Gardener.On)
         {
-            if (Trip.For(stops[0].Home) is { } trip)
+            if (NextByHand(all) is { } next)
             {
-                DrawTravel(trip.Place, "##round-travel", TravelLook.Filled, words: brief ? "Travel" : $"Travel to {HomeText.Name(stops[0].Home)}");
+                DrawTravel(next.Trip.Place, "##round-travel", next.Here ? TravelLook.Plain : TravelLook.Filled, words: TravelWords(next.Stop, brief), size: new Vector2(brief ? 0 : width * scale, 0));
             }
 
             return;
@@ -406,6 +486,8 @@ internal sealed partial class MainWindow
             StartRound();
         }
     }
+
+    private static string TravelWords(GardenStop next, bool brief) => brief ? "Travel" : $"Travel to {HomeText.Name(next.Home)}";
 
     private static string RoundWords(AllGardens all, bool brief) => brief ? "Start" : all.Stops.Count == 1 ? $"Tend {HomeText.Name(all.Stops[0].Home)}" : "Start the round";
 
@@ -693,7 +775,7 @@ internal sealed partial class MainWindow
     }
 
     // Whether a small window has the bar with the round at its foot.
-    private bool GardenFootShown(AllGardens all) => gardenDay == 0 && (plugin.Rounds.Going || plugin.Gardener.Working || (all.Stops.Count > 0 && (plugin.Gardener.On || Trip.For(all.Stops[0].Home) is not null)));
+    private bool GardenFootShown(AllGardens all) => gardenDay == 0 && (plugin.Rounds.Going || plugin.Gardener.Working || all.Stops.Count > 0);
 
     /// <summary>The bar at the foot of a small window: the round and the button that starts it, or where it is.</summary>
     private void DrawRoundFoot(AllGardens all, DateTimeOffset now)
@@ -731,11 +813,16 @@ internal sealed partial class MainWindow
         {
             var stop = all.Stops[0];
             var brief = width < 540;
-            var words = plugin.Gardener.On ? RoundWords(all, brief) : brief ? "Travel" : $"Travel to {HomeText.Name(stop.Home)}";
-            end -= (plugin.Gardener.On ? Widgets.IconTextButtonWidth(FontAwesomeIcon.Seedling, words) : Widgets.TravelButtonWidth(TravelIcon, words)) / scale;
-            ImGui.SetCursorScreenPos(pen.At(end, Top));
-            DrawStartRound(all, (width - Side) - end, brief);
-            first = $"{GardenRound.Title(all.Homes[0].Page.Clock)}, {HeaderWords.Counted(all.Stops.Count, "stop")}";
+            var on = plugin.Gardener.On;
+            var next = on ? null : NextByHand(all);
+            if (on || next is not null)
+            {
+                end -= (on ? Widgets.IconTextButtonWidth(FontAwesomeIcon.Seedling, RoundWords(all, brief)) : Widgets.TravelButtonWidth(TravelIcon, TravelWords(next!.Value.Stop, brief))) / scale;
+                ImGui.SetCursorScreenPos(pen.At(end, Top));
+                DrawStartRound(all, (width - Side) - end, brief);
+            }
+
+            first = $"{GardenRound.Title(all.Homes[0].Page.Clock, byHand: !on)}, {HeaderWords.Counted(all.Stops.Count, on ? "stop" : "garden")}";
             second = $"{HomeText.Name(stop.Home)}{(all.Stops.Count > 1 ? " first" : string.Empty)}, {stop.When.Words}";
             ink = Theme.Quiet(stop.When.Tone);
         }

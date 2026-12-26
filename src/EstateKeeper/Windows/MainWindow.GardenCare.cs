@@ -41,20 +41,56 @@ internal sealed partial class MainWindow
         }
 
         var patches = page.Garden.Planters.Where(p => p.Kind != PlanterKind.Flowerpot).ToList();
-        if (!plugin.Gardener.On || patches.Count == 0)
+        if (patches.Count == 0)
         {
             DrawGardenDays(page, width, page.Days);
             return;
         }
 
-        if (plugin.Configuration.GardeningPlants && patches.Any(p => all.Keeps(home, p) is null))
+        var on = plugin.Gardener.On;
+        DrawGuidesHere(all, garden, patches, width, now);
+        if ((on ? plugin.Configuration.GardeningPlants : page.Garden.FreeBedsGet != 0) && patches.Any(p => all.Keeps(home, p) is null))
         {
             DrawFreeBedsCare(home, page, width, now);
             Space(20);
         }
 
-        DrawRuledBeds(home, page, width);
+        if (on)
+        {
+            DrawRuledBeds(home, page, width);
+        }
+        else
+        {
+            DrawGardenDays(page, width, page.Days);
+        }
+
         DrawPlansHere(all, garden, patches, width);
+    }
+
+    /// <summary>What goes into which bed of the patches that a plan plants here, when the player plants themselves.</summary>
+    private void DrawGuidesHere(AllGardens all, HomeGarden garden, IReadOnlyList<Planter> patches, float width, DateTimeOffset now)
+    {
+        if (plugin.Gardener.On && plugin.Configuration.GardeningPlants)
+        {
+            return;
+        }
+
+        foreach (var use in patches.Select(p => all.Keeps(garden.Home, p)).OfType<CrossUse>().Distinct())
+        {
+            var view = PlanViewOf(use, PlansNow(now), now);
+            foreach (var task in view.Tasks.Where(t => t is { Done: false, Guide: not null } && t.Homes[0] == garden.Home))
+            {
+                var scale = ImGuiHelpers.GlobalScale;
+                var fonts = plugin.Fonts;
+                var head = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+                var end = head.Right(fonts.NoteStrong, width, 0, 22.5f, Theme.Of(task.When.Tone), task.When.Words) - 12;
+                head.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, head.Fit(fonts.Stat, task.Title, end));
+                var tall = DrawPlantGuide(head, view.Bags, task, 0, 32, width, Theme.Surface);
+                ImGui.SetCursorScreenPos(head.At(0, 0));
+                ImGui.Dummy(new Vector2(width, 32 + tall) * scale);
+                Space(20);
+            }
+        }
     }
 
     // A section's name. Returns the pen under it, at a line.
@@ -367,6 +403,11 @@ internal sealed partial class MainWindow
         var pen = CareHead("Lately", width);
         var whens = harvests.Select(h => page.Clock.Days(h.At) >= -1 ? HeaderWords.Capital(page.Clock.Past(h.At)) : page.Clock.Date(h.At)).ToList();
         var from = whens.Max(w => pen.Width(fonts.Note, w)) + 18;
+        var gave = harvests.Select(h => GoalWords.Listed([.. h.Crops.Where(c => c.Value > 0).Select(c => $"{c.Value} {(Crops.Find(c.Key) is { } crop ? c.Value == 1 ? plugin.Crops.Name(crop) : plugin.Crops.Names.Many(crop) : "crops")}")])).ToList();
+        var full = harvests.Select((h, i) => gave[i].Length == 0 ? $"Harvested {HeaderWords.Counted(h.Beds, "bed")}" : $"Harvested {gave[i]}").ToList();
+
+        // Where one of them is too long for its row, all of them only say what came of it.
+        var brief = full.Exists(w => pen.Width(fonts.Body, w) > width - from);
         for (var i = 0; i < harvests.Count; i++)
         {
             if (i > 0)
@@ -374,14 +415,13 @@ internal sealed partial class MainWindow
                 Widgets.Rule(pen.At(0, i * Row), width * scale);
             }
 
-            var gave = GoalWords.Listed([.. harvests[i].Crops.Where(c => c.Value > 0).Select(c => $"{c.Value} {(Crops.Find(c.Key) is { } crop ? plugin.Crops.Name(crop) : "crops")}")]);
-            var words = gave.Length == 0 ? $"Harvested {HeaderWords.Counted(harvests[i].Beds, "bed")}" : $"Harvested {gave}";
+            var words = brief && gave[i].Length > 0 ? gave[i] : full[i];
             pen.Write(fonts.Note, 0, i * Row, Row, Theme.Muted, whens[i]);
             pen.Write(fonts.Body, from, i * Row, Row, Theme.Text, pen.Fit(fonts.Body, words, width - from));
             if (OnRow(pen.At(0, i * Row), pen.At(width, (i + 1) * Row)))
             {
                 var seeds = GoalWords.Listed([.. harvests[i].Seeds.Select(s => $"{s.Value} {(Crops.Find(s.Key) is { } crop ? plugin.Crops.Name(crop.Seed) : "seeds")}")]);
-                Widgets.Tooltip(seeds.Length == 0 ? words : $"{words}\nAnd {seeds}");
+                Widgets.Tooltip(seeds.Length == 0 ? full[i] : $"{full[i]}\nAnd {seeds}");
             }
         }
 

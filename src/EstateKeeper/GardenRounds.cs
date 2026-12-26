@@ -30,7 +30,7 @@ internal sealed class GardenRounds(GardenWork work)
     /// <param name="now">The time now.</param>
     public void Start(IReadOnlyList<Guid> homes, DateTimeOffset now)
     {
-        if (homes.Count == 0 || work.Gardener is not { On: true, Agreed: true, Working: false })
+        if (homes.Count == 0 || work.Gardener is not { On: true, Working: false })
         {
             return;
         }

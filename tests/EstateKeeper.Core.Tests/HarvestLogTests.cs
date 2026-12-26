@@ -126,7 +126,7 @@ public class HarvestLogTests
 
         garden.Rule = TendRule.OnlyWater;
         Assert.Equal("Water", Jobs(false, all));
-        Assert.Equal("Water, Harvest, Plant", Jobs(true, water));
+        Assert.Equal("Water", Jobs(true, all));
         bed.Rule = TendRule.Everything;
         Assert.Equal("Water, Harvest, Plant, Fertilize", Jobs(false, all));
         bed.Rule = TendRule.WaterAndFertilize;
@@ -136,10 +136,18 @@ public class HarvestLogTests
         bed.Rule = null;
         garden.Rule = TendRule.LeaveAlone;
         Assert.Equal(string.Empty, Jobs(false, all));
+        Assert.Equal(string.Empty, Jobs(true, all));
+        garden.Rule = TendRule.Everything;
+        Assert.Equal("Water, Harvest, Plant, Fertilize", Jobs(true, all));
+        Assert.Equal("Water", Jobs(true, water));
+        bed.Rule = TendRule.OnlyWater;
         Assert.Equal("Water, Harvest, Plant, Fertilize", Jobs(true, all));
         bed.Rule = TendRule.LeaveAlone;
         Assert.Equal(string.Empty, Jobs(true, all));
         Assert.True(TendRules.Allow(TendJob.Look, garden, bed, false, all));
+
+        // None of that is about what players do themselves.
+        Assert.Equal(("Water, Harvest, Plant, Clear", "Water, Harvest, Plant, Clear"), (Jobs(true, TendChoices.ByHand), Jobs(false, TendChoices.ByHand)));
 
         string Jobs(bool inPlan, TendChoices choices) => string.Join(", ", Enum.GetValues<TendJob>().Where(j => j is not (TendJob.Look or TendJob.Lend or TendJob.Remove) && TendRules.Allow(j, garden, bed, inPlan, choices)));
     }

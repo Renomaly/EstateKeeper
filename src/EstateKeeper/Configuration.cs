@@ -96,8 +96,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets where the garden button sits on screen, or null for beside the Address Book's.</summary>
     public System.Numerics.Vector2? GardenButtonPosition { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether EstateKeeper may water, harvest, plant and fertilize for the player (Renomaly, 2026-12-24: on, with a switch).</summary>
-    public bool AutomaticGardening { get; set; } = true;
+    /// <summary>
+    /// Gets or sets a value indicating whether EstateKeeper may water, harvest, plant and fertilize for the player. Off until
+    /// they turn it on: "Automatic gardening is disabled by default" (Renomaly, 2026-12-26). The choices below are kept
+    /// while it's off.
+    /// </summary>
+    public bool AutomaticGardening { get; set; }
 
     /// <summary>Gets or sets a value indicating whether automatic gardening waters.</summary>
     public bool GardeningWaters { get; set; } = true;
@@ -116,9 +120,6 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets or sets when automatic gardening starts.</summary>
     public Core.Gardening.TendStart GardeningStarts { get; set; }
-
-    /// <summary>Gets or sets when the player let EstateKeeper garden for them, after reading its notice. Null until then.</summary>
-    public DateTimeOffset? GardeningAcknowledgedAt { get; set; }
 
     /// <summary>Gets what automatic gardening may do.</summary>
     public Core.Gardening.TendChoices GardeningChoices() => new(GardeningWaters, GardeningHarvests, GardeningPlants, GardeningFertilizes);
@@ -643,6 +644,9 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether only its seeds are wanted, and not the crops.</summary>
     public bool CrossSeedsOnly { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player gathers a plan's seeds and soils themselves where that's possible, and doesn't buy them.</summary>
+    public bool CrossGathers { get; set; }
 
     /// <summary>Gets or sets which watched world the Plots page shows, when more than one is watched (null: the first).</summary>
     public string? PlotsWorld { get; set; }

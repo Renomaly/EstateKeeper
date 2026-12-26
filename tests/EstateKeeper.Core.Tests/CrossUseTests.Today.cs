@@ -1,0 +1,260 @@
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Look;
+using Xunit;
+
+namespace EstateKeeper.Core.Tests;
+
+/// <summary>What a plan's page says about today and the next stage, and the planting guide for players who plant themselves.</summary>
+public partial class CrossUseTests
+{
+    private PlanToday Today() => new(Use, At(), Names, new(now, Zone));
+
+    // By hand everything is the player's, so what the plan wants there is what there is to plant.
+    private IReadOnlyList<PlanTask> Tasks(bool together = false) => Today().Tasks(
+        Homes,
+        h => TendPlan.For(h.Garden!, false, TendChoices.ByHand, 0, now),
+        h => Shares().Wants(Use, h),
+        Held,
+        i => Shares().Of(Use, i) + Shares().For(Use).Where(g => g.Item == i).Sum(g => g.Missing),
+        log,
+        together);
+
+    private string[] Says(bool together = false) => [.. Tasks(together).Select(t => $"{t.Title}, {t.Where}: {t.When.Words}")];
+
+    [Fact]
+    public void SaysWhatThereIsToDoTodayAndWhatIsDone()
+    {
+        Begin(crops: true);
+        Assert.Equal(["Plant 8 beds for Mimett Gourd Seeds, Amberdome: now", "Plant 6 beds for Royal Kukuru Seeds, Frostlantern: now"], Says());
+        Plant(amberdome);
+        Assert.Equal(["Plant 8 beds for Mimett Gourd Seeds, Amberdome: done", "Plant 6 beds for Royal Kukuru Seeds, Frostlantern: now"], Says());
+        Plant(frostlantern);
+        Assert.All(Tasks(), t => Assert.True(t.Done));
+
+        // The next day the roots are dry in two hours. The rest has more than a day left.
+        now = now.AddDays(1).AddHours(-2);
+        Assert.Equal(["Water 4 crops, Amberdome: in 1h"], Says());
+        Assert.Equal(Tone.Attention, Tasks()[0].When.Tone);
+
+        // Wilting crops say when they die, and the whole patch gets water with them.
+        now = now.AddHours(4);
+        Assert.Equal(["Water 8 crops, Amberdome: dies in 21h", "Water 6 crops, Frostlantern: in 21h"], Says());
+        Assert.Equal(["Water 14 crops, Amberdome and Frostlantern: dies in 21h"], Says(together: true));
+        Assert.Equal(Tone.Lost, Tasks()[0].When.Tone);
+        amberdome.Garden!.Planters[0].Beds.ForEach(b => b.Water(now));
+        Assert.Equal(["Water 8 crops, Amberdome: done", "Water 6 crops, Frostlantern: in 21h"], Says());
+    }
+
+    [Fact]
+    public void APatchIsPlantedAfterItsHarvest()
+    {
+        var use = Begin(wanted: 6, crops: true);
+        (bags[Seed(Mimett)], bags[Seed(Kukuru)]) = (4, 4);
+        Course().Renew([], Offer, Table);
+        Plant(amberdome);
+        Plant(frostlantern);
+
+        // Ripe crops first, and then what comes into their beds, with what's missing for it.
+        now = now.AddDays(5);
+        foreach (var bed in amberdome.Garden!.Planters[0].Beds.Concat(frostlantern.Garden!.Planters[0].Beds))
+        {
+            bed.Water(now);
+        }
+
+        now = now.AddDays(2);
+        Assert.Contains("Harvest 8 beds, Amberdome: ready", Says());
+        bags[Soils.Potting] = 0;
+        Harvest(amberdome, Onion, 7);
+        var tasks = Tasks();
+        Assert.Equal(("Harvest 8 beds", true), (tasks[0].Title, tasks[0].Done));
+        var plant = tasks.First(t => t is { Job: TendJob.Plant, Done: false } && t.Homes[0] == amberdome);
+        Assert.Equal("Plant 6 Thavnairian Onions", plant.Title);
+        Assert.Equal(("needs supplies", Tone.Attention), (plant.When.Words, plant.When.Tone));
+        Assert.Equal([(Soils.Potting, 6)], plant.Guide!.Missing(Held));
+        Assert.Equal((0, 0, 6), Today().Parts(6));
+
+        bags[Soils.Potting] = 20;
+        Plant(amberdome);
+        Assert.Equal((0, 6, 0), Today().Parts(0));
+        use.Grown = 3;
+        Assert.Equal((3, 3, 0), Today().Parts(0));
+    }
+
+    [Fact]
+    public void TheGuideSaysWhichSeedAndSoilEachBedGets()
+    {
+        Begin();
+        var guide = Tasks()[0].Guide!;
+        Assert.Equal("Plant in this order, 1 to 8", guide.Title);
+        Assert.Equal(
+            [(Seed(Cabbage), "beds 1, 3, 5, 7", 4), (Seed(Krakka), "beds 2, 4, 6, 8", 4), (Soils.Potting, "bed 1", 1), (Soils.Best.Item, "beds 2 to 8", 7)],
+            guide.Lines.Select(l => (l.Item, l.Beds, l.Takes)));
+        Assert.Empty(guide.Note);
+        Assert.Empty(guide.Missing(Held));
+
+        // Marked as done, the plan goes on as if EstateKeeper had seen it.
+        guide.Mark(now);
+        Shares().Observe(log);
+        Assert.Equal(now, Use.Plantings.First(p => p.Home == amberdome.Id).PlantedAt);
+        Assert.Equal("Plant 8 beds for Mimett Gourd Seeds, Amberdome: done", Says()[0]);
+        Assert.Equal([Soils.Potting, Soils.Best.Item], amberdome.Garden!.Planters[0].Beds.Take(2).Select(b => b.Soil));
+        Assert.Equal(0, amberdome.Garden.Planters[0].Beds[0].Beside);
+        Assert.Equal(Cabbage, amberdome.Garden.Planters[0].Beds[1].Beside);
+    }
+
+    [Fact]
+    public void TheNextStageSaysWhatItTakesAndWhatTheHarvestGives()
+    {
+        Begin();
+        Assert.Equal((now, 6), (Today().Next(Held, [])!.From, Today().Next(_ => 0, [])!.Items.Count));
+        Plant(amberdome);
+        Plant(frostlantern);
+
+        // Onions come next, from the gourds and kukurus that grow now. Those aren't bought.
+        var stage = Today().Next(_ => 0, [])!;
+        Assert.True(stage.From > now.AddDays(4));
+        Assert.NotNull(stage.Items.Single(i => i.Item == Seed(Mimett)).Comes);
+        Assert.Null(stage.Items.Single(i => i.Item == Soils.Best.Item).Comes);
+        Assert.All(Today().Next(_ => 99, [])!.Items, i => Assert.Equal((i.Need, null), (i.Have, i.Comes)));
+    }
+
+    [Fact]
+    public void SaysWhatComesUpWhenNothingIsToDo()
+    {
+        Begin();
+        Plant(amberdome);
+        Plant(frostlantern);
+        GardenClock clock = new(now, Zone);
+        var week = GardenWeek.Of([.. Homes.Select(h => new HomeGarden(h, new(h.Garden!, now, Zone, Name)))], clock, TendChoices.ByHand);
+        var coming = Today().Coming(week);
+        Assert.Equal(TendJob.Water, coming[0].Job);
+        Assert.StartsWith("Water ", coming[0].Title, StringComparison.Ordinal);
+        Assert.Equal("3 Jan", coming[0].When.Words);
+        Assert.Contains(coming, t => t.Job == TendJob.Harvest);
+        Assert.All(coming, t => Assert.NotEmpty(t.Where));
+    }
+
+    [Theory]
+    [InlineData(0, "On track", Tone.Good)]
+    [InlineData(3, "three days behind", Tone.Attention)]
+    public void SaysHowItGoes(int late, string words, Tone tone)
+    {
+        var use = Begin();
+        now = now.AddDays(late);
+        Assert.Equal((words, tone), (Today().Stands.Words, Today().Stands.Tone));
+        use.Paused = true;
+        Assert.Equal("Paused", Today().Stands.Words);
+        use.DoneAt = now;
+        Assert.Equal("Completed", Today().Stands.Words);
+    }
+
+    [Fact]
+    public void CropsFromElsewhereCountWhenThePlayerSaysSo()
+    {
+        var item = Crops.Find(Onion)!.Item;
+        var use = Begin(wanted: 6, crops: true);
+        Assert.Equal(0, At().Elsewhere(Held, log, uses));
+
+        // Two bought ones: it asks, and until the player answers they aren't the plan's.
+        bags[item] = 2;
+        Assert.Equal(2, At().Elsewhere(Held, log, uses));
+        Assert.Equal(("Two more Thavnairian Onions", "You got them another way than from this plan. Count them, and the plan grows four more."), Today().Elsewhere(2));
+        Assert.Equal((0, 0, 6), Today().Parts(0));
+
+        // Not counted, it only asks about more of them.
+        use.NotCounted = 2;
+        Assert.Equal(0, At().Elsewhere(Held, log, uses));
+        bags[item] = 3;
+        Assert.Equal(1, At().Elsewhere(Held, log, uses));
+        Assert.Equal("You got it another way than from this plan. Count it, and the plan grows five more.", Today().Elsewhere(1).Text);
+
+        // Counted ones are wanted no more.
+        (use.NotCounted, use.Counted) = (0, 3);
+        Assert.Equal(0, At().Elsewhere(Held, log, uses));
+        Assert.Equal((3, 0, 3), Today().Parts(0));
+        Course().Renew([], Offer, Table);
+        Assert.Null(use.DoneAt);
+
+        // Never more than are missing, and with the last ones it's done.
+        bags[item] = 9;
+        Assert.Equal(3, At().Elsewhere(Held, log, uses));
+        Assert.EndsWith("Count them, and the plan is complete.", Today().Elsewhere(3).Text, StringComparison.Ordinal);
+        use.Counted = 6;
+        Course().Renew([], Offer, Table);
+        Assert.Equal(now, use.DoneAt);
+        Assert.Equal(0, At().Elsewhere(Held, log, uses));
+    }
+
+    [Fact]
+    public void CropsOfAnotherPlanOrThatWereThereAreNotFromElsewhere()
+    {
+        var item = Crops.Find(Onion)!.Item;
+        bags[item] = 5;
+        var use = Begin(wanted: 6, crops: true);
+        use.Had[item] = 5;
+        Assert.Equal(0, At().Elsewhere(Held, log, uses));
+        bags[item] = 7;
+        CrossUse other = new() { Target = Onion, Wanted = 4, Crops = true, Grown = 2 };
+        Assert.Equal((2, 0), (At().Elsewhere(Held, log, uses), At().Elsewhere(Held, log, [use, other])));
+
+        // Those the plan buys at its end are its own, and seeds are counted as they come.
+        use.Strategy.BuysLast = 2;
+        Assert.Equal(0, At().Elsewhere(Held, log, uses));
+        (use.Strategy.BuysLast, use.Crops) = (0, false);
+        Assert.Equal(0, At().Elsewhere(Held, log, uses));
+    }
+
+    [Fact]
+    public void SaysHowThePlayerComesByWhatsMissing()
+    {
+        var today = new PlanToday(new() { Target = Onion, Wanted = 1 }, new(new() { Target = Onion, Wanted = 1 }, Homes, now), Names, new(now, Zone));
+        StageItem four = new(1, 4, 0, null), have = new(1, 4, 4, null);
+        SeedOffer board = new(0, 900, true, CanGather: true);
+        Assert.Equal("Buy 4, about 3,600 gil", today.Source(four, board, 0, null, "Middle La Noscea"));
+        Assert.Equal("Gather 4, Middle La Noscea", today.Source(four, board.For(gathers: true), 0, null, "Middle La Noscea"));
+        Assert.Equal("Gather 4", today.Source(four, new(0, null, true, CanGather: true), 0, null));
+        Assert.Equal("Buy 4, price unknown", today.Source(four, new(), 0, null));
+        Assert.Equal(["In your bags", "Owned", "With your retainer Mimiko"], new[] { today.Source(have, board, 4, null), today.Source(have, board, 1, null), today.Source(have, board, 1, "Mimiko") });
+        Assert.Equal(["From the next harvest", "From the harvest on 5 Jan"], new[] { now, now.AddDays(3) }.Select(at => today.Source(four with { Comes = at }, board, 0, null)));
+    }
+
+    [Fact]
+    public void NothingIsPlantedTodayThatOnlyAComingHarvestGives()
+    {
+        // Nobody has Krakka Root Seeds or can buy them. The other garden doesn't need any.
+        Begin();
+        var tasks = Today().Tasks(Homes, _ => [], h => Shares().Wants(Use, h), Held, i => i == Seed(Krakka) ? 3 : 99, log, false);
+        Assert.Equal([frostlantern], tasks.Select(t => t.Homes[0]));
+        Assert.Equal(2, Tasks().Count);
+    }
+
+    [Fact]
+    public void DeadCropsAreRemovedBeforeAPatchIsPlantedAgain()
+    {
+        Begin();
+        Plant(amberdome);
+        now = now.AddDays(3);
+        amberdome.Garden!.Planters[0].Beds.ForEach(b => b.See(BedLook.Dead, null, now));
+        Shares().Observe(log);
+        Course().Renew([], Offer, Table);
+        Assert.Equal(["Remove 8 dead crops, Amberdome: now", "Plant 6 beds for Royal Kukuru Seeds, Frostlantern: now"], Says());
+        Assert.Equal(Tone.Lost, Tasks().First(t => t.Job == TendJob.Clear).When.Tone);
+        amberdome.Garden.Planters[0].Beds.ForEach(b => b.Clear(now));
+        Shares().Observe(log);
+        Course().Renew([], Offer, Table);
+        Assert.Contains("Plant 8 beds for Mimett Gourd Seeds, Amberdome: now", Says());
+    }
+
+    [Fact]
+    public void OnceEverythingIsPlantedOnlyTheLastOnesAreLeftToBuy()
+    {
+        var item = Crops.Find(Onion)!.Item;
+        var use = Begin(crops: true);
+        use.Plantings.Clear();
+        var stage = Today().Next(Held, [(item, 3, 1)])!;
+        Assert.Equal((true, now), (stage.Last, stage.From));
+        Assert.Equal((item, 3, 2, null), (stage.Items[0].Item, stage.Items[0].Need, stage.Items[0].Have, stage.Items[0].Comes));
+        Assert.Null(Today().Next(Held, []));
+    }
+}

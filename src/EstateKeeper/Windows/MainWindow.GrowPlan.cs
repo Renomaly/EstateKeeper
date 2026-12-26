@@ -1,0 +1,443 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// The one plan that Create growing plan shows (Renomaly approved the mock-ups, 2026-12-26): when it's done, what it costs
+/// and saves, what the player has to do and why it's recommended. Beside it are its spending limit and how the supplies
+/// come in, or what a player without a garden patch needs first.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private const float GrowPad = 21, GrowRow = 38;
+
+    // The spending limit the player typed, or null for the one that follows from the plan. And what they're typing now.
+    private long? growLimit, growTyped;
+
+    // What the first stage of the shown plan takes, worked out beside the game: for what, the plan, and its stage once it's known.
+    private (string For, CrossUse Use, Task<CrossPlanned> Work)? growBegins;
+    private (string For, PlanStage? Stage)? growFirst;
+
+    /// <summary>Gets what the player wants to grow, and how.</summary>
+    private GrowWish GrowsFor => new(GrowAim, plugin.Configuration.CrossGathers, growLimit);
+
+    /// <summary>Gets the most the shown plan may cost: what the player typed, or a third above what it's likely to take.</summary>
+    private long GrowLimitOf(CrossWay way) => growLimit ?? CrossLimits.Room(way.Spend);
+
+    /// <summary>Gets the first stage of a plan as it will be once it's started, or null while that's worked out.</summary>
+    private PlanStage? GrowStage(CrossChoice choice, CrossWay way, GrowWish wish, DateTimeOffset now)
+    {
+        var plans = plugin.CrossPlans;
+        var key = $"{grown!.Value.For};{way.Kind};{way.Strategy.Key}";
+        if (growBegins is { Work.IsCompleted: true } ready)
+        {
+            growBegins = null;
+            if (ready.Work.IsCompletedSuccessfully)
+            {
+                // The plan isn't one of the player's, so nothing else notices.
+                ready.Work.Result.Apply();
+                CrossShares shares = new([.. plans.All, ready.Use], plans.Homes, plans.Owned, now, plugin.Store.Data.Harvests);
+                growFirst = (ready.For, new PlanToday(ready.Use, shares.Plans[^1].Progress, plugin.Crops.Names, new(now, TimeZoneInfo.Local)).Next(item => shares.Of(ready.Use, item), []));
+            }
+            else
+            {
+                growFirst = (ready.For, null);
+                Plugin.Log.Warning(ready.Work.Exception!, "Couldn't work out what a plan's first stage takes");
+            }
+        }
+
+        if (growFirst is { } known && known.For == key)
+        {
+            return known.Stage;
+        }
+
+        if (growBegins is null)
+        {
+            var use = plans.New(way, choice.Day, wish, GrowHomes(now), now);
+            growBegins = (key, use, Task.Run(plans.Begins(use, now)));
+        }
+
+        return null;
+    }
+
+    // The homes a new plan may grow in.
+    private List<Estate> GrowHomes(DateTimeOffset now) => [.. plugin.CrossPlans.Patches(now).Select(p => p.Home).OfType<Estate>().Distinct()];
+
+    /// <summary>The plan, and beside it its limit and supplies, or what's needed first. Under each other where there's no room.</summary>
+    private void DrawGrowCards(CrossChoice choice, CrossWay way, GrowWish wish, float width, GardenClock clock)
+    {
+        const float Gap = 14.5f;
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        var terms = GrowTerms(choice, way, clock.Now);
+        var beside = terms is not null && width >= 820;
+        var left = beside ? MathF.Round((width - Gap) * 0.674f) : width;
+
+        // How tall they are follows from what's on them, so their ground is drawn last and lies under it.
+        draw.ChannelsSplit(2);
+        draw.ChannelsSetCurrent(1);
+        var pen = new Lettering(draw, at);
+        var tall = DrawGrowPlan(pen, choice, way, wish.Aim, left, clock);
+        var side = pen;
+        if (terms is not null)
+        {
+            side = new Lettering(draw, at + (beside ? new Vector2(left + Gap, 0) : new Vector2(0, tall + 16)) * scale);
+            using (Theme.OnPanel())
+            {
+                var under = terms(side, beside ? width - left - Gap : width);
+                (tall, var other) = beside ? (Math.Max(tall, under), Math.Max(tall, under)) : (tall, under);
+                draw.ChannelsSetCurrent(0);
+                CardGround(side, beside ? width - left - Gap : width, other);
+                CardGround(pen, left, tall);
+                tall = beside ? tall : tall + 16 + under;
+            }
+        }
+        else
+        {
+            draw.ChannelsSetCurrent(0);
+            CardGround(pen, left, tall);
+        }
+
+        draw.ChannelsMerge();
+        ImGui.SetCursorScreenPos(at);
+        ImGui.Dummy(new Vector2(width, tall) * scale);
+
+        // What stands beside a plan, or nothing.
+        Func<Lettering, float, float>? GrowTerms(CrossChoice all, CrossWay shown, DateTimeOffset now)
+        {
+            if (shown.Kind == CrossWayKind.Buy)
+            {
+                // Growing them may be worth it all the same when the player gathers what it takes, or allows more.
+                var grows = all.All.FirstOrDefault(w => w.Kind == CrossWayKind.Balanced);
+                return grows is null || (growLimit is null && !wish.Gathers && !all.All.Any(w => w.CanGather.Count > 0)) ? null : (on, wide) => DrawGrowTerms(on, all, grows, wish, wide, now, bought: true);
+            }
+
+            return shown.Dates!.Growths.Any(g => g.Patch.Home is null) ? DrawGrowFirst : (on, wide) => DrawGrowTerms(on, all, shown, wish, wide, now);
+        }
+    }
+
+    /// <summary>When it's done, what it costs and saves, and what it means for the player. Returns how tall it is.</summary>
+    private float DrawGrowPlan(Lettering pen, CrossChoice choice, CrossWay way, CrossAim aim, float width, GardenClock clock)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var draw = ImGui.GetWindowDrawList();
+        var (from, end) = (GrowPad + 1, width - GrowPad);
+
+        // What it is: the recommended one, or another that the player picked.
+        var (title, about) = GrowPage.Stands(choice, way);
+        var recommended = CrossChoice.Same(way, choice.Best);
+        var pill = pen.Width(fonts.NoteStrong, title) + 20;
+        draw.AddRectFilled(pen.At(from, GrowPad), pen.At(from + pill, GrowPad + 23), ImGui.GetColorU32(recommended ? Theme.Plain : Theme.Surface2), 11.5f * scale);
+        pen.Write(fonts.NoteStrong, from + 10, GrowPad, 23, recommended ? Theme.OnAccent : choice.Best is null ? Theme.Attention : Theme.Text, title);
+        var ends = end;
+        if (!recommended && choice.Best is not null)
+        {
+            const string Back = "Show recommended";
+            ends -= Widgets.LinkWidth(Back) / scale;
+            ImGui.SetCursorScreenPos(pen.At(ends, GrowPad + 1));
+            var back = Widgets.LinkText($"{Back}##grow-back", quiet: true);
+#if TEST_COMMANDS
+            Qa.TestHook.Press("cross.back", ref back);
+#endif
+            growWay = back ? null : growWay;
+            ends -= 12;
+        }
+
+        var says = from + pill + 11;
+        if (ends - says > 110)
+        {
+            pen.Write(fonts.Note, says, GrowPad, 23, Theme.Muted, pen.Fit(fonts.Note, about, ends - says));
+        }
+
+        // Its figures, two across where three don't fit.
+        var figures = GrowPage.Figures(choice, way, aim, clock);
+        var across = width >= 560 ? 3 : width >= 330 ? 2 : 1;
+        var column = (end - from) / across;
+        var y = GrowPad + 36f;
+        for (var i = 0; i < figures.Count; i++)
+        {
+            var (label, words, tone, gil) = figures[i];
+            var (x, top) = (from + (i % across * column), y + (i / across * 68));
+            pen.Write(fonts.Note, x, top, 18.9f, Theme.Muted, pen.Fit(fonts.Note, label, (i == figures.Count - 1 ? end - x : column) - 10));
+            pen.Write(fonts.Heading, x, top + 20, 30, tone == Tone.Plain ? Theme.Text : Theme.Of(tone), pen.Fit(fonts.Heading, gil ? $"{words} {Lettering.Coin}" : words, column - 10));
+        }
+
+        y += (((figures.Count + across - 1) / across) * 68) - 2;
+        Widgets.Rule(pen.At(from, y), (end - from) * scale);
+        y += 12;
+        foreach (var line in pen.Wrap(fonts.Body, GrowPage.EachDay(way, plugin.Gardener.On), end - from))
+        {
+            pen.Write(fonts.Body, from, y, 21, Theme.Text, line);
+            y += 21;
+        }
+
+        y += 10;
+        const float Words = 109;
+        var names = plugin.Crops.Names;
+        List<(FontAwesomeIcon Icon, string Name, string Says)> rows = way.Kind == CrossWayKind.Buy ? [] :
+        [
+            (FontAwesomeIcon.Seedling, "Gardens", GrowPage.GardensOf(way)),
+            (FontAwesomeIcon.LayerGroup, "Stages", GrowPage.StagesOf(way, aim, names)),
+            (FontAwesomeIcon.Tint, "Your part", GrowPage.PartOf(way, aim, names)),
+        ];
+        rows.Add((FontAwesomeIcon.ThumbsUp, recommended ? "Why this" : choice.Best is null ? "Why none" : "Compared", GrowPage.Why(choice, way, aim)));
+        foreach (var (icon, name, words) in rows.Where(r => r.Says.Length > 0))
+        {
+            Widgets.Rule(pen.At(from, y), (end - from) * scale);
+            var lines = pen.Wrap(fonts.Body, words, end - from - Words);
+            pen.Icon(icon, from + 7, y + (GrowRow / 2), 12, Theme.Muted);
+            pen.Write(fonts.Note, from + 27, y + ((GrowRow - 21) / 2), 21, Theme.Muted, name);
+            var line = y + ((GrowRow - 21) / 2);
+            foreach (var part in lines)
+            {
+                pen.Write(fonts.Body, from + Words, line, 21, Theme.Text, part);
+                line += 21;
+            }
+
+            y += GrowRow + ((lines.Count - 1) * 21);
+        }
+
+        return y + 10;
+    }
+
+    /// <summary>What the plan may cost, and how its supplies come in. Returns how tall it is.</summary>
+    /// <param name="bought">Whether buying the crops is shown, and this is about growing them instead.</param>
+    private float DrawGrowTerms(Lettering pen, CrossChoice choice, CrossWay way, GrowWish wish, float width, DateTimeOffset now, bool bought = false)
+    {
+        const float Pad = 20, Field = 150;
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var room = width - (2 * Pad);
+        var y = Pad;
+        var any = false;
+
+        // The player's own limit counts for buying too.
+        if (!bought || growLimit is not null)
+        {
+            any = true;
+            pen.Write(fonts.Stat, Pad, y - 1, 22.5f, Theme.Pale, "Spending limit");
+            y += 31;
+            var gil = growTyped ?? GrowLimitOf(way);
+            ImGui.SetCursorScreenPos(pen.At(Pad, y));
+            using (new Widgets.Buttons(31))
+            {
+                if (Widgets.GilInput("##grow-limit", ref gil, Field * scale))
+                {
+                    growTyped = gil;
+                }
+            }
+
+            // The ways are only worked out again once it's all typed. Nothing typed, or the same, means the plan's own.
+            if (growTyped is { } typed && !ImGui.IsItemActive())
+            {
+                growLimit = typed == 0 || typed == CrossLimits.Room(way.Spend) ? null : typed;
+                growTyped = null;
+            }
+
+            var tall = ImGui.GetItemRectSize().Y / scale;
+            pen.Write(fonts.Body, Pad + Field + 11, y, tall, Theme.Text, "gil in all");
+            y += tall + 6;
+            var short1 = !bought && GrowLimitOf(way) < way.Spend;
+            y = Lines(short1 ? "Less than the estimated cost, so the plan will soon need your OK." : "The plan asks you before it goes over.", y, short1 ? Theme.Attention : Theme.Muted) + 13;
+        }
+
+        if (!bought)
+        {
+            Section("Supplies");
+            y = Lines(GrowPage.Supplies(GrowStage(choice, way, wish with { Limit = GrowLimitOf(way) }, now), item => plugin.CrossPlans.Offer(item, 0).For(wish.Gathers)), y, Theme.Muted) + 13;
+        }
+
+        var (title, about) = GrowPage.Gathering(choice, way, wish.Gathers);
+        if (title.Length > 0)
+        {
+            Section(bought ? "Growing them instead" : title);
+            using (new Widgets.Buttons(28))
+            {
+                ImGui.SetCursorScreenPos(pen.At(Pad, y + 1));
+                var gathers = wish.Gathers ? 1 : 0;
+                if (Widgets.Segmented("cross-gather", [way.CanGather.Count == 1 ? "Buy it" : "Buy them", "I'll gather"], ref gathers))
+                {
+                    plugin.Configuration.CrossGathers = gathers == 1;
+                    plugin.SaveConfigurationSoon();
+                }
+
+                y += (ImGui.GetItemRectSize().Y / scale) + 8;
+            }
+
+            y = Lines(bought ? $"{title}. {about}" : about, y, Theme.Muted) + 13;
+        }
+
+        return y + Pad - 13;
+
+        void Section(string name)
+        {
+            if (any)
+            {
+                Widgets.Rule(pen.At(Pad, y), room * scale);
+                y += 13;
+            }
+
+            // The first one is the card's title.
+            pen.Write(any ? fonts.Strong : fonts.Stat, Pad, y - (any ? 0 : 1), any ? 21 : 22.5f, any ? Theme.Text : Theme.Pale, pen.Fit(any ? fonts.Strong : fonts.Stat, name, room));
+            y += any ? 24 : 30;
+            any = true;
+        }
+
+        float Lines(string words, float from, Vector4 ink)
+        {
+            foreach (var line in pen.Wrap(fonts.Note, words, room))
+            {
+                pen.Write(fonts.Note, Pad, from, 18.9f, ink, line);
+                from += 18.9f;
+            }
+
+            return from;
+        }
+    }
+
+    /// <summary>Today without any garden: what's needed for one, and that a plan can be made before.</summary>
+    private void DrawNoGarden()
+    {
+        const float Card = 400;
+        if (!GoesOn("gardens"))
+        {
+            return;
+        }
+
+        plugin.CrossPlans.CropPrices.Want([Crops.Find(GrowAim.Target)!.Item, GrowPage.DeluxePatch]);
+        var scale = ImGuiHelpers.GlobalScale;
+        DrawScroll("##no-garden", ImGui.GetWindowPos().Y + ImGui.GetWindowHeight(), () =>
+        {
+            Space(26);
+            using (plugin.Fonts.Heading.Push())
+            {
+                Widgets.CentredText(Theme.Pale, "No garden yet");
+            }
+
+            Space(6);
+            Widgets.CentredText(Theme.Muted, "Stand in the yard of a home with a garden patch, or go inside one with a flowerpot, and it shows up here. You can plan before that.");
+            if (plugin.Crops.Crosses.Crossed.Any())
+            {
+                Space(14);
+                DrawFirstPlan();
+            }
+
+            Space(22);
+            var room = ImGui.GetContentRegionAvail().X / scale;
+            var wide = Math.Min(room, Card);
+            var at = ImGui.GetCursorScreenPos();
+            var draw = ImGui.GetWindowDrawList();
+            var pen = new Lettering(draw, at + new Vector2(MathF.Round((room - wide) / 2 * scale), 0));
+            draw.ChannelsSplit(2);
+            draw.ChannelsSetCurrent(1);
+            float tall;
+            using (Theme.OnPanel())
+            {
+                tall = DrawGrowFirst(pen, wide);
+            }
+
+            draw.ChannelsSetCurrent(0);
+            CardGround(pen, wide, tall);
+            draw.ChannelsMerge();
+            ImGui.SetCursorScreenPos(at);
+            ImGui.Dummy(new Vector2(room, tall + 16) * scale);
+        });
+    }
+
+    /// <summary>What a player needs before they can plant their first cross. Returns how tall it is.</summary>
+    private float DrawGrowFirst(Lettering pen, float width)
+    {
+        const float Pad = 20, Circle = 22, Shop = 28;
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var draw = ImGui.GetWindowDrawList();
+        var plans = plugin.CrossPlans;
+        var (from, room) = (Pad + Circle + 11, width - (2 * Pad) - Circle - 11);
+        var y = Pad;
+
+        // They have a patch, but automatic gardening isn't to plant there.
+        var closed = plans.Homes.Where(h => h.Garden is { } garden && garden.Planters.Exists(p => p.Kind != PlanterKind.Flowerpot)).ToList();
+        if (closed.Count > 0)
+        {
+            pen.Write(fonts.Stat, Pad, y - 1, 22.5f, Theme.Pale, pen.Fit(fonts.Stat, "No garden to plant in", width - (2 * Pad)));
+            y = Lines(fonts.Body, $"Automatic gardening may not plant in {GoalWords.Listed([.. closed.Select(h => HomeText.Name(h))])}. You can change that on the garden's page.", Pad, y + 31, width - (2 * Pad), 21, Theme.Text) + 10;
+            using var low = new Widgets.Buttons(Shop);
+            ImGui.SetCursorScreenPos(pen.At(Pad, y));
+            if (Widgets.IconTextButton(FontAwesomeIcon.Seedling, $"Open {HomeText.Name(closed[0])}##grow-open"))
+            {
+                OpenGarden(closed[0]);
+            }
+
+            return y + Shop + Pad;
+        }
+
+        pen.Write(fonts.Stat, Pad, y - 1, 22.5f, Theme.Pale, "First, a garden patch");
+        y += 33;
+        var steps = GrowPage.First(plans.Homes, HouseSize, plans.CropPrices.Of(GrowPage.DeluxePatch).ToBuy, plans.Owned(GrowPage.DeluxePatch));
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (i > 0)
+            {
+                Widgets.Rule(pen.At(Pad, y), (width - (2 * Pad)) * scale);
+                y += 12;
+            }
+
+            var middle = pen.At(Pad + (Circle / 2), y + (Circle / 2));
+            if (step.Done)
+            {
+                draw.AddCircleFilled(middle, Circle / 2 * scale, ImGui.GetColorU32(Theme.Good));
+                pen.Icon(FontAwesomeIcon.Check, Pad + (Circle / 2), y + (Circle / 2), 10, Theme.OnAccent);
+            }
+            else
+            {
+                var number = $"{i + 1}";
+                draw.AddCircle(middle, (Circle / 2 * scale) - (scale / 2), ImGui.GetColorU32(Theme.Middle), 0, 1.5f * scale);
+                pen.Write(fonts.NoteStrong, Pad + ((Circle - pen.Width(fonts.NoteStrong, number)) / 2), y, Circle, Theme.Text, number);
+            }
+
+            pen.Write(fonts.Strong, from, y, Circle, Theme.Text, pen.Fit(fonts.Strong, step.Title, room));
+            y = Lines(fonts.Note, step.About, from, y + Circle, room, 18.9f, Theme.Muted) + 13;
+            if (i == 1 && !step.Done)
+            {
+                const string Add = "Add to Shopping";
+                using var low = new Widgets.Buttons(Shop);
+                ImGui.SetCursorScreenPos(pen.At(from, y - 6));
+                var clicked = Widgets.IconTextButton(FontAwesomeIcon.ShoppingCart, $"{Add}##grow-patch");
+#if TEST_COMMANDS
+                Qa.TestHook.Press("cross.patch", ref clicked);
+#endif
+                if (clicked)
+                {
+                    ShopFor("Garden patch", [(GrowPage.DeluxePatch, 1)]);
+                }
+
+                y += Shop + 6;
+            }
+        }
+
+        Widgets.Rule(pen.At(Pad, y), (width - (2 * Pad)) * scale);
+        return Lines(fonts.Note, "Flowerpots can't crossbreed, so a room or an apartment alone isn't enough. A shared or Free Company garden works too.", Pad, y + 11, width - (2 * Pad), 18.9f, Theme.Muted) + Pad - 6;
+
+        float Lines(Dalamud.Interface.ManagedFontAtlas.IFontHandle font, string words, float x, float top, float wide, float line, Vector4 ink)
+        {
+            foreach (var part in pen.Wrap(font, words, wide))
+            {
+                pen.Write(font, x, top, line, ink, part);
+                top += line;
+            }
+
+            return top;
+        }
+    }
+}

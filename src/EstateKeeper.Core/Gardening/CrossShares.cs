@@ -149,11 +149,26 @@ public sealed class CrossShares
     /// <param name="home">The home.</param>
     /// <param name="harvests">Whether crops that are ready are harvested before that.</param>
     /// <param name="holds">Whether nothing may be used in a bed, because a round broke off there, or null.</param>
-    public CrossTending In(Estate home, bool harvests, Func<Bed, bool>? holds = null)
+    /// <param name="byHand">Whether the player does it. Then a temporary seed that still stands is theirs to pull out as well.</param>
+    public CrossTending In(Estate home, bool harvests, Func<Bed, bool>? holds = null, bool byHand = false)
     {
         ArgumentNullException.ThrowIfNull(home);
-        var parts = plans.Select(p => p.Progress.In(home, harvests, i => p.Kept.GetValueOrDefault(i), holds, (at, patch) => Mine(p.Use, at, patch))).ToList();
-        return parts.Count == 0 ? CrossTending.None : new(parts.SelectMany(p => p.Patches).ToHashSet(), [.. parts.SelectMany(p => p.Steps)], parts.Select(p => p.Lacks).FirstOrDefault(l => l != 0));
+        var parts = plans.Select(p => (p.Use, Tending: p.Progress.In(home, harvests, i => p.Kept.GetValueOrDefault(i), holds, (at, patch) => Mine(p.Use, at, patch)))).ToList();
+        return parts.Count == 0 ? CrossTending.None : new(
+            parts.SelectMany(p => p.Tending.Patches).ToHashSet(),
+            [.. parts.SelectMany(p => p.Tending.Steps), .. byHand ? plans.SelectMany(p => p.Progress.Swaps(home, i => p.Kept.GetValueOrDefault(i) + Math.Max(0, Free(i)))) : []],
+            parts.Select(p => p.Tending.Lacks).FirstOrDefault(l => l != 0));
+    }
+
+    /// <summary>Gets what there is to plant in a garden for one plan, whether or not its seeds and soils are there.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="home">The home.</param>
+    public IReadOnlyList<TendStep> Wants(CrossUse use, Estate home)
+    {
+        static int Plenty(uint item) => int.MaxValue / 2;
+        ArgumentNullException.ThrowIfNull(home);
+        return plans.Find(p => p.Use == use).Progress is not { } progress ? []
+            : [.. progress.In(home, harvests: true, Plenty, mine: (at, patch) => Mine(use, at, patch)).Steps, .. progress.Swaps(home, Plenty)];
     }
 
     /// <summary>Notes for all plans which patches have been planted and harvested.</summary>

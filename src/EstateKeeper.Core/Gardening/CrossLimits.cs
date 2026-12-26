@@ -84,12 +84,30 @@ public sealed class CrossLimits
     /// <summary>Gets or sets when it has to be done.</summary>
     public DateTimeOffset DoneBy { get; set; }
 
-    /// <summary>Gets what a new plan may do until the player says something else: a tenth more gil, and a week more.</summary>
+    /// <summary>Gets a value indicating whether they've been worked out. Before that there's only the gil, when the player said how much.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Known => DoneBy < DateTimeOffset.MaxValue;
+
+    /// <summary>
+    /// Gets the gil a new plan may take until the player says something else: a third more than it's likely to cost. With a
+    /// tenth more, every third plan would have to ask, and like this one in ten.
+    /// </summary>
+    /// <param name="gil">What it's likely to cost.</param>
+    public static long Room(long gil)
+    {
+        // To a half of the second digit, such as 295,000.
+        var most = Math.Max(0, gil) * 4 / 3.0;
+        var step = Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(Math.Max(1, most))) - 1)) / 2;
+        return step < 1 ? (long)Math.Ceiling(most) : (long)(Math.Ceiling((most / step) - 1e-9) * step);
+    }
+
+    /// <summary>Gets what a new plan may do until the player says something else: a third more gil, and a week more.</summary>
     /// <param name="plan">The plan as the player starts it.</param>
-    public static CrossLimits For(CrossChange plan)
+    /// <param name="gil">The gil it may take, when the player said so.</param>
+    public static CrossLimits For(CrossChange plan, long? gil = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return new() { Gil = Up(plan.Gil * 1.1, 2), Each = Up(plan.Dearest * 1.25, 1), Homes = [.. plan.Homes.Distinct()], DoneBy = plan.DoneBy + Later };
+        return new() { Gil = gil ?? Room(plan.Gil), Each = Up(plan.Dearest * 1.25, 1), Homes = [.. plan.Homes.Distinct()], DoneBy = plan.DoneBy + Later };
     }
 
     /// <summary>Gets what the player has to agree to first, or nothing when the plan may simply go on.</summary>

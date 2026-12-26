@@ -1,0 +1,49 @@
+namespace EstateKeeper.Core.Gardening;
+
+/// <summary>What has been spent for a plan: what it planted and what's in the bags for it, less what was there at the start.</summary>
+/// <param name="own">The plan, as it was when the course was made.</param>
+/// <param name="offers">What a seed, a soil or a crop costs.</param>
+/// <param name="seeds">How many seeds of a crop there are, whoever needs them.</param>
+internal sealed class CrossSpending(CrossCourse.Case own, Func<uint, SeedOffer> offers, Func<int, int> seeds)
+{
+    // The seeds and soils that were planted, apart from the seeds it crossed itself.
+    private readonly Lazy<Dictionary<uint, int>> planted = new(() => Count(own.Planted.SelectMany(p => new[]
+    {
+        (p.Crossed ? 0 : Crops.Find(p.Crop)!.Seed, p.Beds.Count + p.Temporary.Count),
+        (p.Soil, p.Beds.Count - p.Alone.Count),
+        (Soils.Potting, p.Alone.Count + p.Temporary.Count),
+    })));
+
+    // Those that are in the bags for what it was going to plant.
+    private readonly Lazy<Dictionary<uint, int>> ready = new(() => Count(own.Takes
+        .Where(t => !own.Whole.Crosses.Keys.Any(c => Crops.Find(c)!.Seed == t.Key))
+        .Select(t => (t.Key, Math.Min(t.Value, own.Owned.GetValueOrDefault(t.Key))))));
+
+    /// <summary>Gets the item the plan is for.</summary>
+    public uint Wanted => Crops.Find(own.Aim.Target) is { } crop ? own.Aim.Crops ? crop.Item : crop.Seed : 0;
+
+    /// <summary>Gets what has been spent so far. What the player had at the start doesn't count.</summary>
+    public long Spent => With([]);
+
+    // What was bought although the plan also grows it: seeds to start with, and the last crops.
+    private long Extras => own.Whole.Crosses.Keys.Sum(c => Math.Min(StartsOf(c), own.Bought(c, seeds(c))) * Price(Crops.Find(c)!.Seed))
+        + (own.Aim.Crops ? (own.Whole.BuysLast - own.Last) * Price(Wanted) : 0);
+
+    /// <summary>Gets how many seeds of a crop it was to buy from the start, with the last ones when it's seeds the player wants.</summary>
+    /// <param name="crop">The crop.</param>
+    public int StartsOf(int crop) => own.Whole.Starts.GetValueOrDefault(crop) + (crop == own.Aim.Target && !own.Aim.Crops ? own.Whole.BuysLast : 0);
+
+    /// <summary>Gets what something costs, however it's paid for.</summary>
+    /// <param name="item">The item.</param>
+    public long Price(uint item) => offers(item).Costs ?? 0;
+
+    /// <summary>Gets what it has cost in all once it also takes this. What's in the bags for it and is no longer needed was spent all the same.</summary>
+    /// <param name="more">What it still takes.</param>
+    public long With(IEnumerable<(uint Item, int Count)> more)
+    {
+        var (was, there, takes) = (planted.Value, ready.Value, Count(more));
+        return was.Keys.Union(there.Keys).Union(takes.Keys).Sum(i => Math.Max(0, was.GetValueOrDefault(i) + Math.Max(takes.GetValueOrDefault(i), there.GetValueOrDefault(i)) - own.Had.GetValueOrDefault(i)) * Price(i)) + Extras;
+    }
+
+    private static Dictionary<uint, int> Count(IEnumerable<(uint Item, int Count)> items) => items.Where(i => i.Item != 0 && i.Count > 0).GroupBy(i => i.Item).ToDictionary(g => g.Key, g => g.Sum(i => i.Count));
+}

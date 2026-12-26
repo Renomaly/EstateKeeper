@@ -22,8 +22,9 @@ public enum TendRule
 }
 
 /// <summary>
-/// Which rule counts when there are several: a bed the player wants left alone, then a crossbreeding plan that uses the bed,
-/// then the bed's own rule, then its garden's, and Settings last.
+/// Which rule counts when there are several: Settings and a bed the player wants left alone first, then a crossbreeding plan
+/// that uses the bed, then the bed's own rule, and its garden's last. What EstateKeeper may not do stays the player's task
+/// (<see cref="Left"/>).
 /// </summary>
 public static class TendRules
 {
@@ -53,37 +54,54 @@ public static class TendRules
         ArgumentNullException.ThrowIfNull(bed);
         ArgumentNullException.ThrowIfNull(choices);
 
-        // A temporary seed is the plan's own from the first moment to the last.
-        if (job is TendJob.Lend or TendJob.Remove)
-        {
-            return inPlan && bed.Rule != TendRule.LeaveAlone;
-        }
-
         // Looking at a bed changes nothing in it.
         if (job == TendJob.Look)
         {
             return true;
         }
 
-        if (bed.Rule == TendRule.LeaveAlone)
+        // Whether a crop is really dead is for the player to see.
+        if (job == TendJob.Clear)
+        {
+            return choices.Self;
+        }
+
+        // A temporary seed is the plan's own, and part of planting its bed.
+        if (job is TendJob.Lend or TendJob.Remove && !inPlan)
         {
             return false;
         }
 
-        // A plan only works when its beds are watered, harvested and planted. Fertilizer is up to the player.
-        if (inPlan)
+        var chosen = job switch { TendJob.Water => choices.Water, TendJob.Harvest => choices.Harvest, TendJob.Fertilize => choices.Fertilize, _ => choices.Plant };
+        if (choices.Self)
         {
-            return job != TendJob.Fertilize || choices.Fertilize;
+            return chosen;
         }
 
-        return (bed.Rule ?? garden.Rule ?? TendRule.Everything) switch
+        // A bed's own rule can go further than Settings: the player said it for that bed alone. Its plan needs more than that.
+        var rule = bed.Rule == TendRule.LeaveAlone ? TendRule.LeaveAlone : (inPlan ? null : bed.Rule) ?? garden.Rule ?? TendRule.Everything;
+        return rule switch
         {
             TendRule.LeaveAlone => false,
             TendRule.OnlyWater => job == TendJob.Water,
             TendRule.HarvestOnly => job == TendJob.Harvest,
             TendRule.WaterAndFertilize => job is TendJob.Water or TendJob.Fertilize,
-            _ => job switch { TendJob.Water => choices.Water, TendJob.Harvest => choices.Harvest, TendJob.Plant => choices.Plant, _ => choices.Fertilize },
+            _ => chosen,
         };
+    }
+
+    /// <summary>
+    /// Gets what's left for the player when EstateKeeper does the rest: "an action you switched off, such as planting, stays
+    /// your task" (the specification Renomaly approved, 2026-12-26).
+    /// </summary>
+    /// <param name="all">What there is to do when the player does everything.</param>
+    /// <param name="own">What EstateKeeper does of it.</param>
+    public static IReadOnlyList<TendStep> Left(IReadOnlyList<TendStep> all, IReadOnlyList<TendStep> own)
+    {
+        ArgumentNullException.ThrowIfNull(all);
+        ArgumentNullException.ThrowIfNull(own);
+        var done = own.Select(s => (s.Bed, s.Job)).ToHashSet();
+        return [.. all.Where(s => !done.Contains((s.Bed, s.Job)))];
     }
 
     /// <summary>
@@ -97,11 +115,15 @@ public static class TendRules
         return home.Garden is { Rule: null } && (home.Shared || home.Kind == EstateKind.FreeCompanyHouse);
     }
 
-    /// <summary>Gets whether a plan may grow at a home: a garden follows Settings, and has everything done there, as long as the player says nothing else.</summary>
+    /// <summary>
+    /// Gets whether a new plan may grow at a home. A garden follows Settings, and has everything done there, as long as the
+    /// player says nothing else. Players who garden themselves say with the plan where it may grow.
+    /// </summary>
     /// <param name="home">The home.</param>
-    public static bool Plants(Estate home)
+    /// <param name="byHand">Whether the player gardens themselves.</param>
+    public static bool Plants(Estate home, bool byHand)
     {
         ArgumentNullException.ThrowIfNull(home);
-        return home.Garden is { Rule: null or TendRule.Everything } && !Asks(home);
+        return home.Garden is { } garden && (byHand || (garden.Rule is null or TendRule.Everything && !Asks(home)));
     }
 }

@@ -55,7 +55,7 @@ internal class QaWorldHands(GardenWorld world, QaWorldGardens gardens, EstateDat
             return TendReply.Busy;
         }
 
-        var (home, at) = gardens.Of(step.Planter, step.Bed);
+        var at = gardens.Of(step.Planter, step.Bed).Bed;
         if (hinder == "unseen")
         {
             Do(step, at);
@@ -85,26 +85,7 @@ internal class QaWorldHands(GardenWorld world, QaWorldGardens gardens, EstateDat
             return reply == WorldReply.BagsFull ? TendReply.BagsFull : TendReply.NotAsExpected;
         }
 
-        switch (step.Job)
-        {
-            case TendJob.Water:
-                step.Bed.Water(world.Now);
-                break;
-            case TendJob.Harvest:
-                (data.Harvests ??= new()).Add(home.Id, step.Planter, step.Bed, fruit, Crops.OfSeed(seed)?.Id ?? 0, world.Now);
-                step.Bed.Clear(world.Now);
-                break;
-            case TendJob.Remove:
-                step.Bed.Clear(world.Now);
-                break;
-            case TendJob.Plant or TendJob.Lend:
-                step.Planter.Plant(step.Bed.Number, step.Crop!, step.Soil, world.Now);
-                break;
-            default:
-                step.Bed.Fertilize(world.Now);
-                break;
-        }
-
+        gardens.Note(step, fruit, seed, data);
         return TendReply.Done;
     }
 

@@ -396,7 +396,7 @@ public class SourceGuardTests
     public void All_of_gardening_goes_by_one_clock()
     {
         const string computer = @"\b(DateTime|DateTimeOffset)\.(Utc)?(Now|Today)\b|\bStopwatch\b|\bTimeProvider\b";
-        var gardening = new Regex(@"^(Garden\w*|CrossPlans|IGardenHost|Qa/Qa(Garden|World)\w*|Windows/MainWindow\.(Garden\w*|OneGarden|OnePlan|PlanCalendar|PlanQuestions|GrowNew))\.cs$");
+        var gardening = new Regex(@"^(Garden\w*|CrossPlans|IGardenHost|Qa/Qa(Garden|World)\w*|Windows/MainWindow\.(Garden\w*|OneGarden|OnePlan|PlanCalendar|PlanDetails|PlanQuestions|PlanToday|GrowNew|GrowPlan)|Windows/AutomationNotice)\.cs$");
         var sources = QaSources().Where(s => gardening.IsMatch(s.Key)).ToDictionary(s => s.Key, s => s.Value);
         Assert.True(sources.Count >= 25, $"only {sources.Count} files of Gardening were found");
         Assert.Equal(["GardenTime.cs"], FilesMatching(sources, computer));

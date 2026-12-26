@@ -2,13 +2,15 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Gardening;
 
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Settings › Gardening: what a round does, what it never does unasked, and the garden button (Renomaly approved the mock-up,
-/// 2026-12-26, and asked for the button's choice to be here). What's done in one garden alone is chosen on that garden's page.
+/// Settings › Gardening: whether EstateKeeper gardens for the player, what a round does then and never does unasked, and the
+/// garden button (Renomaly approved the mock-ups, 2026-12-26, and asked for the button's choice to be here). What's done in one
+/// garden alone is chosen on that garden's page.
 /// </summary>
 internal sealed partial class ConfigWindow
 {
@@ -18,12 +20,16 @@ internal sealed partial class ConfigWindow
         if (plugin.Gardener.Possible)
         {
             var on = Config.AutomaticGardening;
-            changed |= SwitchRow("Automatic gardening", "Tend the garden walks to your beds and does the work. Square Enix doesn't allow automation and can suspend an account for it.", on, v => Config.AutomaticGardening = v, note: on ? "waters, harvests and plants for you" : "off: only tracking and reminders");
-            if (on)
+            changed |= SwitchRow("Automatic gardening", $"A round walks to your beds and does the work. {GardenNotice.Rule}", on, Automate, note: on ? "a round does the tasks for you" : "you do the tasks yourself");
+
+            // What it does is kept while it's off, and can be seen.
+            using (ImRaii.Disabled(!on))
             {
-                changed |= DrawRoundChoices();
+                changed |= DrawRoundChoices(on);
                 changed |= DrawGardenProtection();
             }
+
+            AutomationNotice.Draw(plugin, TurnsOn);
         }
 
         Section("On the game screen", first: !plugin.Gardener.Possible);
@@ -34,15 +40,29 @@ internal sealed partial class ConfigWindow
         }
     }
 
-    private bool DrawRoundChoices()
+    private const string TurnsOn = "settings-garden-on";
+
+    // It's turned on by the notice alone, and off at once.
+    private void Automate(bool on)
     {
-        Section("What a round does");
+        if (on)
+        {
+            AutomationNotice.Open(TurnsOn);
+            return;
+        }
+
+        Config.AutomaticGardening = false;
+    }
+
+    private bool DrawRoundChoices(bool on)
+    {
+        Section(on ? "What a round does" : "What a round does when it's on");
         var changed = SwitchRow("Water", "Waters the whole patch when a crop in it needs water. Crops with more than 24 hours left are skipped.", Config.GardeningWaters, v => Config.GardeningWaters = v, note: "the whole patch, except crops with over 24 hours left");
         changed |= SwitchRow("Harvest", "Harvests every crop that's ready, while your bags have room.", Config.GardeningHarvests, v => Config.GardeningHarvests = v, note: "every crop that's ready");
         changed |= SwitchRow("Plant", "Plants beds that are free, with seeds and soil from your bags. Choose the crop on a garden's own page. It never removes a crop.", Config.GardeningPlants, v => Config.GardeningPlants = v, note: "free beds, with the crop you chose");
         var meal = plugin.Crops.Name(TendPlan.Fertilizer);
         changed |= SwitchRow("Fertilise", $"Uses up {meal}: each one takes about 1% off the time that's left, once an hour.", Config.GardeningFertilizes, v => Config.GardeningFertilizes = v, note: $"with {meal}, once an hour");
-        changed |= PickRow("Start", "It never starts at anyone else's home. Move your character to take over at any time.", ["When I press the button", "As soon as I'm in the yard"], (int)Config.GardeningStarts, v => Config.GardeningStarts = (TendStart)v, note: Config.GardeningStarts == TendStart.InYard && !plugin.Gardener.Agreed ? "once you've pressed Tend the garden a first time" : null);
+        changed |= PickRow("Start", "It never starts at anyone else's home. Move your character to take over at any time.", ["When I press the button", "As soon as I'm in the yard"], (int)Config.GardeningStarts, v => Config.GardeningStarts = (TendStart)v);
         return changed;
     }
 

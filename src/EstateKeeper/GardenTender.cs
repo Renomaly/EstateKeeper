@@ -34,9 +34,6 @@ internal sealed class GardenTender(GardenWork work)
     /// <summary>Gets a value indicating whether it can, and the player lets it.</summary>
     public bool On => Possible && work.Host.Configuration.AutomaticGardening;
 
-    /// <summary>Gets a value indicating whether the player has read the notice and agreed.</summary>
-    public bool Agreed => work.Host.Configuration.GardeningAcknowledgedAt is not null;
-
     /// <summary>Gets the work at a home: what's going on, or what was done a moment ago.</summary>
     public (Guid Home, TendRun Run)? Last { get; private set; }
 
@@ -49,7 +46,67 @@ internal sealed class GardenTender(GardenWork work)
     public TendRun? At(Estate home, DateTimeOffset now) =>
         Last is { } last && last.Home == home.Id && !(now - last.Run.EndedAt > Remembers) ? last.Run : null;
 
-    /// <summary>Gets what there is to do at a home, or nothing when none of it is due.</summary>
+    /// <summary>Turns it on. Only the notice does that (<see cref="GardenNotice"/>).</summary>
+    public void TurnOn()
+    {
+        work.Host.Configuration.AutomaticGardening = true;
+        foreach (var garden in work.Host.Homes.Select(h => h.Garden).OfType<Garden>())
+        {
+            garden.LooksFrom = work.Host.Now;
+        }
+
+        work.Host.Save();
+    }
+
+    /// <summary>
+    /// Gets what the player does at a home themselves, or nothing when none of it is due: everything while automatic gardening
+    /// is off, and otherwise what they don't let it do.
+    /// </summary>
+    /// <param name="home">The home.</param>
+    /// <param name="indoors">Whether the player is inside, or null for both, when they're somewhere else.</param>
+    /// <param name="now">The time now.</param>
+    public IReadOnlyList<TendStep> Tasks(Estate home, bool? indoors, DateTimeOffset now)
+    {
+        if (home.Garden is not { } garden)
+        {
+            return [];
+        }
+
+        var all = All(home, indoors, now);
+        if (!On)
+        {
+            return all;
+        }
+
+        var plans = Plans(now);
+        var left = TendRules.Left(all, Steps(garden, indoors, work.Host.Configuration.GardeningChoices(), plans, plans.In(home, harvests: true), now));
+        return TendPlan.Due(left, now) ? left : [];
+    }
+
+    /// <summary>Gets all there is to do at a home, whoever does it, or nothing when none of it is due.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="indoors">Whether the player is inside, or null for both.</param>
+    /// <param name="now">The time now.</param>
+    public IReadOnlyList<TendStep> All(Estate home, bool? indoors, DateTimeOffset now)
+    {
+        if (home.Garden is not { } garden)
+        {
+            return [];
+        }
+
+        var plans = Plans(now);
+        return Steps(garden, indoors, TendChoices.ByHand, plans, plans.In(home, harvests: true, byHand: true), now);
+    }
+
+    private static IReadOnlyList<TendStep> Steps(Garden garden, bool? indoors, TendChoices may, CrossShares plans, CrossTending crosses, DateTimeOffset now) =>
+    [
+        .. (indoors is { } one ? [one] : new[] { false, true })
+            .Select(inside => TendPlan.For(garden, inside, may, 0, now, may.Plant ? Planting.Of(garden, plans.Free) : null, crosses, plans.Free))
+            .Where(there => TendPlan.Due(there, now))
+            .SelectMany(there => there),
+    ];
+
+    /// <summary>Gets what there is to do for it at a home, or nothing when none of it is due.</summary>
     /// <param name="home">The home.</param>
     /// <param name="indoors">Whether the player is inside, or null for both, when they're somewhere else.</param>
     /// <param name="now">The time now.</param>
@@ -65,19 +122,30 @@ internal sealed class GardenTender(GardenWork work)
 
         // After a round that broke off, its beds are looked at first. What's planted in them is decided once that's done.
         var check = Broken(home);
-        Func<Bed, bool>? holds = check is null ? null : check.Holds;
+        bool Holds(Bed bed) => check?.Holds(bed) == true || garden.Looks(bed);
         var plans = Plans(now);
-        var crosses = plans.In(home, harvests: true, holds);
+        var crosses = plans.In(home, harvests: true, Holds);
         var planting = choices.Plant ? Planting.Of(garden, plans.Free) : null;
         List<TendStep> steps = [];
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
-            IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, plans.Free, holds)];
-            steps.AddRange(TendPlan.Due(there, now) ? there : []);
+            IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, plans.Free, Holds)];
+            if (TendPlan.Due(there, now))
+            {
+                steps.AddRange([.. Working ? [] : Firsts(garden, inside).Where(l => there.All(s => (s.Bed, s.Job) != (l.Bed, l.Job))), .. there]);
+            }
         }
 
         return steps;
     }
+
+    // The beds to look at first since it was turned on.
+    private static IEnumerable<TendStep> Firsts(Garden garden, bool indoors) =>
+        from planter in garden.Planters
+        where planter.Kind == PlanterKind.Flowerpot == indoors
+        from bed in planter.Beds
+        where garden.Looks(bed)
+        select new TendStep(planter, bed, TendJob.Look, bed.Growing);
 
     /// <summary>Gets the soils worth more than the player's limit that free beds of a home would get, which they're still to be asked about.</summary>
     /// <param name="home">The home.</param>
@@ -170,7 +238,7 @@ internal sealed class GardenTender(GardenWork work)
     /// <param name="chosen">Whether the player chose just that, with its soil, so there's nothing to ask about.</param>
     public void Start(Estate home, IReadOnlyList<TendStep> steps, bool chosen = false)
     {
-        if (!On || !Agreed || Working)
+        if (!On || Working)
         {
             return;
         }

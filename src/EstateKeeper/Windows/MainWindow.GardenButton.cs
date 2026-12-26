@@ -128,8 +128,8 @@ internal sealed partial class MainWindow
         FloatingBadge? badge = done is null && GardenBadge.Of(here is { } mine ? [mine.Page] : all.Homes.Select(h => h.Page), now) is var (words, tone)
             ? tone == Tone.Lost ? new(words, Theme.StopFill, Theme.Text) : new(words, Theme.Of(tone), Theme.OnAccent) : null;
 
-        // The button is as blue as the Address Book's. Its window has the home's colours, or those of the Gardening pages.
-        var colours = plugin.Configuration.ColoursFollowHome ? Palette.For(here?.Home.District ?? GardensDistrict) : null;
+        // The button is as blue as the Address Book's. Its window has the colours of the Gardening pages.
+        var colours = plugin.Configuration.ColoursFollowHome ? Palette.For(GardensDistrict) : null;
         DrawFloating(button, start, badge, done, DrawGardenButtonMenu, () => new Vector2(366 * scale, QuickGardenHeight()), panel: false, colours, () =>
         {
             quickDraws = true;
@@ -257,7 +257,7 @@ internal sealed partial class MainWindow
         var tour = plugin.Rounds.Going ? plugin.Rounds.Tour : null;
         var tending = here is { } mine ? TendingAt(mine.Home, mine.Page, now) : null;
         var name = here is { } there ? HomeText.Card(there.Home, HouseSize(there.Home)).Name : string.Empty;
-        DrawFloatingHead(GardenFloating, tending?.Page.Title ?? (here is not null ? name : GardenRound.Title(all.Homes[0].Page.Clock)));
+        DrawFloatingHead(GardenFloating, tending?.Page.Title ?? (here is not null ? name : GardenRound.Title(all.Homes[0].Page.Clock, byHand: !plugin.Gardener.On)));
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var width = ImGui.GetContentRegionAvail().X / scale;
         var foot = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (QuickFoot * scale);
@@ -478,7 +478,7 @@ internal sealed partial class MainWindow
             DrawQuickRow(home, page.Call.Words, all.Skipped.Any(s => s.Home == home) ? new($"Skipped {page.Clock.Today}", Tone.Plain) : null, width);
         }
 
-        if (!card && all.Stops.Count > 0 && (plugin.Gardener.On || Trip.For(all.Stops[0].Home) is not null))
+        if (!card && (plugin.Gardener.On ? all.Stops.Count > 0 : NextByHand(all) is not null))
         {
             ImGui.Dummy(new Vector2(0, 4 * scale));
             using var high = new Widgets.Buttons(36);
@@ -575,7 +575,8 @@ internal sealed partial class MainWindow
         }
 
         var note = plugin.Fonts.Note;
-        var words = pen.Fit(note, $"Plan: {CrossPage.Now(use, plan.Progress, all.Homes[0].Page.Clock)}", room);
+        var stands = CrossPage.Now(use, plan.Progress, all.Homes[0].Page.Clock);
+        var words = pen.Fit(note, [$"Plan: {stands}", stands], room);
         ImGui.SetCursorScreenPos(pen.At(0, 6));
         var clicked = ImGui.InvisibleButton("##quick-plan", new Vector2(pen.Width(note, words), QuickFoot - 12) * ImGuiHelpers.GlobalScale);
 #if TEST_COMMANDS

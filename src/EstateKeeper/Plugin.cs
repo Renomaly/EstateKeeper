@@ -395,8 +395,16 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
 
-    /// <summary>Gets a value indicating whether Gardening shows: once one of the player's homes has a garden that was seen.</summary>
-    internal bool ShowsGardening => Store.Estates.All.Concat(Store.Estates.Shared).Any(h => h.Garden is { Planters.Count: > 0 });
+    // Whether gardens are seen in the game. They can't be read there yet, so until then Gardening would keep on asking for a
+    // patch that a player has had for years. The test builds have a pretend world to garden in.
+#if TEST_COMMANDS
+    private const bool SeesGardens = true;
+#else
+    private const bool SeesGardens = false;
+#endif
+
+    /// <summary>Gets a value indicating whether Gardening shows. It's there without a garden too, and says what's needed first.</summary>
+    internal bool ShowsGardening => SeesGardens || Store.Estates.All.Concat(Store.Estates.Shared).Any(h => h.Garden is { Planters.Count: > 0 });
 
     /// <summary>Gets the main window's places that show, in their order.</summary>
     internal IEnumerable<Core.Dashboard.MainPlace> PlacesShown => Core.Dashboard.Places.All.Where(p => p != Core.Dashboard.MainPlace.Gardening || ShowsGardening);

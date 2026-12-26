@@ -56,23 +56,37 @@ internal sealed partial class MainWindow
         return known.Way;
     }
 
+    // What the player does themselves at the home whose page is open.
+    private (Guid Home, long At, IReadOnlyList<TendStep> Steps)? ownTasks;
+
+    /// <summary>Gets what the player does themselves at a home: everything while automatic gardening is off, and else what they don't let it do.</summary>
+    private IReadOnlyList<TendStep> TasksAt(Estate home, DateTimeOffset now)
+    {
+        var ticks = Environment.TickCount64;
+        if (ownTasks is not { } known || known.Home != home.Id || ticks - known.At >= StandingAgainMs || known.At < allGardens?.At)
+        {
+            ownTasks = known = (home.Id, ticks, plugin.Gardener.Tasks(home, null, now));
+        }
+
+        return known.Steps;
+    }
+
     /// <summary>Gets what automatic gardening is doing at a home, or null when it isn't.</summary>
     private (TendRun Run, TendPage Page)? TendingAt(Estate home, GardenPage page, DateTimeOffset now) =>
         plugin.Gardener.At(home, now) is { End: TendEnd.None } run ? (run, new TendPage(run, page, plugin.Gardener.Held)) : null;
 
-    /// <summary>Starts, or asks first when it's the first time.</summary>
+    /// <summary>Starts, or asks first what isn't settled yet.</summary>
     /// <param name="question">The window's own question.</param>
     private void PressTend(Estate home, TendWay way, string question) => AskToTend([home], () => Tend(home, way), question, chosen: way.Chosen);
 
     /// <summary>
-    /// Asks what isn't settled yet, then does it: the notice before the first time, what's allowed in a garden others share, and
-    /// soil that's worth a lot.
+    /// Asks what isn't settled yet, then does it: what's allowed in a garden others share, and soil that's worth a lot.
     /// </summary>
     /// <param name="chosen">Whether the player chose the beds and the soil themselves.</param>
     private void AskToTend(IReadOnlyList<Estate> homes, Action go, string question, bool chosen = false)
     {
         soilsAnswered = chosen ? null : [];
-        if (plugin.Gardener.Agreed && !Unsettled(homes))
+        if (!Unsettled(homes))
         {
             go();
             return;
@@ -103,7 +117,7 @@ internal sealed partial class MainWindow
         LifestreamTravel.Start(way.Trip.Place);
     }
 
-    /// <summary>The notice that's shown once, before the first time. Called every frame in the window that may ask it.</summary>
+    /// <summary>What's still to be asked before it starts. Called every frame in the window that may ask it.</summary>
     private void DrawTendQuestion(string id)
     {
         if (tendAsked is not { } asked || asked.Question != id)
@@ -111,50 +125,21 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (plugin.Gardener.Agreed && asked.Homes.FirstOrDefault(TendRules.Asks) is { } shared)
+        if (asked.Homes.FirstOrDefault(TendRules.Asks) is { } shared)
         {
             DrawRuleQuestion(id, shared);
             return;
         }
 
-        if (plugin.Gardener.Agreed && SoilToAsk(asked.Homes) is { } dear)
+        if (SoilToAsk(asked.Homes) is { } dear)
         {
             DrawSoilQuestion(id, dear.Home, dear.Soil);
             return;
         }
 
-        var open = true;
-        using var question = Question.Ask(id, "Let EstateKeeper garden for you?", 440, ref open);
-        if (!question)
-        {
-            if (!open || !Question.IsOpen(id))
-            {
-                tendAsked = null;
-            }
-
-            return;
-        }
-
-        Question.Tell("It walks to your beds, waters the patches that need it, harvests what's ready and plants the free beds you chose a crop for.");
-        ImGuiHelpers.ScaledDummy(2f);
-        Question.Tell("Square Enix doesn't allow automation and can suspend an account for it. You can turn this off at any time in Settings, Gardening.");
-        if (Question.Answers(("Only keep track", Answer.Plain), (TendPage.Press, Answer.Next)) is not { } answer)
-        {
-            return;
-        }
-
-        if (answer == 0)
-        {
-            tendAsked = null;
-            Question.Close();
-            plugin.Configuration.AutomaticGardening = false;
-            plugin.SaveConfiguration();
-            return;
-        }
-
-        plugin.Configuration.GardeningAcknowledgedAt = plugin.GardenTime.Now;
-        plugin.SaveConfiguration();
-        Answered(asked.Homes, asked.Go);
+        // Settled in the meantime, on a garden's own page or in Settings.
+        tendAsked = null;
+        Question.Close();
     }
 
     // The next question comes in the same window, or it starts.

@@ -256,10 +256,38 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
             return (seeds, 0);
         }
 
-        // A crop from the plan's own garden isn't one that was bought.
+        // Never more than are still wanted, whatever else the player counts towards it.
+        var buys = Math.Min(strategy.BuysLast, Math.Max(0, use.Wanted - use.Ready));
+        return (seeds, Math.Clamp(buys - Extra(held, log), 0, buys));
+    }
+
+    /// <summary>
+    /// Gets how many of the wanted crops the player got in another way since the plan began, and hasn't said yet whether
+    /// they count. Onions they get another way count if they say so.
+    /// </summary>
+    /// <param name="held">How many of an item the player has.</param>
+    /// <param name="log">What the player's harvests gave, or null.</param>
+    /// <param name="others">The player's other plans, whose crops aren't this one's.</param>
+    public int Elsewhere(Func<uint, int> held, HarvestLog? log, IEnumerable<CrossUse> others)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        ArgumentNullException.ThrowIfNull(others);
+        if (!use.Crops || Done)
+        {
+            return 0;
+        }
+
+        // Those the plan buys at its end are its own.
+        var theirs = others.Where(o => o != use && o.Target == use.Target && o.Crops).Sum(o => o.Ready + o.Strategy.BuysLast);
+        return Math.Clamp(Extra(held, log) - use.Strategy.BuysLast - use.NotCounted - theirs, 0, Math.Max(0, use.Wanted - use.Ready));
+    }
+
+    // How many of the wanted crops there are that the plan didn't grow. A crop from its own garden isn't one that was bought.
+    private int Extra(Func<uint, int> held, HarvestLog? log)
+    {
         var item = Crops.Find(use.Target)!.Item;
         var grown = log is null ? use.Grown : Harvests(log).Sum(h => h.Crops.GetValueOrDefault(use.Target));
-        return (seeds, Math.Clamp(strategy.BuysLast - (held(item) - use.Had.GetValueOrDefault(item) - grown), 0, strategy.BuysLast));
+        return held(item) - use.Had.GetValueOrDefault(item) - grown - use.Counted;
     }
 
     /// <summary>Notes which patches have been planted and harvested.</summary>
@@ -402,6 +430,44 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
 
         return new(patches, steps, lacks);
     }
+
+    /// <summary>
+    /// Gets the temporary seeds that stand and have done their part: those beside them have been planted, so they're pulled out
+    /// and planted again. Whoever plants by hand can't be held to do all of it at once.
+    /// </summary>
+    /// <param name="home">The home.</param>
+    /// <param name="held">How many of an item the player has for it.</param>
+    public IReadOnlyList<TendStep> Swaps(Estate home, Func<uint, int> held)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+        ArgumentNullException.ThrowIfNull(held);
+        List<TendStep> steps = [];
+        foreach (var sowing in Sowings.Where(s => s.Home == home.Id && s.PlantedAt is not null && !use.Paused))
+        {
+            foreach (var part in sowing.Parts.Where(p => p.Temporary.Count > 0 && !Over(p)))
+            {
+                var (planter, crop) = (PlanterOf(part), Crops.Find(part.Crop)!);
+                foreach (var bed in planter?.Beds.Where(b => part.Temporary.Contains(b.Number) && Lent(part, b, crop)) ?? [])
+                {
+                    var beside = Garden.Beside(planter!.Kind, bed.Number).Where(n => sowing.CropOf(n) is not null).ToList();
+                    var soil = part.SoilOf(bed.Number);
+                    if (beside.Exists(n => planter.Beds.Exists(b => b.Number == n && b.Look == BedLook.Empty)) || held(crop.Seed) <= steps.Count(s => s.Job == TendJob.Plant && s.Crop == crop) || held(soil) <= steps.Count(s => s.Job == TendJob.Plant && s.Soil == soil))
+                    {
+                        continue;
+                    }
+
+                    steps.Add(new(planter, bed, TendJob.Remove, crop));
+                    steps.Add(new(planter, bed, TendJob.Plant, crop, soil));
+                }
+            }
+        }
+
+        return steps;
+    }
+
+    // It was planted first and in plain soil, with nothing beside it yet to cross with.
+    private bool Lent(CrossPlanting planting, Bed bed, Crop crop) =>
+        Stands(planting, bed) && bed is { Beside: 0, Soil: Soils.Potting, Look: BedLook.Well } && now - bed.PlantedAt < crop.Grows / 2;
 
     // Seeds that a harvest is about to give don't have to be bought.
     private bool Comes(Crop crop) => use.Plantings.Exists(p => p is { Grows: false, PlantedAt: not null } && p.Gives == crop.Id && !Over(p));

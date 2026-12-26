@@ -149,7 +149,7 @@ internal sealed partial class MainWindow
                     DrawGardenPatch(all, garden, row[i], null, pen, x, y + names, wide, bed);
                 }
 
-                y += names + row.Max(p => PatchTall(p.Kind, bed)) + (patches.Count > 1 ? 16 : GardenLayout.Gap);
+                y += names + row.Max(p => PatchTall(all, home, p, bed)) + (patches.Count > 1 ? 16 : GardenLayout.Gap);
             }
 
             y -= patches.Count > 1 && pots.Count == 0 ? 6 : 0;
@@ -217,8 +217,8 @@ internal sealed partial class MainWindow
         var way = TendWayOf(home, now);
         var here = GardenStanding() is { } at && at.Home.Id == home.Id;
         var trip = here ? null : Trip.For(home);
-        var busy = page.Counts.ToWater + page.Counts.Ready > 0;
-        var (jobs, note) = TendThisWords(page, way, now);
+        var busy = page.Counts.ToWater + page.Counts.Ready > 0 || TasksAt(home, now).Count > 0;
+        var (jobs, note) = TendThisWords(home, page, way, now);
         var says = pen.Wrap(fonts.Body, jobs, room);
         var notes = note.Length == 0 ? [] : pen.Wrap(fonts.Note, note, room);
         var buttons = (way is null ? 0 : 1) + (trip is null ? 0 : 1);
@@ -302,24 +302,33 @@ internal sealed partial class MainWindow
     }
 
     // What there is to do here, and what the button does about it.
-    private (string Jobs, string Note) TendThisWords(GardenPage page, TendWay? way, DateTimeOffset now)
+    private (string Jobs, string Note) TendThisWords(Estate home, GardenPage page, TendWay? way, DateTimeOffset now)
     {
         if (way is not null)
         {
             return (GardenRound.Say(page, way.Steps), way.Trip is null ? "Your other gardens are left out." : "Travels there first. Your other gardens are left out.");
         }
 
+        var on = plugin.Gardener.On;
+        var tasks = TasksAt(home, now);
         var (water, ready) = (page.Counts.ToWater, page.Counts.Ready);
-        return water + ready > 0
-            ? (GardenRound.Promise(water, ready, 0), page.Garden.Rule == TendRule.LeaveAlone && plugin.Gardener.On ? "EstateKeeper leaves this garden to you." : string.Empty)
+        return tasks.Count > 0 && GardenRound.Say(page, tasks) is { Length: > 0 } mine
+            ? (mine, !on ? "Each task is ticked off when you've done it." : page.Garden.Rule == TendRule.LeaveAlone ? "EstateKeeper leaves this garden to you." : "Automatic gardening leaves this to you.")
+            : water + ready > 0 ? (GardenRound.Promise(water, ready, 0), string.Empty)
+            : WaitsForSupplies(home, now) ? ("Planting waits for its seeds and soil", "The plan has a shopping list for them.")
             : page.Learning ? ("Not seen yet", string.Empty)
             : ($"Nothing to do. {page.Line.Text.Words}{(page.Line.Text.Words.EndsWith('.') ? string.Empty : ".")}", string.Empty);
     }
 
+    // Whether a plan would plant here now, if its seeds and soils were there.
+    private bool WaitsForSupplies(Estate home, DateTimeOffset now) =>
+        home.Garden!.Planters.Select(p => GardensNow().Keeps(home, p)).OfType<CrossUse>().Distinct()
+            .Any(u => PlanViewOf(u, PlansNow(now), now).Tasks.Any(t => t is { Done: false, Guide: not null, When.Tone: Tone.Attention } && t.Homes[0] == home));
+
     // Whether a small window has the bar with this garden's button at its foot.
     private bool OneGardenFootShown(HomeGarden garden, DateTimeOffset now) =>
         TendingAt(garden.Home, garden.Page, now) is not null || TendWayOf(garden.Home, now) is not null
-        || (garden.Page.Counts.ToWater + garden.Page.Counts.Ready > 0 && Trip.For(garden.Home) is not null && !(GardenStanding() is { } at && at.Home.Id == garden.Home.Id));
+        || ((garden.Page.Counts.ToWater + garden.Page.Counts.Ready > 0 || TasksAt(garden.Home, now).Count > 0) && Trip.For(garden.Home) is not null && !(GardenStanding() is { } at && at.Home.Id == garden.Home.Id));
 
     /// <summary>The bar at a small window's foot: what there is to do here, and the buttons for it.</summary>
     private void DrawOneGardenFoot(HomeGarden garden, DateTimeOffset now)
@@ -359,7 +368,7 @@ internal sealed partial class MainWindow
 
         var why = GardenRound.Why(page);
         var needs = page.Counts.ToWater + page.Counts.Ready > 0;
-        pen.Write(fonts.NoteStrong, Side, needs ? 7 : 16.5f, 19, Theme.Text, pen.Fit(fonts.NoteStrong, TendThisWords(page, way, now).Jobs, end - Side));
+        pen.Write(fonts.NoteStrong, Side, needs ? 7 : 16.5f, 19, Theme.Text, pen.Fit(fonts.NoteStrong, TendThisWords(home, page, way, now).Jobs, end - Side));
         if (needs)
         {
             pen.Write(fonts.Note, Side, 26, 18.9f, Theme.Quiet(why.Tone), pen.Fit(fonts.Note, why.Words, end - Side));

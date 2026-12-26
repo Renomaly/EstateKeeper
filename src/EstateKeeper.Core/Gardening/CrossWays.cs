@@ -6,14 +6,21 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="Owned">How many they have.</param>
 /// <param name="Price">What one costs, or null when none is known to be for sale.</param>
 /// <param name="Findable">Whether it can be gathered, or bought from a merchant.</param>
-/// <param name="Gathered">Whether it can be gathered.</param>
-public sealed record SeedOffer(int Owned = 0, long? Price = null, bool Findable = false, bool Gathered = false)
+/// <param name="CanGather">Whether it can be gathered.</param>
+public sealed record SeedOffer(int Owned = 0, long? Price = null, bool Findable = false, bool CanGather = false)
 {
-    /// <summary>Gets what it costs to get one, or null when nobody knows. What can be gathered too counts at its price: gathering takes the player's time.</summary>
-    public long? Costs => Price ?? (Gathered ? 0 : null);
+    /// <summary>Gets a value indicating whether the player gathers it themselves, so that it costs them nothing.</summary>
+    public bool Gathers { get; private init; }
+
+    /// <summary>Gets what it costs to get one, or null when nobody knows. What can be gathered too counts at its price, unless the player says that they gather it.</summary>
+    public long? Costs => Gathers ? 0 : Price ?? (CanGather ? 0 : null);
 
     /// <summary>Gets whether more can be had than the player has.</summary>
     public bool CanGet => Findable || Price is not null;
+
+    /// <summary>Gets the same for a plan whose seeds and soils the player gathers where that's possible, or buys.</summary>
+    /// <param name="gathers">Whether they gather them.</param>
+    public SeedOffer For(bool gathers) => gathers && CanGather ? this with { Gathers = true } : this;
 }
 
 /// <summary>A garden patch that a plan may use.</summary>
@@ -99,8 +106,8 @@ public sealed record CrossWay(CrossWayKind Kind, CrossStrategy Strategy, CrossDa
     /// <summary>Gets how many visits to a garden it takes.</summary>
     public int Visits => (int)Math.Round(Dates?.Visits ?? 0);
 
-    /// <summary>Gets how many kinds of seeds are to be gathered.</summary>
-    public int Gathers => Needs.Count(n => n.ToGet > 0 && n.Offer is { Gathered: true, Price: null });
+    /// <summary>Gets the seeds and soils to get that can be gathered.</summary>
+    public IReadOnlyList<CrossNeed> CanGather => [.. Needs.Where(n => n.ToGet > 0 && n.Offer.CanGather)];
 
     /// <summary>Gets how many seeds and soils are to be found or bought.</summary>
     public int ToGet => Needs.Sum(n => n.ToGet);
@@ -117,8 +124,25 @@ public sealed record CrossChoice(IReadOnlyList<CrossWay> All, CrossWay? Best)
     /// <summary>Gets what a day less is worth, in gil.</summary>
     public double Day { get; init; }
 
-    /// <summary>Gets how much gil there was for it.</summary>
+    /// <summary>Gets how much gil the player had.</summary>
     public long Purse { get; init; } = long.MaxValue;
+
+    /// <summary>Gets how much of it they want to spend at the most, or null when they didn't say.</summary>
+    public long? Limit { get; init; }
+
+    /// <summary>Gets each way that's really another one, with what else the same way is best at: often the balanced way is the cheapest too, and it's shown once.</summary>
+    public IReadOnlyList<(CrossWay Way, IReadOnlyList<CrossWayKind> Also)> Shown =>
+    [
+        .. from way in All
+           group way by way.Kind == CrossWayKind.Buy ? string.Empty : way.Strategy.Key into same
+           select (same.First(), (IReadOnlyList<CrossWayKind>)[.. same.Skip(1).Select(w => w.Kind)]),
+    ];
+
+    /// <summary>Gets a value indicating whether two ways come to the same plan.</summary>
+    /// <param name="one">One way.</param>
+    /// <param name="other">The other.</param>
+    public static bool Same(CrossWay? one, CrossWay? other) =>
+        one is not null && other is not null && (one.Kind == CrossWayKind.Buy) == (other.Kind == CrossWayKind.Buy) && one.Strategy.Key == other.Strategy.Key;
 
     /// <summary>Gets one of the ways.</summary>
     /// <param name="kind">Which one.</param>
@@ -134,8 +158,14 @@ public sealed record CrossChoice(IReadOnlyList<CrossWay> All, CrossWay? Best)
 /// <param name="Odds">How often a cross gives a crop.</param>
 public sealed record CrossAsking(CrossTable Table, CrossAim Aim, IReadOnlyList<CrossPatch> Patches, CrossStand Stand, Func<uint, SeedOffer> Offers, CrossOdds Odds)
 {
-    /// <summary>Gets how much gil there is for it.</summary>
+    /// <summary>Gets how much gil the player has.</summary>
     public long Purse { get; init; } = long.MaxValue;
+
+    /// <summary>Gets how much of it they want to spend at the most, or null when they didn't say.</summary>
+    public long? Limit { get; init; }
+
+    /// <summary>Gets how much gil there is for it.</summary>
+    public long Gil => Math.Min(Purse, Limit ?? long.MaxValue);
 }
 
 /// <summary>
@@ -166,10 +196,10 @@ public static class CrossWays
         ArgumentNullException.ThrowIfNull(search);
         var asking = search.Asking;
         var buy = Buying(asking);
-        bool Payable(CrossRated way) => Math.Round(way.Spend) <= asking.Purse;
+        bool Payable(CrossRated way) => Math.Round(way.Spend) <= asking.Gil;
         if (search.Best(Costs) is not { } cheapest)
         {
-            return new([buy], buy.Works && buy.Spend <= asking.Purse ? buy : null) { Purse = asking.Purse };
+            return new([buy], buy.Works && buy.Spend <= asking.Gil ? buy : null) { Purse = asking.Purse, Limit = asking.Limit };
         }
 
         var day = Day(cheapest, buy);
@@ -192,8 +222,8 @@ public static class CrossWays
         }
 
         var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced);
-        var best = buy.Works && buy.Spend <= asking.Purse && !(Payable(balanced) && Weighed(balanced) < buy.Spend) ? buy : Payable(balanced) ? grown : null;
-        return new([grown!, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!, buy], best) { Day = day, Purse = asking.Purse };
+        var best = buy.Works && buy.Spend <= asking.Gil && !(Payable(balanced) && Weighed(balanced) < buy.Spend) ? buy : Payable(balanced) ? grown : null;
+        return new([grown!, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!, buy], best) { Day = day, Purse = asking.Purse, Limit = asking.Limit };
     }
 
     /// <summary>Gets what a way costs with its days and visits counted as gil. The lowest one is recommended.</summary>
@@ -372,11 +402,12 @@ public sealed class CrossSearch(CrossAsking asking)
     /// <summary>Plays a strategy with luck, and gets it with all it takes, or null when it doesn't get there.</summary>
     /// <param name="strategy">The strategy.</param>
     /// <param name="kind">What it's best at.</param>
-    public CrossWay? Whole(CrossStrategy strategy, CrossWayKind kind)
+    /// <param name="spend">What one go at it costs in all, for a plan that has begun, or null for what's still to be spent.</param>
+    public CrossWay? Whole(CrossStrategy strategy, CrossWayKind kind, Func<CrossTakes, double>? spend = null)
     {
         ArgumentNullException.ThrowIfNull(strategy);
         CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds);
-        if (outlook.Dates(StandOf(strategy), CrossOutlook.Tries, t => Spend(strategy, t, out _)) is not { } dates)
+        if (outlook.Dates(StandOf(strategy), CrossOutlook.Tries, spend ?? (t => Spend(strategy, t, out _))) is not { } dates)
         {
             return null;
         }

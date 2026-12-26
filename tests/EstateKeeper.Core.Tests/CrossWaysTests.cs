@@ -5,7 +5,7 @@ using Xunit;
 namespace EstateKeeper.Core.Tests;
 
 /// <summary>The ways to ten Thavnairian Onions: what each costs, when it's done, and which one to go for (mock-up approved by Renomaly, 2026-12-25).</summary>
-public class CrossWaysTests
+public partial class CrossWaysTests
 {
     private const int Krakka = 49, Cabbage = 9, Mimett = 46, Apple = 17, Fig = 65, Kukuru = 36, Apricot = 37, Onion = 50;
 
@@ -21,9 +21,9 @@ public class CrossWaysTests
     private readonly Dictionary<uint, SeedOffer> offers = new()
     {
         [Seed(Krakka)] = new(0, 3_480, true),
-        [Seed(Cabbage)] = new(0, 900, true, Gathered: true),
-        [Seed(Apple)] = new(0, 700, true, Gathered: true),
-        [Seed(Fig)] = new(0, 1_500, true, Gathered: true),
+        [Seed(Cabbage)] = new(0, 900, true, CanGather: true),
+        [Seed(Apple)] = new(0, 700, true, CanGather: true),
+        [Seed(Fig)] = new(0, 1_500, true, CanGather: true),
         [Seed(Onion)] = new(0, 122_000),
         [Soils.Best.Item] = new(0, 1_190),
         [Soils.Potting] = new(14, 200, true),
@@ -71,9 +71,8 @@ public class CrossWaysTests
         Assert.Equal("Two gardens, a visit a day", CrossPage.About(best, TenOnions, ways));
         Assert.Matches("^([A-Z].+ later, )?([\\d,]+ less|The same as Balanced)$", CrossPage.About(cheapest, TenOnions, ways).Replace("[\\d,]+ less", "less", StringComparison.Ordinal));
 
-        var (why, hurry) = CrossPage.Advice(ways, TenOnions);
-        Assert.Matches("about 1,[12]\\d0,000 gil less than buying them\\.$", why);
-        Assert.Equal("Buying is fastest: Fastest to grow saves only 50,000 gil and takes ten days.", hurry);
+        Assert.Matches("^([A-Z].+ sooner than the cheapest way, for about [\\d,]+ gil more|Growing costs far less than buying them)\\.$", GrowPage.Why(ways, best, TenOnions));
+        Assert.Matches("^Ready at once, for about 1,[12]\\d0,000 gil more than the recommended plan\\.$", GrowPage.Why(ways, buy, TenOnions));
         Assert.Matches("^Starts now in (Amberdome|Frostlantern)( and (Amberdome|Frostlantern))?\\.$", CrossPage.Starts(cheapest.Dates!, Clock));
     }
 
@@ -133,7 +132,7 @@ public class CrossWaysTests
         Onions = 9_000;
         var ways = Ways(TenOnions);
         Assert.Equal(ways[CrossWayKind.Buy], ways.Best);
-        Assert.Matches("^growing them yourself (saves only|costs) [\\d,]+ gil( more)? and takes ", CrossPage.Advice(ways, TenOnions).Why);
+        Assert.Matches("^Growing them yourself (saves only|costs) about [\\d,]+ gil( more)? and takes ", GrowPage.Why(ways, ways.Best!, TenOnions));
 
         // Nobody sells them, and then there's nothing to compare with.
         Onions = null;
@@ -141,7 +140,8 @@ public class CrossWaysTests
         Assert.False(ways[CrossWayKind.Buy].Works);
         Assert.Equal(CrossWayKind.Balanced, ways.Best!.Kind);
         Assert.Equal("None on the market board", CrossPage.About(ways[CrossWayKind.Buy], TenOnions, ways));
-        Assert.Contains("there are none on the market board", CrossPage.Advice(ways, TenOnions).Why, StringComparison.Ordinal);
+        Assert.Matches("^(It costs the least, and there are none on the market board|.+ sooner than the cheapest way, for about [\\d,]+ gil more)\\.$", GrowPage.Why(ways, ways.Best, TenOnions));
+        Assert.Equal(new GrowFigure("On the market board", "None"), GrowPage.Figures(ways, ways.Best, TenOnions, Clock)[2]);
     }
 
     [Fact]
@@ -163,9 +163,8 @@ public class CrossWaysTests
         var poor = Ways(TenOnions, 1_000);
         Assert.Null(poor.Best);
         Assert.Equal(4, poor.All.Count);
-        var (why, hurry) = CrossPage.Advice(poor, TenOnions);
-        Assert.Matches("^the least it takes is [\\d,]+ gil, and you have 1,000\\.$", why);
-        Assert.Equal("Ask for fewer, or come back with more gil.", hurry);
+        Assert.Equal("None recommended", GrowPage.Stands(poor, poor[CrossWayKind.Cheapest]).Title);
+        Assert.Matches("^The least it takes is about [\\d,]+ gil, and you have 1,000\\. It helps to (gather supplies yourself, )?ask for fewer or ask only for the seeds\\.$", GrowPage.Why(poor, poor[CrossWayKind.Cheapest], TenOnions));
         Assert.Null(Ways(new(Krakka, 5), 499).Best);
     }
 
@@ -186,7 +185,8 @@ public class CrossWaysTests
         var (best, cheapest) = (ways.Best!, ways[CrossWayKind.Cheapest]);
         Assert.Equal(CrossWayKind.Balanced, best.Kind);
         Assert.True(best.Dates!.Middle < cheapest.Dates!.Middle && best.Spend > cheapest.Spend);
-        Assert.Matches("^[a-z0-9 ]+ sooner than the cheapest way, for about [\\d,]+ gil more; ", CrossPage.Advice(ways, TenOnions).Why);
+        Assert.Matches("^[A-Z][a-z0-9 ]+ sooner than the cheapest way, for about [\\d,]+ gil more\\.$", GrowPage.Why(ways, best, TenOnions));
+        Assert.Matches("^[A-Z][a-z0-9 ]+ later than the recommended plan, for about [\\d,]+ gil less\\.$", GrowPage.Why(ways, cheapest, TenOnions));
         Assert.Matches("^[A-Z0-9][a-z0-9 ]+ later, [\\d,]+ less$", CrossPage.About(cheapest, TenOnions, ways));
     }
 
@@ -210,7 +210,10 @@ public class CrossWaysTests
         CrossAim krakkas = new(Krakka, 5);
         var krakka = Ways(krakkas);
         Assert.Equal([CrossWayKind.Buy], krakka.All.Select(w => w.Kind));
-        Assert.Equal("they can't be grown from available seeds.", CrossPage.Advice(krakka, krakkas).Why);
+        Assert.Equal("They can't be grown from seeds you can get.", GrowPage.Why(krakka, krakka.Best!, krakkas));
+        Assert.Empty(GrowPage.Others(krakka, krakka.Best!));
+        Assert.Equal(("Recommended", "The only way right now"), GrowPage.Stands(krakka, krakka.Best!));
+        Assert.Equal((string.Empty, string.Empty), GrowPage.Gathering(krakka, krakka.Best!, gathers: false));
         offers[Seed(Krakka)] = new();
         Assert.Null(Ways(krakkas).Best);
     }

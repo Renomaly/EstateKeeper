@@ -81,6 +81,9 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
     public int Owned(uint item, int inBags) => inBags + world.Retainer.GetValueOrDefault(item);
 
     /// <inheritdoc/>
+    public string? KeeperOf(uint item) => world.Retainer.GetValueOrDefault(item) > 0 ? "Mimiko" : null;
+
+    /// <inheritdoc/>
     public IGardenPrices NewPrices() => new Prices(world);
 
     /// <inheritdoc/>
@@ -115,13 +118,15 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
         }
     }
 
+    // As in the game, nobody knows a price they haven't asked for.
     private sealed class Prices(GardenWorld world) : IGardenPrices
     {
-        public BrowsePrice Of(uint itemId) => new(true, world.Shops.TryGetValue(itemId, out var offer) && !offer.Merchant ? MarketRun.WithTax(offer.Each) : null, null);
+        private HashSet<uint> wanted = [];
 
-        public void Want(IReadOnlyList<uint> items)
-        {
-        }
+        public BrowsePrice Of(uint itemId) => !wanted.Contains(itemId) ? new(false, null, null)
+            : new(true, world.Shops.TryGetValue(itemId, out var offer) && !offer.Merchant ? MarketRun.WithTax(offer.Each) : null, null);
+
+        public void Want(IReadOnlyList<uint> items) => wanted = [.. items];
     }
 }
 #endif

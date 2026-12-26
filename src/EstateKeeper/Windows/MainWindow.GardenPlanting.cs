@@ -39,7 +39,7 @@ internal sealed partial class MainWindow
     private List<BedSpot> FreeSpots(Estate home, GardenPage page)
     {
         var all = GardensNow();
-        var choices = plugin.Configuration.GardeningChoices();
+        var choices = plugin.Gardener.On ? plugin.Configuration.GardeningChoices() : TendChoices.ByHand;
         return [.. page.Spots.Where(s => !s.Pot && s.Reading.State == BedState.Empty && all.Keeps(home, s.Planter) is null && TendRules.Allow(TendJob.Plant, page.Garden, s.Bed, inPlan: false, choices))];
     }
 
@@ -134,7 +134,7 @@ internal sealed partial class MainWindow
         var some = chosen is null ? 0 : Math.Min(beds.Count, Math.Min(free(chosen.Seed), free(plantSoil)));
         var here = GardenStanding() is { } stands && stands.Home.Id == home.Id;
         var trip = here ? null : Trip.For(home);
-        var plants = some > 0 && !plugin.Gardener.Working && (trip is not null || GardenStanding() is { Outside: true });
+        var plants = some > 0 && plugin.Gardener.On && !plugin.Gardener.Working && (trip is not null || GardenStanding() is { Outside: true });
         ImGuiHelpers.ScaledDummy(4f);
         using (ImRaii.Disabled(chosen is null))
         {
@@ -169,7 +169,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        Question.Explain("Choosing a seed plants nothing yet. Saved, it's planted the next time this garden is tended.");
+        Question.Explain(plugin.Gardener.On ? "Choosing a seed plants nothing yet. Saved, it's planted the next time this garden is tended." : "Choosing a seed plants nothing. It becomes one of your tasks for this garden.");
         if (plantBed is null && page.Garden.FreeBedsGet != 0)
         {
             var none = Widgets.LinkText("Leave the free beds empty", quiet: true);

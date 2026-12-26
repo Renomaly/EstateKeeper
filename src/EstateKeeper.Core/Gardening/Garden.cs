@@ -52,6 +52,12 @@ public sealed class Garden
     /// <summary>Gets or sets what automatic gardening does here, or null when the player hasn't said.</summary>
     public TendRule? Rule { get; set; }
 
+    /// <summary>
+    /// Gets or sets when the player turned automatic gardening on. What they did by hand may have been missed, so EstateKeeper
+    /// looks at each bed before it first does anything there.
+    /// </summary>
+    public DateTimeOffset? LooksFrom { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the rounds through all gardens leave it out. It can still be tended alone.</summary>
     public bool NotInRounds { get; set; }
 
@@ -76,6 +82,14 @@ public sealed class Garden
     /// <summary>Gets the soils that its free beds get.</summary>
     [JsonIgnore]
     public IEnumerable<uint> SoilsUsed => Planters.SelectMany(p => p.Beds).Where(b => b.Then is > 0).Select(b => b.ThenSoil).Concat(FreeBedsGet > 0 ? [FreeBedsSoil] : []);
+
+    /// <summary>Gets whether a bed has to be looked at before anything is used there, because automatic gardening has just been turned on.</summary>
+    /// <param name="bed">The bed.</param>
+    public bool Looks(Bed bed)
+    {
+        ArgumentNullException.ThrowIfNull(bed);
+        return LooksFrom is { } from && !(bed.LookedAt > from);
+    }
 
     /// <summary>Gets whether the player left it out of today's round.</summary>
     /// <param name="clock">The time now.</param>

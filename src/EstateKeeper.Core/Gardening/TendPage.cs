@@ -144,11 +144,11 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
             .LastOrDefault();
     }
 
-    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", TendJob.Lend => "Planting a temporary seed in", TendJob.Remove => "Removing the temporary seed from", TendJob.Look => "Looking at", _ => "Fertilising" };
+    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", TendJob.Lend => "Planting a temporary seed in", TendJob.Remove => "Removing the temporary seed from", TendJob.Look => "Looking at", TendJob.Clear => "Clearing", _ => "Fertilising" };
 
-    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", TendJob.Lend => "Plant a temporary seed", TendJob.Remove => "Remove the temporary seed", TendJob.Look => "Look at", _ => "Fertilise" };
+    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", TendJob.Lend => "Plant a temporary seed", TendJob.Remove => "Remove the temporary seed", TendJob.Look => "Look at", TendJob.Clear => "Clear", _ => "Fertilise" };
 
-    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", TendJob.Lend => "planted a temporary seed in", TendJob.Remove => "removed the temporary seed from", TendJob.Look => "looked at", _ => "fertilised" };
+    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", TendJob.Lend => "planted a temporary seed in", TendJob.Remove => "removed the temporary seed from", TendJob.Look => "looked at", TendJob.Clear => "cleared", _ => "fertilised" };
 
     private static string Word(TendItem item) => item.Stand switch
     {

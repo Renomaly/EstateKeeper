@@ -38,6 +38,7 @@ DalamudQA sends the command `{"op":"world","id":"…","text":"…"}` in backgrou
 | `price` | `8183 95000`, `8183 none` | What one costs on the market board from now on, or that nobody sells it. |
 | `shop` | | Loads the world's shops into the simulated shopping run, with the bags and gil as they are now. Send it before each run. |
 | `player`, `neighbour` | `water 1.1.3`, `harvest 1.1.3`, `remove 1.1.3`, `plant 1.1.3 8182` | Someone does something EstateKeeper doesn't see, at a home, patch and bed. |
+| `hand` | nothing, or `1` | The player does all of today's tasks their supplies are there for, bed by bed as the plans' pages and planting guides say, and EstateKeeper sees it. With a number only at that home. For playing a plan with automatic gardening off. |
 | `hinder` | `moved`, `fight`, `left`, `silent`, `unseen` or nothing | Breaks the work off, stops the game answering, or loses the connection right after the next step was done. |
 | `room` | `0` | How many more kinds of items fit into the bags. |
 | `stand`, `look` | `1` | Puts the player at a home, or has EstateKeeper see all its beds. |

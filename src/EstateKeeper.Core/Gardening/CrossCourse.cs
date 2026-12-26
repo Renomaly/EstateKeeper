@@ -171,7 +171,8 @@ public sealed class CrossCourse
     /// <param name="held">How many of an item are in the player's bags.</param>
     /// <param name="log">What the player's harvests gave, or null.</param>
     /// <param name="now">The time now.</param>
-    public CrossCourse(IReadOnlyCollection<CrossUse> uses, IReadOnlyCollection<Estate> homes, Func<uint, int> held, HarvestLog? log, DateTimeOffset now)
+    /// <param name="byHand">Whether the player gardens themselves (<see cref="TendRules.Plants"/>).</param>
+    public CrossCourse(IReadOnlyCollection<CrossUse> uses, IReadOnlyCollection<Estate> homes, Func<uint, int> held, HarvestLog? log, DateTimeOffset now, bool byHand = false)
     {
         ArgumentNullException.ThrowIfNull(uses);
         ArgumentNullException.ThrowIfNull(homes);
@@ -180,7 +181,7 @@ public sealed class CrossCourse
         odds = (log ?? new()).Odds();
         foreach (var use in uses)
         {
-            cases.Add(new(use, homes, held, log, odds, now));
+            cases.Add(new(use, homes, held, log, odds, now, byHand));
             Knowing(use.Strategy.Crosses.Keys);
         }
 
@@ -241,12 +242,22 @@ public sealed class CrossCourse
     /// <param name="aim">What the player wants.</param>
     /// <param name="patches">The patches it may use.</param>
     /// <param name="offers">What a seed, a soil or a crop costs, and how many of them no other plan needs.</param>
-    /// <param name="purse">How much gil there is for it.</param>
-    public CrossAsking Asking(CrossTable table, CrossAim aim, IReadOnlyList<CrossPatch> patches, Func<uint, SeedOffer> offers, long purse = long.MaxValue)
+    /// <param name="purse">How much gil the player has.</param>
+    /// <param name="limit">How much of it they want to spend at the most, or null when they didn't say.</param>
+    public CrossAsking Asking(CrossTable table, CrossAim aim, IReadOnlyList<CrossPatch> patches, Func<uint, SeedOffer> offers, long purse = long.MaxValue, long? limit = null)
     {
         ArgumentNullException.ThrowIfNull(offers);
         var others = CrossQueue.Dates([.. Turns.Select(t => t with { Tries = 0 })], now, SeedsOf).SelectMany(d => d?.Growths ?? []).Concat(Turns.SelectMany(t => t.Growing)).ToList();
-        return new(table, aim, CrossOutlook.Behind(patches, others), new(now, c => offers(Crops.Find(c)!.Seed).Owned, []), offers, odds) { Purse = purse };
+        return new(table, aim, CrossOutlook.Behind(patches, others), new(now, c => offers(Crops.Find(c)!.Seed).Owned, []), offers, odds) { Purse = purse, Limit = limit };
+    }
+
+    /// <summary>Gets what has been spent for a plan so far, as far as its beds and the bags say.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="offers">What seeds, soils and the crops themselves cost.</param>
+    public long Spent(CrossUse use, Func<uint, SeedOffer> offers)
+    {
+        ArgumentNullException.ThrowIfNull(offers);
+        return cases.Find(c => c.Use == use) is { } own ? new CrossSpending(own, item => offers(item).For(own.Gathers), SeedsOf).Spent : 0;
     }
 
     /// <summary>Gets how many seeds of a crop there are for the plans.</summary>
@@ -302,7 +313,7 @@ public sealed class CrossCourse
             }
 
             // What the plans before it use up isn't there for this one, and it waits for what grows for the others.
-            SeedOffer Offer(uint item) => offers(item) is var offer && used.TryGetValue(item, out var gone) ? offer with { Owned = Math.Max(0, offer.Owned - gone) } : offer;
+            SeedOffer Offer(uint item) => offers(item) is var offer && used.TryGetValue(item, out var gone) ? offer.For(own.Gathers) with { Owned = Math.Max(0, offer.Owned - gone) } : offer.For(own.Gathers);
             IReadOnlyList<CrossGrowth> others = [.. before, .. cases.Where(c => c != own).SelectMany(c => c.Turn?.Growing ?? [])];
             CrossStand stand = new(now, c => Math.Max(0, SeedsOf(c) - used.GetValueOrDefault(Crops.Find(c)!.Seed)), turn.Growing, turn.Grown);
             CrossNext next = new(own, new(table, own.Aim, CrossOutlook.Behind(turn.Plan.Patches, others), stand, Offer, odds), CrossOutlook.Behind(own.Elsewhere, others), harvested.LastOrDefault(h => h.Use == own.Use).Sowing, SeedsOf, Taken) { Purse = purse, Priced = priced };
@@ -376,10 +387,10 @@ public sealed class CrossCourse
     internal sealed class Case
     {
         /// <summary>Initializes a new instance of the <see cref="Case"/> class.</summary>
-        public Case(CrossUse use, IReadOnlyCollection<Estate> homes, Func<uint, int> held, HarvestLog? log, CrossOdds odds, DateTimeOffset now)
+        public Case(CrossUse use, IReadOnlyCollection<Estate> homes, Func<uint, int> held, HarvestLog? log, CrossOdds odds, DateTimeOffset now, bool byHand)
         {
             CrossProgress progress = new(use, homes, now);
-            (Use, Aim, Now, Way, DayWorth) = (use, use.Aim, now, use.Way, use.DayWorth);
+            (Use, Aim, Now, Way, DayWorth, Gathers) = (use, use.Aim, now, use.Way, use.DayWorth, use.Gathers);
             (Early, Late, Costs, News, Asks, Fork) = (use.Early, use.Late, use.Costs, use.News, use.Asks, use.Fork);
             Limits = use.Limits is { } limits ? new() { Gil = limits.Gil, Each = limits.Each, Homes = [.. limits.Homes], DoneBy = limits.DoneBy } : null;
             Whole = use.Strategy.Copy();
@@ -406,7 +417,7 @@ public sealed class CrossCourse
 
             bool Own(Estate home, Planter planter, Bed bed) => progress.Owns(home.Id, planter.Number, bed);
             CrossOutlook outlook = new(use.Aim, Strategy, CrossPatch.Of(homes.Where(h => use.Limits is null || use.Limits.Homes.Contains(h.Id)), now, Own), odds);
-            Elsewhere = use.Limits is null ? [] : CrossPatch.Of(homes.Where(h => !use.Limits.Homes.Contains(h.Id) && TendRules.Plants(h)), now, Own);
+            Elsewhere = use.Limits is null ? [] : CrossPatch.Of(homes.Where(h => !use.Limits.Homes.Contains(h.Id) && TendRules.Plants(h, byHand)), now, Own);
             var stands = growing.Select(p => (Planting: p, Growth: GrowthOf(p, progress, outlook))).Where(g => g.Growth is not null).ToList();
             Standing = [.. stands.Select(s => (s.Planting, s.Growth!))];
             CrossRest? rests = null;
@@ -417,7 +428,7 @@ public sealed class CrossCourse
                 rests = rests with { Seeds = Takes.Select(t => (Crop: Crops.All.FirstOrDefault(c => c.Seed == t.Key), t.Value)).Where(t => t.Crop is not null).ToDictionary(t => t.Crop!.Id, t => t.Value) };
             }
 
-            Turn = new(outlook, [.. stands.Select(s => s.Growth!)], use.Grown) { Rests = rests, Buys = Buys };
+            Turn = new(outlook, [.. stands.Select(s => s.Growth!)], use.Ready) { Rests = rests, Buys = Buys };
         }
 
         /// <summary>Gets the plan. Only to say which one it is.</summary>
@@ -430,6 +441,8 @@ public sealed class CrossCourse
         public CrossWayKind Way { get; }
 
         public double DayWorth { get; }
+
+        public bool Gathers { get; }
 
         public DateTimeOffset? Early { get; }
 

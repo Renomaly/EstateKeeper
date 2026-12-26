@@ -11,6 +11,42 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="When">Why now: "dies in 38m", "wilts in 50m" or "ready".</param>
 public sealed record GardenStop(Estate Home, GardenPage Page, string Jobs, StatusText When);
 
+/// <summary>What was done in a garden today, whoever did it.</summary>
+/// <param name="Home">The home.</param>
+/// <param name="Water">How many crops were watered.</param>
+/// <param name="Harvest">How many beds were harvested.</param>
+/// <param name="Plant">How many were planted.</param>
+public sealed record GardenDone(Estate Home, int Water, int Harvest, int Plant)
+{
+    /// <summary>Gets a value indicating whether anything was done.</summary>
+    public bool Any => Water + Harvest + Plant > 0;
+
+    /// <summary>Gets it in words, such as "Watered 4, harvested 1".</summary>
+    public string Words => !Any ? string.Empty : HeaderWords.Capital(string.Join(", ", new[]
+    {
+        Water > 0 ? $"watered {Water}" : null,
+        Harvest > 0 ? $"harvested {Harvest}" : null,
+        Plant > 0 ? $"planted {Plant}" : null,
+    }.OfType<string>()));
+
+    /// <summary>Gets what was done at a home today. The beds and the harvests say it, so nothing has to be ticked off.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="clock">The time now.</param>
+    /// <param name="log">What the player's harvests gave, or null.</param>
+    public static GardenDone Of(Estate home, GardenClock clock, HarvestLog? log)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+        ArgumentNullException.ThrowIfNull(clock);
+        bool Today(DateTimeOffset? at) => at is { } time && clock.Days(time) == 0;
+        List<Bed> beds = [.. home.Garden?.Planters.SelectMany(p => p.Beds) ?? []];
+        return new(
+            home,
+            beds.Count(b => Today(b.WateredAt) && b.WateredAt != b.PlantedAt),
+            log?.Latest.Where(h => h.Home == home.Id && Today(h.At)).Sum(h => h.Beds) ?? 0,
+            beds.Count(b => Today(b.PlantedAt)));
+    }
+}
+
 /// <summary>
 /// The round through all gardens that need the player, the most urgent one first (Renomaly approved the mock-ups,
 /// 2026-12-25). Players don't have to do all of it: each garden can be tended alone.
@@ -18,30 +54,28 @@ public sealed record GardenStop(Estate Home, GardenPage Page, string Jobs, Statu
 public static class GardenRound
 {
     /// <summary>Gets the round's name, such as "Tonight's round".</summary>
-    public static string Title(GardenClock clock)
+    /// <param name="clock">The time now.</param>
+    /// <param name="byHand">Whether the player does it all themselves: then it's a list of tasks.</param>
+    public static string Title(GardenClock clock, bool byHand = false)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        return $"{HeaderWords.Capital(clock.Today)}'s round";
+        return $"{HeaderWords.Capital(clock.Today)}'s {(byHand ? "tasks" : "round")}";
     }
 
     /// <summary>Gets the gardens of the round, in the order they're visited.</summary>
     /// <param name="gardens">The homes with a garden.</param>
-    /// <param name="toDo">Gets what Tend the garden has to do at a home, or null while the player does it by hand.</param>
-    public static IReadOnlyList<GardenStop> Stops(IEnumerable<HomeGarden> gardens, Func<Estate, IReadOnlyList<TendStep>>? toDo = null)
+    /// <param name="toDo">Gets what there is to do at a home.</param>
+    public static IReadOnlyList<GardenStop> Stops(IEnumerable<HomeGarden> gardens, Func<Estate, IReadOnlyList<TendStep>> toDo)
     {
-        List<GardenStop> stops = [];
-        foreach (var (home, page) in GardenList.Sorted(gardens))
-        {
-            var jobs = toDo is null
-                ? Promise(page.Counts.ToWater, page.Counts.Ready, 0)
-                : toDo(home) is { Count: > 0 } steps ? Say(page, steps) : string.Empty;
-            if (jobs.Length > 0)
-            {
-                stops.Add(new(home, page, jobs, Why(page)));
-            }
-        }
-
-        return stops;
+        ArgumentNullException.ThrowIfNull(toDo);
+        return
+        [
+            .. from garden in GardenList.Sorted(gardens)
+               let steps = toDo(garden.Home)
+               let jobs = steps.Count > 0 ? Say(garden.Page, steps) : string.Empty
+               where jobs.Length > 0
+               select new GardenStop(garden.Home, garden.Page, jobs, Why(garden.Page)),
+        ];
     }
 
     /// <summary>Says why a garden needs the player now, in a few words.</summary>
@@ -56,7 +90,7 @@ public static class GardenRound
             return new(left is { } time && time > TimeSpan.Zero ? $"{(dying ? "dies" : "wilts")} in {PlaceNotes.Left(time)}" : dying ? "wilting" : "water now", dying ? Tone.Lost : Tone.Attention);
         }
 
-        return page.Counts.Ready > 0 ? new("ready", Tone.Good) : new("free beds", Tone.Plain);
+        return page.Counts.Ready > 0 ? new("ready", Tone.Good) : page.Counts.Dead > 0 ? new("dead crops", Tone.Lost) : new("free beds", Tone.Plain);
     }
 
     /// <summary>Says what there is to do in a garden, such as "Water 4, harvest 1, plant 2" or "Harvest both flowerpots".</summary>
@@ -67,12 +101,12 @@ public static class GardenRound
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(steps);
         int Count(TendJob job) => steps.Count(s => s.Job == job);
-        var (water, harvest, plant) = (Count(TendJob.Water), Count(TendJob.Harvest), Count(TendJob.Plant));
+        var (water, harvest, plant, clear) = (Count(TendJob.Water), Count(TendJob.Harvest), Count(TendJob.Plant), Count(TendJob.Clear));
         var looks = Count(TendJob.Look);
-        return looks > 0 ? $"Look at {HeaderWords.Counted(looks, "bed")} again"
-            : water + plant == 0 && harvest > 0 && harvest == page.Spots.Count(s => s.Pot) && steps.All(s => s.Pot) && harvest > 1 ? harvest == 2 ? "Harvest both flowerpots" : $"Harvest {harvest} flowerpots"
-            : water + harvest + plant == 0 && steps.Count > 0 ? $"Fertilise {HeaderWords.Counted(steps.Count, "crop")}"
-            : Promise(water, harvest, plant);
+        return looks > 0 && water + harvest + plant + clear == 0 ? $"Look at {HeaderWords.Counted(looks, "bed")} again"
+            : water + plant + clear == 0 && harvest > 0 && harvest == page.Spots.Count(s => s.Pot) && steps.All(s => s.Pot) && harvest > 1 ? harvest == 2 ? "Harvest both flowerpots" : $"Harvest {harvest} flowerpots"
+            : water + harvest + plant + clear == 0 && steps.Count > 0 ? $"Fertilise {HeaderWords.Counted(steps.Count, "crop")}"
+            : Promise(water, harvest, plant, clear);
     }
 
     /// <summary>Says where a round goes that begins where the player stands, such as "Here first, then Hanami House", the longest way first.</summary>
@@ -88,10 +122,11 @@ public static class GardenRound
     /// <param name="water">How many crops to water.</param>
     /// <param name="harvest">How many to harvest.</param>
     /// <param name="plant">How many beds to plant.</param>
-    public static string Promise(int water, int harvest, int plant) => string.Join(", ", new[]
+    public static string Promise(int water, int harvest, int plant, int clear = 0) => string.Join(", ", new[]
     {
         water > 0 ? $"water {water}" : null,
         harvest > 0 ? $"harvest {harvest}" : null,
+        clear > 0 ? water + harvest + plant > 0 ? $"remove {clear} dead" : $"remove {HeaderWords.Counted(clear, "dead crop")}" : null,
         plant > 0 ? $"plant {plant}" : null,
     }.OfType<string>()) is { Length: > 0 } words ? HeaderWords.Capital(words) : string.Empty;
 }

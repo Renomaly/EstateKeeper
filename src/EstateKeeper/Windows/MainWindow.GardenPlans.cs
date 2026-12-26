@@ -86,17 +86,27 @@ internal sealed partial class MainWindow
         }
 
         Space(6);
-        Widgets.CentredText(Theme.Muted, $"Choose a crop, and EstateKeeper works out which crops to cross for it. {TendPage.Press} then plants each step.");
-        if (!plugin.Crops.Crosses.Crossed.Any())
+        Widgets.CentredText(Theme.Muted, "Choose a crop, and EstateKeeper works out how to grow it, what it costs and what to do each day.");
+        if (plugin.Crops.Crosses.Crossed.Any())
         {
-            return;
+            Space(14);
+            DrawFirstPlan();
         }
 
-        Space(14);
+        DrawFootView();
+    }
+
+    /// <summary>The button to the first plan, in the middle of an empty page.</summary>
+    private void DrawFirstPlan()
+    {
         const string Create = "Create growing plan";
         var wide = Widgets.IconTextButtonWidth(FontAwesomeIcon.Plus, Create);
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, (ImGui.GetContentRegionAvail().X - wide) / 2));
-        if (Widgets.PrimaryButton($"{Create}##first-plan", icon: FontAwesomeIcon.Plus))
+        var clicked = Widgets.PrimaryButton($"{Create}##first-plan", icon: FontAwesomeIcon.Plus);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plans.first", ref clicked);
+#endif
+        if (clicked)
         {
             OpenPage(MainTab.GrowNew);
         }
@@ -158,10 +168,14 @@ internal sealed partial class MainWindow
 
             Space(16);
         });
-        var missing = shares.ToGet;
+
+        // What the player gathers for every plan that needs it isn't bought.
+        bool Gathers(uint item) => plugin.Crops.Gathered(item) && shares.Plans.Where(p => shares.For(p.Use).Any(g => g.Item == item && g.Missing > 0)).All(p => p.Use.Gathers);
+        var all = shares.ToGet;
+        var missing = all.Where(g => !Gathers(g.Item)).ToList();
         var count = missing.Sum(k => k.Missing);
         List<WindowFrame.Button> buttons = count == 0 ? [] : [ShopButton("Growing plans", [.. missing.Select(k => (k.Item, k.Need))], count, small)];
-        DrawPlanFoot("plans", count == 0 ? "You have everything these plans still take." : small ? $"{count:N0} to get" : "A bed, seed or soil belongs to one plan at a time. Free beds never take them.", buttons, foot, small);
+        DrawPlanFoot("plans", count == 0 ? all.Count > 0 ? "Nothing left to buy: the rest is gathered." : "You have everything these plans still take." : small ? $"{count:N0} to get" : "A bed, seed or soil belongs to one plan at a time. Free beds never take them.", buttons, foot, small);
     }
 
     private WindowFrame.Button ShopButton(string list, IReadOnlyList<(uint Item, int Need)> needs, int count, bool small, bool main = true) =>

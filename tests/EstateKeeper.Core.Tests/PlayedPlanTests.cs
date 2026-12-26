@@ -127,7 +127,9 @@ public class PlayedPlanTests
         var plantings = use.Plantings.Count(p => p.PlantedAt is not null && p.Gives == Mimett);
         garden.Play(30);
         Assert.Equal(plantings, garden.Use.Plantings.Count(p => p.PlantedAt is not null && p.Gives == Mimett));
-        Assert.All(garden.Use.Plantings.Where(p => p.PlantedAt is not null), p => Assert.NotNull(p.HarvestedAt));
+
+        // Only a gourd that stays for the next kukurus still stands. They wait for seeds that only that cross would give.
+        Assert.All(garden.Use.Plantings.Where(p => p is { PlantedAt: not null, Stays: false }), p => Assert.NotNull(p.HarvestedAt));
 
         // There's no other pair and no other route here. Each way on comes with its own cost and dates from here.
         Assert.Equal([CrossOnward.Buy, CrossOnward.Same], fork.Ways.Select(w => w.Kind).Where(k => k != CrossOnward.Route));

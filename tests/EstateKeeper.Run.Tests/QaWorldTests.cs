@@ -17,6 +17,7 @@ public sealed class QaWorldTests
     private readonly GardenTime time;
     private readonly QaGarden aside;
     private readonly QaWorld world;
+    private readonly Configuration settings = new() { AutomaticGardening = true };
 
     public QaWorldTests()
     {
@@ -24,7 +25,7 @@ public sealed class QaWorldTests
         homes[1].Garden!.Planter(PlanterKind.Round, 1).Beds[0].Plant(Crops.Find(49)!, 0, computer.AddHours(-1));
         time = new GardenTime { Computer = () => computer };
         aside = new QaGarden(data, new EstateBook(homes), () => time.Now);
-        world = new QaWorld(data, () => homes, new Configuration { AutomaticGardening = true, GardeningAcknowledgedAt = computer }, time, c => GardenNames.GetValueOrDefault(c.Id, $"Crop {c.Id}"), () => true, host => new GardenWork(host));
+        world = new QaWorld(data, () => homes, settings, time, c => GardenNames.GetValueOrDefault(c.Id, $"Crop {c.Id}"), () => true, host => new GardenWork(host));
     }
 
     private static Dictionary<int, string> GardenNames => new() { [49] = "Krakka Root", [50] = "Thavnairian Onion", [46] = "Mimett Gourd" };
@@ -140,8 +141,8 @@ public sealed class QaWorldTests
 
         Assert.Null(world.Do("luck", "rolled 3"));
         CrossAim aim = new(50, 3, true);
-        var choice = world.Work!.Plans.Ask(aim, time.Now).Ways();
-        var use = world.Work.Plans.New(choice.Best!, choice.Day, aim, homes, time.Now);
+        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways();
+        var use = world.Work.Plans.New(choice.Best!, choice.Day, new(aim), homes, time.Now);
         world.Work.Plans.Start(use, 0, time.Now);
         for (var visit = 0; data.Crossbreeding!.Single().DoneAt is null; visit++)
         {
@@ -166,6 +167,41 @@ public sealed class QaWorldTests
         Assert.Equal("3 Thavnairian Onion", plan.GetProperty("wants").GetString());
         Assert.All(plan.GetProperty("plantings").EnumerateArray(), p => Assert.NotEqual(JsonValueKind.Null, p.GetProperty("harvested").ValueKind));
         Assert.Contains(state.GetProperty("books").EnumerateArray(), l => l.GetString()!.Contains("Harvested", StringComparison.Ordinal));
+    }
+
+    // The same plan by hand: it only takes "hand", which does what the pages ask for.
+    [Fact]
+    public void The_player_can_do_all_of_a_plan_by_hand()
+    {
+        settings.AutomaticGardening = false;
+        Begin("deluxe | oblong");
+        foreach (var item in new uint[] { 8171, 7750, 16026, 7766 })
+        {
+            Assert.Null(world.Do("give", $"{item} 40"));
+        }
+
+        CrossAim aim = new(50, 3, true);
+        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways();
+        world.Work.Plans.Start(world.Work.Plans.New(choice.Best!, choice.Day, new(aim), homes, time.Now), 0, time.Now);
+
+        // With a home's number only that one, and nothing until they do it.
+        world.Work.Tick();
+        Assert.Equal((0, 0), (Planted(1), Planted(2)));
+        Assert.Null(world.Do("hand", "2"));
+        Assert.Equal((0, true), (Planted(1), Planted(2) > 0));
+        for (var visit = 0; data.Crossbreeding!.Single().DoneAt is null; visit++)
+        {
+            Assert.InRange(visit, 0, 60);
+            Assert.Null(world.Do("hand", null));
+            Assert.Null(world.Do("move", "20h"));
+            world.Work.Tick();
+        }
+
+        Assert.Empty(State.GetProperty("wrong").EnumerateArray());
+        Assert.InRange(State.GetProperty("bags").GetProperty("Thavnairian Onion").GetInt32(), 3, 20);
+        Assert.NotNull(world.Do("hand", "9"));
+
+        int Planted(int home) => State.GetProperty("beds").EnumerateArray().Count(b => b.GetProperty("where").GetString()!.StartsWith($"Home {home},", StringComparison.Ordinal) && b.GetProperty("look").GetString() != "Empty");
     }
 
     private void Begin(string words)

@@ -77,24 +77,24 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Starts a plan, and first asks where it goes when others are under way.</summary>
-    private void AskToStart(CrossWay way, double day, CrossAim aim, DateTimeOffset now)
+    private void AskToStart(CrossWay way, double day, GrowWish wish, DateTimeOffset now)
     {
         var plans = plugin.CrossPlans;
-        List<Estate> homes = [.. plans.Patches(now).Select(p => p.Home).OfType<Estate>().Distinct()];
+        var homes = GrowHomes(now);
         var others = PlansGoing;
         if (others.Count == 0)
         {
-            StartPlan(plans.New(way, day, aim, homes, now), first: false, now);
+            StartPlan(plans.New(way, day, wish, homes, now), first: false, now);
             return;
         }
 
         // Gardens that no plan uses, when there's a choice.
         var used = plans.Shares(now).Plans.SelectMany(p => p.Progress.Patches.Select(a => a.Home)).ToHashSet();
         List<Estate> apart = [.. homes.Where(h => !used.Contains(h.Id))];
-        List<(CrossPlace Place, CrossUse Use)> places = [(CrossPlace.After, plans.New(way, day, aim, homes, now)), (CrossPlace.Before, plans.New(way, day, aim, homes, now))];
+        List<(CrossPlace Place, CrossUse Use)> places = [(CrossPlace.After, plans.New(way, day, wish, homes, now)), (CrossPlace.Before, plans.New(way, day, wish, homes, now))];
         if (apart.Count > 0 && apart.Count < homes.Count)
         {
-            places.Add((CrossPlace.Apart, plans.New(way, day, aim, apart, now)));
+            places.Add((CrossPlace.Apart, plans.New(way, day, wish, apart, now)));
         }
 
         // The courses read everything now, and are worked out beside the game.
@@ -110,7 +110,7 @@ internal sealed partial class MainWindow
                 return new PlaceDates(first ? all[0] : all[^1], first ? [.. others.Select((o, i) => (o, CrossOrder.Later(was[i], all[i + 1])))] : []);
             })];
         });
-        (planStart, startPlace) = ((aim, places, apart, dates), CrossPlace.After);
+        (planStart, startPlace) = ((wish.Aim, places, apart, dates), CrossPlace.After);
         Question.Open(PlanStart);
     }
 
@@ -355,8 +355,8 @@ internal sealed partial class MainWindow
         LimitRow("Ask before items dearer than", "For one seed or soil", Field, () => Widgets.GilInput("##limit-each", ref each, Field * scale));
         (limitsNow.Gil, limitsNow.Each) = (gil, each);
 
-        // Its own gardens, and all others where EstateKeeper may plant.
-        List<Estate> homes = [.. plugin.CrossPlans.Homes.Where(h => h.Garden is { } garden && garden.Planters.Exists(p => p.Kind != PlanterKind.Flowerpot) && (limitsNow.Homes.Contains(h.Id) || TendRules.Plants(h)))];
+        // Its own gardens, and all others where it may grow.
+        List<Estate> homes = [.. plugin.CrossPlans.Homes.Where(h => h.Garden is { } garden && garden.Planters.Exists(p => p.Kind != PlanterKind.Flowerpot) && (limitsNow.Homes.Contains(h.Id) || plugin.CrossPlans.Plants(h)))];
         List<Estate> chosen = [.. homes.Where(h => limitsNow.Homes.Contains(h.Id))];
         var where = chosen is [var only] ? HomeText.Name(only) : HeaderWords.Capital(HeaderWords.Counted(chosen.Count, "garden"));
         LimitRow("Grow in", string.Empty, Widgets.PlainComboWidth(where) / scale, () =>

@@ -2,6 +2,7 @@
 #if QA_BUILD
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Storage;
 using EstateKeeper.QA;
 
 namespace EstateKeeper.Qa;
@@ -82,6 +83,34 @@ internal sealed class QaWorldGardens
         var crop = Crops.OfSeed(at.Seed);
         bed.See(look, crop, world.Now);
         return (look, crop);
+    }
+
+    /// <summary>Writes down what was done to a bed, as whoever saw it does.</summary>
+    /// <param name="step">What was done.</param>
+    /// <param name="fruit">How many crops a harvest gave.</param>
+    /// <param name="seed">The seed it gave, or 0.</param>
+    /// <param name="data">EstateKeeper's saved data.</param>
+    public void Note(TendStep step, int fruit, uint seed, EstateData data)
+    {
+        switch (step.Job)
+        {
+            case TendJob.Water:
+                step.Bed.Water(world.Now);
+                break;
+            case TendJob.Harvest:
+                (data.Harvests ??= new()).Add(Of(step.Planter, step.Bed).Home.Id, step.Planter, step.Bed, fruit, Crops.OfSeed(seed)?.Id ?? 0, world.Now);
+                step.Bed.Clear(world.Now);
+                break;
+            case TendJob.Remove or TendJob.Clear:
+                step.Bed.Clear(world.Now);
+                break;
+            case TendJob.Plant or TendJob.Lend:
+                step.Planter.Plant(step.Bed.Number, step.Crop!, step.Soil, world.Now);
+                break;
+            default:
+                step.Bed.Fertilize(world.Now);
+                break;
+        }
     }
 
     private static PlanterKind KindOf(WorldPatchKind kind) => kind switch

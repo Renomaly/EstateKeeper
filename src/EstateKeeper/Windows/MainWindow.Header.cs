@@ -88,7 +88,6 @@ internal sealed partial class MainWindow
             {
                 MainTab.Estates => Palette.For(HomesDistrict),
                 MainTab.Decorate => homePage.Home is { } home ? Palette.For(home.District) : Palette.Project,
-                MainTab.Garden when GardenHome is { } at => Palette.For(at.District),
                 _ when Places.Of(page) == MainPlace.Gardening => Palette.For(GardensDistrict),
                 _ => Palette.Mist,
             };
@@ -99,7 +98,6 @@ internal sealed partial class MainWindow
     protected override DisplayOption? PageDisplay => page switch
     {
         MainTab.Decorate when homePage.Home is not null => HomePageLook().Display,
-        MainTab.Garden when GardenHome is { } home => plugin.Configuration.LookOf(home.Look).Display,
         _ => null,
     };
 
@@ -201,7 +199,7 @@ internal sealed partial class MainWindow
             case MainTab.GardenPlans or MainTab.GrowNew:
                 return new PageHeader(HeaderKind.PagesAndLowTitle, page == MainTab.GrowNew ? GrowNewWords : PlansWords, Backdrop.Place, GardensDistrict, Picture.Garden, 28);
             case MainTab.Garden when GardenHome is { } at:
-                return new PageHeader(HeaderKind.Behind, GardenWords(at), Backdrop.Home, at.District, Picture.Home(at.District, night: false));
+                return new PageHeader(HeaderKind.Behind, GardenWords(at), Backdrop.Place, GardensDistrict, Picture.Garden, 28);
             case MainTab.AddressBook:
                 return new PageHeader(HeaderKind.Behind, addressWords, Backdrop.Sea);
             case MainTab.Shopping:

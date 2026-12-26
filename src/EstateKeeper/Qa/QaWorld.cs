@@ -60,6 +60,8 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     /// "room": how many more kinds of items there's room for in the bags.
     /// "player" and "neighbour": someone does something that EstateKeeper doesn't see, in a home's patch's bed: "water
     /// 1.1.3", "harvest 1.1.3", "remove 1.1.3" or "plant 1.1.3 8182".
+    /// "hand": the player does all of today's tasks that their supplies are there for, as the pages say, and EstateKeeper
+    /// sees it. With a home's number only those there.
     /// "hinder": see <see cref="QaWorldHands.Hinder"/>.
     /// "stand": at a home, by its number, or nothing.
     /// "look": EstateKeeper sees all beds of a home, as if the player had looked at each.
@@ -112,6 +114,12 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 return null;
             case "player" or "neighbour" when parts is [var deed, var where, .. var seed] && BedAt(where) is { } bed:
                 return Let(what == "player" ? "the player" : GardenWorld.Neighbour, deed, bed, seed is [var s] ? Id(s) : null);
+            case "hand" when parts is []:
+                new QaWorldPlayer(world, gardens, data).Follow(Work!);
+                return null;
+            case "hand" when parts is [var at] && HomeAt(at) is { } home:
+                new QaWorldPlayer(world, gardens, data).Follow(Work!, home);
+                return null;
             case "hinder":
                 return hands.Hinder(words);
             case "stand" when parts is []:
@@ -130,7 +138,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 Restart();
                 return null;
             default:
-                return "say start, move, luck, give, price, room, player, neighbour, hinder, stand, look, fetch or restart, and what they need";
+                return "say start, move, luck, give, price, room, player, neighbour, hand, hinder, stand, look, fetch or restart, and what they need";
         }
     }
 

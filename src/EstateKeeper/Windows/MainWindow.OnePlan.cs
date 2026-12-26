@@ -7,6 +7,7 @@ using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
@@ -21,9 +22,11 @@ internal sealed partial class MainWindow
     // Shorter than the way to say it in full, for a bar's name.
     private const float PlanHeadTall = 62;
 
+    // Whether the parts behind "View details" are shown.
+    private bool planDetails;
+
     private void DrawOnePlan(CrossUse use, CrossShares shares, DateTimeOffset now)
     {
-        const float Gap = 34;
         var scale = ImGuiHelpers.GlobalScale;
         var width = ImGui.GetContentRegionAvail().X / scale;
         var small = SmallWindow || width < CalendarFrom;
@@ -37,12 +40,7 @@ internal sealed partial class MainWindow
 
         var progress = shares.Plans[place].Progress;
         var clock = new GardenClock(now, TimeZoneInfo.Local);
-
-        // Seeds it crosses itself aren't among its materials, apart from those it buys to start with.
-        var own = use.Strategy.Crosses.Keys.Select(c => Crops.Find(c)?.Seed).ToHashSet();
-        var needs = shares.For(use).Select(g => (g.Item, Kept: g.Need - g.Missing, Takes: g.Need)).ToList();
-        needs.AddRange(shares.Kept.Where(k => k.Plans[place].Takes > 0 && !own.Contains(k.Item) && !needs.Exists(n => n.Item == k.Item)).Select(k => (k.Item, k.Plans[place].Kept, k.Plans[place].Takes)));
-        var missing = needs.Sum(n => n.Takes - n.Kept);
+        var view = PlanViewOf(use, shares, now);
         DrawScroll("##plan", bottom, () =>
         {
             DrawGardenActionsHere();
@@ -56,142 +54,169 @@ internal sealed partial class MainWindow
                 Space(8);
             }
 
-            DrawPlanHead(use, progress, clock, width);
+            DrawPlanHead(view, progress, clock, width);
             DrawPlanNews(use, clock, width);
-            var calendar = CrossCalendar.Of([(use, progress)], [.. plugin.CrossPlans.Homes], now, past: width >= CalendarFrom || use.DoneAt is not null);
-            if (calendar.Lanes.Count > 0)
+            DrawPlanElsewhere(view, width, now);
+            Space(16);
+            if (use.DoneAt is not null)
             {
+                // What it grew is all there's left to show.
+                DrawPlanSchedule(use, progress, shares, clock, width);
                 Space(16);
-                if (width >= CalendarFrom)
-                {
-                    DrawPlanCalendar(calendar, shares, width, now, all: false);
-                }
-                else
-                {
-                    DrawPlanSteps(calendar, clock, width, done: use.DoneAt is not null);
-                }
+                return;
             }
 
-            if (use.DoneAt is null)
+            DrawPlanCards(view, clock, width);
+            Space(16);
+            if (DrawDetailsFold("plan", "View details", ["Patch schedule, planting order, odds and all materials", "Schedule, odds and materials"], ref planDetails, width))
             {
-                Space(20);
-                DrawPlanBelow();
+                Space(10);
+                DrawPlanDetails(use, progress, shares, place, clock, width);
             }
 
             Space(16);
         });
-        DrawOnePlanFoot(use, needs, missing, foot, small, now);
-
-        void DrawPlanBelow()
-        {
-            var next = progress.Next ?? (progress.Later is [var later, ..] ? later : progress.Growing is [var grows, ..] ? grows : null);
-            var across = width >= 1000 ? 3 : width >= 620 ? 2 : 1;
-            var at = ImGui.GetCursorScreenPos();
-            var wide = (width - ((across - 1) * Gap)) / across;
-            DrawPlanNeeds(needs, missing, CrossPage.BuysLater(use, progress, plugin.Crops.Names), wide);
-            var low = ImGui.GetCursorScreenPos().Y;
-            if (next is null || progress.PlanterOf(next.Home, next.Patch) is not { } planter)
-            {
-                return;
-            }
-
-            if (across > 1)
-            {
-                ImGui.SetCursorScreenPos(at + new Vector2((wide + Gap) * scale, 0));
-                ImGui.BeginGroup();
-            }
-            else
-            {
-                Space(20);
-            }
-
-            DrawNextPatch(use, progress, next, planter, clock, wide);
-            if (across > 2)
-            {
-                ImGui.EndGroup();
-                low = Math.Max(low, ImGui.GetItemRectMax().Y);
-                ImGui.SetCursorScreenPos(at + new Vector2(2 * (wide + Gap) * scale, 0));
-                ImGui.BeginGroup();
-            }
-            else
-            {
-                Space(20);
-            }
-
-            DrawCanGive(use, next, wide);
-            if (across > 1)
-            {
-                ImGui.EndGroup();
-                low = Math.Max(low, ImGui.GetItemRectMax().Y);
-                ImGui.SetCursorScreenPos(at with { Y = low });
-            }
-        }
+        DrawOnePlanFoot(view, foot, small, now);
     }
 
-    /// <summary>What it's for and how far it is, with how much of it is there already.</summary>
-    private void DrawPlanHead(CrossUse use, CrossProgress progress, GardenClock clock, float width)
+    /// <summary>Draws a row that opens to show more, with a line under it while it's closed. Returns whether it's open.</summary>
+    /// <param name="id">Its id.</param>
+    /// <param name="title">Its name.</param>
+    /// <param name="about">What's in it, the longest way to say it in front.</param>
+    /// <param name="open">Whether it's open.</param>
+    private bool DrawDetailsFold(string id, string title, IReadOnlyList<string> about, ref bool open, float width)
     {
-        const float Between = 26;
+        const float Tall = 41;
+        var scale = ImGuiHelpers.GlobalScale;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var room = width - pen.Width(plugin.Fonts.Medium, title) - 36;
+        var clicked = Widgets.FoldRow($"details-{id}", title, about.FirstOrDefault(a => pen.Width(plugin.Fonts.Note, a) <= room), open, Tall * scale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"{id}.details", ref clicked, open ? "open" : null);
+#endif
+        if (clicked)
+        {
+            open = !open;
+        }
+
+        if (!open)
+        {
+            Widgets.Rule(pen.At(0, Tall), width * scale);
+        }
+
+        return open;
+    }
+
+    /// <summary>What it's for and how it goes, with how much of it is harvested, growing and still to come.</summary>
+    private void DrawPlanHead(PlanView view, CrossProgress progress, GardenClock clock, float width)
+    {
+        const float Between = 26, Dot = 4.5f;
+        const string Label = "Estimated completion";
+        var use = view.Use;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
         var pen = new Lettering(draw, ImGui.GetCursorScreenPos());
-        var small = width < 620;
-        var picture = small ? 46f : 60f;
         var target = Crops.Find(use.Target);
-        Widgets.PiecePicture(target is null ? 0 : plugin.Crops.Icon(target), pen.At(0, 1), picture * scale);
-        var from = picture + 17;
-
-        // When it's done, at the right.
-        var (when, ink) = PlanDates(use, progress, clock);
-        const string Label = "Estimated completion";
+        var title = CrossPage.TitleOf(use, plugin.Crops.Names);
+        var stands = view.Says.Stands;
+        var (when, tone) = PlanDates(use, progress, clock);
         var dated = use is { DoneAt: null, Paused: false, Late: not null };
-        var side = Math.Max(dated ? pen.Width(fonts.Note, Label) : 0, pen.Width(small ? fonts.Stat : fonts.Heading, when));
-        if (dated)
-        {
-            pen.Right(fonts.Note, width, small ? 2 : 6, 18.9f, Theme.Muted, small ? "Estimated" : Label);
-            side = small ? Math.Max(pen.Width(fonts.Note, "Estimated"), pen.Width(fonts.Stat, when)) : side;
-        }
+        var pill = 25 + pen.Width(fonts.NoteStrong, stands.Words) + 11;
 
-        pen.Right(small ? fonts.Stat : fonts.Heading, width, dated ? (small ? 21 : 26) : 8, small ? 22.5f : 30, ink, when);
-        var end = width - side - Between;
-
-        // Its name, and how far it is beside it or under it.
-        var title = pen.Fit(small ? fonts.Stat : fonts.Heading, CrossPage.TitleOf(use, plugin.Crops.Names), end - from);
-        var stands = CrossPage.Now(use, progress, clock);
-        var tone = NeedsOk(use) ? Theme.Attention : Theme.Muted;
-        var after = pen.Write(small ? fonts.Stat : fonts.Heading, from, 0, small ? 24 : 30, Theme.Pale, title) + 13;
-        var beside = !small && after + pen.Width(fonts.Body, stands) <= end;
-        if (beside)
+        // All of it stands beside each other, or below each other where that would cut the title off.
+        var beside = 69 + 17 + pen.Width(fonts.Heading, title) + 15 + pill + (dated ? Between + Math.Max(pen.Width(fonts.Note, Label), pen.Width(fonts.Heading, when)) : 0);
+        var small = width < 620 || beside > width;
+        var picture = small ? 56f : 69f;
+        Widgets.PiecePicture(target is null ? 0 : plugin.Crops.Icon(target), pen.At(0, 0), picture * scale);
+        var from = picture + (small ? 15 : 17);
+        var ink = stands.Tone == Tone.Plain ? Theme.Muted : Theme.Of(stands.Tone);
+        var sign = use.Paused && use.DoneAt is null ? FontAwesomeIcon.Pause : stands.Tone switch { Tone.Good => FontAwesomeIcon.Check, Tone.Attention => NeedsOk(use) ? FontAwesomeIcon.HandPaper : FontAwesomeIcon.Clock, _ => FontAwesomeIcon.Hourglass };
+        var end = width;
+        float bar;
+        if (small)
         {
-            pen.Stand(fonts.Body, after, pen.Foot(fonts.Heading, 30), tone, stands);
+            pen.Write(fonts.Stat, from, 2, 24, Theme.Pale, pen.Fit(fonts.Stat, title, width - from));
+            pen.Icon(sign, from + 6, 41, 10, ink);
+            var after = pen.Write(fonts.NoteStrong, from + 18, 31, 18.9f, ink, stands.Words);
+            if (dated)
+            {
+                after = pen.Write(fonts.Note, after, 31, 18.9f, Theme.Muted, " · ready ");
+                pen.Write(fonts.NoteStrong, after, 31, 18.9f, tone, pen.Fit(fonts.NoteStrong, when, width - after));
+            }
+
+            (from, bar) = (0, picture + 13);
         }
         else
         {
-            pen.Write(fonts.Note, from, small ? 25 : 30, 18.9f, tone, pen.Fit(fonts.Note, stands, end - from));
+            // When it's done, at the right.
+            if (dated)
+            {
+                pen.Right(fonts.Note, width, 3, 18.9f, Theme.Muted, Label);
+                end = Math.Min(width - pen.Width(fonts.Note, Label), pen.Right(fonts.Heading, width, 24, 30, tone, when)) - Between;
+            }
+            else if (use.DoneAt is { } over)
+            {
+                end = pen.Right(fonts.Note, width, 3, 18.9f, Theme.Muted, clock.ShortDate(over)) - Between;
+            }
+
+            var after = pen.Write(fonts.Heading, from, 0, 30, Theme.Pale, pen.Fit(fonts.Heading, title, end - from - 15 - pill)) + 14;
+            draw.AddRectFilled(pen.At(after, 4), pen.At(after + pill, 27), ImGui.GetColorU32(Theme.Surface2), 11.5f * scale);
+            pen.Icon(sign, after + 15, 15.5f, 10, ink);
+            pen.Write(fonts.NoteStrong, after + 25, 4, 23, ink, stands.Words);
+            bar = 37;
+            end = Math.Min(end, from + 851);
         }
 
-        // How much of what's wanted is there.
-        var counts = CrossPage.Counts(use, progress, target is null ? 0 : plugin.CrossPlans.Owned(target.Seed));
-        var (left, top) = small ? (0f, picture + 10) : (from, beside ? 33f : 52f);
-        var bars = Math.Min(3, counts.Count);
-        var room = small ? width : end - from;
-        var bar = Math.Min(210, (room - ((bars - 1) * Between)) / bars);
-        for (var i = 0; i < bars; i++)
+        // One piece for each that's wanted, while there's room for that.
+        var (harvested, growing, coming) = view.Says.Parts(target is null ? 0 : plugin.CrossPlans.Owned(target.Seed));
+        var room = end - from;
+        const float Tall = 10, Gap = 3;
+        var each = (room + Gap) / use.Wanted;
+        var dim = Theme.WithAlpha(Theme.Good, 0.5f);
+
+        // A plan that's done has nothing to come: the rest was bought at its end.
+        (int Count, Vector4 Ink, string Words)[] parts =
+        [
+            (harvested, Theme.Good, !use.Crops ? "in your bags" : use.Counted > 0 ? $"ready, {HeaderWords.Spelled(use.Counted)} from elsewhere" : "harvested"),
+            (growing, dim, "growing"),
+            use.DoneAt is null ? (coming, Theme.Surface2, "to come") : (coming, Theme.Plain, "bought"),
+        ];
+        var x = from;
+        foreach (var (count, fill, _) in parts)
         {
-            var (what, count, of) = counts[i];
-            var x = left + (i * (bar + Between));
-            var number = $"{Figure(count)} of {Figure(of)}";
-            var ends = pen.Right(fonts.NoteStrong, x + bar, top, 18.9f, Theme.Text, number) - 6;
-            pen.Write(fonts.Note, x, top, 18.9f, Theme.Text, pen.Fit(fonts.Note, what, ends - x));
-            draw.AddRectFilled(pen.At(x, top + 23), pen.At(x + bar, top + 29), ImGui.GetColorU32(Theme.Surface), 3 * scale);
-            if (count > 0)
+            if (each - Gap >= 6)
             {
-                draw.AddRectFilled(pen.At(x, top + 23), pen.At(x + Math.Max(6, bar * count / Math.Max(1, of)), top + 29), ImGui.GetColorU32(Theme.Good), 3 * scale);
+                for (var i = 0; i < count; i++)
+                {
+                    draw.AddRectFilled(pen.At(x, bar), pen.At(x + each - Gap, bar + Tall), ImGui.GetColorU32(fill), 4 * scale);
+                    x += each;
+                }
+            }
+            else if (count > 0)
+            {
+                draw.AddRectFilled(pen.At(x, bar), pen.At(x + (count * each) - Gap, bar + Tall), ImGui.GetColorU32(fill), 4 * scale);
+                x += count * each;
             }
         }
 
-        ImGui.Dummy(new Vector2(width, Math.Max(top + 29, PlanHeadTall)) * scale);
+        x = from;
+        var line = bar + 18;
+        foreach (var (count, fill, words) in parts.Where(p => p.Count > 0 || (use.DoneAt is null && (use.Crops || p.Words != "growing"))))
+        {
+            draw.AddCircleFilled(pen.At(x + Dot, line + 9.5f), Dot * scale, ImGui.GetColorU32(fill));
+            x = pen.Write(fonts.NoteStrong, x + 15, line, 18.9f, Theme.Text, Figure(count)) + 5;
+            x = pen.Write(fonts.Note, x, line, 18.9f, Theme.Muted, words) + 19;
+        }
+
+        // Before anything of it grows, only its steps say how far it is.
+        var step = HeaderWords.Capital(CrossPage.StepOf(progress));
+        if (harvested + growing == 0 && dated && x + pen.Width(fonts.Note, step) <= end)
+        {
+            pen.Right(fonts.Note, end, line, 18.9f, Theme.Muted, step);
+        }
+
+        ImGui.Dummy(new Vector2(width, Math.Max(picture, line + 18.9f)) * scale);
     }
 
     /// <summary>What the last harvest changed, or what the plan asks for before it goes on.</summary>
@@ -269,6 +294,66 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(width, tall) * scale);
     }
 
+    /// <summary>Asks whether crops the player got in another way count towards the plan.</summary>
+    private void DrawPlanElsewhere(PlanView view, float width, DateTimeOffset now)
+    {
+        const float Pad = 13, Sign = 34, Between = 18;
+        if (view.More == 0)
+        {
+            return;
+        }
+
+        Space(14);
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var draw = ImGui.GetWindowDrawList();
+        var pen = new Lettering(draw, ImGui.GetCursorScreenPos());
+        var use = view.Use;
+        var (title, text) = view.Says.Elsewhere(view.More);
+        (string Words, Action Does, string Mark)[] answers =
+        [
+            (view.More == 1 ? "Count it" : "Count them", () => use.Counted += view.More, "count"),
+            ("Don't count", () => use.NotCounted += view.More, "leave"),
+        ];
+        var links = answers.Sum(a => Widgets.LinkWidth(a.Words) / scale) + Between;
+        var beside = width - (2 * Pad) - Sign - links - 14 >= 420;
+        var lines = pen.Wrap(fonts.Note, text, width - (2 * Pad) - Sign - (beside ? links + 14 : 0));
+        var tall = (2 * Pad) - 4 + 21 + (lines.Count * 18.9f) + (beside ? 0 : 26);
+        draw.AddRectFilled(pen.At(0, 0), pen.At(width, tall), ImGui.GetColorU32(Theme.Surface), 14 * scale);
+        pen.Icon(FontAwesomeIcon.Question, Pad + 11, Pad + 9, 15, Theme.Pending);
+        pen.Write(fonts.Strong, Pad + Sign, Pad - 2, 21, Theme.Text, pen.Fit(fonts.Strong, title, width - (2 * Pad) - Sign - (beside ? links + 14 : 0)));
+        var y = Pad + 19;
+        foreach (var line in lines)
+        {
+            pen.Write(fonts.Note, Pad + Sign, y, 18.9f, Theme.Muted, line);
+            y += 18.9f;
+        }
+
+        using (Theme.OnPanel())
+        {
+            var x = beside ? width - Pad - links : Pad + Sign;
+            foreach (var (words, does, mark) in answers)
+            {
+                ImGui.SetCursorScreenPos(pen.At(x, beside ? Pad - 2 : y + 4));
+                var clicked = Widgets.LinkText($"{words}##plan-{mark}", quiet: mark == "leave");
+#if TEST_COMMANDS
+                Qa.TestHook.Press($"plan.{mark}", ref clicked);
+#endif
+                if (clicked)
+                {
+                    does();
+                    plugin.CrossPlans.Changed(now);
+                    GardenChanged();
+                }
+
+                x += (Widgets.LinkWidth(words) / scale) + Between;
+            }
+        }
+
+        ImGui.SetCursorScreenPos(pen.At(0, 0));
+        ImGui.Dummy(new Vector2(width, tall) * scale);
+    }
+
     // Whether it waits for the player before it goes on.
     private static bool NeedsOk(CrossUse use) => use.Asks is not null || use.Fork is { Stops: true };
 
@@ -279,234 +364,9 @@ internal sealed partial class MainWindow
     // How much later than expected a plan goes on by now.
     private TimeSpan BehindOf(CrossUse use, GardenClock clock) => new CrossProgress(use, plugin.CrossPlans.Homes, clock.Now).Behind;
 
-    /// <summary>What grows and what comes next, line by line, where there's no room for a calendar.</summary>
-    private void DrawPlanSteps(CrossCalendar calendar, GardenClock clock, float width, bool done)
+    private void DrawOnePlanFoot(PlanView view, float tall, bool small, DateTimeOffset now)
     {
-        const float Row = 50, Picture = 32;
-        var most = done ? 12 : 5;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var pen = CareHead(done ? "Harvests" : "Upcoming steps", width);
-        var steps = calendar.Lanes.SelectMany(l => l.Spans.Where(s => done ? s.Kind == CrossSpanKind.Harvested : s.Kind is CrossSpanKind.Grows or CrossSpanKind.Next).Select(s => (Lane: l, Span: s))).OrderBy(s => s.Span.Kind).ThenBy(s => s.Span.From).ToList();
-        for (var i = 0; i < Math.Min(most, steps.Count); i++)
-        {
-            var (lane, span) = steps[i];
-            var planting = span.Plantings[0];
-            var y = i * Row;
-            if (i > 0)
-            {
-                Widgets.Rule(pen.At(0, y), width * scale);
-            }
-
-            var crop = Crops.Find(planting.Gives);
-            Widgets.PiecePicture(crop is null ? 0 : plugin.Crops.Icon(crop), pen.At(0, y + ((Row - Picture) / 2)), Picture * scale);
-            var says = span.Kind == CrossSpanKind.Harvested ? planting.Got is null ? clock.ShortDate(span.To) : CrossCalendar.WordsOf(span, plugin.Crops.Names, clock)[0] : span.Kind == CrossSpanKind.Grows ? CrossCalendar.WordsOf(span, plugin.Crops.Names, clock)[0] : span.From <= clock.Now ? "Now" : clock.Days(span.From) < 7 ? clock.Shortest(span.From) : clock.ShortDate(span.From);
-            var end = pen.Right(fonts.Strong, width, y, Row, span.Kind == CrossSpanKind.Next ? Theme.Pending : Theme.Text, says) - 12;
-            const float From = Picture + 12;
-            var name = crop is null ? "Crops" : planting.Grows ? $"{planting.UpTo} {plugin.Crops.Names.Many(crop)}" : plugin.Crops.Name(crop.Seed);
-            pen.Write(fonts.Strong, From, y + 5, 21, Theme.Text, pen.Fit(fonts.Strong, name, end - From));
-            pen.Write(fonts.Note, From, y + 26, 18.9f, Theme.Muted, pen.Fit(fonts.Note, [$"Step {planting.Step} · {HomeText.Name(lane.Home)}", $"Step {planting.Step}"], end - From));
-        }
-
-        ImGui.SetCursorScreenPos(pen.At(0, 0));
-        ImGui.Dummy(new Vector2(width, Math.Min(most, steps.Count) * Row) * scale);
-        if (steps.Count > most)
-        {
-            Widgets.Rule(pen.At(0, most * Row), width * scale);
-            pen.Write(fonts.Note, 0, most * Row, 32, Theme.Muted, $"{steps.Count - most} more after these");
-            ImGui.Dummy(new Vector2(width, 32) * scale);
-        }
-    }
-
-    /// <summary>The seeds and soils the plan still takes, where they come from, and how many the player has.</summary>
-    /// <param name="later">What's only bought later, or nothing.</param>
-    private void DrawPlanNeeds(IReadOnlyList<(uint Item, int Kept, int Takes)> needs, int missing, string later, float width)
-    {
-        const float Row = 46, Picture = 34;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        var after = pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, "Remaining materials") + 11;
-        pen.Stand(fonts.Note, after, pen.Foot(fonts.Stat, 22.5f), Theme.Muted, pen.Fit(fonts.Note, missing == 0 ? "You have everything" : $"{Figure(missing)} to get", width - after));
-        var y = 30f;
-        if (needs.Count == 0)
-        {
-            Widgets.Rule(pen.At(0, y), width * scale);
-            pen.Write(fonts.Note, 0, y, Row, Theme.Muted, "Everything it needs is planted.");
-            y += Row;
-        }
-
-        foreach (var (item, kept, takes) in needs.OrderByDescending(n => n.Kept < n.Takes))
-        {
-            Widgets.Rule(pen.At(0, y), width * scale);
-            Widgets.PiecePicture(plugin.Crops.Icon(item), pen.At(0, y + ((Row - Picture) / 2)), Picture * scale);
-            var done = kept >= takes;
-            var end = pen.Right(fonts.Body, width, y, Row, done ? Theme.Good : Theme.Text, $"{Figure(kept)} of {Figure(takes)}") - 8;
-            if (done)
-            {
-                pen.Icon(FontAwesomeIcon.Check, end - 5, y + (Row / 2), 11, Theme.Good);
-                end -= 20;
-            }
-
-            const float From = Picture + 12;
-            pen.Write(fonts.Strong, From, y + 4, 20, Theme.Text, pen.Fit(fonts.Strong, plugin.Crops.Name(item), end - From));
-            var (icon, ways) = done ? (FontAwesomeIcon.Check, ["Owned"]) : SourceOf(plugin.CrossPlans.Offer(item, kept), item);
-            if (!done)
-            {
-                pen.Icon(icon, From + 6, y + 33.5f, 11, Theme.Muted);
-            }
-
-            pen.Write(fonts.Note, From + (done ? 0 : 18), y + 24, 18.9f, Theme.Muted, pen.Fit(fonts.Note, [.. ways.Select(w => $"{char.ToUpperInvariant(w[0])}{w[1..]}")], end - From - (done ? 0 : 18)));
-            y += Row;
-        }
-
-        if (later.Length > 0)
-        {
-            Widgets.Rule(pen.At(0, y), width * scale);
-            y += 8;
-            foreach (var line in pen.Wrap(fonts.Note, later, width))
-            {
-                pen.Write(fonts.Note, 0, y, 18.9f, Theme.Muted, line);
-                y += 18.9f;
-            }
-        }
-
-        ImGui.Dummy(new Vector2(width, y) * scale);
-    }
-
-    /// <summary>How the next patch is planted: the crops by turns, in the order the beds are planted, and the soil of each.</summary>
-    private void DrawNextPatch(CrossUse use, CrossProgress progress, CrossSowing next, Planter planter, GardenClock clock, float width)
-    {
-        const float Between = 8, Tall = 72, Picture = 40, Dot = 5;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var draw = ImGui.GetWindowDrawList();
-        var pen = new Lettering(draw, ImGui.GetCursorScreenPos());
-        var home = progress.HomeOf(next.Home) is { } at ? HomeText.Name(at) : "a patch";
-        var grows = next.PlantedAt is not null;
-        var from = next.From + progress.Behind;
-        var waits = use.Paused || use.Asks is not null || use.Fork is { Stops: true } && next.Gives == use.Fork.Gives;
-        var when = grows ? "Growing now" : progress.Next is { } turn && turn.Parts[0] == next.Parts[0] ? "Next: now" : $"Next: {clock.Date(from > clock.Now ? from : clock.Now)}";
-        pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, pen.Fit(fonts.Stat, waits && !grows ? [$"Next in {home}", "Next"] : [$"{when} in {home}", when], width));
-        var (beds, across) = BedsOf(planter.Kind);
-        var side = (width - ((across - 1) * Between)) / across;
-        var y = 33f;
-        var soils = new List<uint>();
-
-        // The place of each bed in the order they're planted in, and what stands there already as a partner.
-        var order = next.Order(planter.Kind);
-        var places = order.Where(t => !t.Temporary).Select((t, n) => (t.Bed, Place: n + 1)).ToDictionary(t => t.Bed, t => t.Place);
-        for (var i = 0; i < beds.Length; i++)
-        {
-            var (x, top) = (i % across * (side + Between), y + (i / across * (Tall + Between)));
-            var middle = x + (side / 2);
-            if (beds[i] == 0)
-            {
-                foreach (var (words, line) in new[] { ("Planted in", -20f), ("this order", 0f) })
-                {
-                    var fits = pen.Fit(fonts.Note, words, side);
-                    pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, fits) / 2), top + (Tall / 2) + line, 18.9f, Theme.Muted, fits);
-                }
-
-                continue;
-            }
-
-            var (min, max) = (pen.At(x, top), pen.At(x + side, top + Tall));
-            var stays = next.CropOf(beds[i]) is null && planter.Beds.Find(b => b.Number == beds[i]) is { Growing: { } stood } && (stood.Id == next.Pair.One || stood.Id == next.Pair.Other) ? stood : null;
-            if ((next.CropOf(beds[i]) ?? stays) is not { } crop)
-            {
-                DashedRect(draw, min, max, 12 * scale, ImGui.GetColorU32(Theme.Middle), scale);
-                pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, "Free") / 2), top, Tall, Theme.Muted, "Free");
-                continue;
-            }
-
-            if (stays is not null)
-            {
-                // A partner that stands there already.
-                draw.AddRectFilled(min, max, ImGui.GetColorU32(Theme.Surface), 12 * scale);
-                Widgets.PiecePicture(plugin.Crops.Icon(crop), pen.At(middle - (Picture / 2), top + 6), Picture * scale);
-                pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, "Stays") / 2), top + 48, 18.9f, Theme.Muted, "Stays");
-                if (OnRow(min, max))
-                {
-                    Widgets.Tooltip($"Bed {beds[i]}: {plugin.Crops.Name(crop)}\nStays, so that more seeds can cross with it.");
-                }
-
-                continue;
-            }
-
-            var soil = next.SoilOf(beds[i]);
-            if (!soils.Contains(soil))
-            {
-                soils.Add(soil);
-            }
-
-            draw.AddRectFilled(min, max, ImGui.GetColorU32(crop.Id == next.Pair.One ? Theme.Surface : Theme.Surface2), 12 * scale);
-            Widgets.PiecePicture(plugin.Crops.Icon(crop), pen.At(middle - (Picture / 2), top + ((Tall - Picture) / 2)), Picture * scale);
-            draw.AddCircle(pen.At(x + 15, top + 15), 9.5f * scale, ImGui.GetColorU32(Theme.Text), 0, 1.25f * scale);
-            var number = $"{places.GetValueOrDefault(beds[i], i + 1)}";
-            pen.Write(fonts.NoteStrong, x + 15 - (pen.Width(fonts.NoteStrong, number) / 2), top + 5.5f, 18.9f, Theme.Text, number);
-            draw.AddCircleFilled(pen.At(x + side - 13, top + Tall - 13), Dot * scale, SoilInk(soil));
-            if (OnRow(min, max))
-            {
-                Widgets.Tooltip($"Bed {beds[i]}: {plugin.Crops.Name(crop.Seed)}\n{plugin.Crops.Name(soil)}{(next.Temporary(beds[i]) ? "\nA temporary seed goes in first, and comes out once its neighbours are planted." : string.Empty)}");
-            }
-        }
-
-        y += (((beds.Length + across - 1) / across) * (Tall + Between)) - Between + 9;
-
-        // Which dot is which soil.
-        foreach (var soil in soils.OrderBy(s => s == Soils.Potting))
-        {
-            draw.AddCircleFilled(pen.At(Dot, y + 9.5f), Dot * scale, SoilInk(soil));
-            var name = plugin.Crops.Name(soil);
-            pen.Write(fonts.Note, 17, y, 18.9f, Theme.Muted, pen.Fit(fonts.Note, soil == Soils.Potting && !next.Grows ? [$"{name}, where there's nothing to cross with yet", $"{name} for the first bed", name] : [name], width - 17));
-            y += 20;
-        }
-
-        ImGui.Dummy(new Vector2(width, y) * scale);
-    }
-
-    private static uint SoilInk(uint soil) => ImGui.GetColorU32(soil == Soils.Potting ? new Vector4(0.70f, 0.56f, 0.42f, 1) : new Vector4(0.91f, 0.64f, 0.38f, 1));
-
-    /// <summary>What the next patch can give, with the player's own results.</summary>
-    private void DrawCanGive(CrossUse use, CrossSowing next, float width)
-    {
-        const float Row = 36;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var pen = CareHead("What this patch can give", width);
-        if (Crops.Find(next.Gives) is not { } gives)
-        {
-            return;
-        }
-
-        var pair = use.Strategy.Crosses.GetValueOrDefault(next.Gives)?.Pair;
-        IReadOnlyList<(string Label, string Words)> rows = next.Grows || pair is null
-            ? [(plugin.Crops.Names.Many(gives), $"{next.UpTo}, {HeaderWords.Spelled(next.UpTo / Math.Max(1, next.Beds))} from each bed"), ("Grows for", CrossPage.Days(gives.Grows))]
-            : CrossPage.CanGive(pair, gives, next.UpTo, Soils.Crossing(next.Parts[0].Soil) ?? Soils.Best, plugin.Store.Data.Harvests, plugin.Crops.Names);
-        for (var i = 0; i < rows.Count; i++)
-        {
-            if (i > 0)
-            {
-                Widgets.Rule(pen.At(0, i * Row), width * scale);
-            }
-
-            var (label, words) = rows[i];
-            var wide = Math.Min(pen.Width(fonts.Body, words), width * 0.6f);
-            var name = pen.Fit(fonts.Note, label, width - wide - 12);
-            pen.Write(fonts.Note, 0, i * Row, Row, Theme.Muted, name);
-            pen.Right(fonts.Body, width, i * Row, Row, Theme.Text, pen.Fit(fonts.Body, words, width * 0.6f));
-            if (name != label && OnRow(pen.At(0, i * Row), pen.At(width, (i + 1) * Row)))
-            {
-                Widgets.Tooltip($"{label}: {words}");
-            }
-        }
-
-        ImGui.Dummy(new Vector2(width, rows.Count * Row) * scale);
-    }
-
-    private void DrawOnePlanFoot(CrossUse use, IReadOnlyList<(uint Item, int Kept, int Takes)> needs, int missing, float tall, bool small, DateTimeOffset now)
-    {
+        var use = view.Use;
         var scale = ImGuiHelpers.GlobalScale;
         if (use.DoneAt is not null)
         {
@@ -514,15 +374,21 @@ internal sealed partial class MainWindow
             return;
         }
 
+        var all = GardensNow();
+        var on = plugin.Gardener.On;
+        var going = plugin.Rounds.Going || plugin.Gardener.Working;
         List<WindowFrame.Button> buttons = [];
-        if (missing > 0)
+        if (on && view.Any && all.Stops.Count > 0 && !going && !use.Paused)
         {
-            buttons.Add(ShopButton(ShopListOf(use), [.. needs.Where(n => n.Kept < n.Takes).Select(n => (n.Item, n.Takes))], missing, small));
+            buttons.Add(new("round", small ? "Start" : $"Start {(view.Says.Tonight ? "tonight" : "today")}'s round", () => StartRound(), "Waters, harvests and plants in all gardens that need it.", FontAwesomeIcon.Seedling, Main: true));
         }
 
-        buttons.Add(new("pause", use.Paused ? small ? "Resume" : "Resume plan" : small ? "Pause" : "Pause plan", () => TurnPlan(use, now), use.Paused ? "Plants its next steps again." : "Its crops are still watered and harvested, but nothing new is planted.", use.Paused ? FontAwesomeIcon.Play : FontAwesomeIcon.Pause, Main: use.Paused && missing == 0));
-        var says = use.Paused ? "Paused: crops are still watered and harvested, but nothing new is planted."
-            : small ? string.Empty : $"{TendPage.Press} plants each step when its patch is free.";
+        buttons.Add(new("pause", use.Paused ? small ? "Resume" : "Resume plan" : small ? "Pause" : "Pause plan", () => TurnPlan(use, now), use.Paused ? "Plants its next steps again." : "Its crops still need their water and their harvest, but nothing new is planted.", use.Paused ? FontAwesomeIcon.Play : FontAwesomeIcon.Pause, Main: use.Paused));
+        var says = use.Paused ? small ? "Nothing new is planted." : "Paused: its crops still need their water and their harvest, but nothing new is planted."
+            : small ? string.Empty
+            : !view.Any ? view.Coming is [var next, ..] ? $"Next: {char.ToLowerInvariant(next.Title[0])}{next.Title[1..]} {(next.Later ? "at" : "on")} {next.When.Words}." : string.Empty
+            : on ? "The round waters, harvests and plants for this plan and your other gardens."
+            : "A task is ticked off when EstateKeeper sees that you've done it.";
         DrawPlanFoot("plan", says, buttons, tall, small, (pen, end) =>
         {
             var side = small ? 28f : 36f;
@@ -554,8 +420,38 @@ internal sealed partial class MainWindow
                 }
             }
 
-            return end - side - 10;
+            end -= side + 10;
+
+            // By hand the way to the next garden with something to do for it comes first.
+            if (!on && NextFor(view) is var (home, trip, here))
+            {
+                var words = small ? "Travel" : $"Travel to {HomeText.Name(home)}";
+                end -= Widgets.TravelButtonWidth(TravelIcon, words) / scale;
+                ImGui.SetCursorScreenPos(pen.At(end, (tall - side) / 2));
+                DrawTravel(trip.Place, "##plan-travel", here || use.Paused ? TravelLook.Plain : TravelLook.Filled, words: words);
+                end -= 10;
+            }
+
+            return end;
         });
+    }
+
+    // The next garden with something to do for the plan where the player doesn't stand, the way there, and whether they still have something to do where they are.
+    private (Estate Home, Trip Trip, bool Here)? NextFor(PlanView view)
+    {
+        var at = GardenStanding()?.Home.Id;
+
+        // Without the seeds for it there's no use in going there.
+        List<Estate> homes = [.. view.Tasks.Where(t => !t.Done && !(t.Job == TendJob.Plant && t.When.Tone == Tone.Attention)).SelectMany(t => t.Homes).Distinct()];
+        foreach (var home in homes.Where(h => h.Id != at))
+        {
+            if (Trip.For(home) is { } trip)
+            {
+                return (home, trip, homes.Exists(h => h.Id == at));
+            }
+        }
+
+        return null;
     }
 
     private string ShopListOf(CrossUse use) => $"{(Crops.Find(use.Target) is { } crop ? plugin.Crops.Name(crop) : "Growing")} plan";

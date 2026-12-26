@@ -36,6 +36,9 @@ public enum TendJob
 
     /// <summary>The temporary seed is pulled out again. That's the only living crop EstateKeeper ever removes.</summary>
     Remove = 6,
+
+    /// <summary>A dead crop is removed. Only the player does that.</summary>
+    Clear = 7,
 }
 
 /// <summary>What the player lets EstateKeeper do in the garden.</summary>
@@ -43,7 +46,17 @@ public enum TendJob
 /// <param name="Harvest">Harvest every crop that's ready.</param>
 /// <param name="Plant">Plant the crop they chose in free beds, with what's in their bags.</param>
 /// <param name="Fertilize">Fertilize with what's in the player's bags.</param>
-public sealed record TendChoices(bool Water, bool Harvest, bool Plant, bool Fertilize);
+public sealed record TendChoices(bool Water, bool Harvest, bool Plant, bool Fertilize)
+{
+    /// <summary>
+    /// Gets what the player does when they garden themselves: everything but fertilizing, which nothing depends on. What they
+    /// said for automatic gardening in one garden or bed isn't about that.
+    /// </summary>
+    public static TendChoices ByHand { get; } = new(true, true, true, false) { Self = true };
+
+    /// <summary>Gets a value indicating whether it's the player who does it.</summary>
+    public bool Self { get; private init; }
+}
 
 /// <summary>One thing to do to one bed.</summary>
 /// <param name="Planter">Its patch or flowerpot.</param>
@@ -116,6 +129,7 @@ public static class TendPlan
                 .ThenBy(b => (b.Planter.Number, b.Bed.Number))
                 .Select(b => Step(b, TendJob.Water)),
             .. beds.Where(b => Ripe(b) && Allowed(b, TendJob.Harvest)).Select(b => Step(b, TendJob.Harvest)),
+            .. beds.Where(b => b.Reading is { State: BedState.Dead, Seen: true } && Allowed(b, TendJob.Clear)).Select(b => Step(b, TendJob.Clear)),
 
             // Whether they've harvested it by now.
             .. beds.Where(b => b.Bed.ByOthers && b.Reading.State == BedState.Ready && InPlan(b.Planter) && !(now - b.Bed.LookedAt < LooksAgain)).Select(b => Step(b, TendJob.Look)),
@@ -176,7 +190,7 @@ public static class TendPlan
         var words = string.Join(", ", steps.Where(s => s.Job is not (TendJob.Lend or TendJob.Remove)).GroupBy(s => s.Job).OrderBy(g => g.Key).Select(g => $"{Verb(g.Key)} {g.Count()}"));
         return words.Length == 0 ? string.Empty : HeaderWords.Capital(words);
 
-        static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", TendJob.Look => "looks at", _ => "fertilises" };
+        static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", TendJob.Look => "looks at", TendJob.Clear => "clears", _ => "fertilises" };
     }
 
     // One that should be dead by now may have been watered by someone else, so it's looked at.

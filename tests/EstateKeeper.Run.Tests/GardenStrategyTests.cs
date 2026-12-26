@@ -92,11 +92,10 @@ public sealed class GardenStrategyTests(Xunit.Abstractions.ITestOutputHelper out
         // Too little for any: none is recommended, and the page says how much it takes.
         var none = new WorldTrial([[Deluxe], [Oblong]], gil: cheapest / 4);
         choice = none.Ways(WorldTrial.Onion, 10);
-        var (why, hurry) = CrossPage.Advice(choice, new(WorldTrial.Onion.Id, 10, true));
-        output.WriteLine($"{none.World.Gil} gil: {string.Join(", ", choice.All.Select(w => $"{w.Kind} {w.Spend}"))}. {why} {hurry}");
+        var why = GrowPage.Why(choice, choice[CrossWayKind.Cheapest], new(WorldTrial.Onion.Id, 10, true));
+        output.WriteLine($"{none.World.Gil} gil: {string.Join(", ", choice.All.Select(w => $"{w.Kind} {w.Spend}"))}. {why}");
         Assert.Null(choice.Best);
-        Assert.StartsWith("the least it takes is ", why, StringComparison.Ordinal);
-        Assert.NotEmpty(hurry);
+        Assert.Matches("^The least it takes is about [\\d,]+ gil, and you have [\\d,]+\\. It helps to ", why);
         Assert.All(choice.All.Where(w => w.Works), w => Assert.True(w.Spend > none.World.Gil));
     }
 

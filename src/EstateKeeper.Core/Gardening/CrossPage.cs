@@ -195,7 +195,7 @@ public static class CrossPage
 
         // A seed in the ground was one that's done.
         var growing = progress.Growing.Where(p => p.Grows).Sum(p => progress.Standing(p).Count);
-        var grown = Math.Min(use.Grown, use.Wanted);
+        var grown = Math.Min(use.Ready, use.Wanted);
         return
         [
             ("Seeds", Math.Min(seeds + growing + grown, use.Wanted), use.Wanted),
@@ -246,8 +246,8 @@ public static class CrossPage
             {
                 var (days, gil) = (way.Dates!.Middle - other.Dates!.Middle, way.Spend - other.Spend);
                 List<string> says = [];
-                says.AddRange(Math.Abs(days.TotalDays) < Same ? [] : [$"{Days(days.Duration())} {(days > TimeSpan.Zero ? "later" : "sooner")}"]);
-                says.AddRange(gil == 0 ? [] : [$"{About(Math.Abs(gil))} {(gil < 0 ? "less" : "more")}"]);
+                says.AddRange(Math.Abs(days.TotalDays) < Same ? [] : [$"{Weeks(days.Duration())} {(days > TimeSpan.Zero ? "later" : "sooner")}"]);
+                says.AddRange(gil == 0 ? [] : [$"{Nearly(Math.Abs(gil))} {(gil < 0 ? "less" : "more")}"]);
                 if (says.Count > 0)
                 {
                     return HeaderWords.Capital(string.Join(", ", says));
@@ -256,64 +256,6 @@ public static class CrossPage
         }
 
         return way.Strategy.Crosses.Count == 0 ? "From bought seeds" : $"{HeaderWords.Capital(Gardens(way))}, {Often(way)}";
-    }
-
-    /// <summary>Gets why a way is recommended, and what to do in a hurry, or nothing. When none is, it says what would help.</summary>
-    /// <param name="choice">The ways.</param>
-    /// <param name="aim">What the player wants.</param>
-    public static (string Why, string Hurry) Advice(CrossChoice choice, CrossAim aim)
-    {
-        ArgumentNullException.ThrowIfNull(choice);
-        ArgumentNullException.ThrowIfNull(aim);
-        if (choice.Best is not { } best)
-        {
-            return choice.All.Where(w => w.Works).MinBy(w => w.Spend) is { } least && least.Spend > choice.Purse
-                ? ($"the least it takes is {Gil(least.Spend)} gil, and you have {Gil(choice.Purse)}.", aim.Wanted == 1 ? string.Empty : "Ask for fewer, or come back with more gil.")
-                : (string.Empty, string.Empty);
-        }
-
-        var buy = choice[CrossWayKind.Buy];
-        var them = aim.Wanted == 1 ? "it" : "them";
-        if (choice.All.Count == 1)
-        {
-            return ("they can't be grown from available seeds.", string.Empty);
-        }
-
-        var (cheapest, fastest, grown) = (choice[CrossWayKind.Cheapest], choice[CrossWayKind.Fastest], choice[CrossWayKind.Balanced]);
-        if (best.Kind == CrossWayKind.Buy)
-        {
-            var saves = buy.Spend > grown.Spend;
-            return ($"growing {them} yourself {(saves ? $"saves only {About(buy.Spend - grown.Spend)} gil" : $"costs {About(grown.Spend - buy.Spend)} gil more")} and takes {Days(grown.Dates!.Middle - grown.From)}.", string.Empty);
-        }
-
-        List<string> why = [];
-        var (later, more) = (cheapest.Dates!.Middle - best.Dates!.Middle, best.Spend - cheapest.Spend);
-        if (later.TotalDays >= Same)
-        {
-            why.Add($"{Days(later)} sooner than the cheapest way{(more > 0 ? $", for about {About(more)} gil more" : string.Empty)}");
-        }
-
-        if (buy.Works && buy.Spend > best.Spend)
-        {
-            why.Add($"about {About(buy.Spend - best.Spend)} gil less than buying {them}");
-        }
-        else if (!buy.Works)
-        {
-            why.Add(why.Count == 0 ? "it costs the least, and there are none on the market board" : "there are none on the market board");
-        }
-
-        // Faster than the recommended way: buying, unless growing from bought seeds saves something worth the days.
-        var hurry = string.Empty;
-        if (buy.Works && fastest.Spend > best.Spend && fastest.Spend >= buy.Spend * 0.9)
-        {
-            hurry = $"Buying is fastest: {NameOf(CrossWayKind.Fastest)} {(fastest.Spend < buy.Spend ? $"saves only {About(buy.Spend - fastest.Spend)} gil" : "costs even more")} and takes {Days(fastest.Dates!.Middle - fastest.From)}.";
-        }
-        else if (best.Dates.Middle - fastest.Dates!.Middle is { TotalDays: >= Same } sooner)
-        {
-            hurry = $"{NameOf(CrossWayKind.Fastest)} is ready {Days(sooner)} sooner, for {About(fastest.Spend - best.Spend)} gil more.";
-        }
-
-        return ($"{string.Join("; ", why)}.", hurry);
     }
 
     /// <summary>Gets what a plan says when a cross does poorly or another way would be better: what to call it, one line, and all there is to know.</summary>
@@ -640,19 +582,26 @@ public static class CrossPage
         return days == 1 ? "a day" : days == 7 ? "a week" : days < 14 ? $"{HeaderWords.Spelled(days)} days" : days % 7 == 0 ? $"{HeaderWords.Spelled(days / 7)} weeks" : $"{days} days";
     }
 
+    /// <summary>Gets the same in whole weeks from two weeks up, for comparing plans whose dates are only likely.</summary>
+    /// <param name="time">The time.</param>
+    public static string Weeks(TimeSpan time) => Days(time.TotalDays < 14 ? time : TimeSpan.FromDays(7 * Math.Round(time.TotalDays / 7)));
+
     /// <summary>Gets how much later than before a plan is done, in days.</summary>
     private static double Moved(CrossUse use) => use is { News.LateBefore: { } before, Late: { } late } ? (late - before).TotalDays : 0;
 
-    // Nobody compares ways to the last gil.
-    private static string About(long gil)
+    /// <summary>Gets a sum to two figures, or three from a hundred thousand up: nobody compares ways to the last gil.</summary>
+    /// <param name="gil">The gil.</param>
+    public static string Nearly(long gil)
     {
-        // Two figures, or three from a hundred thousand up: rounding a million to one hundred thousand is worth a whole plan.
+        // Rounding a million to one hundred thousand is worth a whole plan.
         var step = (long)Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(Math.Max(1, Math.Abs(gil)))) - (Math.Abs(gil) < 100_000 ? 1 : 2)));
         return Gil((long)Math.Round((double)gil / step) * step);
     }
 
-    // What's likely to be spent, to the nearest thousand when it's more than ten of them.
-    private static string Near(long gil, bool up = false) => Gil(gil < 10_000 ? gil : (gil + (up ? 999 : 500)) / 1_000 * 1_000);
+    /// <summary>Gets what's likely to be spent, to the nearest thousand when it's more than ten of them.</summary>
+    /// <param name="gil">The gil.</param>
+    /// <param name="up">Whether it's never made smaller than it is.</param>
+    public static string Near(long gil, bool up = false) => Gil(gil < 10_000 ? gil : (gil + (up ? 999 : 500)) / 1_000 * 1_000);
 
     private static string Gil(long gil) => gil.ToString("N0", CultureInfo.InvariantCulture);
 

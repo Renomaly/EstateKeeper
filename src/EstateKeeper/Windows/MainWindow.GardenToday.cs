@@ -23,9 +23,9 @@ internal sealed partial class MainWindow
     private const float GardenHead = 48;
 
     // How far a garden's name stands from its picture's left edge, and how far one in the last column reaches out beside the
-    // round.
+    // round. The gardens' own scroll bar still fits between them.
     private const float NameInset = 54;
-    private const float BesideGardens = 24;
+    private const float BesideGardens = 8;
 
     // More homes than this are sections.
     private const int GardensOpen = 6;
@@ -41,9 +41,7 @@ internal sealed partial class MainWindow
         var all = GardensNow();
         if (all.Homes.Count == 0)
         {
-            ImGuiHelpers.ScaledDummy(22f);
-            Widgets.CentredText(Theme.Muted, "No garden seen yet. Stand in the yard of a home with a garden patch, or go inside one with a flowerpot, and it shows up here.");
-            DrawFootView();
+            DrawNoGarden();
             return;
         }
 
@@ -104,6 +102,7 @@ internal sealed partial class MainWindow
         }
 
         DrawTendQuestion(TendQuestionHere);
+        DrawAutomationNotice();
         DrawUndo();
     }
 

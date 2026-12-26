@@ -291,12 +291,12 @@ public class CrossSharesTests
         // 190,000 gil expected, Krakka Root Seeds at 3,480 the dearest, done by 24 February.
         CrossAsked plan = new() { Gil = 190_000, Dearest = 3_480, Homes = [amberdome.Id, amberdome.Id], DoneBy = new(2027, 2, 24, 12, 0, 0, TimeSpan.FromHours(11)) };
         var limits = CrossLimits.For(plan);
-        Assert.Equal((210_000, 5_000), (limits.Gil, limits.Each));
+        Assert.Equal((255_000, 5_000), (limits.Gil, limits.Each));
         Assert.Equal([amberdome.Id], limits.Homes);
         Assert.Equal(new DateTimeOffset(2027, 3, 3, 12, 0, 0, TimeSpan.FromHours(11)), limits.DoneBy);
         Assert.Empty(limits.Beyond(plan));
 
-        Assert.Equal([CrossAsk.Gil], limits.Beyond(With(c => c.Gil = 210_001)));
+        Assert.Equal([CrossAsk.Gil], limits.Beyond(With(c => c.Gil = 255_001)));
         Assert.Equal([CrossAsk.Dear], limits.Beyond(With(c => c.Dearest = 6_000)));
         Assert.Equal([CrossAsk.Home], limits.Beyond(With(c => c.Homes = [amberdome.Id, hanami.Id])));
         Assert.Equal([CrossAsk.Plan], limits.Beyond(With(c => c.Takes = [new() { Item = Seed(Kukuru), Count = 4, From = Glazenut }])));

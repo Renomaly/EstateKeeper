@@ -20,6 +20,9 @@ public sealed class CrossUse
     /// <summary>Gets or sets which way the player chose.</summary>
     public CrossWayKind Way { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the player gathers its seeds and soils themselves where that's possible, and doesn't buy them.</summary>
+    public bool Gathers { get; set; }
+
     /// <summary>Gets or sets when the player started to use it.</summary>
     public DateTimeOffset StartedAt { get; set; }
 
@@ -65,11 +68,21 @@ public sealed class CrossUse
     /// <summary>Gets or sets how many of the wanted crops have been harvested, when it's the crops the player wants.</summary>
     public int Grown { get; set; }
 
+    /// <summary>Gets or sets how many of the wanted crops the player got in another way and counts towards it.</summary>
+    public int Counted { get; set; }
+
+    /// <summary>Gets or sets how many such crops they don't count towards it, so that they aren't asked again.</summary>
+    public int NotCounted { get; set; }
+
     /// <summary>Gets or sets when the player had what they wanted, or null until then.</summary>
     public DateTimeOffset? DoneAt { get; set; }
 
     /// <summary>Gets or sets everything it planted, in order, and then what it's likely to plant next.</summary>
     public List<CrossPlanting> Plantings { get; set; } = [];
+
+    /// <summary>Gets how many of the wanted crops there are towards it: those it grew, and others the player counts.</summary>
+    [JsonIgnore]
+    public int Ready => Grown + Counted;
 
     /// <summary>Gets what it's for.</summary>
     internal CrossAim Aim => new(Target, Wanted, Crops);

@@ -24,6 +24,8 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     // Another way on has to be a good deal better, so it needn't be found to the last gil.
     private readonly CrossSearch search = new(asking) { Beginnings = 20, Rounds = [(60, 40), (10, 120), (2, CrossOutlook.Tries)] };
 
+    private readonly CrossSpending spending = new(own, asking.Offers, seeds);
+
     /// <summary>Gets how much gil the player has.</summary>
     public long Purse { get; init; } = long.MaxValue;
 
@@ -65,7 +67,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             // stays as it is until the rest is in.
             var same = PlantingsOf(strategy, quick.Growths);
             Growths = quick.Growths;
-            var goes = ChangeOf(strategy, quick, same);
+            var goes = ChangeOf(strategy, quick with { Spend = DatesOf(strategy, CrossOutlook.Tries)?.Spend ?? quick.Spend }, same);
             var limits = LimitsFor(goes);
             if (limits.Beyond(goes).Count == 0)
             {
@@ -118,16 +120,16 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     }
 
     // What it may do by itself. A new plan's limits follow from what it's likely to take.
-    private CrossLimits LimitsFor(CrossChange change) => own.Limits is { Gil: < long.MaxValue } known ? known : CrossLimits.For(change);
+    private CrossLimits LimitsFor(CrossChange change) => own.Limits is { Known: true } known ? known : CrossLimits.For(change, own.Limits is { Gil: < long.MaxValue and var gil } ? gil : null);
 
     private CrossOutlook OutlookOf(CrossStrategy strategy) => new(asking.Aim, strategy, asking.Patches, asking.Odds);
 
-    private CrossDates? DatesOf(CrossStrategy strategy, int tries) => OutlookOf(strategy).Dates(search.StandOf(strategy), tries);
+    private CrossDates? DatesOf(CrossStrategy strategy, int tries) => OutlookOf(strategy).Dates(search.StandOf(strategy), tries, t => GilOf(strategy, t));
 
     // What a way is worth to the player, who chose one of them at the start. What they allowed goes first. Among ways that
     // all need their OK, it's the same balance as ever, or a few days too late would be bought off at any price.
     private double Weighed(CrossRated way) => Plain(way.Spend, way.Days, way.Visits)
-        + (own.Limits is { Gil: < long.MaxValue } limits && (way.Spend > limits.Gil - Spent || Now + TimeSpan.FromDays(way.Days) > limits.DoneBy) ? 1e9 : 0);
+        + (own.Limits is { Known: true } limits && (way.Spend > limits.Gil - Spent || Now + TimeSpan.FromDays(way.Days) > limits.DoneBy) ? 1e9 : 0);
 
     private double Plain(double spend, double days, double visits) => own.Way switch
     {
@@ -164,7 +166,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         foreach (var crop in strategy.Crosses.Keys)
         {
             var (left, bought) = (strategy.Starts.GetValueOrDefault(crop), own.Bought(crop, seeds(crop)));
-            var count = left > 0 ? left + bought : Math.Min(bought, StartsOf(crop));
+            var count = left > 0 ? left + bought : Math.Min(bought, spending.StartsOf(crop));
             if (count > 0)
             {
                 whole.Starts[crop] = count;
@@ -173,9 +175,6 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
 
         return whole;
     }
-
-    // How many seeds of a crop it was to buy from the start, with the last ones when it's seeds the player wants.
-    private int StartsOf(int crop) => own.Whole.Starts.GetValueOrDefault(crop) + (crop == own.Aim.Target && !own.Aim.Crops ? own.Whole.BuysLast : 0);
 
     private List<CrossPlanting> PlantingsOf(CrossStrategy strategy, IEnumerable<CrossGrowth> growths)
     {
@@ -236,42 +235,20 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         };
     }
 
-    // What something costs, however it's paid for.
-    private long Price(uint item) => asking.Offers(item).Costs ?? 0;
+    private long Price(uint item) => spending.Price(item);
 
-    private uint Wanted => Crops.Find(own.Aim.Target) is { } crop ? own.Aim.Crops ? crop.Item : crop.Seed : 0;
+    private uint Wanted => spending.Wanted;
 
-    // The seeds and soils that were planted, apart from the seeds it crossed itself.
-    private Dictionary<uint, int> Planted => planted ??= Count(own.Planted.SelectMany(p => new[]
+    private long Spent => spending.Spent;
+
+    // What a plan costs in all when it uses this up from now on. What was planted before counts too: a plan that goes wrong
+    // again and again gets dearer each time.
+    private double GilOf(CrossStrategy strategy, CrossTakes takes)
     {
-        (p.Crossed ? 0 : Crops.Find(p.Crop)!.Seed, p.Beds.Count + p.Temporary.Count),
-        (p.Soil, p.Beds.Count - p.Alone.Count),
-        (Soils.Potting, p.Alone.Count + p.Temporary.Count),
-    }));
-
-    private Dictionary<uint, int>? planted;
-
-    // Those that are in the bags for what it was going to plant.
-    private Dictionary<uint, int> Ready => ready ??= Count(own.Takes
-        .Where(t => !own.Whole.Crosses.Keys.Any(c => Crops.Find(c)!.Seed == t.Key))
-        .Select(t => (t.Key, Math.Min(t.Value, own.Owned.GetValueOrDefault(t.Key)))));
-
-    private Dictionary<uint, int>? ready;
-
-    private static Dictionary<uint, int> Count(IEnumerable<(uint Item, int Count)> items) => items.Where(i => i.Item != 0 && i.Count > 0).GroupBy(i => i.Item).ToDictionary(g => g.Key, g => g.Sum(i => i.Count));
-
-    // What was bought although the plan also grows it: seeds to start with, and the last crops.
-    private long Extras => own.Whole.Crosses.Keys.Sum(c => Math.Min(StartsOf(c), own.Bought(c, seeds(c))) * Price(Crops.Find(c)!.Seed))
-        + (own.Aim.Crops ? (own.Whole.BuysLast - own.Last) * Price(Wanted) : 0);
-
-    // What has been spent for it so far. What the player had at the start doesn't count.
-    private long Spent => spent ??= Sum(new Dictionary<uint, int>()) + Extras;
-
-    private long? spent;
-
-    // What it costs in all when it still takes this. What's in the bags for it and is no longer needed was spent all the same.
-    private long Sum(IReadOnlyDictionary<uint, int> takes) =>
-        Planted.Keys.Union(Ready.Keys).Union(takes.Keys).Sum(i => Math.Max(0, Planted.GetValueOrDefault(i) + Math.Max(takes.GetValueOrDefault(i), Ready.GetValueOrDefault(i)) - own.Had.GetValueOrDefault(i)) * Price(i));
+        var last = own.Aim.Crops ? Math.Max(0, strategy.BuysLast - (own.Whole.BuysLast - own.Last)) : strategy.BuysLast;
+        return spending.With([.. takes.Seeds.Where(s => !strategy.Crosses.ContainsKey(s.Key)).Select(s => (Crops.Find(s.Key)!.Seed, s.Value)), .. takes.Soils.Select(s => (s.Key, s.Value))])
+            + strategy.Starts.Concat(takes.Lost).Sum(s => s.Value * Price(Crops.Find(s.Key)!.Seed)) + (last * Price(Wanted));
+    }
 
     // What a plan costs, where it grows and when it's done.
     private CrossAsked ChangeOf(CrossStrategy strategy, CrossDates dates, IReadOnlyList<CrossPlanting> plantings) => Filled(new CrossAsked(), strategy, dates, plantings);
@@ -279,12 +256,11 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     private T Filled<T>(T change, CrossStrategy strategy, CrossDates dates, IReadOnlyList<CrossPlanting> plantings)
         where T : CrossChange
     {
-        // What was planted before counts too: a plan that goes wrong again and again gets dearer each time.
         var needs = OutlookOf(strategy).Needs(dates.Growths, c => asking.Offers(Crops.Find(c)!.Seed), asking.Offers);
         var last = own.Aim.Crops ? Math.Max(0, strategy.BuysLast - (own.Whole.BuysLast - own.Last)) : strategy.BuysLast;
-        var extra = strategy.Starts.Where(s => s.Value > 0).Select(s => (Item: Crops.Find(s.Key)!.Seed, Count: s.Value)).Append((Item: Wanted, Count: last)).Where(e => e.Count > 0).ToList();
-        change.Gil = Sum(Count(needs.Select(n => (n.Item, n.Need)))) + Extras + extra.Sum(e => e.Count * Price(e.Item));
-        change.Dearest = needs.Where(n => n.ToGet > 0).Select(n => n.Offer.Costs ?? 0).Concat(extra.Select(e => Price(e.Item))).DefaultIfEmpty(0).Max();
+        var extra = strategy.Starts.Where(s => s.Value > 0).Select(s => Crops.Find(s.Key)!.Seed).Concat(last > 0 ? [Wanted] : []);
+        change.Gil = (long)Math.Round(dates.Spend);
+        change.Dearest = needs.Where(n => n.ToGet > 0).Select(n => n.Offer.Costs ?? 0).Concat(extra.Select(Price)).DefaultIfEmpty(0).Max();
         change.Homes = [.. own.Planted.Concat(plantings).Select(p => p.Home).Distinct()];
         (change.Early, change.DoneBy) = (dates.Early, dates.Late);
         change.Takes = taken(plantings);
@@ -302,7 +278,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         var wider = strategy.Copy();
         wider.Homes = strategy.Homes.Count == 0 ? [] : [.. strategy.Homes, .. elsewhere.Select(p => p.Home!.Id).Distinct()];
         CrossOutlook outlook = new(asking.Aim, wider, [.. asking.Patches, .. elsewhere], asking.Odds);
-        if (outlook.Dates(search.StandOf(strategy)) is not { } dates || slower.DoneBy - dates.Late < Matters)
+        if (outlook.Dates(search.StandOf(strategy), CrossOutlook.Tries, t => GilOf(wider, t)) is not { } dates || slower.DoneBy - dates.Late < Matters)
         {
             return null;
         }
@@ -373,7 +349,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         }
 
         ways.Add(same);
-        bool Allowed(CrossOption way) => way.Lacks == 0 && way.Left <= Purse && (own.Limits is not { Gil: < long.MaxValue } limits || limits.Beyond(way).Count == 0);
+        bool Allowed(CrossOption way) => way.Lacks == 0 && way.Left <= Purse && (own.Limits is not { Known: true } limits || limits.Beyond(way).Count == 0);
         var works = ways.Where(w => Allowed(w.Option)).OrderBy(w => w.Score).ToList();
         if (works is [var first, ..])
         {
@@ -415,7 +391,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             if (gives == own.Aim.Target)
             {
                 var all = CrossWays.Buying(asking);
-                CrossOption crops = Filled(new CrossOption { Kind = CrossOnward.Buy, Strategy = new() { Name = own.Whole.Name, Custom = own.Whole.Custom, BuysLast = all.Strategy.BuysLast } }, all.Strategy, new([], Now, Now, Now), []);
+                CrossOption crops = Filled(new CrossOption { Kind = CrossOnward.Buy, Strategy = new() { Name = own.Whole.Name, Custom = own.Whole.Custom, BuysLast = all.Strategy.BuysLast } }, all.Strategy, new([], Now, Now, Now) { Spend = GilOf(all.Strategy, new(new Dictionary<int, int>(), new Dictionary<uint, int>())) }, []);
                 (crops.Left, crops.Lacks, crops.Buys) = (crops.Gil - Spent, all.Works ? 0 : Wanted, all.Strategy.BuysLast);
                 var score = Plain(crops.Left, 0, 0);
                 if (at < 0 || (all.Works && score < ways[at].Score))
@@ -433,7 +409,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     // A way on, with its cost and dates from here.
     private (CrossOption Option, double Score)? OptionOf(CrossOnward kind, CrossStrategy strategy)
     {
-        if (search.Whole(strategy, CrossWayKind.Own) is not { Dates: { } dates } way)
+        if (search.Whole(strategy, CrossWayKind.Own, t => GilOf(strategy, t)) is not { Dates: { } dates } way)
         {
             return null;
         }
