@@ -2,7 +2,7 @@
 
 **Find your home. Make it yours.**
 
-EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that keeps everything about housing in one window: the plots for sale with live entry counts and your estimated chances, the lottery entries of every character, your homes and the days left before demolition, decorating projects, and smart shopping for all of it.
+EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that keeps everything about housing in one window: the plots for sale with live entry counts and your estimated chances, the lottery entries of every character, your homes and the days left before demolition, decorating projects, and smart shopping for all of it. It even [rings a doorbell when someone visits you](#visitor-notifications).
 
 **Website, guides and changelog: [renomaly.github.io/EstateKeeper](https://renomaly.github.io/EstateKeeper/)**
 
@@ -37,6 +37,16 @@ A page for every house, apartment and private chamber, with demolition reminders
 
 <a href="docs-src/screenshots/homes.webp"><img src="docs-src/screenshots/homes.webp" width="49%" alt="Your homes: four homes you own and one shared with you, each with its painting, its project and when it needs a visit"></a>
 <a href="docs-src/screenshots/home.webp"><img src="docs-src/screenshots/home.webp" width="49%" alt="Amberdome, a small Free Company house in the Goblet, with its decorating in five steps and the furnishings to acquire"></a>
+
+### Visitor notifications
+
+Know when someone drops by. While you're inside one of your homes, a doorbell rings when another player arrives, and a soft chime plays when they leave. EstateKeeper can also tell you who it was, on a card and in your chat log, and only you see it.
+
+<a href="docs-src/screenshots/card-visitor.webp"><img src="docs-src/screenshots/card-visitor.webp" width="440" alt="A card: Someone arrived. Mira Example entered your home."></a>
+
+They're off until you turn them on, in **Settings › Notifications › Homes**, under **Visitors**:
+
+<a href="docs-src/screenshots/settings-visitors.webp"><img src="docs-src/screenshots/settings-visitors.webp" width="600" alt="Settings, Notifications, Homes: under Visitors, the sounds for someone arriving and someone leaving, and the switch Name visitors, all turned on"></a>
 
 ### Shopping
 
