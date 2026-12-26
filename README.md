@@ -1,3 +1,5 @@
+<p align="center"><img src="docs-src/assets/img/social.png" width="100%" alt="EstateKeeper, your FFXIV housing companion: five painted islands, one for each housing district, under a midday sun"></p>
+
 # EstateKeeper
 
 **Find your home. Make it yours.**
@@ -25,10 +27,32 @@ Stable is recommended. To try features early, turn on **Get plugin testing build
 
 ## What it does
 
-- **House Hunt**: every plot for sale on your worlds, with entry counts from PaissaDB, your estimated chance, saved search alerts, a watchlist and Compare. Entries, results and refunds record themselves on every character, with reminders in good time. Plan works out what a house costs and how to use your entries.
-- **Homes**: a page for every house, apartment and private chamber, with demolition reminders, chores and notes. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
-- **Shopping**: what your projects still need, and lists for any item, planned as one trip over market boards, NPC merchants and exchanges for Poetics or scrips. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
-- **While you play**: a mini window beside the game with only what's next, and reminders in good time.
+### House Hunt
+
+Every plot for sale on your worlds, with entry counts from PaissaDB, your estimated chance, saved search alerts, a watchlist and Compare. Entries, results and refunds record themselves on every character, with reminders in good time. Plan works out what a house costs and how to use your entries.
+
+<a href="docs-src/screenshots/plots.webp"><img src="docs-src/screenshots/plots.webp" width="100%" alt="House Hunt: the list of open plots with entries, expected entries and chances, and the details of one plot in the Goblet beside it"></a>
+
+### Homes
+
+A page for every house, apartment and private chamber, with demolition reminders, chores and notes. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
+
+<a href="docs-src/screenshots/homes.webp"><img src="docs-src/screenshots/homes.webp" width="49%" alt="Your homes: four homes you own and one shared with you, each with its painting, its project and when it needs a visit"></a>
+<a href="docs-src/screenshots/home.webp"><img src="docs-src/screenshots/home.webp" width="49%" alt="Amberdome, a small Free Company house in the Goblet, with its decorating in five steps and the furnishings to acquire"></a>
+
+### Shopping
+
+What your projects still need, and lists for any item, planned as one trip over market boards, NPC merchants and exchanges for Poetics or scrips. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
+
+<a href="docs-src/screenshots/shopping-plan.webp"><img src="docs-src/screenshots/shopping-plan.webp" width="100%" alt="The shopping plan: three strategies with their prices, and the stops of the trip in order"></a>
+
+### While you play
+
+A mini window beside the game with only what's next, and reminders in good time.
+
+<a href="docs-src/screenshots/mini.webp"><img src="docs-src/screenshots/mini.webp" width="300" alt="The mini window: three characters and what each still has to do, two homes to see to, and the next stop of a shopping trip"></a>
+
+The homes, characters and prices in these pictures are made up.
 
 See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guides](https://renomaly.github.io/EstateKeeper/guides/).
 
