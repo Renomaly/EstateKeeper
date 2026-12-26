@@ -65,6 +65,9 @@ internal sealed partial class MainWindow
     /// <summary>How long after the first predictions are ready the warm-up waits, so it stays clear of the loading burst.</summary>
     private static readonly TimeSpan WarmDelay = TimeSpan.FromSeconds(20);
 
+    /// <summary>How long the warm-up rests once every plot has an outlook, instead of looking through them all every frame.</summary>
+    private static readonly TimeSpan WarmRest = TimeSpan.FromSeconds(2);
+
     /// <summary>A single warm-up outlook slower than this stops the warm-up for the session.</summary>
     private static readonly TimeSpan WarmTooSlow = TimeSpan.FromMilliseconds(20);
 
@@ -73,7 +76,8 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// Runs every frame, even while the window is closed: builds the outlook of one watched-world lottery plot per frame
-    /// that doesn't have one yet. An outlook takes about a millisecond, and the first draw of Plots used to build every
+    /// that doesn't have one yet, and once they all have one looks for new plots only every <see cref="WarmRest"/>.
+    /// An outlook takes about a millisecond, and the first draw of Plots used to build every
     /// plot's at once (QA on PR 49: a 180 ms hitch when the window opened on Plots). Once a plot has a cached outlook,
     /// later refreshes are already spread over frames by <see cref="OutlookBudgetPerFrame"/>.
     /// </summary>
@@ -137,6 +141,7 @@ internal sealed partial class MainWindow
         }
 #endif
         warmed = 0;
+        warmFrom = now + WarmRest;
     }
 
     // Outlooks the warm-up has built since it last found nothing to do; Dev and QA builds log the total once it's done.
