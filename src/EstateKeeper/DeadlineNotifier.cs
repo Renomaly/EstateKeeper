@@ -232,6 +232,8 @@ internal sealed class DeadlineNotifier
                 },
                 Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(status)),
                 Duration = null,
+                Prop = AlertProp.StormyWindow,
+                Display = configuration.LookOf(estate.Look).Display,
             }, QuietPass.HomeAtRisk);
         }
 
@@ -241,6 +243,9 @@ internal sealed class DeadlineNotifier
             Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {HomeText.Name(estate, brief: false)}.", target)
             {
                 Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
+                Prop = AlertProp.Broom,
+                District = estate.District,
+                Display = configuration.LookOf(estate.Look).Display,
             });
         }
 

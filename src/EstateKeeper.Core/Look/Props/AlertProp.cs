@@ -53,4 +53,13 @@ public enum AlertProp
 
     /// <summary>A price tag on a stall that turns around: something got cheaper.</summary>
     PriceTag,
+
+    /// <summary>A storm at the window, with the house out there: it can be demolished.</summary>
+    StormyWindow,
+
+    /// <summary>A broom that sweeps by itself: something to do at home.</summary>
+    Broom,
+
+    /// <summary>A book from which a district's island folds up: a home was found, or written down.</summary>
+    PopUpBook,
 }
