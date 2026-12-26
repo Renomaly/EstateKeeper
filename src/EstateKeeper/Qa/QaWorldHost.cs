@@ -1,0 +1,121 @@
+// Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
+#if QA_BUILD
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Storage;
+using EstateKeeper.QA;
+
+namespace EstateKeeper.Qa;
+
+/// <summary>
+/// Stands in for the plugin while a pretend world is there. EstateKeeper's own code plans and tends in it; prices, bags,
+/// travel and the time are the world's.
+/// </summary>
+/// <param name="world">The world.</param>
+/// <param name="gardens">Which of EstateKeeper's homes stand for which of the world's.</param>
+/// <param name="data">EstateKeeper's saved data.</param>
+/// <param name="configuration">The settings.</param>
+/// <param name="homes">EstateKeeper's homes, and those shared with the player.</param>
+/// <param name="nameOf">What the game calls a crop.</param>
+/// <param name="save">Saves the data.</param>
+internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, EstateData data, Configuration configuration, Func<IReadOnlyCollection<Estate>> homes, Func<Crop, string> nameOf, Func<bool> save) : IGardenHost
+{
+    // As long as a teleport and the walk to the plot take.
+    private static readonly TimeSpan Way = TimeSpan.FromSeconds(30);
+
+    private (Estate Home, DateTimeOffset At)? trip;
+    private (Estate Home, bool Outside)? stands;
+
+    /// <inheritdoc/>
+    public DateTimeOffset Now => world.Now;
+
+    /// <inheritdoc/>
+    public EstateData Data => data;
+
+    /// <inheritdoc/>
+    public Configuration Configuration => configuration;
+
+    /// <inheritdoc/>
+    public IReadOnlyCollection<Estate> Homes => homes();
+
+    /// <inheritdoc/>
+    public CrossTable Crosses => CrossTable.Known;
+
+    /// <inheritdoc/>
+    public (Estate Home, bool Outside)? Standing
+    {
+        get
+        {
+            Arrive();
+            return stands;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool Travelling
+    {
+        get
+        {
+            Arrive();
+            return trip is not null;
+        }
+    }
+
+    /// <summary>Has the player stand at a home, or nowhere near one.</summary>
+    /// <param name="home">The home, or null.</param>
+    /// <param name="outside">Whether they're in its yard.</param>
+    public void Stand(Estate? home, bool outside = true) => (trip, stands) = (null, home is null ? null : (home, outside));
+
+    /// <inheritdoc/>
+    public bool Save() => save();
+
+    /// <inheritdoc/>
+    public int Owned(uint item, int inBags) => inBags + world.Retainer.GetValueOrDefault(item);
+
+    /// <inheritdoc/>
+    public IGardenPrices NewPrices() => new Prices(world);
+
+    /// <inheritdoc/>
+    public long? MerchantPrice(uint item) => world.Shops.TryGetValue(item, out var offer) && offer.Merchant ? offer.Each : null;
+
+    /// <inheritdoc/>
+    public bool Gathered(uint item) => world.Shops.TryGetValue(item, out var offer) && offer.Gathered;
+
+    /// <inheritdoc/>
+    public string NameOf(Crop crop) => nameOf(crop);
+
+    /// <inheritdoc/>
+    public bool GoTo(Estate home)
+    {
+        if (!gardens.Homes.Contains(home))
+        {
+            return false;
+        }
+
+        (trip, stands) = ((home, world.Now + Way), null);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void StopTravel() => trip = null;
+
+    private void Arrive()
+    {
+        if (trip is { } way && world.Now >= way.At)
+        {
+            (trip, stands) = (null, (way.Home, true));
+        }
+    }
+
+    private sealed class Prices(GardenWorld world) : IGardenPrices
+    {
+        public BrowsePrice Of(uint itemId) => new(true, world.Shops.TryGetValue(itemId, out var offer) && !offer.Merchant ? MarketRun.WithTax(offer.Each) : null, null);
+
+        public void Want(IReadOnlyList<uint> items)
+        {
+        }
+    }
+}
+#endif

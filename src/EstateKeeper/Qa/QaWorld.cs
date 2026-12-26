@@ -1,0 +1,346 @@
+// Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
+#if QA_BUILD
+using System.Globalization;
+using System.Text.Json;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Storage;
+using EstateKeeper.QA;
+
+namespace EstateKeeper.Qa;
+
+/// <summary>
+/// DalamudQA's hold on a pretend world: it starts one, moves the clock, decides the luck, plays another gardener and
+/// breaks things, and reads everything as data beside what the pages say. Nothing here reaches the game.
+/// </summary>
+/// <param name="data">EstateKeeper's saved data. The caller has set the player's own gardens aside.</param>
+/// <param name="homes">EstateKeeper's homes, and those shared with the player.</param>
+/// <param name="configuration">The settings.</param>
+/// <param name="time">Gardening's clock.</param>
+/// <param name="nameOf">What the game calls a crop.</param>
+/// <param name="save">Saves the data.</param>
+/// <param name="make">Makes what works in the gardens for a host.</param>
+internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>> homes, Configuration configuration, GardenTime time, Func<Crop, string> nameOf, Func<bool> save, Func<IGardenHost, GardenWork> make)
+{
+    /// <summary>What the player has when a world begins, unless a test says otherwise.</summary>
+    private const long Gil = 1_000_000;
+
+    private GardenWorld? world;
+    private QaWorldGardens? gardens;
+    private QaWorldHost? host;
+    private QaWorldHands? hands;
+
+    /// <summary>Gets a value indicating whether a world stands.</summary>
+    public bool Stands => world is not null;
+
+    /// <summary>Gets what works in its gardens, or null when there is none.</summary>
+    public GardenWork? Work { get; private set; }
+
+    /// <summary>Gets where the player stands in it.</summary>
+    public (Estate? Home, bool Outside) Standing => host?.Standing is { } at ? (at.Home, at.Outside) : (null, false);
+
+    /// <summary>Gets the shops of the world, for the simulated shopping run.</summary>
+    /// <returns>The scenario, or null when no world stands.</returns>
+    public ShoppingScenario? Shops() => world is null ? null : QaWorldShops.Open(world, world.Shops.Keys.ToDictionary(i => i, _ => 60));
+
+    /// <summary>The shopping run bought something in the world's shops.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="count">How many.</param>
+    /// <param name="gil">What it cost in all.</param>
+    public void Bought(uint item, int count, uint gil) => world?.Buy(QaWorldHands.Who, item, count, gil);
+
+    /// <summary>Does what DalamudQA asks for.</summary>
+    /// <param name="what">
+    /// "start": a world with these patches, homes apart by a bar: "round" or "round | oblong | deluxe deluxe". A number
+    /// after them is the player's gil: "round 50000".
+    /// "move": the clock goes on by "24h", "3d", "2w" or to the "next" change of a crop.
+    /// "luck": "average", "none", "poor 1", "rolled 1", or "without 7750 1" for luck that never gives that seed.
+    /// "give": "7731 4", and "7731 4 retainer" for what their retainer has.
+    /// "price": "8183 95000" is what one costs on the market board from now on. "8183 none": nobody sells it any more.
+    /// "room": how many more kinds of items there's room for in the bags.
+    /// "player" and "neighbour": someone does something that EstateKeeper doesn't see, in a home's patch's bed: "water
+    /// 1.1.3", "harvest 1.1.3", "remove 1.1.3" or "plant 1.1.3 8182".
+    /// "hinder": see <see cref="QaWorldHands.Hinder"/>.
+    /// "stand": at a home, by its number, or nothing.
+    /// "look": EstateKeeper sees all beds of a home, as if the player had looked at each.
+    /// "fetch": the player takes everything their retainer has.
+    /// "restart": EstateKeeper starts afresh, with only what it saved.
+    /// </param>
+    /// <param name="words">The words that belong to it.</param>
+    /// <returns>Why not, or null.</returns>
+    public string? Do(string? what, string? words)
+    {
+        var parts = (words ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (what == "start")
+        {
+            return Start(words ?? string.Empty);
+        }
+
+        if (world is null || gardens is null || host is null || hands is null)
+        {
+            return "no pretend world stands: start one";
+        }
+
+        switch (what)
+        {
+            case "move":
+                return Move(parts);
+            case "luck":
+                if (LuckOf(parts) is not { } luck)
+                {
+                    return "say average, none, poor 1, rolled 1 or without 7750 1";
+                }
+
+                world.Luck = luck;
+                return null;
+            case "give" when parts is [var item, var many, .. var rest] && Id(item) is { } given && Number(many) is > 0 and var count && rest is [] or ["retainer"]:
+                world.Give(given, count, rest.Length > 0);
+                return null;
+            case "price" when parts is [var item, var price] && Id(item) is { } sold && (price == "none" || Number(price) is > 0):
+                if (price == "none")
+                {
+                    world.Shops.Remove(sold);
+                }
+                else
+                {
+                    world.Shops[sold] = new WorldOffer(Number(price)!.Value);
+                }
+
+                return null;
+            case "room" when parts is [var room] && Number(room) is >= 0 and var kinds:
+                world.Room = kinds;
+                return null;
+            case "player" or "neighbour" when parts is [var deed, var where, .. var seed] && BedAt(where) is { } bed:
+                return Let(what == "player" ? "the player" : GardenWorld.Neighbour, deed, bed, seed is [var s] ? Id(s) : null);
+            case "hinder":
+                return hands.Hinder(words);
+            case "stand" when parts is []:
+                host.Stand(null);
+                return null;
+            case "stand" when parts is [var at] && HomeAt(at) is { } home:
+                host.Stand(home);
+                return null;
+            case "look" when parts is [var at] && HomeAt(at) is { } home:
+                gardens.Show(home);
+                return null;
+            case "fetch":
+                world.Fetch();
+                return null;
+            case "restart":
+                Restart();
+                return null;
+            default:
+                return "say start, move, luck, give, price, room, player, neighbour, hinder, stand, look, fetch or restart, and what they need";
+        }
+    }
+
+    /// <summary>Gets everything about the world and about what EstateKeeper makes of it, as data. Changes nothing.</summary>
+    public object? State()
+    {
+        if (world is null || gardens is null || Work is null)
+        {
+            return null;
+        }
+
+        var plans = Work.Plans.All;
+        var allDone = plans.Count > 0 && plans.All(p => p.DoneAt is not null);
+        return new
+        {
+            now = world.Now,
+            ahead = time.Ahead,
+            next = world.NextChange,
+            luck = world.Luck.Name,
+            gil = world.Gil,
+            spent = world.Books.Spent,
+            bags = Named(world.Bags),
+            retainer = Named(world.Retainer),
+            beds = gardens.Homes.SelectMany(h => (h.Garden?.Planters ?? []).SelectMany(p => p.Beds.Select(b => (Known: b, Bed: gardens.Of(p, b).Bed)))).Select(b => new
+            {
+                where = b.Bed.ToString(),
+                look = world.LookAt(b.Bed).ToString(),
+                crop = GardenRules.Of(b.Bed.Seed)?.Name,
+
+                // What EstateKeeper thinks there is. Its pages say the same.
+                known = b.Known.Look.ToString(),
+                knownCrop = b.Known.Growing is { } crop ? nameOf(crop) : null,
+                knownReady = b.Known.ReadyAt,
+                someoneElses = b.Known.ByOthers,
+            }),
+            plans = plans.Select(p => new
+            {
+                wants = $"{p.Wanted} {nameOf(Crops.Find(p.Target)!)}{(p.Crops ? string.Empty : " seeds")}",
+                way = p.Way.ToString(),
+                early = p.Early,
+                late = p.Late,
+                limit = p.Limits?.Gil,
+                doneBy = p.Limits?.DoneBy,
+                asks = p.Asks is { } asks && p.Limits is { } limits ? limits.Beyond(asks).Select(b => b.ToString()) : null,
+                paused = p.Paused,
+                done = p.DoneAt,
+                plantings = p.Plantings.Select(a => new { step = a.Step, home = gardens.Homes.Select((h, n) => (h, n)).FirstOrDefault(h => h.h.Id == a.Home).n + 1, patch = a.Patch, gives = nameOf(Crops.Find(a.Gives)!), from = a.From, planted = a.PlantedAt, harvested = a.HarvestedAt, got = a.Got }),
+            }),
+            books = world.Books.Lines.TakeLast(40).Select(l => l.ToString()),
+
+            // What the world's own books find wrong. Once all plans are done, also whether the player got what they wanted.
+            wrong = world.Books.Judge(world, QaWorldHands.Who, allDone ? new WorldTerms(Crops.Find(plans[0].Target)!.Item, plans[0].Crops ? plans[0].Wanted : 0, plans.Sum(p => p.Limits?.Gil ?? 0), SpareAtMost: 4) : null),
+        };
+    }
+
+    /// <summary>The world goes away, and Gardening goes by the computer's clock again.</summary>
+    /// <returns>Whether there was one.</returns>
+    public bool End()
+    {
+        if (world is null)
+        {
+            return false;
+        }
+
+        Work?.Gardener.Stop(world.Now);
+        (world, gardens, host, hands, Work) = (null, null, null, null, null);
+        time.PutBack();
+        return true;
+    }
+
+    private static Dictionary<string, int> Named(IReadOnlyDictionary<uint, int> items) => items.OrderBy(i => i.Key).ToDictionary(i => GardenBooks.Name(i.Key), i => i.Value);
+
+    private static uint? Id(string word) => uint.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
+
+    private static int? Number(string word) => int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+    private static GardenLuck? LuckOf(string[] parts) => parts switch
+    {
+        ["average"] => GardenLuck.Average(),
+        ["none"] => GardenLuck.None(),
+        ["poor", var n] when Number(n) is { } number => GardenLuck.Poor(number),
+        ["rolled", var n] when Number(n) is { } number => GardenLuck.Rolled(number),
+        ["without", var s, var n] when Id(s) is { } seed && Number(n) is { } number => GardenLuck.Without(seed, number),
+        _ => null,
+    };
+
+    private string? Start(string words)
+    {
+        List<WorldHome> built = [];
+        var gil = Gil;
+        foreach (var home in words.Split('|', StringSplitOptions.TrimEntries))
+        {
+            List<WorldPatchKind> patches = [];
+            foreach (var word in home.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (Number(word) is { } money)
+                {
+                    gil = money;
+                }
+                else if (Enum.TryParse<WorldPatchKind>(word, ignoreCase: true, out var kind))
+                {
+                    patches.Add(kind);
+                }
+                else
+                {
+                    return $"no patch is called {word}: say round, oblong or deluxe";
+                }
+            }
+
+            if (patches.Count == 0)
+            {
+                return "say which patches each home has, as in \"round | oblong deluxe\"";
+            }
+
+            built.Add(new WorldHome($"Home {built.Count + 1}", patches));
+        }
+
+        if (homes().Count < built.Count)
+        {
+            return $"EstateKeeper knows {homes().Count} homes, and this world has {built.Count}";
+        }
+
+        End();
+        world = new GardenWorld(() => time.Now, built, gil);
+        world.OpenShops();
+        Load(keep: false);
+        return null;
+    }
+
+    private string? Move(string[] parts)
+    {
+        TimeSpan? by = parts switch
+        {
+            ["next"] => world!.NextChange - world.Now,
+            [[.. var number, 'h']] when Number(number) is { } hours => TimeSpan.FromHours(hours),
+            [[.. var number, 'd']] when Number(number) is { } days => TimeSpan.FromDays(days),
+            [[.. var number, 'w']] when Number(number) is { } weeks => TimeSpan.FromDays(7 * weeks),
+            _ => TimeSpan.Zero,
+        };
+        if (by is not { } far)
+        {
+            return "nothing grows, so nothing changes by itself";
+        }
+
+        if (far <= TimeSpan.Zero || far > TimeSpan.FromDays(400))
+        {
+            return "say 24h, 3d, 2w or next";
+        }
+
+        time.MoveOn(far);
+
+        // The books note what withered in the meantime.
+        foreach (var bed in world!.Beds)
+        {
+            world.LookAt(bed);
+        }
+
+        return null;
+    }
+
+    private string? Let(string who, string deed, WorldBed bed, uint? seed)
+    {
+        var own = who != GardenWorld.Neighbour;
+        var reply = deed switch
+        {
+            "water" => world!.Water(who, bed),
+            "harvest" => world!.Harvest(who, bed, intoBags: own).Reply,
+            "remove" => world!.Remove(who, bed),
+            "plant" when seed is { } known => world!.Plant(who, bed, known, GardenRules.PottingSoil, fromBags: own),
+            _ => (WorldReply?)null,
+        };
+        return reply switch
+        {
+            null => "say water, harvest, remove or plant with a bed, and the seed to plant",
+            WorldReply.Done => null,
+            WorldReply.BagsFull => "the bags are full",
+            _ => $"the game doesn't do that: {world!.Books.Lines[^1].Note}",
+        };
+    }
+
+    // The saved data goes through JSON, as it does on the way to the file and back.
+    private void Restart()
+    {
+        Work?.Gardener.Stop(world!.Now);
+        foreach (var home in gardens!.Homes)
+        {
+            home.Garden = Again(home.Garden);
+        }
+
+        (data.Crossbreeding, data.Harvests, data.Rounds) = (Again(data.Crossbreeding), Again(data.Harvests), Again(data.Rounds));
+        Load(keep: true);
+
+        static T? Again<T>(T? saved)
+            where T : class => saved is null ? null : JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(saved));
+    }
+
+    private void Load(bool keep)
+    {
+        gardens = new QaWorldGardens(world!, [.. homes()], keep);
+        host = new QaWorldHost(world!, gardens, data, configuration, homes, nameOf, save);
+        hands = new QaWorldHands(world!, gardens, data);
+        Work = make(host);
+        (Work.Gardener.Hands, Work.Gardener.Held) = (hands, world!.Held);
+    }
+
+    private Estate? HomeAt(string word) => Number(word) is { } n && n >= 1 && n <= gardens!.Homes.Count ? gardens.Homes[n - 1] : null;
+
+    // A home, a patch and a bed by their numbers, as in "1.1.3".
+    private WorldBed? BedAt(string word) =>
+        word.Split('.') is [var home, var patch, var bed] && Number(home) is { } h && Number(patch) is { } p && Number(bed) is { } b
+            ? world!.Homes.ElementAtOrDefault(h - 1)?.Patches.ElementAtOrDefault(p - 1)?.Beds.ElementAtOrDefault(b - 1) : null;
+}
+#endif

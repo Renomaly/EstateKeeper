@@ -1,0 +1,188 @@
+#if QA_BUILD
+using System.Text.Json;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Storage;
+using EstateKeeper.Qa;
+
+namespace EstateKeeper.Run.Tests;
+
+/// <summary>What DalamudQA can do with a pretend world, in the words it uses, and what it can read.</summary>
+public sealed class QaWorldTests
+{
+    private readonly DateTimeOffset computer = WorldTrial.Began;
+    private readonly EstateData data = new() { Crossbreeding = [new CrossUse { Target = 50 }], Harvests = new HarvestLog() };
+    private readonly List<Estate> homes = [.. Enumerable.Range(1, 3).Select(plot => new Estate { World = "Gilgamesh", District = ResidentialDistrict.Mist, Ward = 3, Plot = plot })];
+    private readonly GardenTime time;
+    private readonly QaGarden aside;
+    private readonly QaWorld world;
+
+    public QaWorldTests()
+    {
+        homes[1].Garden = new Garden();
+        homes[1].Garden!.Planter(PlanterKind.Round, 1).Beds[0].Plant(Crops.Find(49)!, 0, computer.AddHours(-1));
+        time = new GardenTime { Computer = () => computer };
+        aside = new QaGarden(data, new EstateBook(homes), () => time.Now);
+        world = new QaWorld(data, () => homes, new Configuration { AutomaticGardening = true, GardeningAcknowledgedAt = computer }, time, c => GardenNames.GetValueOrDefault(c.Id, $"Crop {c.Id}"), () => true, host => new GardenWork(host));
+    }
+
+    private static Dictionary<int, string> GardenNames => new() { [49] = "Krakka Root", [50] = "Thavnairian Onion", [46] = "Mimett Gourd" };
+
+    private JsonElement State => JsonSerializer.SerializeToElement(world.State());
+
+    private JsonElement FirstBed(int number = 1) => State.GetProperty("beds").EnumerateArray().First(b => b.GetProperty("where").GetString() == $"Home 1, patch 1, bed {number}");
+
+    [Fact]
+    public void A_world_comes_and_goes_and_leaves_the_players_gardens_as_they_were()
+    {
+        var (plans, harvests) = (data.Crossbreeding, data.Harvests);
+        Begin("round 50000 | oblong | deluxe deluxe");
+        Assert.Equal(["Round", "Oblong", "Deluxe Deluxe"], homes.Select(h => string.Join(" ", h.Garden!.Planters.Select(p => p.Kind))));
+        Assert.Equal((50_000, 4 + 6 + 16), (State.GetProperty("gil").GetInt64(), State.GetProperty("beds").GetArrayLength()));
+        Assert.Null(data.Crossbreeding);
+
+        Assert.Null(world.Do("move", "2w"));
+        Assert.Equal(computer.AddDays(14), time.Now);
+        Assert.True(world.End());
+        Assert.True(aside.PutBack());
+        Assert.Equal(computer, time.Now);
+        Assert.Equal((plans, harvests, null), (data.Crossbreeding, data.Harvests, world.State()));
+        Assert.Equal([null, "Round", null], homes.Select(h => h.Garden?.Planters.Single().Kind.ToString()));
+        Assert.False(world.End());
+    }
+
+    [Theory]
+    [InlineData("start", "square", "no patch is called square")]
+    [InlineData("start", "round | round | round | round", "EstateKeeper knows 3 homes, and this world has 4")]
+    [InlineData("start", "", "say which patches")]
+    [InlineData("move", "24h", "no pretend world stands")]
+    public void It_says_why_there_is_no_world(string what, string words, string why)
+    {
+        Assert.StartsWith(why, world.Do(what, words), StringComparison.Ordinal);
+        Assert.False(world.Stands);
+    }
+
+    [Theory]
+    [InlineData("move", "back")]
+    [InlineData("move", "next")]
+    [InlineData("luck", "good")]
+    [InlineData("give", "8182")]
+    [InlineData("price", "8182 free")]
+    [InlineData("player", "water 1.1.1")]
+    [InlineData("neighbour", "plant 1.1.9 8182")]
+    [InlineData("neighbour", "plant 1.1.1")]
+    [InlineData("hinder", "rain")]
+    [InlineData("stand", "2")]
+    [InlineData("dance", "")]
+    public void What_cant_be_done_is_said_and_changes_nothing(string what, string words)
+    {
+        Begin("round");
+        Assert.False(string.IsNullOrEmpty(world.Do(what, words)));
+        Assert.Equal(computer, time.Now);
+        Assert.All(State.GetProperty("beds").EnumerateArray(), b => Assert.Equal("Empty", b.GetProperty("look").GetString()));
+    }
+
+    [Fact]
+    public void What_nobody_saw_is_in_the_world_and_not_in_EstateKeeper()
+    {
+        Begin("round");
+        Assert.Null(world.Do("neighbour", "plant 1.1.1 8182"));
+        Assert.Equal(("Well", "Krakka Root", "Empty", null), Bed(1));
+
+        // It's found when somebody looks.
+        Assert.Null(world.Do("look", "1"));
+        Assert.Equal(("Well", "Krakka Root", "Well", "Krakka Root"), Bed(1));
+
+        // The next thing that happens to it is that it wilts, a day later, and then it dies.
+        Assert.Null(world.Do("move", "next"));
+        Assert.Equal("Wilting", Bed(1).Item1);
+        Assert.InRange((time.Now - computer).TotalHours, 24, 25.1);
+        Assert.Null(world.Do("move", "next"));
+        Assert.Equal("Withered", Bed(1).Item1);
+        Assert.Contains(State.GetProperty("wrong").EnumerateArray(), w => w.GetString()!.StartsWith("a crop withered", StringComparison.Ordinal));
+
+        (string?, string?, string?, string?) Bed(int number) =>
+            (FirstBed(number).GetProperty("look").GetString(), FirstBed(number).GetProperty("crop").GetString(), FirstBed(number).GetProperty("known").GetString(), FirstBed(number).GetProperty("knownCrop").GetString());
+    }
+
+    [Fact]
+    public void The_player_has_what_they_are_given_and_pays_the_worlds_prices()
+    {
+        Begin("round 20000");
+        Assert.Null(world.Do("give", "8182 2"));
+        Assert.Null(world.Do("give", "8171 3 retainer"));
+        Assert.Null(world.Do("price", "8183 500"));
+        Assert.Null(world.Do("price", "8171 none"));
+        Assert.Equal((2, 3), (State.GetProperty("bags").GetProperty("Krakka Root seeds").GetInt32(), State.GetProperty("retainer").GetProperty("Mimett Gourd seeds").GetInt32()));
+
+        // Its shops are what the simulated shopping run gets, with the same bags and gil.
+        var shops = world.Shops()!;
+        Assert.Equal((20_000u, 2, 500u), (shops.Gil, shops.Owned[8182], shops.Worlds.Single().Value.Listings.First(l => l.ItemId == 8183).UnitPrice));
+        Assert.DoesNotContain(shops.Worlds.Single().Value.Listings, l => l.ItemId == 8171);
+        world.Bought(8183, 1, 525);
+        Assert.Equal((19_475, 525), (State.GetProperty("gil").GetInt64(), State.GetProperty("spent").GetInt64()));
+
+        Assert.Null(world.Do("fetch", null));
+        Assert.Equal(3, State.GetProperty("bags").GetProperty("Mimett Gourd seeds").GetInt32());
+        Assert.Equal("the game doesn't do that: no soil in the bags", world.Do("player", "plant 1.1.2 8171"));
+    }
+
+    // A whole plan in the words DalamudQA has. The rest is what a player does on the pages.
+    [Fact]
+    public void A_growing_plan_runs_to_its_end_and_survives_a_restart()
+    {
+        Begin("deluxe");
+        foreach (var item in new uint[] { 8171, 7750, 16026, 7766 })
+        {
+            Assert.Null(world.Do("give", $"{item} 40"));
+        }
+
+        Assert.Null(world.Do("luck", "rolled 3"));
+        CrossAim aim = new(50, 3, true);
+        var use = world.Work!.Plans.New(world.Work.Plans.Ask(aim, time.Now).Ways()[CrossWayKind.Supplies]!, aim, homes, time.Now);
+        world.Work.Plans.Start(use, 0, time.Now);
+        for (var visit = 0; data.Crossbreeding!.Single().DoneAt is null; visit++)
+        {
+            Assert.InRange(visit, 0, 60);
+            if (visit == 1)
+            {
+                // The game goes down in the middle of a round.
+                Tend(until: () => State.GetProperty("beds").EnumerateArray().Any(b => b.GetProperty("look").GetString() != "Empty"));
+                Assert.Null(world.Do("restart", null));
+                Assert.NotSame(use, data.Crossbreeding!.Single());
+            }
+
+            Tend();
+            Assert.Null(world.Do("move", "20h"));
+            world.Work.Tick();
+        }
+
+        var state = State;
+        Assert.Empty(state.GetProperty("wrong").EnumerateArray());
+        Assert.InRange(state.GetProperty("bags").GetProperty("Thavnairian Onion").GetInt32(), 3, 20);
+        var plan = Assert.Single(state.GetProperty("plans").EnumerateArray());
+        Assert.Equal("3 Thavnairian Onion", plan.GetProperty("wants").GetString());
+        Assert.All(plan.GetProperty("plantings").EnumerateArray(), p => Assert.NotEqual(JsonValueKind.Null, p.GetProperty("harvested").ValueKind));
+        Assert.Contains(state.GetProperty("books").EnumerateArray(), l => l.GetString()!.Contains("Harvested", StringComparison.Ordinal));
+    }
+
+    private void Begin(string words)
+    {
+        _ = WorldTrial.Began;
+        aside.SetAside();
+        Assert.Null(world.Do("start", words));
+    }
+
+    private void Tend(Func<bool>? until = null)
+    {
+        var rounds = world.Work!.Rounds;
+        rounds.Start([homes[0].Id], time.Now);
+        for (var second = 0; second < 600 && rounds.Going && until?.Invoke() != true; second++)
+        {
+            time.MoveOn(TimeSpan.FromSeconds(1));
+            world.Work.Tick();
+        }
+    }
+}
+#endif

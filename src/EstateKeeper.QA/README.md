@@ -23,6 +23,29 @@ dotnet build src/EstateKeeper/EstateKeeper.csproj -c QA     # -> src/EstateKeepe
 | Proven by tests | `tests/EstateKeeper.QA.Tests` checks the guards, proves an unscripted request opens no connection, and reads the plugin's source as the QA build compiles it to fail on any new live call site. |
 | Never released | CI's QA safeguard tests block publishing; the package check fails a release containing any QA marker; the QA build job uploads nothing. |
 
+## A pretend world for Gardening
+
+Crops take days and growing plans take weeks, so the QA build can start a pretend world (`GardenWorld.cs`) with homes, patches, bags, gil, shops and a clock of its own. EstateKeeper's real planner, gardener and shopping run work in it. The world knows nothing of EstateKeeper: its growing rules (`GardenRules.cs`) are written a second time, and a test fails if either side uses the other's.
+
+DalamudQA sends the command `{"op":"world","id":"…","text":"…"}` in background mode:
+
+| id | text | What it does |
+| --- | --- | --- |
+| `start` | `round 50000 \| oblong \| deluxe deluxe` | A world with these patches, homes apart by a bar. The number is the player's gil. It stands in for the first homes the QA store knows. |
+| `move` | `24h`, `3d`, `2w`, `next` | Moves Gardening's clock on, or to the next change of a crop. Nothing else in EstateKeeper goes by that clock. |
+| `luck` | `average`, `none`, `poor 1`, `rolled 1`, `without 7750 1` | How crosses turn out. The same number always gives the same luck, so two plans can be compared. |
+| `give`, `fetch` | `7731 4`, `7731 4 retainer` | Puts items into the bags or with the retainer, or fetches what the retainer has. |
+| `price` | `8183 95000`, `8183 none` | What one costs on the market board from now on, or that nobody sells it. |
+| `shop` | | Loads the world's shops into the simulated shopping run, with the bags and gil as they are now. Send it before each run. |
+| `player`, `neighbour` | `water 1.1.3`, `harvest 1.1.3`, `remove 1.1.3`, `plant 1.1.3 8182` | Someone does something EstateKeeper doesn't see, at a home, patch and bed. |
+| `hinder` | `moved`, `fight`, `left`, `silent`, `unseen` or nothing | Breaks the work off, stops the game answering, or loses the connection right after the next step was done. |
+| `room` | `0` | How many more kinds of items fit into the bags. |
+| `stand`, `look` | `1` | Puts the player at a home, or has EstateKeeper see all its beds. |
+| `restart` | | EstateKeeper starts afresh, with only what it saved. |
+| `end` | | The world goes away, and the store's own gardens, plans and harvests come back. That also happens when background mode ends. |
+
+The snapshot's `garden.world` holds the clock, the bags, every bed as it is beside what EstateKeeper thinks it is, the plans, the last lines of the world's books, and `wrong`: what those books find wrong. It has to stay empty. `tests/EstateKeeper.Run.Tests/GardenMistakeTests.cs` makes mistakes on purpose and checks that each is named there.
+
 ## Two kinds of testing
 
 1. **Offline sandbox (preferred).** No game client: `EstateKeeper.Core.Tests`, `EstateKeeper.QA.Tests`, and DalamudQA's own unit tests. No account risk.

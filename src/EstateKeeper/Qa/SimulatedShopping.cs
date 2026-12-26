@@ -106,6 +106,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public event Action<string>? ChatLine;
 
+    /// <summary>Raised when something was bought: the item, how many and what was paid.</summary>
+    public event Action<uint, int, uint>? Bought;
+
     /// <summary>Gets the scenario loaded, or null when none is (the run then can't start: see <see cref="ShoppingSimulation"/>).</summary>
     public ShoppingScenario? Scenario { get; private set; }
 
@@ -1110,6 +1113,7 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         items[itemId] = items.GetValueOrDefault(itemId) + quantity;
         GilLeft -= Math.Min(GilLeft, paid);
+        Bought?.Invoke(itemId, quantity, paid);
     }
 
     // With no way to a place, a path ends right below or above it, or where it starts when the height is the same (a yard).

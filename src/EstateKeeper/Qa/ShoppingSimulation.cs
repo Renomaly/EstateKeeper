@@ -103,11 +103,16 @@ internal static class ShoppingSimulation
             return "Shopping simulation off. Automatic shopping is off again.";
         }
 
-        if (!Loaded.TryGetValue(name, out var scenario))
-        {
-            return $"No shopping scenario called \"{name}\". Available: {(Loaded.Count == 0 ? "none (add simulation/*.shopping.json)" : string.Join(", ", Available))}.";
-        }
+        return Loaded.TryGetValue(name, out var scenario) ? Use(scenario)
+            : $"No shopping scenario called \"{name}\". Available: {(Loaded.Count == 0 ? "none (add simulation/*.shopping.json)" : string.Join(", ", Available))}.";
+    }
 
+    /// <summary>Loads a scenario that was made here, such as a pretend world's shops. Not while a run is under way.</summary>
+    /// <param name="scenario">The scenario.</param>
+    /// <returns>What happened.</returns>
+    public static string Use(ShoppingScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
         Game.Load(scenario);
         ScriptPrices(scenario);
         Plugin.Log.Information($"QA MODE: shopping simulation \"{scenario.Name}\" loaded. The run only acts on the simulated game.");

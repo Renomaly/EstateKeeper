@@ -1,0 +1,313 @@
+#if QA_BUILD
+using System.Reflection;
+using System.Text.Json;
+using Dalamud.Plugin.Services;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Shopping;
+using EstateKeeper.Core.Storage;
+using EstateKeeper.QA;
+using EstateKeeper.Qa;
+
+namespace EstateKeeper.Run.Tests;
+
+/// <summary>What a player buys for their plans.</summary>
+internal enum Buying
+{
+    /// <summary>What can be planted by their next visit takes it.</summary>
+    WhatsNext,
+
+    /// <summary>All that the plans still take, as "Add missing materials to Shopping" puts it on the list.</summary>
+    Everything,
+
+    /// <summary>Nothing.</summary>
+    Nothing,
+}
+
+/// <summary>
+/// EstateKeeper's own planner, gardener and shopping run in a pretend world, with someone who plays: they come by twice a
+/// day, buy what the plans lack and start a round. Weeks pass in seconds.
+/// </summary>
+internal sealed class WorldTrial
+{
+    /// <summary>What the player has agreed to in EstateKeeper's notice, and has it do.</summary>
+    private readonly Configuration settings = new() { AutomaticGardening = true, GardeningAcknowledgedAt = Began, ShoppingUseRetainers = false };
+
+    private readonly Func<GardenWorld, QaWorldGardens, EstateData, QaWorldHands> hands;
+    private DateTimeOffset computer = Began;
+
+    static WorldTrial() => typeof(Plugin).GetProperty("Log", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, DispatchProxy.Create<IPluginLog, ShoppingRunTests.SilentLog>());
+
+    /// <summary>Initializes a new instance of the <see cref="WorldTrial"/> class.</summary>
+    /// <param name="homes">The patches of each home.</param>
+    /// <param name="hands">Other hands than the usual, that make a mistake on purpose.</param>
+    /// <param name="gil">The player's gil.</param>
+    /// <param name="before">What there is before EstateKeeper sees the gardens for the first time.</param>
+    public WorldTrial(IReadOnlyList<IReadOnlyList<WorldPatchKind>> homes, Func<GardenWorld, QaWorldGardens, EstateData, QaWorldHands>? hands = null, long gil = 10_000_000, Action<GardenWorld>? before = null)
+    {
+        this.hands = hands ?? ((world, gardens, data) => new QaWorldHands(world, gardens, data));
+        Time = new GardenTime { Computer = () => computer };
+        World = new GardenWorld(() => Time.Now, [.. homes.Select((patches, n) => new WorldHome($"Home {n + 1}", patches))], gil);
+
+        World.OpenShops();
+        for (var n = 0; n < homes.Count; n++)
+        {
+            Data.Estates.Add(new Estate { World = "Gilgamesh", District = ResidentialDistrict.Mist, Ward = 3, Plot = n + 1, OwnerCharacterId = 1 });
+        }
+
+        before?.Invoke(World);
+        (Gardens, Work, Host, Hands) = Load(Data, keep: false);
+    }
+
+    /// <summary>Gets when the world begins: Monday 4 January 2027, at eight in the morning.</summary>
+    public static DateTimeOffset Began { get; } = new(2027, 1, 4, 8, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Gets the Thavnairian Onion.</summary>
+    public static Crop Onion { get; } = Crops.Find(50)!;
+
+    public GardenTime Time { get; }
+
+    public GardenWorld World { get; }
+
+    public EstateData Data { get; private set; } = new();
+
+    public QaWorldGardens Gardens { get; private set; }
+
+    public GardenWork Work { get; private set; }
+
+    public QaWorldHost Host { get; private set; }
+
+    public QaWorldHands Hands { get; private set; }
+
+    /// <summary>Gets how often the player went shopping.</summary>
+    public int Trips { get; private set; }
+
+    /// <summary>Gets what the plans asked the player before they went on.</summary>
+    public List<string> Asked { get; } = [];
+
+    /// <summary>Gets how many days have passed.</summary>
+    public double Days => (Time.Now - Began).TotalDays;
+
+    public IReadOnlyList<Estate> Homes => Data.Estates;
+
+    /// <summary>Gets or sets what the player buys when they come by.</summary>
+    public Buying Buys { get; set; } = Buying.WhatsNext;
+
+    /// <summary>Gets or sets what's checked at the end of every visit.</summary>
+    public Action? Always { get; set; }
+
+    /// <summary>The player pauses a plan or goes on with it, as on its page.</summary>
+    public void Turn(CrossUse use, bool keepsBeds = false)
+    {
+        (use.Paused, use.KeepsBeds) = (!use.Paused, keepsBeds);
+        Work.Plans.Changed(Time.Now);
+    }
+
+    /// <summary>The player stops a plan, as on its page.</summary>
+    public void Stop(CrossUse use) => Work.Plans.Put([.. Work.Plans.All.Where(u => u != use)], Time.Now);
+
+    /// <summary>Gets a bed of the world.</summary>
+    public WorldBed Bed(int home, int bed, int patch = 1) => World.Homes[home - 1].Patches[patch - 1].Beds[bed - 1];
+
+    /// <summary>Gets what was planted, in order: which seed, where and when.</summary>
+    public IReadOnlyList<(DateTimeOffset At, string Who, string Where, uint Seed)> Planted =>
+        [.. World.Books.Lines.Where(l => l.Deed == WorldDeed.Planted).Select(l => (l.At, l.Who, l.Where, l.Took.Keys.FirstOrDefault(i => GardenRules.Of(i) is not null)))];
+
+    /// <summary>Starts a plan on the way EstateKeeper recommends, or on another.</summary>
+    public CrossUse Start(Crop target, int wanted, CrossWayKind? way = null, bool crops = true, int? place = null, IReadOnlyList<Estate>? homes = null)
+    {
+        CrossAim aim = new(target.Id, wanted, crops);
+        var choice = Work.Plans.Ask(aim, Time.Now).Ways();
+        var chosen = way is { } kind ? choice[kind] : choice.Best ?? throw new InvalidOperationException("no way works");
+        var use = Work.Plans.New(chosen, aim, homes ?? Homes, Time.Now);
+        Work.Plans.Start(use, place ?? Work.Plans.All.Count, Time.Now);
+        return use;
+    }
+
+    /// <summary>Lets the clock run for a moment.</summary>
+    public void Tick(double seconds = 1)
+    {
+        Time.MoveOn(TimeSpan.FromSeconds(seconds));
+        Work.Tick();
+    }
+
+    /// <summary>The player comes by: they buy what's missing, and have every garden tended that needs it.</summary>
+    public void Visit()
+    {
+        Tick();
+        foreach (var use in Work.Plans.All.Where(u => u.Asks is not null))
+        {
+            Asked.Add($"{Time.Now:d MMM HH:mm}: {string.Join(", ", use.Limits!.Beyond(use.Asks!))} ({use.Asks!.Gil} of {use.Limits.Gil} gil, {use.Asks.DoneBy:d MMM} of {use.Limits.DoneBy:d MMM}{string.Concat(use.Asks.Takes.Select(t => $", {t.Count} {GardenBooks.Name(t.Item)}"))})");
+            CrossLimits.Allow(use, behind: new CrossProgress(use, Host.Homes, Time.Now).Behind);
+            Work.Plans.Changed(Time.Now);
+        }
+
+        // After a round that broke off, nobody knows what's missing before its beds have been looked at.
+        World.Fetch();
+        if (Homes.Any(h => Work.Gardener.Broken(h) is not null))
+        {
+            Tend();
+        }
+
+        Shop();
+        Tend();
+        Always?.Invoke();
+    }
+
+    /// <summary>The player has every garden tended that needs it.</summary>
+    public void Tend()
+    {
+        List<Guid> stops = [.. Homes.Where(h => Work.Gardener.Any(h, Time.Now)).Select(h => h.Id)];
+        Work.Rounds.Start(stops, Time.Now);
+        var again = 0;
+        Until(() =>
+        {
+            // Something went wrong there. They look at it once more, and go on.
+            if (Work.Rounds.Tour?.Phase == TourPhase.Holds)
+            {
+                (again++ == 0 ? Work.Rounds.Again : (Action<DateTimeOffset>)Work.Rounds.GoOn)(Time.Now);
+            }
+
+            return !Work.Rounds.Going;
+        });
+        Work.Rounds.Clear();
+    }
+
+    /// <summary>Lets the clock run until something is so.</summary>
+    public void Until(Func<bool> so, int secondsAtMost = 3_600)
+    {
+        for (var n = 0; !so(); n++)
+        {
+            Assert.True(n < secondsAtMost, $"still waiting after {n} seconds: {Work.Rounds.Tour?.Phase}, lost {Work.Rounds.Lost}, {Work.Gardener.Last?.Run.End}, {string.Join(" ", Work.Gardener.Last?.Run.Items.Select(i => $"{i.Step.Job} {i.Step.Bed.Number} {i.Stand}") ?? [])}\n{Story(12)}");
+            Tick();
+        }
+    }
+
+    /// <summary>Comes by twice a day until something is so.</summary>
+    /// <returns>How many days that took.</returns>
+    public double Play(Func<bool> until, int daysAtMost = 200)
+    {
+        var began = Time.Now;
+        while (!until())
+        {
+            Assert.True((Time.Now - began).TotalDays < daysAtMost, $"not there after {daysAtMost} days\n{Story(30)}");
+            Visit();
+            if (until())
+            {
+                break;
+            }
+
+            // At eight in the morning and eight in the evening.
+            Tick(((Time.Now.Hour is >= 8 and < 20 ? Time.Now.Date.AddHours(20) : Time.Now.Hour < 8 ? Time.Now.Date.AddHours(8) : Time.Now.Date.AddHours(32)) - Time.Now.DateTime).TotalSeconds);
+        }
+
+        return (Time.Now - began).TotalDays;
+    }
+
+    /// <summary>The real shopping run buys what the plans lack, in shops that have the world's prices.</summary>
+    public void Shop()
+    {
+        var sold = Lacks().Where(k => World.Shops.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => (Missing: k.Value, Offer: World.Shops[k.Key]));
+        if (sold.Count == 0)
+        {
+            return;
+        }
+
+        Trips++;
+        var shops = QaWorldShops.Open(World, sold.ToDictionary(k => k.Key, k => k.Value.Missing + 5));
+        var game = new SimulatedShopping(() => Time.Now.ToUnixTimeMilliseconds(), (_, _) => { });
+        game.Load(shops);
+        game.Bought += (item, count, gil) => Assert.Equal(WorldReply.Done, World.Buy(QaWorldHands.Who, item, count, gil));
+        var host = new FakeHost();
+        if (shops.Merchants is [var merchant])
+        {
+            host.Spots[1] = merchant.AllSpots;
+            host.Labels[2] = ["Purchase seeds and soil"];
+            host.Lines[2] = [.. merchant.Items.Select(i => (i.ItemId, $"Item {i.ItemId}"))];
+        }
+
+        List<ShoppingNeed> there = [.. sold.Where(s => s.Value.Offer.Merchant).Select(s => new ShoppingNeed(s.Key, $"Item {s.Key}", s.Value.Missing, s.Value.Offer.Each))];
+        List<MarketNeed> board = [.. sold.Where(s => !s.Value.Offer.Merchant).Select(s => new MarketNeed(s.Key, $"Item {s.Key}", s.Value.Missing, s.Value.Offer.Each, "Adamantoise"))];
+        var vendor = new ItemSources.Vendor("Housing merchant", "Limsa Lominsa Lower Decks", game.MerchantTerritory, 0, -90, 6, string.Empty, 1, 20.77f);
+        var run = new ShoppingRun(null!, game, host, new ShoppingAutomation(true));
+        run.Start(
+            new ShoppingRun.RunPlan(
+                new Dictionary<uint, IReadOnlyList<WorldPrice>>(),
+                new ShoppingRoute<ShoppingRun.Merchant>(there.Count == 0 ? [] : [new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, 2), there)], []),
+                board.Count == 0 ? [] : [new MarketStop("Adamantoise", "Aether", board)],
+                [],
+                false,
+                [],
+                [],
+                sold.Values.Sum(s => MarketRun.WithTax(s.Offer.Each) * s.Missing)),
+            cap: 10,
+            goHome: false,
+            keepAtLeast: 0);
+        for (var n = 0; run.Running && !run.Paused; n++)
+        {
+            Assert.True(n < 40_000, $"the shopping run never ended: {run.Status}");
+            Time.MoveOn(TimeSpan.FromMilliseconds(250));
+            run.Tick();
+        }
+
+        Assert.Equal(World.Gil, game.Gil);
+        Assert.All(run.Report!, line => Assert.True(line.Problem is null, $"{line.Name}: {line.Problem}"));
+    }
+
+    // What the plans lack, for all that's still to come or only for what can be planted by the next visit.
+    private Dictionary<uint, int> Lacks()
+    {
+        var shares = Work.Plans.Shares(Time.Now);
+        if (Buys != Buying.WhatsNext)
+        {
+            return Buys == Buying.Nothing ? [] : shares.ToGet.ToDictionary(k => k.Item, k => k.Missing);
+        }
+
+        Dictionary<uint, int> needs = [];
+        foreach (var (use, progress) in shares.Plans.Where(p => p.Use is { DoneAt: null, Paused: false, Asks: null }))
+        {
+            foreach (var planting in progress.Later.Where(p => p.From <= Time.Now.AddHours(12) && progress.PlanterOf(p) is not null))
+            {
+                foreach (var bed in progress.PlanterOf(planting)!.Beds.Where(b => planting.CropOf(b.Number) is not null))
+                {
+                    var crop = planting.CropOf(bed.Number)!;
+                    needs[planting.SoilOf(bed.Number)] = needs.GetValueOrDefault(planting.SoilOf(bed.Number)) + 1;
+                    needs[crop.Seed] = needs.GetValueOrDefault(crop.Seed) + (use.Route.ContainsKey(crop.Id) ? 0 : 1);
+                }
+            }
+        }
+
+        return needs.Where(n => n.Value > World.Held(n.Key)).ToDictionary(n => n.Key, n => n.Value - World.Held(n.Key));
+    }
+
+    /// <summary>EstateKeeper is started afresh, with nothing but what it saved.</summary>
+    public void Restart()
+    {
+        Data = JsonSerializer.Deserialize<EstateData>(JsonSerializer.Serialize(Data))!;
+        (Gardens, Work, Host, Hands) = Load(Data, keep: true);
+    }
+
+    /// <summary>Gets the last lines of the world's books.</summary>
+    public string Story(int last = 60) => string.Join("\n", World.Books.Lines.Where(l => l.Deed != WorldDeed.Watered).TakeLast(last));
+
+    /// <summary>Checks that the world's books find nothing wrong.</summary>
+    public void Fine(WorldTerms? terms = null)
+    {
+        var wrong = World.Books.Judge(World, QaWorldHands.Who, terms);
+        Assert.True(wrong.Count == 0, $"{string.Join("\n", wrong)}\n\n{Story()}");
+    }
+
+    private (QaWorldGardens, GardenWork, QaWorldHost, QaWorldHands) Load(EstateData data, bool keep)
+    {
+        var gardens = new QaWorldGardens(World, data.Estates, keep);
+        var host = new QaWorldHost(World, gardens, data, settings, () => data.Estates, c => GardenRules.Of(c.Seed)?.Name ?? $"Crop {c.Id}", () => true);
+        var work = new GardenWork(host);
+        var tends = hands(World, gardens, data);
+        (work.Gardener.Hands, work.Gardener.Held) = (tends, World.Held);
+        return (gardens, work, host, tends);
+    }
+}
+#endif
