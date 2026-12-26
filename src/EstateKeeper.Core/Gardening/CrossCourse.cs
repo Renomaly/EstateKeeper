@@ -339,7 +339,7 @@ public sealed class CrossCourse
             SeedOffer Offer(uint item) => offers(item) is var offer && used.TryGetValue(item, out var gone) ? offer.For(own.Gathers) with { Owned = Math.Max(0, offer.Owned - gone) } : offer.For(own.Gathers);
             IReadOnlyList<CrossGrowth> others = [.. before, .. cases.Where(c => c != own).SelectMany(c => c.Turn?.Growing ?? [])];
             CrossStand stand = new(now, c => Math.Max(0, SeedsOf(c) - used.GetValueOrDefault(Crops.Find(c)!.Seed)), turn.Growing, turn.Grown);
-            CrossNext next = new(own, new(table, own.Aim, CrossOutlook.Behind(turn.Plan.Patches, others), stand, Offer, odds), CrossOutlook.Behind(own.Elsewhere, others), harvested.LastOrDefault(h => h.Use == own.Use).Sowing, SeedsOf, Taken) { Purse = purse, Priced = priced };
+            CrossNext next = new(own, new(table, own.Aim, CrossOutlook.Behind(turn.Plan.Patches, others), stand, Offer, odds) { Feeds = own.Feeds }, CrossOutlook.Behind(own.Elsewhere, others), harvested.LastOrDefault(h => h.Use == own.Use).Sowing, SeedsOf, Taken) { Purse = purse, Priced = priced };
             var found = next.Work();
             all.Add(found);
             before.AddRange(next.Growths);
@@ -415,7 +415,7 @@ public sealed class CrossCourse
             CrossProgress progress = new(use, homes, now);
             (Use, Aim, Now, Way, DayWorth, Gathers, Went) = (use, use.Aim, now, use.Way, use.DayWorth, use.Gathers, (now - use.StartedAt).TotalDays);
             (Early, Late, Costs, News, Asks, Fork) = (use.Early, use.Late, use.Costs, use.News, use.Asks, use.Fork);
-            (Weighed, Corrected) = (use.Weighed, use.Corrected);
+            (Weighed, Corrected, Feeds) = (use.Weighed, use.Corrected, use.Feeds);
             Limits = use.Limits is { } limits ? new() { Gil = limits.Gil, Each = limits.Each, Homes = [.. limits.Homes], DoneBy = limits.DoneBy } : null;
             Whole = use.Strategy.Copy();
             Paid = CrossTrip.Of(use);
@@ -432,6 +432,7 @@ public sealed class CrossCourse
             Takes = progress.Takes;
             Owned = Takes.Keys.ToDictionary(i => i, held);
             var growing = use.Plantings.FindAll(p => p.PlantedAt is not null);
+            Meals = progress.Meals;
             Bare = [.. growing.SelectMany(p => progress.Bare(p).Select(_ => p.Crop))];
             Ground = growing.GroupBy(p => p.Crop).ToDictionary(g => g.Key, g => g.Sum(p => progress.Standing(p).Count));
             BareItems = [.. growing.SelectMany(p => progress.Bare(p).SelectMany(b => new[] { Crops.Find(p.Crop)!.Seed, p.SoilOf(b.Number) }))];
@@ -486,6 +487,8 @@ public sealed class CrossCourse
         public double Went { get; }
 
         public bool Gathers { get; }
+
+        public CrossFeeding Feeds { get; }
 
         public DateTimeOffset? Early { get; }
 
@@ -558,6 +561,9 @@ public sealed class CrossCourse
         /// <summary>Gets the seeds and soils that those beds lack.</summary>
         public IReadOnlyList<uint> BareItems { get; }
 
+        /// <summary>Gets how many Fish Meals what grows is still to get.</summary>
+        public int Meals { get; }
+
         /// <summary>Gets how many seeds of a crop were bought or found for it by now.</summary>
         /// <param name="crop">The crop.</param>
         /// <param name="left">How many there are, without those that bare beds are about to get.</param>
@@ -578,8 +584,10 @@ public sealed class CrossCourse
                 Add(Crops.Find(planting.Crop)!.Seed, planting.Beds.Count + planting.Temporary.Count);
                 Add(planting.Soil, planting.Beds.Count - planting.Alone.Count);
                 Add(Soils.Potting, planting.Alone.Count + planting.Temporary.Count);
+                Add(TendPlan.Fertilizer, planting.Meals * planting.Beds.Count);
             }
 
+            Add(TendPlan.Fertilizer, Meals);
             if (!Aim.Crops)
             {
                 Add(Crops.Find(Aim.Target)!.Seed, Aim.Wanted);
@@ -614,7 +622,7 @@ public sealed class CrossCourse
             var alone = stands.Where(b => planting.Adopted || (b.Soil != 0 ? b.Beside == 0 || b.Soil == Soils.Potting : planting.Alone.Contains(b.Number))).Concat(bare.Where(b => planting.Alone.Contains(b.Number)));
             // Crops that stay wait for nobody once they're ripe: whoever harvests those beside them can clear them too. The other
             // half of a patch is harvested on the same visit as well.
-            var ripe = stands.Max(b => b.ReadyAt) ?? (planting.PlantedAt + crop.Grows);
+            var ripe = stands.Max(b => progress.Feeding(planting, b).Ready) ?? (planting.PlantedAt + crop.Grows);
             var to = (planting.Stays || planting.Pace != CrossPace.Whole) && ripe <= progress.Now ? progress.Now : ripe + CrossOutlook.Waits;
             CrossGrowth growth = new(new(progress.HomeOf(planting.Home), planter.Kind, planter.Number), planting.Crop, planting.Beside, planting.Gives, BedSet.Of(stands.Concat(bare).Select(b => b.Number)), planting.PlantedAt!.Value, to > progress.Now ? to.Value : progress.Now, 0)
             {

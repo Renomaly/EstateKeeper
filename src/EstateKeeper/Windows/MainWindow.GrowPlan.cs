@@ -26,6 +26,10 @@ internal sealed partial class MainWindow
     private (string For, CrossUse Use, Task<CrossPlanned> Work)? growBegins;
     private (string For, PlanStage? Stage)? growFirst;
 
+    // The shown plan with the other choice about Fish Meal, worked out beside the game too, so that the page can say what that does.
+    private (string For, Task<CrossWay?> Work)? growOtherwise;
+    private (string For, CrossWay? Way)? grownOther;
+
     /// <summary>Gets what the player wants to grow, and how.</summary>
     // Whether Shopping buys the next plan's supplies, or null for how the player shops otherwise.
     private bool? growShops;
@@ -36,7 +40,10 @@ internal sealed partial class MainWindow
     // Without its plugins nothing gathers for the player, whatever was chosen before.
     private bool GrowForMe => plugin.Configuration is { CrossGathers: true, CrossGathersForMe: true } && plugin.Gathering.Missing is null;
 
-    private GrowWish GrowsFor => new(GrowAim, plugin.Configuration.CrossGathers, growLimit);
+    // "EstateKeeper should Fertilise as well" (Renomaly, 2026-12-26). Whoever gardens themselves chooses it, because it's more to do.
+    private CrossFeeding GrowFeeds => plugin.Configuration.CrossFeeds ?? (plugin.Gardener.On && plugin.Configuration.GardeningFertilizes ? CrossFeeding.Worth : CrossFeeding.None);
+
+    private GrowWish GrowsFor => new(GrowAim, plugin.Configuration.CrossGathers, growLimit, GrowFeeds);
 
     /// <summary>Gets the most the shown plan may cost: what the player typed, or a third above what it's likely to take.</summary>
     private long GrowLimitOf(CrossWay way) => growLimit ?? CrossLimits.Room(way.Spend);
@@ -72,6 +79,35 @@ internal sealed partial class MainWindow
         {
             var use = plans.New(way, choice.Day, wish, GrowHomes(now), now);
             growBegins = (key, use, Task.Run(plans.Begins(use, now)));
+        }
+
+        return null;
+    }
+
+    /// <summary>Gets what a way would be with the other choice about Fish Meal (<see cref="CrossWays.Other"/>), or null while that's worked out.</summary>
+    private CrossWay? GrowOther(CrossWay way, GrowWish wish, DateTimeOffset now)
+    {
+        var key = $"{grown!.Value.For};{way.Kind};{way.Strategy.Key}";
+        if (growOtherwise is { Work.IsCompleted: true } ready)
+        {
+            growOtherwise = null;
+            grownOther = (ready.For, ready.Work.IsCompletedSuccessfully ? ready.Work.Result : null);
+            if (ready.Work.Exception is { } wrong)
+            {
+                Plugin.Log.Warning(wrong, "Couldn't work out what Fish Meal does for a plan");
+            }
+        }
+
+        if (grownOther is { } known && known.For == key)
+        {
+            return known.Way;
+        }
+
+        // The plan itself goes first.
+        if (growOtherwise is null && growing is null)
+        {
+            var other = plugin.CrossPlans.Ask(wish, now).Other;
+            growOtherwise = (key, Task.Run(() => other(way)));
         }
 
         return null;
@@ -309,6 +345,22 @@ internal sealed partial class MainWindow
         return which == 1;
     }
 
+    /// <summary>How a plan fertilises its crops. Returns the choice when it has changed.</summary>
+    private CrossFeeding? DrawFeedChoice(string id, CrossFeeding feeds)
+    {
+        var meal = plugin.Crops.Name(TendPlan.Fertilizer);
+        var which = (int)feeds;
+        return !Widgets.SegmentSwitch(id, FeedChoices(meal), ref which) || which == (int)feeds ? null : (CrossFeeding)which;
+    }
+
+    // In the order of CrossFeeding.
+    private static Widgets.Segment[] FeedChoices(string meal) =>
+    [
+        new("None"),
+        new("Each visit", Tip: $"One {meal} for each crop when it's watered, at most one a day."),
+        new("First 10 hours", Tip: $"One {meal} an hour in a crop's first ten hours. That saves the most time, but someone has to be there every hour."),
+    ];
+
     /// <summary>What the plan may cost, and how its supplies come in. Returns how tall it is.</summary>
     /// <param name="bought">Whether buying the crops is shown, and this is about growing them instead.</param>
     private float DrawGrowTerms(Lettering pen, CrossChoice choice, CrossWay way, GrowWish wish, float width, DateTimeOffset now, bool bought = false)
@@ -365,6 +417,25 @@ internal sealed partial class MainWindow
             }
 
             y = Lines(GrowPage.Supplies(GrowStage(choice, way, wish with { Limit = GrowLimitOf(way) }, now), item => plugin.CrossPlans.Offer(item, 0).For(wish.Gathers)), y, Theme.Muted) + 13;
+        }
+
+        if (!bought)
+        {
+            Section("Fertiliser");
+            var known = choice.Feeds == wish.Feeds;
+            using (new Widgets.Buttons(28))
+            {
+                ImGui.SetCursorScreenPos(pen.At(Pad, y + 1));
+                if (DrawFeedChoice("grow-feeds", known || wish.Feeds == CrossFeeding.Worth ? way.Strategy.Feeds : wish.Feeds) is { } feeds)
+                {
+                    plugin.Configuration.CrossFeeds = feeds;
+                    plugin.SaveConfigurationSoon();
+                }
+
+                y += (ImGui.GetItemRectSize().Y / scale) + 8;
+            }
+
+            y = Lines(known && GrowOther(way, wish, now) is { } other ? GrowPage.Feeding(way, other, plugin.Crops.Name(TendPlan.Fertilizer)) : "Calculating dates…", y, Theme.Muted) + 13;
         }
 
         var (title, about) = GrowPage.Gathering(choice, way, wish.Gathers, GrowForMe ? [.. way.CanGather.Select(n => (n.Item, plugin.Crops.Name(n.Item), plugin.Crops.AppearsAt(n.Item)))] : null);

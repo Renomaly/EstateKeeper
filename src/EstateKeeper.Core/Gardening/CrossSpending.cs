@@ -15,6 +15,7 @@ internal sealed class CrossSpending(CrossCourse.Case own, Func<uint, SeedOffer> 
         (p.Crossed ? 0 : Crops.Find(p.Crop)!.Seed, p.Beds.Count + p.Temporary.Count),
         (p.Soil, p.Beds.Count - p.Alone.Count),
         (Soils.Potting, p.Alone.Count + p.Temporary.Count),
+        (TendPlan.Fertilizer, p.Fed.Values.Sum()),
     }).Concat(own.BareItems.Select(i => (i, -1)))));
 
     // Those that are in the bags for what it was going to plant.

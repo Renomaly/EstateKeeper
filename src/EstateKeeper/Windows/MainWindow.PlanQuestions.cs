@@ -45,6 +45,9 @@ internal sealed partial class MainWindow
 
     // Whether another plugin is to gather for it, or null while that isn't changed.
     private bool? limitsGather;
+
+    // How it's to fertilise from now on, or null while that isn't changed.
+    private CrossFeeding? limitsFeeds;
     private long? limitsCost;
 
     /// <summary>How a new plan goes in one place, and how many days later the others are done.</summary>
@@ -66,7 +69,7 @@ internal sealed partial class MainWindow
                 limitsCost = use.Costs;
             }
 
-            (limitsShop, limitsGather) = (null, null);
+            (limitsShop, limitsGather, limitsFeeds) = (null, null, null);
             (pauseKeepsBeds, forkWay) = (false, use.Fork?.Best);
             Question.Open(asked);
         }
@@ -420,6 +423,8 @@ internal sealed partial class MainWindow
             LimitRow("Gathering", string.Empty, Widgets.SegmentSwitchWidth([new("I'll gather"), new("Gather for me")]) / scale, () => limitsGather = DrawGatherChoice("limit-gather", forMe ? 2 : 1, null) is { } which ? which == 2 : limitsGather);
         }
 
+        var feeds = limitsFeeds ?? use.Strategy.Feeds;
+        LimitRow("Fertiliser", string.Empty, Widgets.SegmentSwitchWidth(FeedChoices(string.Empty)) / scale, () => limitsFeeds = DrawFeedChoice("limit-feeds", feeds) ?? limitsFeeds);
         LimitRow("Use what another plan keeps", string.Empty, ImGui.CalcTextSize("Always asks").X / scale, () => ImGui.TextColored(Theme.Muted, "Always asks"), centred: true);
         if (Question.Answers(("Save limits", Answer.Next)) is null)
         {
@@ -428,6 +433,11 @@ internal sealed partial class MainWindow
 
         use.Limits = limitsNow;
         (use.Shops, use.GathersForMe) = (limitsShop ?? use.Shops, limitsGather ?? use.GathersForMe);
+        if (limitsFeeds is { } fed)
+        {
+            use.Feed(fed);
+        }
+
         CrossLimits.Recheck(use);
         limitsNow = new();
         plugin.CrossPlans.Changed(clock.Now);

@@ -198,7 +198,7 @@ public sealed class CrossShares
         return parts.Count == 0 ? CrossTending.None : new(
             parts.SelectMany(p => p.Tending.Patches).ToHashSet(),
             [.. parts.SelectMany(p => p.Tending.Steps), .. byHand ? plans.SelectMany(p => p.Progress.Swaps(home, i => p.Kept.GetValueOrDefault(i) + Math.Max(0, Free(i)))) : []],
-            parts.Select(p => p.Tending.Lacks).FirstOrDefault(l => l != 0)) { After = parts.SelectMany(p => p.Tending.After).ToHashSet() };
+            parts.Select(p => p.Tending.Lacks).FirstOrDefault(l => l != 0)) { After = parts.SelectMany(p => p.Tending.After).ToHashSet(), Feeds = parts.SelectMany(p => p.Tending.Feeds).ToDictionary(f => f.Key, f => f.Value) };
     }
 
     /// <summary>Gets what there is to plant in a garden for one plan, whether or not its seeds and soils are there.</summary>
@@ -209,7 +209,7 @@ public sealed class CrossShares
         static int Plenty(uint item) => int.MaxValue / 2;
         ArgumentNullException.ThrowIfNull(home);
         return plans.Find(p => p.Use == use).Progress is not { } progress ? []
-            : [.. progress.In(home, harvests: true, Plenty, mine: (at, patch) => Mine(use, at, patch)).Steps, .. progress.Swaps(home, Plenty)];
+            : [.. progress.In(home, harvests: true, Plenty, mine: (at, patch) => Mine(use, at, patch)).Steps, .. progress.Swaps(home, Plenty), .. progress.Feeds(home)];
     }
 
     /// <summary>Notes for all plans which patches have been planted and harvested.</summary>

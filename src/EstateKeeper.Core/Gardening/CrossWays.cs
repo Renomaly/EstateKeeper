@@ -97,6 +97,9 @@ public sealed record CrossNeed(Crop? Crop, uint Item, int Need, SeedOffer Offer)
 
     /// <summary>Gets how many are to be found or bought.</summary>
     public int ToGet => Need - Have;
+
+    /// <summary>Gets a value indicating whether nobody is known to sell what's to be bought. A plan also gets there without Fish Meal, so that never holds it up.</summary>
+    public bool Missing => ToGet > 0 && Offer.Costs is null && Item != TendPlan.Fertilizer;
 }
 
 /// <summary>One of the ways to what the player wants. Saved as a number: never renumber them.</summary>
@@ -144,6 +147,9 @@ public sealed record CrossWay(CrossWayKind Kind, CrossStrategy Strategy, CrossDa
     /// <summary>Gets how many seeds and soils are to be found or bought.</summary>
     public int ToGet => Needs.Sum(n => n.ToGet);
 
+    /// <summary>Gets how much Fish Meal it takes. Of a plan that keeps growing, that's for a year.</summary>
+    public int Meals => Needs.Where(n => n.Item == TendPlan.Fertilizer).Sum(n => n.Need);
+
     /// <summary>Gets a value indicating whether it can be done: everything it takes can be had.</summary>
     public bool Works => Unpriced == 0 && (Dates is not null || Kind == CrossWayKind.Buy);
 }
@@ -161,6 +167,9 @@ public sealed record CrossChoice(IReadOnlyList<CrossWay> All, CrossWay? Best)
 
     /// <summary>Gets how much of it they want to spend at the most, or null when they didn't say.</summary>
     public long? Limit { get; init; }
+
+    /// <summary>Gets how the player had them fertilise (<see cref="CrossAsking.Feeds"/>).</summary>
+    public CrossFeeding Feeds { get; init; }
 
     /// <summary>Gets each way that's really another one, with what else the same way is best at: often the balanced way is the cheapest too, and it's shown once.</summary>
     public IReadOnlyList<(CrossWay Way, IReadOnlyList<CrossWayKind> Also)> Shown =>
@@ -195,6 +204,9 @@ public sealed record CrossAsking(CrossTable Table, CrossAim Aim, IReadOnlyList<C
 
     /// <summary>Gets how much of it they want to spend at the most, or null when they didn't say.</summary>
     public long? Limit { get; init; }
+
+    /// <summary>Gets how the player has it fertilise, or <see cref="CrossFeeding.Worth"/> when the plan decides.</summary>
+    public CrossFeeding Feeds { get; init; }
 
     /// <summary>Gets how much gil there is for it.</summary>
     public long Gil => Math.Min(Purse, Limit ?? long.MaxValue);
@@ -239,7 +251,7 @@ public static class CrossWays
         bool Payable(CrossRated way) => Math.Round(way.Spend) <= asking.Gil;
         if (search.Best(Costs) is not { } cheapest)
         {
-            return new([buy], buy.Works && buy.Spend <= asking.Gil ? buy : null) { Purse = asking.Purse, Limit = asking.Limit };
+            return new([buy], buy.Works && buy.Spend <= asking.Gil ? buy : null) { Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };
         }
 
         var day = Day(cheapest, buy);
@@ -263,7 +275,7 @@ public static class CrossWays
 
         var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced);
         var best = buy.Works && buy.Spend <= asking.Gil && !(Payable(balanced) && Weighed(balanced) < buy.Spend) ? buy : Payable(balanced) ? grown : null;
-        return new([grown!, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!, buy], best) { Day = day, Purse = asking.Purse, Limit = asking.Limit };
+        return new([grown!, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!, buy], best) { Day = day, Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };
     }
 
     /// <summary>
@@ -286,7 +298,7 @@ public static class CrossWays
         double Costs(CrossRated way) => Gain(CheapShare * buy, way.Spend, way.Days);
         if (search.Best(Weighed) is not { } balanced)
         {
-            return new([], null) { Purse = asking.Purse, Limit = asking.Limit };
+            return new([], null) { Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };
         }
 
         // More of them may cost more, but not more than they're worth, or than twice as much.
@@ -306,7 +318,7 @@ public static class CrossWays
         var cheapest = search.Among(w => w.Flow!.Each <= balanced.Flow!.Each ? Costs(w) : double.PositiveInfinity) ?? balanced;
         var fastest = search.Among(w => w.Flow!.Weekly >= balanced.Flow!.Weekly ? Days(w) : double.PositiveInfinity) ?? balanced;
         var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced)!;
-        return new([grown, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!], Payable(balanced) ? grown : null) { Purse = asking.Purse, Limit = asking.Limit };
+        return new([grown, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!], Payable(balanced) ? grown : null) { Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };
     }
 
     /// <summary>Gets what a way costs with its days and visits counted as gil. The lowest one is recommended.</summary>
@@ -329,6 +341,34 @@ public static class CrossWays
     /// <param name="strategy">The strategy.</param>
     /// <param name="kind">What it's called.</param>
     public static CrossWay? Of(CrossAsking asking, CrossStrategy strategy, CrossWayKind kind = CrossWayKind.Own) => new CrossSearch(asking).Whole(strategy, kind);
+
+    /// <summary>
+    /// Gets what the player would get who chose otherwise about Fish Meal: the same way without it, or with one a day for each crop
+    /// when it has none. That may cross other seeds. Where it isn't the plan with Fish Meal that's done first then, it says nothing about
+    /// Fish Meal, and it's the way itself with the other choice.
+    /// </summary>
+    /// <param name="asking">What the way follows from.</param>
+    /// <param name="way">The way.</param>
+    public static CrossWay? Other(CrossAsking asking, CrossWay way)
+    {
+        ArgumentNullException.ThrowIfNull(asking);
+        ArgumentNullException.ThrowIfNull(way);
+        if (way.Dates is not { } dates)
+        {
+            return null;
+        }
+
+        var fed = way.Strategy.Feeds != CrossFeeding.None;
+        asking = asking with { Feeds = fed ? CrossFeeding.None : CrossFeeding.Daily };
+        if (Of(asking).All.FirstOrDefault(w => w.Kind == way.Kind) is { Dates: { } others } other && (others.Middle - dates.Middle).TotalDays * (fed ? 1 : -1) >= 0.75)
+        {
+            return other;
+        }
+
+        var same = way.Strategy.Copy();
+        same.Feeds = asking.Feeds;
+        return Of(asking, same, way.Kind);
+    }
 
     /// <summary>Gets buying all of it.</summary>
     /// <param name="asking">What it follows from.</param>
@@ -543,7 +583,7 @@ public sealed class CrossSearch(CrossAsking asking)
         var own = outlook.Uses(dates.Growths).Sum(u => Math.Min(u.Value, asking.Stand.Seeds(u.Key)) * (seeds[u.Key].Price ?? 0));
         CrossSteps steps = new();
         var last = asking.Aim.Keeps ? 0 : dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g).Step).DefaultIfEmpty(1).Max();
-        return new(kind, strategy, dates, needs, (long)Math.Round(dates.Spend), needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own, needs.Count(n => n.ToGet > 0 && n.Offer.Costs is null), last);
+        return new(kind, strategy, dates, needs, (long)Math.Round(dates.Spend), needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own, needs.Count(n => n.Missing), last);
     }
 
     /// <summary>Gets every strategy that differs from one in a single thing.</summary>
@@ -680,6 +720,14 @@ public sealed class CrossSearch(CrossAsking asking)
             }
         }
 
+        // The days that Fish Meal saves aren't always worth its price.
+        if (asking.Feeds == CrossFeeding.Worth)
+        {
+            var fed = strategy.Copy();
+            fed.Feeds = strategy.Feeds == CrossFeeding.None ? CrossFeeding.Daily : CrossFeeding.None;
+            yield return fed;
+        }
+
         // Beside crops of the player's own that grow there already, or after their harvest.
         if (asking.Patches.Any(p => p.Standing.Count > 0))
         {
@@ -752,7 +800,7 @@ public sealed class CrossSearch(CrossAsking asking)
 
         foreach (var (soil, count) in takes.Soils)
         {
-            Pay(OfferOf(asking, soil), count);
+            Pay(OfferOf(asking, soil) is var offer && soil == TendPlan.Fertilizer && offer.Costs is null ? offer with { Price = 0 } : offer, count);
         }
 
         if (strategy.BuysLast > 0)
@@ -777,19 +825,22 @@ public sealed class CrossSearch(CrossAsking asking)
     internal CrossStand StandOf(CrossStrategy strategy) =>
         asking.Stand with { Seeds = c => strategy.Crosses.ContainsKey(c) ? asking.Stand.Seeds(c) + strategy.Starts.GetValueOrDefault(c) : 9999 };
 
+    // How the strategies to begin with fertilise.
+    private CrossFeeding Feeds => asking.Feeds == CrossFeeding.Worth ? CrossFeeding.Daily : asking.Feeds;
+
     // The strategies to begin with.
     private IEnumerable<CrossStrategy> First()
     {
         if (asking.Aim.Crops && (seeds[asking.Aim.Target].CanGet || seeds[asking.Aim.Target].Owned > 0))
         {
-            yield return new();
+            yield return new() { Feeds = Feeds };
         }
 
         foreach (var values in Values)
         {
             foreach (var rule in PairsFor(asking.Aim.Target, values, Pairs))
             {
-                CrossStrategy strategy = new() { Crosses = { [asking.Aim.Target] = rule.Copy() } };
+                CrossStrategy strategy = new() { Crosses = { [asking.Aim.Target] = rule.Copy() }, Feeds = Feeds };
                 if (rule.One == asking.Aim.Target || rule.Other == asking.Aim.Target)
                 {
                     strategy.Starts[asking.Aim.Target] = asking.Stand.Seeds(asking.Aim.Target) > 0 ? 0 : 1;

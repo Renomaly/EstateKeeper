@@ -95,6 +95,9 @@ public sealed class CrossStrategy
     /// <summary>Gets or sets the soil item in which the wanted crops grow.</summary>
     public uint LastSoil { get; set; } = Soils.Potting;
 
+    /// <summary>Gets or sets how its crops are fertilised.</summary>
+    public CrossFeeding Feeds { get; set; }
+
     /// <summary>
     /// Gets or sets how many plants of the wanted crop a plan that keeps growing has on the way at a time: as seeds, as crosses that
     /// are likely to give them, and in the ground. With fewer than that it crosses more of them.
@@ -117,7 +120,7 @@ public sealed class CrossStrategy
     [System.Text.Json.Serialization.JsonIgnore]
     public string Key => string.Create(
         CultureInfo.InvariantCulture,
-        $"{string.Join(" ", Crosses.OrderBy(c => c.Key).Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.Key}:{c.Value.One}+{c.Value.Other}/{c.Value.Soil}/{(int)c.Value.Layout}{(c.Value.Temporary ? "t" : string.Empty)}{(c.Value.Layout == CrossLayout.ByTurns ? c.Value.Pace : CrossPace.Whole) switch { CrossPace.Halves => "h", CrossPace.Each => "e", _ => string.Empty }}")))}|{string.Join(" ", Starts.Where(s => s.Value > 0).OrderBy(s => s.Key).Select(s => $"{s.Key}x{s.Value}"))}|{BuysLast}|{LastSoil}|{string.Join(" ", Homes.Order().Select(h => h.ToString("N")))}{(Adopts ? string.Empty : "|w")}{(Ahead > 0 ? string.Create(CultureInfo.InvariantCulture, $"|{Ahead}/{Fields}") : string.Empty)}");
+        $"{string.Join(" ", Crosses.OrderBy(c => c.Key).Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.Key}:{c.Value.One}+{c.Value.Other}/{c.Value.Soil}/{(int)c.Value.Layout}{(c.Value.Temporary ? "t" : string.Empty)}{(c.Value.Layout == CrossLayout.ByTurns ? c.Value.Pace : CrossPace.Whole) switch { CrossPace.Halves => "h", CrossPace.Each => "e", _ => string.Empty }}")))}|{string.Join(" ", Starts.Where(s => s.Value > 0).OrderBy(s => s.Key).Select(s => $"{s.Key}x{s.Value}"))}|{BuysLast}|{LastSoil}|{string.Join(" ", Homes.Order().Select(h => h.ToString("N")))}{(Adopts ? string.Empty : "|w")}{(Feeds == CrossFeeding.None ? string.Empty : $"|f{(int)Feeds}")}{(Ahead > 0 ? string.Create(CultureInfo.InvariantCulture, $"|{Ahead}/{Fields}") : string.Empty)}");
 
     /// <summary>Gets a strategy that crosses these pairs, with everything else as it is by itself.</summary>
     /// <param name="route">Which two crops are crossed for each crop.</param>
@@ -136,6 +139,7 @@ public sealed class CrossStrategy
         Starts = new(Starts),
         BuysLast = BuysLast,
         LastSoil = LastSoil,
+        Feeds = Feeds,
         Ahead = Ahead,
         Fields = Fields,
         Homes = [.. Homes],

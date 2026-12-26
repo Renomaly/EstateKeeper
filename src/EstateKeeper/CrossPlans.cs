@@ -8,7 +8,8 @@ namespace EstateKeeper;
 /// <param name="Aim">The crop, and how many of it.</param>
 /// <param name="Gathers">Whether they gather the seeds and soils themselves where that's possible.</param>
 /// <param name="Limit">The most they want to spend, or null when they didn't say.</param>
-internal sealed record GrowWish(CrossAim Aim, bool Gathers = false, long? Limit = null);
+/// <param name="Feeds">How the plan fertilises its crops (<see cref="CrossAsking.Feeds"/>).</param>
+internal sealed record GrowWish(CrossAim Aim, bool Gathers = false, long? Limit = null, CrossFeeding Feeds = CrossFeeding.None);
 
 /// <summary>
 /// The player's crossbreeding plans. They follow what's planted and harvested, whoever does it, and are worked out again
@@ -393,7 +394,7 @@ internal sealed class CrossPlans(GardenWork work)
     /// </summary>
     /// <param name="wish">What the player wants.</param>
     /// <param name="now">The time now.</param>
-    public (string From, Func<CrossChoice> Ways) Ask(GrowWish wish, DateTimeOffset now)
+    public (string From, Func<CrossChoice> Ways, Func<CrossWay, CrossWay?> Other) Ask(GrowWish wish, DateTimeOffset now)
     {
         var aim = wish.Aim;
         Prices.Want(Supplies);
@@ -402,9 +403,9 @@ internal sealed class CrossPlans(GardenWork work)
         var crop = Crops.Find(aim.Target)!.Item;
         offers[crop] = new(0, CropPrices.Of(crop).ToBuy);
         var (course, purse) = (Course(now), Rounded(work.Host.Gil));
-        var asking = course.Asking(work.Host.Crosses, aim, patches, i => offers.GetValueOrDefault(i) ?? new(), purse, wish.Limit);
+        var asking = course.Asking(work.Host.Crosses, aim, patches, i => offers.GetValueOrDefault(i) ?? new(), purse, wish.Limit) with { Feeds = wish.Feeds };
         var from = string.Join(";", [$"{wish}", $"{now.Ticks / TimeSpan.TicksPerHour}", $"{purse}", course.Basis, .. offers.Select(o => $"{o.Key}:{o.Value.Owned}:{o.Value.Price}"), .. patches.Select(p => $"{p.Home?.Id}{p.Number}{p.Kind}{p.FreeAt?.ToUnixTimeSeconds() / 3600}{string.Concat(p.Standing.Select(s => $"+{s.Crop}x{s.Beds.Count}"))}")]);
-        return (from, () => CrossWays.Of(asking));
+        return (from, () => CrossWays.Of(asking), way => CrossWays.Other(asking, way));
     }
 
     // Every gil the player earns would have it all worked out again, so only the first two figures count.
@@ -440,6 +441,7 @@ internal sealed class CrossPlans(GardenWork work)
             Crops = aim.Crops,
             Way = way.Kind,
             Gathers = wish.Gathers,
+            Feeds = wish.Feeds,
             DayWorth = day,
             StartedAt = now,
             Character = work.Host.Character,

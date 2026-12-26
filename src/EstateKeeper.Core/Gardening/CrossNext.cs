@@ -278,6 +278,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
                    From = growth.From,
                    To = growth.To,
                    Likely = Math.Round(growth.Likely, 2),
+                   Meals = growth.Meals,
                },
         ];
     }
@@ -359,7 +360,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     private double GilOf(CrossStrategy strategy, CrossTakes takes)
     {
         var last = own.Aim.Crops ? Math.Max(0, strategy.BuysLast - (own.Whole.BuysLast - own.Last)) : strategy.BuysLast;
-        return spending.With([.. takes.Seeds.Where(s => !strategy.Crosses.ContainsKey(s.Key)).Select(s => (Crops.Find(s.Key)!.Seed, s.Value)), .. takes.Soils.Select(s => (s.Key, s.Value)), .. own.BareItems.Select(i => (i, 1))])
+        return spending.With([.. takes.Seeds.Where(s => !strategy.Crosses.ContainsKey(s.Key)).Select(s => (Crops.Find(s.Key)!.Seed, s.Value)), .. takes.Soils.Select(s => (s.Key, s.Value)), .. own.BareItems.Select(i => (i, 1)), (TendPlan.Fertilizer, own.Meals)])
             + strategy.Starts.Concat(takes.Lost).Sum(s => s.Value * Price(Crops.Find(s.Key)!.Seed)) + (last * Price(Wanted));
     }
 
@@ -529,7 +530,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
 
         CrossOption option = Filled(new CrossOption { Kind = kind, Strategy = WholeOf(strategy) }, strategy, dates, PlantingsOf(strategy, dates.Growths));
         option.Left = option.Gil - Spent;
-        option.Lacks = way.Needs.FirstOrDefault(n => n.ToGet > 0 && n.Offer.Costs is null)?.Item ?? 0;
+        option.Lacks = way.Needs.FirstOrDefault(n => n.Missing)?.Item ?? 0;
         return (option, Plain(option.Left, dates.Days, dates.Visits));
     }
 }

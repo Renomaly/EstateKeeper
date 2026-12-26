@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
     {
         var aim = plugin.CrossPlans.Again(use, now);
         (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossSeedsOnly) = (aim.Target, aim.Wanted, !aim.Crops);
-        (plugin.Configuration.CrossGathers, plugin.Configuration.CrossGathersForMe) = (use.Gathers, use.GathersForMe);
+        (plugin.Configuration.CrossGathers, plugin.Configuration.CrossGathersForMe, plugin.Configuration.CrossFeeds) = (use.Gathers, use.GathersForMe, use.Feeds == CrossFeeding.Worth ? null : use.Feeds);
         (growWay, growLimit) = (null, null);
         plugin.SaveConfigurationSoon();
         OpenPage(MainTab.GrowNew);
@@ -88,7 +88,7 @@ internal sealed partial class MainWindow
         }
 
         growLookedAt = ticks;
-        var (from, ways) = plugin.CrossPlans.Ask(wish, now);
+        var (from, ways, _) = plugin.CrossPlans.Ask(wish, now);
         if (known is not null && grown!.Value.For == from)
         {
             return known;

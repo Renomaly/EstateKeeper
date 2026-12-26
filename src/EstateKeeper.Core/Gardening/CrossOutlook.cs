@@ -55,6 +55,9 @@ public sealed record CrossGrowth(CrossPatch Patch, int Crop, int Beside, int Giv
     /// <summary>Gets how its patch is planted again (<see cref="CrossRule.Pace"/>).</summary>
     public CrossPace Pace { get; init; }
 
+    /// <summary>Gets how many Fish Meals each of its beds gets until it's ripe.</summary>
+    public int Meals { get; init; }
+
     /// <summary>Gets which planting of the plan it belongs to. The two halves of a patch are planted one after the other on the same visit.</summary>
     public int Go { get; init; }
 
@@ -116,7 +119,7 @@ public sealed record CrossFlow(double Weekly, double Gil, double Visits)
 
 /// <summary>What one go at a plan used up.</summary>
 /// <param name="Seeds">How many seeds of each crop it doesn't cross itself.</param>
-/// <param name="Soils">How many of each soil item.</param>
+/// <param name="Soils">How many of each soil item, and how much Fish Meal.</param>
 public sealed record CrossTakes(IReadOnlyDictionary<int, int> Seeds, IReadOnlyDictionary<uint, int> Soils)
 {
     /// <summary>Gets how many more seeds it had to buy of crops that give themselves back, because no harvest gave one any more.</summary>
@@ -168,9 +171,9 @@ public sealed class CrossOutlook
     private readonly int[] counted;
     private readonly Rule?[] rules;
 
-    // What the wanted crop gives in one bed, how long it grows, and how many of what's wanted the garden has to give.
+    // What the wanted crop gives in one bed, how it grows, and how many of what's wanted the garden has to give.
     private readonly int each;
-    private readonly double ripens;
+    private readonly Fed ripens;
     private readonly int wanted;
 
     // Which patches grow nothing but the wanted crop.
@@ -193,9 +196,9 @@ public sealed class CrossOutlook
         (this.aim, this.strategy, this.odds) = (aim, strategy, odds);
         this.patches = [.. patches.Where(p => (p.Kind != PlanterKind.Flowerpot || aim is { Keeps: true, Crops: true }) && (strategy.Homes.Count == 0 || p.Home is null || strategy.Homes.Contains(p.Home.Id)))];
         var target = Crops.Find(aim.Target) ?? throw new ArgumentException("There's no such crop.", nameof(aim));
-        (each, ripens, wanted) = (aim.Crops ? target.YieldIn(strategy.LastSoil) : 1, target.GrowHours + Waits.TotalHours, Math.Max(0, aim.Wanted - strategy.BuysLast));
+        (each, ripens, wanted) = (aim.Crops ? target.YieldIn(strategy.LastSoil) : 1, new(target.Id, strategy.Feeds), Math.Max(0, aim.Wanted - strategy.BuysLast));
         counted = [aim.Target, .. strategy.Crosses.Keys.Where(c => c != aim.Target).Order()];
-        rules = [.. counted.Select(c => strategy.Crosses.TryGetValue(c, out var rule) ? new Rule(rule, c, counted, odds) : null)];
+        rules = [.. counted.Select(c => strategy.Crosses.TryGetValue(c, out var rule) ? new Rule(rule, c, counted, odds, strategy.Feeds) : null)];
         fields = [.. this.patches.Select(p => p.Kind == PlanterKind.Flowerpot)];
         foreach (var (_, n) in this.patches.Select((p, n) => (Patch: p, n)).Where(p => !fields[p.n]).OrderBy(p => p.Patch.Beds).ThenByDescending(p => p.n).Take(aim is { Keeps: true, Crops: true } ? strategy.Fields : 0).ToList())
         {
@@ -282,6 +285,7 @@ public sealed class CrossOutlook
             var plain = growth.Alone.Count + growth.Temporary.Count;
             Add(SoilOf(growth), growth.Beds.Count - growth.Alone.Count);
             Add(Soils.Potting, plain);
+            Add(TendPlan.Fertilizer, growth.Meals * growth.Beds.Count);
         }
 
         return new(growths.GroupBy(g => g.Crop).ToDictionary(g => g.Key, g => g.Sum(s => s.Seeds)), soils);
@@ -315,7 +319,7 @@ public sealed class CrossOutlook
                where !strategy.Crosses.ContainsKey(crop.Key)
                select new CrossNeed(Crops.Find(crop.Key), Crops.Find(crop.Key)!.Seed, crop.Value, seed(crop.Key)),
             .. from kind in takes.Soils
-               orderby kind.Key == Soils.Potting
+               orderby kind.Key == TendPlan.Fertilizer, kind.Key == Soils.Potting
                select new CrossNeed(null, kind.Key, kind.Value, soil(kind.Key)),
         ];
     }
@@ -560,17 +564,36 @@ public sealed class CrossOutlook
 
     private static bool Same(CrossPatch one, CrossPatch other) => one.Home == other.Home && one.Kind == other.Kind && one.Number == other.Number;
 
+    // How long a crop takes until the player comes for it, and how many Fish Meals each bed of it gets. Both follow from how often
+    // they're there.
+    private sealed class Fed
+    {
+        private readonly (double Hours, int Meals)[] visits;
+
+        public Fed(int crop, CrossFeeding feeds)
+        {
+            var found = Crops.Find(crop);
+            Every = FishMeal.WaterEvery(found);
+            visits = [.. Enumerable.Range(1, Every).Select(days => FishMeal.Grows(found?.GrowHours ?? 0, feeds, days))];
+        }
+
+        // After how many days it needs water again.
+        public int Every { get; }
+
+        public (double Hours, int Meals) this[int every] => visits[Math.Min(every, Every) - 1];
+    }
+
     // A cross of the strategy, with everything looked up that's asked for again and again.
     private sealed class Rule
     {
-        public Rule(CrossRule rule, int gives, int[] counted, CrossOdds odds)
+        public Rule(CrossRule rule, int gives, int[] counted, CrossOdds odds, CrossFeeding feeds)
         {
             (Gives, Layout, Temporary, Pace) = (gives, rule.Layout, rule.Temporary, rule.Layout == CrossLayout.ByTurns ? rule.Pace : CrossPace.Whole);
             (One, Other) = (rule.One, rule.Other);
             (OneAt, OtherAt) = (Array.IndexOf(counted, One), Array.IndexOf(counted, Other));
             Chance = odds(rule.Pair, rule.Soil, gives);
             All = [.. rule.Gives.Select(g => (Array.IndexOf(counted, g), odds(rule.Pair, rule.Soil, g)))];
-            (OneGrows, OtherGrows) = (Hours(One), Hours(Other));
+            (OneGrows, OtherGrows) = (new(One, feeds), new(Other, feeds));
         }
 
         public int Gives { get; }
@@ -590,9 +613,9 @@ public sealed class CrossOutlook
 
         public int OtherAt { get; }
 
-        public double OneGrows { get; }
+        public Fed OneGrows { get; }
 
-        public double OtherGrows { get; }
+        public Fed OtherGrows { get; }
 
         // How often it gives what's wanted from it, and everything it can give.
         public double Chance { get; }
@@ -603,8 +626,6 @@ public sealed class CrossOutlook
         public bool Loops => One == Gives || Other == Gives;
 
         public (int Crop, int At)[] Parents => [(One, OneAt), (Other, OtherAt)];
-
-        private static double Hours(int crop) => (Crops.Find(crop)?.GrowHours ?? 0) + Waits.TotalHours;
     }
 
     // One crop in some beds, in hours from the start.
@@ -632,6 +653,13 @@ public sealed class CrossOutlook
         public int Go { get; init; }
 
         public double From { get; init; }
+
+        // After how many days it needs water again, when it's ripe, and how many Fish Meals each of its beds gets until then.
+        public int Every { get; init; }
+
+        public double Ripe { get; init; }
+
+        public int Meals { get; init; }
 
         // When the player comes for it once it's ripe, and when it was harvested.
         public double Ready { get; init; }
@@ -689,7 +717,9 @@ public sealed class CrossOutlook
                     Beds = growth.Beds,
                     Alone = growth.Alone,
                     Stays = growth.Stays,
+                    Every = FishMeal.WaterEvery(Crops.Find(growth.Crop)),
                     From = (growth.From - start).TotalHours,
+                    Ripe = (growth.To - start - Waits).TotalHours,
                     Ready = Math.Max(0, (growth.To - start).TotalHours),
                 });
             }
@@ -709,7 +739,9 @@ public sealed class CrossOutlook
                         Beds = growth.Beds,
                         Alone = growth.Alone,
                         Stays = growth.Stays,
+                        Every = FishMeal.WaterEvery(Crops.Find(growth.Crop)),
                         From = (growth.From - start).TotalHours,
+                        Ripe = (growth.To - start - Waits).TotalHours,
                         Ready = (growth.To - start).TotalHours,
                     });
                     frees[at] = 0;
@@ -897,6 +929,7 @@ public sealed class CrossOutlook
                    Stays = growth.Stays,
                    Pace = growth.Rule?.Pace ?? CrossPace.Whole,
                    Go = growth.Go,
+                   Meals = growth.Meals,
                },
         ];
 
@@ -919,6 +952,10 @@ public sealed class CrossOutlook
                 var soil = growth.Beside == 0 ? plan.strategy.LastSoil : plan.strategy.Crosses[growth.Gives].Soil;
                 soils[soil] = soils.GetValueOrDefault(soil) + growth.Beds.Count - growth.Alone.Count;
                 soils[Soils.Potting] = soils.GetValueOrDefault(Soils.Potting) + growth.Alone.Count + growth.Temporary.Count;
+                if (growth.Meals > 0)
+                {
+                    soils[TendPlan.Fertilizer] = soils.GetValueOrDefault(TendPlan.Fertilizer) + (growth.Meals * growth.Beds.Count);
+                }
             }
 
             return new(crops, soils) { Lost = lost };
@@ -951,18 +988,14 @@ public sealed class CrossOutlook
                         continue;
                     }
 
-                    var crop = Crops.Find(growth.Crop)!;
-                    var (from, ripe, over) = ((int)(growth.From / 24), (int)((growth.From + crop.GrowHours) / 24), (int)((growth.Over ?? growth.Ready) / 24));
+                    var (from, ripe, over) = ((int)(growth.From / 24), (int)(growth.Ripe / 24), (int)((growth.Over ?? growth.Ready) / 24));
                     there[Math.Min(from, days)] = true;
                     if (over <= days)
                     {
                         there[over] = true;
                     }
 
-                    if (crop.WiltHours is { } wilts)
-                    {
-                        waters.Add((from, Math.Min(ripe, days), Math.Max(1, wilts / 24)));
-                    }
+                    waters.Add((from, Math.Min(ripe, days), growth.Every));
                 }
 
                 // A visit waters everything, so each crop only counts from the last one on.
@@ -1052,7 +1085,25 @@ public sealed class CrossOutlook
             }
 
             seeds[0] -= count;
-            Add(new() { Patch = patch, Crop = plan.aim.Target, Gives = plan.aim.Target, Beds = sown, Go = ++goes, From = At, Ready = At + plan.ripens });
+            var (ripe, meals) = plan.ripens[Every(patch, plan.ripens.Every)];
+            Add(new() { Patch = patch, Crop = plan.aim.Target, Gives = plan.aim.Target, Beds = sown, Go = ++goes, Every = plan.ripens.Every, From = At, Ripe = At + ripe, Meals = meals, Ready = At + ripe + Waits.TotalHours });
+        }
+
+        // After how many days the player is at a patch's home again: when the first of what's planted there now, or grows there already, needs water.
+        private int Every(int patch, int every)
+        {
+            for (var other = 0; plan.strategy.Feeds == CrossFeeding.Daily && every > 1 && other < plan.homes.Length; other++)
+            {
+                if (plan.homes[other] == plan.homes[patch])
+                {
+                    foreach (var growth in beds[other])
+                    {
+                        every = growth.Ripe > At ? Math.Min(every, growth.Every) : every;
+                    }
+                }
+            }
+
+            return every;
         }
 
         // Of a crop that gives itself back, so many seeds go into its next cross.
@@ -1218,11 +1269,12 @@ public sealed class CrossOutlook
             Doing Grow(CrossFill beds)
             {
                 goes++;
+                var every = Every(patch, Math.Min(rule.OneGrows.Every, rule.OtherGrows.Every));
                 Sow(rule.One, rule.Other, rule.OneAt, beds.One, beds.TakesOne, rule.OneGrows, rule.Layout == CrossLayout.OneStays);
                 Sow(rule.Other, rule.One, rule.OtherAt, beds.Other, beds.TakesOther, rule.OtherGrows, rule.Layout == CrossLayout.OtherStays);
                 return Doing.Plants;
 
-                void Sow(int sown, int beside, int at, BedSet its, int takes, double grows, bool stays)
+                void Sow(int sown, int beside, int at, BedSet its, int takes, Fed grows, bool stays)
                 {
                     if (its.None)
                     {
@@ -1234,7 +1286,8 @@ public sealed class CrossOutlook
                         seeds[at] -= takes;
                     }
 
-                    Add(new() { Patch = patch, Crop = sown, Beside = beside, Gives = rule.Gives, Rule = rule, Beds = its, Alone = beds.Alone & its, Temporary = beds.Temporary & its, Stays = stays, Go = goes, From = At, Ready = At + grows });
+                    var (ripe, meals) = grows[every];
+                    Add(new() { Patch = patch, Crop = sown, Beside = beside, Gives = rule.Gives, Rule = rule, Beds = its, Alone = beds.Alone & its, Temporary = beds.Temporary & its, Stays = stays, Go = goes, Every = grows.Every, From = At, Ripe = At + ripe, Meals = meals, Ready = At + ripe + Waits.TotalHours });
                 }
             }
         }
@@ -1352,7 +1405,7 @@ public sealed class CrossOutlook
     }
 
     // What a planting of an earlier strategy gives.
-    private Rule RuleOf(CrossGrowth growth) => new(new() { One = growth.Crop, Other = growth.Beside, Gives = [growth.Gives] }, growth.Gives, counted, odds);
+    private Rule RuleOf(CrossGrowth growth) => new(new() { One = growth.Crop, Other = growth.Beside, Gives = [growth.Gives] }, growth.Gives, counted, odds, strategy.Feeds);
 
     // Numbers between 0 and 1 that come out the same on every computer (SplitMix64).
     private sealed class Luck(ulong state)

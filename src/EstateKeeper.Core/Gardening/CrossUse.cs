@@ -23,6 +23,13 @@ public sealed class CrossUse
     /// <summary>Gets or sets which way the player chose.</summary>
     public CrossWayKind Way { get; set; }
 
+    /// <summary>Gets or sets how the player has it fertilise its crops (<see cref="CrossAsking.Feeds"/>). What it does now is in its strategy.</summary>
+    public CrossFeeding Feeds { get; set; }
+
+    /// <summary>The player chooses how it fertilises. From then on it doesn't change that by itself.</summary>
+    /// <param name="feeds">How it fertilises.</param>
+    public void Feed(CrossFeeding feeds) => (Feeds, Strategy.Feeds) = (feeds, feeds);
+
     /// <summary>Gets or sets a value indicating whether its seeds and soils are gathered where that's possible, and not bought.</summary>
     public bool Gathers { get; set; }
 
@@ -219,6 +226,12 @@ public sealed class CrossPlanting
 
     /// <summary>Gets or sets how many of what the plan wants it's likely to give.</summary>
     public double Likely { get; set; }
+
+    /// <summary>Gets or sets how many Fish Meals each of its beds is likely to get until then.</summary>
+    public int Meals { get; set; }
+
+    /// <summary>Gets or sets how many each of its beds has got.</summary>
+    public Dictionary<int, int> Fed { get; set; } = [];
 
     /// <summary>Gets or sets when the first bed of that visit was planted, or null while none has been.</summary>
     public DateTimeOffset? PlantedAt { get; set; }

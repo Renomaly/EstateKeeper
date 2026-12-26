@@ -375,7 +375,7 @@ internal sealed partial class MainWindow
     // The sign and the colour of what was done to a bed, or is being done.
     private static (FontAwesomeIcon Sign, Vector4 Ink) TendSign(TendRow row) => row.Stand switch
     {
-        TendStand.Now => (row.Step.Job switch { TendJob.Water => FontAwesomeIcon.Tint, TendJob.Harvest => FontAwesomeIcon.HandPaper, _ => FontAwesomeIcon.Seedling }, Theme.Accent),
+        TendStand.Now => (row.Step.Job switch { TendJob.Water => FontAwesomeIcon.Tint, TendJob.Harvest => FontAwesomeIcon.HandPaper, TendJob.Fertilize => FontAwesomeIcon.Flask, _ => FontAwesomeIcon.Seedling }, Theme.Accent),
         TendStand.LeftAlone => (FontAwesomeIcon.ExclamationTriangle, Theme.Attention),
         _ => (FontAwesomeIcon.Check, Theme.Good),
     };

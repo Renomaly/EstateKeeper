@@ -49,8 +49,8 @@ public enum TendJob
 public sealed record TendChoices(bool Water, bool Harvest, bool Plant, bool Fertilize)
 {
     /// <summary>
-    /// Gets what the player does when they garden themselves: everything but fertilizing, which nothing depends on. What they
-    /// said for automatic gardening in one garden or bed isn't about that.
+    /// Gets what the player does when they garden themselves: everything, but fertilizing only where a plan counts on it. What
+    /// they said for automatic gardening in one garden or bed isn't about that.
     /// </summary>
     public static TendChoices ByHand { get; } = new(true, true, true, false) { Self = true };
 
@@ -71,6 +71,9 @@ public sealed record TendStep(Planter Planter, Bed Bed, TendJob Job, Crop? Crop,
     /// just coming, and what comes out decides.
     /// </summary>
     public bool Awaits { get; init; }
+
+    /// <summary>Gets a value indicating whether it's no reason to go there by itself, and is done when something else is.</summary>
+    public bool Along { get; init; }
 
     /// <summary>Gets a value indicating whether it's a flowerpot.</summary>
     public bool Pot => Planter.Kind == PlanterKind.Flowerpot;
@@ -101,7 +104,7 @@ public static class TendPlan
     /// <param name="garden">The garden.</param>
     /// <param name="indoors">Whether the player is inside, with the flowerpots, and not in the yard with the patches.</param>
     /// <param name="choices">What the player allows.</param>
-    /// <param name="fertilizer">How many fertilizers are in the player's bags.</param>
+    /// <param name="fertilizer">How many fertilizers are in the player's bags and not kept for a plan.</param>
     /// <param name="now">The time now.</param>
     /// <param name="planting">What the free beds get, or null for nothing.</param>
     /// <param name="crosses">What a crossbreeding plan has planted there, or null when none uses the garden.</param>
@@ -167,11 +170,11 @@ public static class TendPlan
             Fill(at.Planter, at.Bed, awaits: true);
         }
 
-        // Fish Meal does the same in a flowerpot, and leaves the colour of flowers alone (patch 3.3).
-        steps.AddRange(beds
-            .Where(b => b.Reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting && b.Bed.TakesFertilizer(now) && !Held(b.Bed) && Allowed(b, TendJob.Fertilize))
-            .Take(Math.Max(0, fertilizer))
-            .Select(b => Step(b, TendJob.Fertilize)));
+        // Fish Meal does the same in a flowerpot, and leaves the colour of flowers alone (patch 3.3). A plan says which of its
+        // crops get some, and how soon after they're planted.
+        var hungry = beds.Where(b => b.Reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting && b.Bed.TakesFertilizer(now) && !Held(b.Bed) && Allowed(b, TendJob.Fertilize)).ToList();
+        steps.AddRange(hungry.Where(b => InPlan(b.Planter) && crosses!.Feeds.ContainsKey(b.Bed)).Select(b => Step(b, TendJob.Fertilize) with { Along = !crosses!.Feeds[b.Bed] }));
+        steps.AddRange(hungry.Where(b => !InPlan(b.Planter)).Take(Math.Max(0, fertilizer)).Select(b => Step(b, TendJob.Fertilize) with { Along = true }));
         return steps;
 
         bool Held(Bed bed) => holds?.Invoke(bed) == true;
@@ -208,13 +211,21 @@ public static class TendPlan
         static TendStep Step((Planter Planter, Bed Bed, BedReading Reading) at, TendJob job) => new(at.Planter, at.Bed, job, at.Bed.Growing);
     }
 
-    /// <summary>Whether something needs doing now. Crops that wilt within a day are watered along, but are no reason to start.</summary>
+    /// <summary>Whether something needs doing now. Crops that wilt within a day are watered along, and others fertilized, but those are no reason to start.</summary>
     /// <param name="steps">What there is to do.</param>
     /// <param name="now">The time now.</param>
     public static bool Due(IReadOnlyList<TendStep> steps, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(steps);
-        return steps.Any(s => s.Job != TendJob.Water || BedReading.Of(s.Bed, now).State != BedState.Growing);
+        return steps.Any(s => s.Job == TendJob.Fertilize ? !s.Along : s.Job != TendJob.Water || BedReading.Of(s.Bed, now).State != BedState.Growing);
+    }
+
+    /// <summary>Says what automatic gardening may do, such as "waters, fertilises, harvests and plants".</summary>
+    /// <param name="choices">What the player lets it do.</param>
+    public static string Does(TendChoices choices)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        return GoalWords.Listed([.. new[] { (choices.Water, "waters"), (choices.Fertilize, "fertilises"), (choices.Harvest, "harvests"), (choices.Plant, "plants") }.Where(d => d.Item1).Select(d => d.Item2)]);
     }
 
     /// <summary>Says what will be done, such as "Waters 4, harvests 1, plants 2".</summary>

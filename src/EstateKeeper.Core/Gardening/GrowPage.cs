@@ -104,8 +104,28 @@ public static class GrowPage
     {
         ArgumentNullException.ThrowIfNull(way);
         return way.Kind == CrossWayKind.Buy ? "They go on a shopping list of their own. Nothing has to be planted."
-            : automatic ? "Each day you start a round, and EstateKeeper waters, harvests and plants. It adjusts the plan after every harvest."
-            : "Each day EstateKeeper shows you what to water, harvest and plant, and where. It adjusts the plan after every harvest.";
+            : automatic ? $"Each day you start a round, and EstateKeeper waters, {(way.Meals > 0 ? "fertilises, " : string.Empty)}harvests and plants. It adjusts the plan after every harvest."
+            : $"Each day EstateKeeper shows you what to water, {(way.Meals > 0 ? "fertilise, " : string.Empty)}harvest and plant, and where. It adjusts the plan after every harvest.";
+    }
+
+    /// <summary>Gets what fertilising does for a plan: how much sooner it's done and what that costs.</summary>
+    /// <param name="way">The way.</param>
+    /// <param name="other">What it would be without Fish Meal, or with it when it has none (<see cref="CrossWays.Other"/>).</param>
+    /// <param name="meal">What the game calls Fish Meal.</param>
+    public static string Feeding(CrossWay way, CrossWay other, string meal)
+    {
+        ArgumentNullException.ThrowIfNull(way);
+        ArgumentNullException.ThrowIfNull(other);
+        if (way.Dates is not { } dates || other.Dates is not { } others)
+        {
+            return string.Empty;
+        }
+
+        var (later, gil) = (others.Middle - dates.Middle, other.Spend - way.Spend);
+        var takes = Math.Abs(later.TotalDays) < 0.75 ? "takes about as long" : $"{(later > TimeSpan.Zero ? "takes" : "is done")} about {CrossPage.Weeks(later.Duration())} {(later > TimeSpan.Zero ? "longer" : "sooner")}";
+        var costs = Math.Abs(gil) < 500 ? string.Empty : $" and costs about {CrossPage.Nearly(Math.Abs(gil))} gil {(gil > 0 ? "more" : "less")}";
+        return way.Meals == 0 ? $"With one {meal} for each crop at every visit, the plan {takes}{costs}."
+            : $"About {CrossPage.Nearly(way.Meals)} {meal}, one {(way.Strategy.Feeds == CrossFeeding.Start ? "an hour in the first ten hours" : "for each crop at every visit")}. Without it the plan {takes}{costs}.";
     }
 
     /// <summary>Gets the gardens a plan uses, in the order it starts in them.</summary>

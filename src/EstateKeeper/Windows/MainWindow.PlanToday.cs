@@ -206,7 +206,7 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(width, tall) * scale);
     }
 
-    private static FontAwesomeIcon SignOf(TendJob job) => job switch { TendJob.Water => FontAwesomeIcon.Tint, TendJob.Harvest => FontAwesomeIcon.Leaf, TendJob.Clear => FontAwesomeIcon.Times, _ => FontAwesomeIcon.Seedling };
+    private static FontAwesomeIcon SignOf(TendJob job) => job switch { TendJob.Water => FontAwesomeIcon.Tint, TendJob.Harvest => FontAwesomeIcon.Leaf, TendJob.Clear => FontAwesomeIcon.Times, TendJob.Fertilize => FontAwesomeIcon.Flask, _ => FontAwesomeIcon.Seedling };
 
     // Whether a guide's beds stand beside its seeds, or over them.
     private static bool GuideBeside(PlantGuide guide, float width) => width >= (2 * GuidePad) + GridWide(guide) + 21 + 300;

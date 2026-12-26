@@ -14,8 +14,8 @@ internal sealed class CropBook
     private Dictionary<uint, IReadOnlyList<GatherTime>>? times;
     private CropNames? names;
 
-    /// <summary>Gets every seed and soil that growing in a garden patch takes: plans know their prices.</summary>
-    public static IReadOnlySet<uint> Supplies { get; } = Crops.All.Where(c => !c.PotOnly).Select(c => c.Seed).Concat(Soils.ForCrossing.Select(s => s.Item)).Concat(Soils.ForCrops).Append(Soils.Potting).ToHashSet();
+    /// <summary>Gets every seed and soil that growing in a garden patch takes, and Fish Meal: plans know their prices.</summary>
+    public static IReadOnlySet<uint> Supplies { get; } = Crops.All.Where(c => !c.PotOnly).Select(c => c.Seed).Concat(Soils.ForCrossing.Select(s => s.Item)).Concat(Soils.ForCrops).Append(Soils.Potting).Append(TendPlan.Fertilizer).ToHashSet();
 
     /// <summary>Gets all of those and the seeds of flowers: they're remembered in bags and at retainers.</summary>
     public static IReadOnlySet<uint> Everything { get; } = Crops.All.Select(c => c.Seed).Concat(Supplies).ToHashSet();

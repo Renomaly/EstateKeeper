@@ -61,7 +61,7 @@ internal sealed partial class ConfigWindow
         changed |= SwitchRow("Harvest", "Harvests every crop that's ready, while your bags have room.", Config.GardeningHarvests, v => Config.GardeningHarvests = v, note: "every crop that's ready");
         changed |= SwitchRow("Plant", "Plants beds that are free, with seeds and soil from your bags. Choose the crop on a garden's own page. It never removes a crop.", Config.GardeningPlants, v => Config.GardeningPlants = v, note: "free beds, with the crop you chose");
         var meal = plugin.Crops.Name(TendPlan.Fertilizer);
-        changed |= SwitchRow("Fertilise", $"Uses up {meal}: each one takes about 1% off the time that's left, once an hour.", Config.GardeningFertilizes, v => Config.GardeningFertilizes = v, note: $"with {meal}, once an hour");
+        changed |= SwitchRow("Fertilise", $"One {meal} for each crop when it tends the garden, at most one an hour. Each takes about 1% off the time that's left. A growing plan has its own choice.", Config.GardeningFertilizes, v => Config.GardeningFertilizes = v, note: $"with the {meal} in your bags");
         changed |= PickRow("Start", "It never starts at anyone else's home. Move your character to take over at any time.", ["When I press the button", "As soon as I'm in the yard"], (int)Config.GardeningStarts, v => Config.GardeningStarts = (TendStart)v);
         return changed;
     }

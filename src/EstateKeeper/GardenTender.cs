@@ -140,20 +140,24 @@ internal sealed class GardenTender(GardenWork work)
         }
 
         var choices = work.Host.Configuration.GardeningChoices();
-        var fertilizer = Held(TendPlan.Fertilizer);
-
         // After a round that broke off, its beds are looked at first. What's planted in them is decided once that's done.
         var check = Broken(home);
         var checking = garden.Checking;
         bool Holds(Bed bed) => checking || check?.Holds(bed) == true || garden.Looks(bed) || Others(home, bed);
         var plans = Plans(now);
+        var fertilizer = plans.Free(TendPlan.Fertilizer);
         var crosses = plans.In(home, harvests: true, Holds);
         var planting = choices.Plant ? Planting.Of(garden, plans.Free) : null;
         List<TendStep> steps = [];
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
             IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, plans.Free, Holds, work.Host.Crosses)];
-            if (TendPlan.Due(there, now) || (!Working && WaitsForLooks(inside)))
+            if (Working && Last?.Home == home.Id && !TendPlan.Due(there, now))
+            {
+                // What has just been planted still gets its first Fish Meal.
+                steps.AddRange(there.Where(s => s.Job == TendJob.Fertilize));
+            }
+            else if (TendPlan.Due(there, now) || (!Working && WaitsForLooks(inside)))
             {
                 steps.AddRange([.. Working ? [] : Firsts(garden, inside).Where(l => there.All(s => (s.Bed, s.Job) != (l.Bed, l.Job))), .. there]);
             }
@@ -331,7 +335,7 @@ internal sealed class GardenTender(GardenWork work)
             var all = pots && !everything ? [] : Unasked(home, ToDo(home, pots, now), now);
 
             // A crop that stayed for others comes out once no plan needs it any more. What it gives can change them again.
-            return Await(home, [.. all.Where(s => everything || s.Job is TendJob.Harvest or TendJob.Plant or TendJob.Lend or TendJob.Remove).Select(s => s.Job == TendJob.Harvest ? s with { Awaits = false } : s)], now);
+            return Await(home, [.. all.Where(s => everything || s.Job is TendJob.Harvest or TendJob.Plant or TendJob.Lend or TendJob.Remove or TendJob.Fertilize).Select(s => s.Job == TendJob.Harvest ? s with { Awaits = false } : s)], now);
         }
     }
 

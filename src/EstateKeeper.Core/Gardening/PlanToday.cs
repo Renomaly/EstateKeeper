@@ -116,7 +116,7 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
 
             // Its patches also wait for what isn't its own: crops the player harvests, and dead ones.
             var wanted = wants(home);
-            var waits = wanted.Select(s => s.Planter).ToHashSet();
+            var waits = wanted.Where(s => s.Job != TendJob.Fertilize).Select(s => s.Planter).ToHashSet();
             var here = steps(home).Where(s => beds.Contains(s.Bed) || (s.Job is TendJob.Harvest or TendJob.Clear && waits.Contains(s.Planter))).ToList();
             works.Add(new(TendJob.Look, home, [.. steps(home).Where(s => s.Job == TendJob.Look).Select(s => s.Bed)]));
             works.Add(new(TendJob.Water, home, [.. here.Where(s => s.Job == TendJob.Water).Select(s => s.Bed)]));
@@ -129,8 +129,15 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
 
             works.Add(new(TendJob.Clear, home, [.. here.Where(s => s.Job == TendJob.Clear).Select(s => s.Bed)]));
 
+            // Fish Meal is for when they're there anyhow, or have been today.
+            var hungry = wanted.Where(s => s.Job == TendJob.Fertilize).ToList();
+            if (hungry.Exists(s => !s.Along) || here.Count > 0 || wanted.Count > hungry.Count || works.Exists(w => w is { Done: true, Crops.Count: > 0 } && w.Home == home))
+            {
+                works.Add(new(TendJob.Fertilize, home, [.. hungry.Select(s => s.Bed)]) { Lacks = held(TendPlan.Fertilizer) < hungry.Count });
+            }
+
             // Patches that wait for their harvest come after those that are free.
-            plants.AddRange(wanted.Select(s => s.Planter).Distinct().Select(p => PlantGuide.Of(p, wanted)).OfType<PlantGuide>().Where(g => g.Missing(gets).Count == 0).Select(g => Plant(home, g, held)).OrderBy(t => t.When.Words == Then));
+            plants.AddRange(waits.Select(p => PlantGuide.Of(p, wanted)).OfType<PlantGuide>().Where(g => g.Missing(gets).Count == 0).Select(g => Plant(home, g, held)).OrderBy(t => t.When.Words == Then));
         }
 
         works.RemoveAll(w => w.Crops.Count == 0);
@@ -232,8 +239,12 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
             foreach (var bed in part.Beds.Where(b => !held.Contains(b)))
             {
                 Add(part.SoilOf(bed), 1);
+                Add(TendPlan.Fertilizer, part.PlantedAt is null ? part.Meals : 0);
             }
         }
+
+        // What grows already still gets some too.
+        Add(TendPlan.Fertilizer, progress.Meals);
 
         // Seeds from a harvest that's still to come aren't bought.
         var grows = progress.Growing.Where(s => !s.Grows).GroupBy(s => s.Gives).ToDictionary(g => Crops.Find(g.Key)?.Seed ?? 0, g => g.Max(s => progress.ReadyAt(s) ?? s.To));
@@ -292,6 +303,7 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
         yield return new(TendJob.Water, home, [.. beds.Where(b => Done(b, b.WateredAt) && b.WateredAt != b.PlantedAt)], Done: true);
         var harvests = log?.Latest.Where(h => !h.Pot && h.Home == home.Id && Today(h.At) && h.At >= use.StartedAt && use.Plantings.Exists(p => p.PlantedAt is not null && p.IsIn(h.Home, h.Patch))).SelectMany(h => h.Each).ToList() ?? [];
         yield return new(TendJob.Harvest, home, [], Done: true) { Crops = [.. harvests.Select(b => b.Crop)] };
+        yield return new(TendJob.Fertilize, home, [.. beds.Where(b => use.Strategy.Feeds != CrossFeeding.None && Done(b, b.FertilizedAt))], Done: true);
         yield return new(TendJob.Plant, home, [.. beds.Where(b => Done(b, b.PlantedAt) && progress.Growing.Any(s => progress.Standing(s).Contains(b)))], Done: true);
     }
 
@@ -306,9 +318,10 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
             TendJob.Harvest => Harvesting(crops),
             TendJob.Clear => $"Remove {HeaderWords.Counted(crops.Count, "dead crop")}",
             TendJob.Look => $"Check {HeaderWords.Counted(crops.Count, "bed")}",
+            TendJob.Fertilize => $"Fertilise {HeaderWords.Counted(crops.Count, "crop")}",
             _ => Planting(homes[0], [.. works.SelectMany(w => w.Beds)], b => b.Growing),
         };
-        return new(job, title, homes, works[0].Done ? new("done", Tone.Good) : job == TendJob.Look ? new(together ? "next round" : "click each once", Tone.Attention) : job == TendJob.Water ? WaterBy([.. works.SelectMany(w => w.Beds)]) : job == TendJob.Clear ? new("now", Tone.Lost) : works[0].After ? new(Then, Tone.Pending) : new("ready", Tone.Good), works[0].Done);
+        return new(job, title, homes, works[0].Done ? new("done", Tone.Good) : job == TendJob.Look ? new(together ? "next round" : "click each once", Tone.Attention) : job == TendJob.Water ? WaterBy([.. works.SelectMany(w => w.Beds)]) : job == TendJob.Clear ? new("now", Tone.Lost) : job == TendJob.Fertilize ? works[0].Lacks ? new("needs supplies", Tone.Attention) : new("now", Tone.Pending) : works[0].After ? new(Then, Tone.Pending) : new("ready", Tone.Good), works[0].Done);
     }
 
     private static string Watering(int count) => $"Water {HeaderWords.Counted(count, "crop")}";
@@ -354,5 +367,7 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
         public IReadOnlyList<int> Crops { get; init; } = [.. Beds.Select(b => b.Crop)];
 
         public bool After { get; init; }
+
+        public bool Lacks { get; init; }
     }
 }

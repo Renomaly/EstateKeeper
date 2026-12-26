@@ -97,8 +97,8 @@ public sealed class TendRun
     /// <summary>How long a bed may take, with the walk to it, before the game counts as not answering.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
-    // A patch that's planted in halves takes the most: harvest and plant one half, then the other.
-    private const int Turns = 4;
+    // A patch that's planted in halves takes the most: harvest and plant one half, then the other, and then fertilize both.
+    private const int Turns = 5;
 
     private readonly IGardenHands hands;
     private readonly List<TendItem> items;

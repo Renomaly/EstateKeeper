@@ -113,7 +113,7 @@ public sealed class Configuration : IPluginConfiguration
     public bool GardeningPlants { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether automatic gardening fertilizes, which uses up Fish Meal.</summary>
-    public bool GardeningFertilizes { get; set; }
+    public bool GardeningFertilizes { get; set; } = true;
 
     /// <summary>Gets or sets what a soil may be worth, in gil, before the player is asked about using it in free beds.</summary>
     public int GardeningSoilUpTo { get; set; } = 1_000;
@@ -650,6 +650,9 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether Gather &amp; Chill gathers them for the player.</summary>
     public bool CrossGathersForMe { get; set; }
+
+    /// <summary>Gets or sets how a new plan fertilises its crops, or null until the player chooses. With automatic gardening the plan decides then.</summary>
+    public Core.Gardening.CrossFeeding? CrossFeeds { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the player has read what it means to let another plugin gather.</summary>
     public bool GatheringNoticed { get; set; }

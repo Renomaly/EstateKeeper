@@ -169,6 +169,9 @@ internal sealed class WorldTrial
     /// <summary>Gets or sets the most a plan they start may cost, or null for what follows from the plan.</summary>
     public long? Limit { get; set; }
 
+    /// <summary>Gets or sets how the plans they start may fertilise.</summary>
+    public CrossFeeding Feeds { get; set; }
+
     /// <summary>Gets or sets whether the player goes on without the trip whose review a round has opened, or null when they never do.</summary>
     public Func<bool>? GoesWithout { get; set; }
 
@@ -212,7 +215,7 @@ internal sealed class WorldTrial
     /// <summary>Starts a plan on a certain way.</summary>
     public CrossUse Start(Crop target, int wanted, CrossWay way, double day, bool crops = true, int? place = null, IReadOnlyList<Estate>? homes = null)
     {
-        var use = Work.Plans.New(way, day, new(new(target.Id, wanted, crops), Gathers, Limit), homes ?? Homes, Time.Now);
+        var use = Work.Plans.New(way, day, new(new(target.Id, wanted, crops), Gathers, Limit, Feeds), homes ?? Homes, Time.Now);
         use.GathersForMe = Gathers && ForMe;
         use.Shops = Buys == Buying.ForThem;
         Work.Plans.Start(use, place ?? Work.Plans.All.Count, Time.Now);
@@ -225,7 +228,7 @@ internal sealed class WorldTrial
     /// </summary>
     public CrossChoice Ways(Crop target, int wanted, bool crops = true)
     {
-        GrowWish wish = new(new(target.Id, wanted, crops), Gathers, Limit);
+        GrowWish wish = new(new(target.Id, wanted, crops), Gathers, Limit, Feeds);
 
         // Asking is also what makes the prices known.
         var ask = Work.Plans.Ask(wish, Time.Now);
@@ -547,7 +550,8 @@ internal sealed class WorldTrial
         {
             var own = Work.Plans.All.Any(u => u.Strategy.Crosses.Keys.Append(u.Target).Any(c => Crops.Find(c)!.Seed == item || Crops.Find(c)!.Item == item));
             var stage = parts.Sum(p => (Crops.Find(p.Crop)!.Seed == item ? p.Beds.Count + p.Temporary.Count : 0)
-                + (p.Soil == item ? p.Beds.Count - p.Alone.Count : 0) + (item == Soils.Potting ? p.Alone.Count + p.Temporary.Count : 0));
+                + (p.Soil == item ? p.Beds.Count - p.Alone.Count : 0) + (item == Soils.Potting ? p.Alone.Count + p.Temporary.Count : 0) + (item == TendPlan.Fertilizer ? p.Meals * p.Beds.Count : 0))
+                + (item == TendPlan.Fertilizer ? shares.Plans.Sum(p => p.Progress.Meals) : 0);
             lacks[item] = own ? missing : Math.Clamp(stage - World.Held(item), 0, missing);
         }
 

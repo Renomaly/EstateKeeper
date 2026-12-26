@@ -147,7 +147,8 @@ public class HarvestLogTests
         Assert.True(TendRules.Allow(TendJob.Look, garden, bed, false, all));
 
         // None of that is about what players do themselves.
-        Assert.Equal(("Water, Harvest, Plant, Clear", "Water, Harvest, Plant, Clear"), (Jobs(true, TendChoices.ByHand), Jobs(false, TendChoices.ByHand)));
+        // By hand, a plan that counts on Fish Meal has it as a task. Elsewhere it's nobody's task.
+        Assert.Equal(("Water, Harvest, Plant, Fertilize, Clear", "Water, Harvest, Plant, Clear"), (Jobs(true, TendChoices.ByHand), Jobs(false, TendChoices.ByHand)));
 
         string Jobs(bool inPlan, TendChoices choices) => string.Join(", ", Enum.GetValues<TendJob>().Where(j => j is not (TendJob.Look or TendJob.Lend or TendJob.Remove) && TendRules.Allow(j, garden, bed, inPlan, choices)));
     }

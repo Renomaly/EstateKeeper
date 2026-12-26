@@ -75,7 +75,7 @@ public static class TendRules
         var chosen = job switch { TendJob.Water => choices.Water, TendJob.Harvest => choices.Harvest, TendJob.Fertilize => choices.Fertilize, _ => choices.Plant };
         if (choices.Self)
         {
-            return chosen;
+            return chosen || (job == TendJob.Fertilize && inPlan);
         }
 
         // A bed's own rule can go further than Settings: the player said it for that bed alone. Its plan needs more than that.

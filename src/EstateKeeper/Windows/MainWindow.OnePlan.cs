@@ -432,14 +432,14 @@ internal sealed partial class MainWindow
         List<WindowFrame.Button> buttons = [];
         if (RoundStarts(view, all))
         {
-            buttons.Add(new("round", small ? "Start" : $"Start {(view.Says.Tonight ? "tonight" : "today")}'s round", () => StartRound(), "Waters, harvests and plants in all gardens that need it.", FontAwesomeIcon.Seedling, Main: true));
+            buttons.Add(new("round", small ? "Start" : $"Start {(view.Says.Tonight ? "tonight" : "today")}'s round", () => StartRound(), $"{HeaderWords.Capital(TendPlan.Does(plugin.Configuration.GardeningChoices()))} in all gardens that need it.", FontAwesomeIcon.Seedling, Main: true));
         }
 
         buttons.Add(new("pause", use.Paused ? small ? "Resume" : "Resume plan" : small ? "Pause" : "Pause plan", () => TurnPlan(use, now), use.Paused ? "Plants its next steps again." : "Its crops still need their water and their harvest, but nothing new is planted.", use.Paused ? FontAwesomeIcon.Play : FontAwesomeIcon.Pause, Main: use.Paused));
         var says = use.Paused ? small ? "Nothing new is planted." : "Paused: its crops still need their water and their harvest, but nothing new is planted."
             : small ? string.Empty
             : !view.Any ? view.Coming is [var next, ..] ? $"Next: {char.ToLowerInvariant(next.Title[0])}{next.Title[1..]} {(next.Later ? "at" : "on")} {next.When.Words}." : string.Empty
-            : on ? "The round waters, harvests and plants for this plan and your other gardens."
+            : on ? $"The round {TendPlan.Does(plugin.Configuration.GardeningChoices())} for this plan and your other gardens."
             : "A task is ticked off when EstateKeeper sees that you've done it.";
         DrawPlanFoot("plan", says, buttons, tall, small, (pen, end) =>
         {

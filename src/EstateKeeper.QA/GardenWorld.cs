@@ -282,6 +282,7 @@ public sealed class GardenWorld
         Shops[30364] = new WorldOffer(300, Merchant: true);
         Shops[8182] = new WorldOffer(3_480, Merchant: true);
         Shops[GardenRules.PottingSoil] = new WorldOffer(40, Merchant: true);
+        Shops[GardenRules.FishMeal] = new WorldOffer(21, Merchant: true);
     }
 
     /// <summary>The player logs out, or in with one of their characters. Each has their own bags, retainer and gil.</summary>

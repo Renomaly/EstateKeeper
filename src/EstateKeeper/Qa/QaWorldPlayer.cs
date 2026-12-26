@@ -149,7 +149,7 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
     // Everything a guide asks for has to be in the bags, and its beds harvested. Crops may look ripe up to an hour later than
     // expected: the player sees that, and comes back for them.
     private bool Possible(GardenWork work, CrossUse use, PlanTask task) => !task.Done && (task.Guide is not { } guide
-        ? task.When.Words != "then" && Steps(work, use, task).Count > 0
+        ? task.When.Words is not ("then" or "needs supplies") && Steps(work, use, task).Count > 0
         : task.When.Words == "now" && guide.Missing(world.Held).Count == 0);
 
     // The plan's beds in the task's gardens that need it.
@@ -159,7 +159,7 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
         return
         [
             .. from home in task.Homes
-               from step in work.Gardener.All(home, null, world.Now)
+               from step in task.Job == TendJob.Fertilize ? work.Plans.Shares(world.Now).Wants(use, home) : work.Gardener.All(home, null, world.Now)
                where step.Job == task.Job && progress.BedsOf(home.Id, step.Planter.Number).Contains(step.Bed.Number) && !step.Awaits && Shows(step)
                select step,
         ];
