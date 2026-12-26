@@ -65,6 +65,15 @@ internal readonly record struct Picture(string Name, int Pixels, float Width, fl
     /// <summary>Gets the small round painting of a district.</summary>
     public static Picture Disc(ResidentialDistrict district) => new($"disc-{NameOf(district)}", 96, 48, 48);
 
+    /// <summary>Gets a district's front door, for the card about visitors: its frame, the door and the path, side by side.</summary>
+    public static Picture Door(ResidentialDistrict district) => new($"door-{NameOf(district)}", 660, 330, 150);
+
+    /// <summary>Gets a visitor: two frames of waving and two of walking away, side by side.</summary>
+    public static Picture Visitor(VisitorLook look) => new(look.Painting, 880, 440, 150);
+
+    /// <summary>Gets a round white glow that gets weaker outwards, to be drawn in the colour of a light.</summary>
+    public static Picture Glow => new("glow", 128, 64, 64);
+
     /// <summary>Gets the sea, by "day", at "dawn" or by "night".</summary>
     public static Picture Sea(string light) => new($"sea-{light}", 1600, 1500, 104);
 
