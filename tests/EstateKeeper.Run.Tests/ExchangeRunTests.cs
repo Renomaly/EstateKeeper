@@ -200,7 +200,19 @@ public sealed class ExchangeRunTests
         Assert.NotNull(Assert.Single(t.Run.Report!).Problem);
     }
 
-    private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants)
+    [Fact]
+    public void An_exchange_that_landed_just_before_Stop_is_in_the_record()
+    {
+        var t = Run("exchange-poetics", stopAtFirst: true, (Bracelet, 2), (Choker, 2));
+        t.Run.Stop();
+        var entry = Assert.Single(t.Host.Data.ActiveRun!.Entries);
+        Assert.Equal(PurchaseState.Confirmed, entry.State);
+        Assert.Equal((entry.Got, entry.Paid), (t.Run.LastRecord!.Bought, t.Run.LastRecord.Lines.Sum(l => l.Spent)));
+    }
+
+    private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants) => Run(scenario, stopAtFirst: false, wants);
+
+    private static Trial Run(string scenario, bool stopAtFirst, params (uint Item, int Quantity)[] wants)
     {
         var trial = new Trial();
         var loaded = ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", scenario + ShoppingScenario.FileSuffix)));
@@ -238,7 +250,7 @@ public sealed class ExchangeRunTests
         };
         trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
         trial.Run.Start(plan, cap: 10, goHome: true, keepAtLeast: 100_000);
-        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
+        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused || (stopAtFirst && trial.Host.Data.ActiveRun!.Entries.Count > 0), 600_000);
         return trial;
     }
 
