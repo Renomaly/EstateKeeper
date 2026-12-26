@@ -94,10 +94,16 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
     public IGardenPrices NewPrices() => new Prices(world);
 
     /// <inheritdoc/>
+    public bool Marketable(uint item) => !world.Shops.TryGetValue(item, out var offer) || offer.Each > 0;
+
+    /// <inheritdoc/>
     public long? MerchantPrice(uint item) => world.Shops.TryGetValue(item, out var offer) && offer.Merchant ? offer.Each : null;
 
     /// <inheritdoc/>
     public bool Gathered(uint item) => world.Shops.TryGetValue(item, out var offer) && offer.Gathered;
+
+    /// <inheritdoc/>
+    public string? TradedFor(uint item) => world.Shops.TryGetValue(item, out var offer) ? offer.Trade : null;
 
     /// <inheritdoc/>
     public string NameOf(Crop crop) => nameOf(crop);
@@ -134,13 +140,13 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
         }
     }
 
-    // As in the game, nobody knows a price they haven't asked for.
+    // As in the game, nobody knows a price they haven't asked for, or one of something that can't be sold.
     private sealed class Prices(GardenWorld world) : IGardenPrices
     {
         private HashSet<uint> wanted = [];
 
-        public BrowsePrice Of(uint itemId) => !wanted.Contains(itemId) ? new(false, null, null)
-            : new(true, world.Shops.TryGetValue(itemId, out var offer) && !offer.Merchant ? MarketRun.WithTax(offer.Each) : null, null, null, offer?.SoldADay);
+        public BrowsePrice Of(uint itemId) => !wanted.Contains(itemId) || world.Shops.GetValueOrDefault(itemId) is { Each: 0 } ? new(false, null, null)
+            : new(true, world.Shops.TryGetValue(itemId, out var offer) && offer is { Merchant: false, Each: > 0 } ? MarketRun.WithTax(offer.Each) : null, null, null, offer?.SoldADay);
 
         public void Want(IReadOnlyList<uint> items) => wanted = [.. items];
     }

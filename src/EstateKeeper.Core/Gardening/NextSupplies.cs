@@ -31,12 +31,12 @@ public static class NextSupplies
     /// <param name="stage">Its next stage (<see cref="PlanToday.Next"/>), or null when it takes nothing any more.</param>
     /// <param name="shares">What there is for the plans, wherever it is.</param>
     /// <param name="bags">How many of an item are in the player's bags for the plan.</param>
-    /// <param name="gathered">Whether an item can be gathered.</param>
-    public static IReadOnlyList<SupplyLine> Of(CrossUse use, PlanStage? stage, CrossShares shares, Func<uint, int> bags, Func<uint, bool> gathered)
+    /// <param name="offers">How the player comes by an item: Shopping leaves what they gather or trade something for to them.</param>
+    public static IReadOnlyList<SupplyLine> Of(CrossUse use, PlanStage? stage, CrossShares shares, Func<uint, int> bags, Func<uint, SeedOffer> offers)
     {
         ArgumentNullException.ThrowIfNull(shares);
         ArgumentNullException.ThrowIfNull(bags);
-        ArgumentNullException.ThrowIfNull(gathered);
+        ArgumentNullException.ThrowIfNull(offers);
         if (!Goes(use) || stage is null)
         {
             return [];
@@ -48,7 +48,7 @@ public static class NextSupplies
         foreach (var item in stage.Items)
         {
             // Of the seeds it crosses itself, only those it starts with are bought.
-            var buys = use.Gathers && gathered(item.Item) ? 0
+            var buys = offers(item.Item).For(use.Gathers) is { ByHand: true } ? 0
                 : crossed.Contains(item.Item) ? Math.Min(item.Need - item.Have, lacks.GetValueOrDefault(item.Item))
                 : item.Need - item.Have;
             if (buys > 0)

@@ -33,14 +33,19 @@ internal sealed partial class MainWindow
 
     private static HeaderWords GrowNewWords => new("Create growing plan", "Choose a crop and how to grow it", "Choose a crop");
 
-    /// <summary>Gets what the player wants to grow: what they chose last, or the first crop that can be crossed.</summary>
+    /// <summary>
+    /// Gets what the player wants to grow: what they chose last, or the first crop that can be crossed. It may be any crop
+    /// that grows in a garden patch. The seeds alone only come of a cross.
+    /// </summary>
     private CrossAim GrowAim
     {
         get
         {
             var crosses = plugin.Crops.Crosses;
             var chosen = plugin.Configuration.CrossTarget;
-            return new(crosses.For(chosen).Count > 0 ? chosen : crosses.Crossed.First(), Math.Clamp(plugin.Configuration.CrossWanted, 1, CrossAim.Most), !plugin.Configuration.CrossSeedsOnly);
+            var target = Crops.Find(chosen) is { PotOnly: false } ? chosen : crosses.Crossed.First();
+            var crops = !plugin.Configuration.CrossSeedsOnly || crosses.For(target).Count == 0;
+            return new(target, Math.Clamp(plugin.Configuration.CrossWanted, 1, CrossAim.MostOf(Crops.Find(target)!, crops)), crops);
         }
     }
 
@@ -146,7 +151,7 @@ internal sealed partial class MainWindow
                 Space(14);
             }
 
-            if (way.Kind != CrossWayKind.Buy && DrawDetailsFold("cross", "View details", ["Every cross, the seeds and the soils", "Crosses, seeds and soils"], ref growDetails, width))
+            if (way.Kind != CrossWayKind.Buy && DrawDetailsFold("cross", "View details", way.Strategy.Crosses.Count == 0 ? ["The seeds and the soils", "Seeds and soils"] : ["Every cross, the seeds and the soils", "Crosses, seeds and soils"], ref growDetails, width))
             {
                 Space(10);
                 DrawGrowRoute(way, aim, width);
@@ -207,7 +212,7 @@ internal sealed partial class MainWindow
         x = pen.Write(font, 0, 0, tall, Theme.Text, "I want") + 11;
         var wanted = aim.Wanted;
         ImGui.SetCursorScreenPos(pen.At(x, (tall - 26) / 2));
-        if (Widgets.Stepper("cross-wanted", ref wanted, 1, CrossAim.Most))
+        if (Widgets.Stepper("cross-wanted", ref wanted, 1, CrossAim.MostOf(crop, aim.Crops)))
         {
             plugin.Configuration.CrossWanted = wanted;
             growLimit = null;
@@ -216,7 +221,7 @@ internal sealed partial class MainWindow
 
         x += (Widgets.StepperWidth(aim.Wanted) / scale) + 14;
 
-        // Of what: it opens the list of all that can be crossed.
+        // Of what: it opens the list of all that grow in a garden patch.
         var says = aim.Wanted == 1 ? names.One(crop) : names.Many(crop);
         var name = pen.Fit(font, says, width - x - tall - 9 - 22);
         var end = x + tall + 9 + pen.Width(font, name) + 22;
@@ -243,11 +248,13 @@ internal sealed partial class MainWindow
 
         DrawCropChoice(crop);
 
-        // The crops, or their seeds.
+        // The crops, or their seeds when a cross gives them.
         string[] kinds = aim.Wanted == 1 ? ["the crop", "only its seed"] : ["the crops", "only their seeds"];
         const string Need = "and I need";
-        using (new Widgets.Buttons(small ? 28 : 32))
+        x = end + 20;
+        if (plugin.Crops.Crosses.For(aim.Target).Count > 0)
         {
+            using var buttons = new Widgets.Buttons(small ? 28 : 32);
             var switchWide = Widgets.SegmentSwitchWidth([.. kinds.Select(k => new Widgets.Segment(k))]) / scale;
             var needWide = pen.Width(font, Need);
             if (end + 18 + needWide + 11 + switchWide > width)
@@ -327,7 +334,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        foreach (var crop in plugin.Crops.Crosses.Crossed.Select(Crops.Find).OfType<Crop>().OrderBy(plugin.Crops.Name, StringComparer.CurrentCultureIgnoreCase))
+        foreach (var crop in Crops.All.Where(c => !c.PotOnly).OrderBy(plugin.Crops.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var name = plugin.Crops.Name(crop);
             if (!name.Contains(crossSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) || !ImGui.Selectable($"{name}##cross-{crop.Id}", crop == chosen))
@@ -587,6 +594,11 @@ internal sealed partial class MainWindow
             return (FontAwesomeIcon.MapMarkerAlt, plugin.Crops.GatheredAt(item) is { } place ? [$"Gather, {place}", "Gather"] : ["Gather"]);
         }
 
+        if (offer.Trades)
+        {
+            return (FontAwesomeIcon.ExchangeAlt, [$"{offer.Trade} each", offer.Trade!]);
+        }
+
         var merchant = plugin.Sources.GilPrice(item) is { } gil && offer.Price == gil;
         return offer.Price is not { } each ? (FontAwesomeIcon.Question, ["Not for sale"])
             : merchant ? (FontAwesomeIcon.Store, [$"Merchant, {Figure(each)} each", $"{Figure(each)} each"])
@@ -611,7 +623,7 @@ internal sealed partial class MainWindow
     {
         if (step.Grows)
         {
-            return $"{Math.Ceiling(Crops.Find(step.Crop)!.Grows.TotalDays):0} days, {Crops.Find(step.Crop)!.YieldIn(way.Strategy.LastSoil)} a bed";
+            return $"{HeaderWords.Counted((int)Math.Ceiling(Crops.Find(step.Crop)!.Grows.TotalDays), "day")}, {Crops.Find(step.Crop)!.YieldIn(way.Strategy.LastSoil)} a bed";
         }
 
         // The biggest patch it may use, with all of its beds planted.
@@ -620,7 +632,7 @@ internal sealed partial class MainWindow
         var beds = CrossBeds.Fill(kind, rule.Layout, default, default, BedSet.All(kind), (8, 8), 8, rule.Temporary).Crosses;
         var chance = (plugin.Store.Data.Harvests ?? new()).Odds()(rule.Pair, rule.Soil, step.Crop);
         var grows = Math.Max(Crops.Find(rule.One)!.GrowHours, Crops.Find(rule.Other)!.GrowHours) / 24.0;
-        return $"{Math.Ceiling(grows):0} days, {CrossPage.Likely(beds * chance).Replace(" seeds", string.Empty, StringComparison.Ordinal).Replace(" seed", string.Empty, StringComparison.Ordinal)} a patch";
+        return $"{HeaderWords.Counted((int)Math.Ceiling(grows), "day")}, {CrossPage.Likely(beds * chance).Replace(" seeds", string.Empty, StringComparison.Ordinal).Replace(" seed", string.Empty, StringComparison.Ordinal)} a patch";
     }
 
     private string RouteName(RouteStep step, CrossAim aim) =>

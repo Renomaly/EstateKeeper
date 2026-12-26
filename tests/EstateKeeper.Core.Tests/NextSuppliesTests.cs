@@ -49,7 +49,7 @@ public class NextSuppliesTests
 
     private static PlanStage Stage(params (uint Item, int Need, int Have)[] items) => new(Now, [.. items.Select(i => new StageItem(i.Item, i.Need, i.Have))]);
 
-    private IReadOnlyList<SupplyLine> Lines(PlanStage? stage, params uint[] gathered) => NextSupplies.Of(use, stage, Shares, i => i == Seed(Kukuru) ? 2 : held.GetValueOrDefault(i), gathered.Contains);
+    private IReadOnlyList<SupplyLine> Lines(PlanStage? stage, params uint[] gathered) => NextSupplies.Of(use, stage, Shares, i => i == Seed(Kukuru) ? 2 : held.GetValueOrDefault(i), i => new() { Price = 100, CanGather = gathered.Contains(i) });
 
     private bool Write(params SupplyLine[] lines) => NextSupplies.Write(data, use, lines, Shares, "Onions", i => $"Item {i}", Now);
 
@@ -66,6 +66,15 @@ public class NextSuppliesTests
         Assert.Contains(Lines(stage, Seed(Mimett)), l => l.Item == Seed(Mimett));
         use.Gathers = true;
         Assert.DoesNotContain(Lines(stage, Seed(Mimett)), l => l.Item == Seed(Mimett));
+    }
+
+    [Fact]
+    public void WhatOnlyComesForSealsIsLeftToThePlayer()
+    {
+        var stage = Stage((Seed(Mimett), 4, 0), (Soils.Best.Item, 4, 0));
+        IReadOnlyList<SupplyLine> Of(SeedOffer seeds) => NextSupplies.Of(use, stage, Shares, i => held.GetValueOrDefault(i), i => i == Seed(Mimett) ? seeds : new(0, 100));
+        Assert.Equal([new(Soils.Best.Item, 4, 4)], Of(new() { Trade = "15 Allied Seals" }));
+        Assert.Equal([new(Seed(Mimett), 4, 4), new(Soils.Best.Item, 4, 4)], Of(new(0, 9_000) { Trade = "500 company seals" }));
     }
 
     [Fact]

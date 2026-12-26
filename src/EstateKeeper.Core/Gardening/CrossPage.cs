@@ -263,7 +263,14 @@ public static class CrossPage
             }
         }
 
-        return way.Strategy.Crosses.Count == 0 ? "From bought seeds" : $"{HeaderWords.Capital(Gardens(way))}, {Often(way)}";
+        return way.Strategy.Crosses.Count == 0 ? FromSeeds(way, aim) : $"{HeaderWords.Capital(Gardens(way))}, {Often(way)}";
+    }
+
+    // Where the seeds of a crop come from that nothing is crossed for.
+    private static string FromSeeds(CrossWay way, CrossAim aim)
+    {
+        var seeds = way.Needs.FirstOrDefault(n => n.Crop?.Id == aim.Target);
+        return seeds is null || seeds.ToGet == 0 ? "From your own seeds" : seeds.Offer.Trades ? "From traded seeds" : seeds.Offer.Costs == 0 ? "From gathered seeds" : "From bought seeds";
     }
 
     /// <summary>Gets what a plan says when a cross does poorly or another way would be better: what to call it, one line, and all there is to know.</summary>

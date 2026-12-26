@@ -49,6 +49,23 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
         }
     }
 
+    /// <summary>Gathers what the plans' next stages leave to the player, or trades something else than gil for it.</summary>
+    /// <param name="work">EstateKeeper's gardens and plans.</param>
+    /// <returns>Whether each of them could be had.</returns>
+    public bool Gather(GardenWork work) => Stage(work, byHand: true).All(k =>
+        (world.Shops.GetValueOrDefault(k.Key)?.Trade is null ? world.Gather(Who, k.Key, k.Value) : world.Trade(Who, k.Key, k.Value)) == WorldReply.Done);
+
+    /// <summary>Gets what the plans' pages say the next stages still lack.</summary>
+    /// <param name="work">EstateKeeper's gardens and plans.</param>
+    /// <param name="byHand">Whether it's what the player gathers or trades something for, and not what's bought.</param>
+    public Dictionary<uint, int> Stage(GardenWork work, bool byHand)
+    {
+        var shares = work.Plans.Shares(world.Now);
+        return work.Plans.All.Where(u => u is { DoneAt: null, Rests: false })
+            .SelectMany(u => (Says(work, u, shares).Next(i => shares.Of(u, i), shares.For(u))?.Items ?? []).Where(i => work.Plans.Offer(i.Item, 0).For(u.Gathers).ByHand == byHand))
+            .Where(i => i.Comes is null && i.Have < i.Need).GroupBy(i => i.Item).ToDictionary(g => g.Key, g => g.Sum(i => i.Need - i.Have));
+    }
+
     /// <summary>Stands in the gardens, where EstateKeeper sees every bed.</summary>
     /// <param name="only">The one garden, or null for all.</param>
     public void Look(Estate? only = null)

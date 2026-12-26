@@ -263,6 +263,7 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
         return left <= 0 ? bags >= item.Need ? "In your bags" : keeper is null ? "Owned" : shops ? "Fetched from a retainer" : $"With your retainer {keeper}"
             : item.Comes is { } at ? clock.Days(at) <= 0 ? "From the next harvest" : $"From the harvest on {clock.ShortDate(at)}"
             : offer.Gathers || offer is { Price: null, CanGather: true } ? $"Gather {left}{(area is null ? string.Empty : $", {area}")}"
+            : offer.Trades ? $"Get {left}, {offer.Trade} each"
             : $"{(shops ? "Buying" : "Buy")} {left}, {(offer.Price is { } each ? $"about {CrossPage.Near(left * each)} gil" : "price unknown")}";
     }
 

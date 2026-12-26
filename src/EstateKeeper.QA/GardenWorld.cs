@@ -33,10 +33,14 @@ public enum WorldReply
 }
 
 /// <summary>What a shop of the pretend world has.</summary>
-/// <param name="Each">What one costs. The market board takes a tax on top, as in the game.</param>
+/// <param name="Each">What one costs, or 0 when nobody sells it for gil. The market board takes a tax on top, as in the game.</param>
 /// <param name="Merchant">Whether a merchant sells it, and not other players.</param>
 /// <param name="Gathered">Whether botanists or miners can gather it as well.</param>
-public sealed record WorldOffer(long Each, bool Merchant = false, bool Gathered = false, double SoldADay = 20);
+public sealed record WorldOffer(long Each, bool Merchant = false, bool Gathered = false, double SoldADay = 20)
+{
+    /// <summary>Gets what a shop takes for one instead of gil, such as "15 Allied Seals", or null when none does.</summary>
+    public string? Trade { get; init; }
+}
 
 /// <summary>What grows in a bed.</summary>
 internal sealed class WorldPlant(WorldCrop crop, uint soil, string planter, uint crossed, DateTimeOffset now)
@@ -259,6 +263,22 @@ public sealed class GardenWorld
             Shops[item] = new WorldOffer(each);
         }
 
+        // Botanists gather what grows into shards. What those cost here is made up: the game's prices jump about too much.
+        for (var seed = 15865u; seed <= 15870; seed++)
+        {
+            (Shops[seed], Shops[seed - 15863]) = (new WorldOffer(250, Gathered: true), new WorldOffer(60));
+        }
+
+        // Nobody sells the seeds of the seven crops for Allied Seals.
+        for (var seed = 8174u; seed <= 8180; seed++)
+        {
+            (Shops[seed], Shops[seed - 17]) = (new WorldOffer(0) { Trade = "15 Allied Seals" }, new WorldOffer(1_200));
+        }
+
+        (Shops[15855], Shops[15857]) = (new WorldOffer(0) { Trade = "500 company seals" }, new WorldOffer(3_000));
+        (Shops[15856], Shops[15858]) = (new WorldOffer(11_000) { Trade = "500 company seals" }, new WorldOffer(16_000));
+        (Shops[17547], Shops[17548]) = (new WorldOffer(527, Merchant: true), new WorldOffer(900));
+        Shops[30364] = new WorldOffer(300, Merchant: true);
         Shops[8182] = new WorldOffer(3_480, Merchant: true);
         Shops[GardenRules.PottingSoil] = new WorldOffer(40, Merchant: true);
     }
@@ -537,7 +557,7 @@ public sealed class GardenWorld
     /// <param name="gil">What it cost in all, with tax.</param>
     public WorldReply Buy(string who, uint item, int count, long gil)
     {
-        if (count <= 0 || gil <= 0 || gil > Gil || !Shops.TryGetValue(item, out var offer) || gil < offer.Each * count)
+        if (count <= 0 || gil <= 0 || gil > Gil || !Shops.TryGetValue(item, out var offer) || offer.Each == 0 || gil < offer.Each * count)
         {
             return Refuse(who, null, $"{count} of item {item} for {gil} gil");
         }
@@ -566,6 +586,22 @@ public sealed class GardenWorld
 
         Put(bags, item, count);
         Write(who, WorldDeed.Gathered, null, gave: [(item, count)]);
+        return WorldReply.Done;
+    }
+
+    /// <summary>The player traded something else than gil for an item.</summary>
+    /// <param name="who">Who did it for them.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="count">How many.</param>
+    public WorldReply Trade(string who, uint item, int count)
+    {
+        if (count <= 0 || !Shops.TryGetValue(item, out var offer) || offer.Trade is null)
+        {
+            return Refuse(who, null, $"nobody trades item {item}");
+        }
+
+        Put(bags, item, count);
+        Write(who, WorldDeed.Traded, null, gave: [(item, count)], note: $"for {offer.Trade} each");
         return WorldReply.Done;
     }
 

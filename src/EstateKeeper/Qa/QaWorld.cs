@@ -69,6 +69,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     /// 1.1.3", "harvest 1.1.3", "remove 1.1.3" or "plant 1.1.3 8182".
     /// "hand": the player does all of today's tasks that their supplies are there for, as the pages say, and EstateKeeper
     /// sees it. With a home's number only those there.
+    /// "gather": the player gathers, or trades seals for, what the plans' next stages leave to them.
     /// "correct": the player sets a bed right on its page, see <see cref="QaWorldCorrections"/>: "1.1.3 water". "undo" takes
     /// their last record back, or the third with "3". "check": they want a home's garden checked again.
     /// "store" and "back": the player puts a patch into the outdoor storeroom, by its home and number as in "1.1", or back into
@@ -134,6 +135,8 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             case "hand" when parts is [var at] && HomeAt(at) is { } home:
                 new QaWorldPlayer(world, gardens, data).Follow(Work!, home);
                 return null;
+            case "gather" when parts is []:
+                return new QaWorldPlayer(world, gardens, data).Gather(Work!) ? null : "nobody gathers or trades some of it";
             case "hinder":
                 return hands.Hinder(words);
             case "stand" when parts is []:

@@ -70,7 +70,7 @@ internal sealed class CrossPlans(GardenWork work)
         var merchant = work.Host.MerchantPrice(item);
         var board = PriceOf(item).ToBuy;
         var gathered = work.Host.Gathered(item);
-        return new(owned, merchant is { } gil && !(board < gil) ? gil : board, merchant is not null || gathered, gathered);
+        return new(owned, merchant is { } gil && !(board < gil) ? gil : board, merchant is not null || gathered, gathered) { Trade = work.Host.TradedFor(item) };
     }
 
     /// <summary>Gets the beds, seeds and soils that are kept for each plan, with everything the player owns counted.</summary>
@@ -355,7 +355,8 @@ internal sealed class CrossPlans(GardenWork work)
         where CrossUse.Cheaper(seed.Value, Offer(Crops.Find(seed.Key)!.Seed, 0).Costs)
         select $"{use.Id}:{seed.Key}";
 
-    private bool Priced => Supplies.All(i => Prices.Of(i).Known) && All.All(u => planPrices.Of(Crops.Find(u.Target)!.Item).Known);
+    // Some seeds only come for seals: there's no price to wait for.
+    private bool Priced => Supplies.All(i => Prices.Of(i).Known || !work.Host.Marketable(i)) && All.All(u => Crops.Find(u.Target)!.Item is var crop && (planPrices.Of(crop).Known || !work.Host.Marketable(crop)));
 
     /// <summary>Asks for the prices of all seeds and soils, for as long as something shows them.</summary>
     public void WantPrices() => Prices.Want(Supplies);

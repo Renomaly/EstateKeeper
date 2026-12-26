@@ -251,6 +251,37 @@ public sealed class QaWorldTests
         int Planted(int home) => State.GetProperty("beds").EnumerateArray().Count(b => b.GetProperty("where").GetString()!.StartsWith($"Home {home},", StringComparison.Ordinal) && b.GetProperty("look").GetString() != "Empty");
     }
 
+    // Shards from seeds that botanists gather, and a crop whose seeds only come for Allied Seals.
+    [Theory]
+    [InlineData(71, 15865, true)]
+    [InlineData(59, 8175, false)]
+    public void The_player_can_gather_or_trade_for_what_a_plan_leaves_to_them(int crop, int seed, bool gathers)
+    {
+        settings.AutomaticGardening = false;
+        Begin("deluxe");
+        Assert.Null(world.Do("give", "16026 10"));
+        GrowWish wish = new(new(crop, 90, true), gathers);
+        var choice = world.Work!.Plans.Ask(wish, time.Now).Ways();
+        var plan = world.Work.Plans.New(choice[CrossWayKind.Balanced], choice.Day, wish, homes, time.Now);
+        world.Work.Plans.Start(plan, 0, time.Now);
+        world.Work.Tick();
+        Assert.Equal(0, Held());
+        Assert.Null(world.Do("gather", null));
+        Assert.InRange(Held(), 1, 8);
+        for (var visit = 0; plan.DoneAt is null; visit++)
+        {
+            Assert.InRange(visit, 0, 20);
+            Assert.Null(world.Do("gather", null));
+            Assert.Null(world.Do("hand", null));
+            Assert.Null(world.Do("move", "20h"));
+            world.Work.Tick();
+        }
+
+        Assert.Empty(State.GetProperty("wrong").EnumerateArray());
+
+        int Held() => State.GetProperty("bags").TryGetProperty(QA.GardenBooks.Name((uint)seed), out var many) ? many.GetInt32() : 0;
+    }
+
     [Fact]
     public void A_patch_can_be_stored_and_another_character_can_come()
     {

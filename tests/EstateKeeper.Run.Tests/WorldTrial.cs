@@ -256,6 +256,7 @@ internal sealed class WorldTrial
     {
         Tick();
         Answer();
+        Assert.True(Player.Gather(Work), Story());
         if (Buys == Buying.ForThem)
         {
             // The round itself says when to shop.
@@ -287,6 +288,7 @@ internal sealed class WorldTrial
         Tick();
         Answer();
         World.Fetch();
+        Assert.True(Player.Gather(Work), Story());
         if (Buys != Buying.ForThem)
         {
             Shop(Stage());
@@ -298,12 +300,7 @@ internal sealed class WorldTrial
     }
 
     /// <summary>Gets what the plans' pages say is to be bought for the next stage.</summary>
-    public Dictionary<uint, int> Stage()
-    {
-        var shares = Work.Plans.Shares(Time.Now);
-        return Work.Plans.All.Where(u => u is { DoneAt: null, Rests: false }).SelectMany(u => Player.Says(Work, u, shares).Next(i => shares.Of(u, i), shares.For(u))?.Items ?? [])
-            .Where(i => i.Comes is null && i.Have < i.Need).GroupBy(i => i.Item).ToDictionary(g => g.Key, g => g.Sum(i => i.Need - i.Have));
-    }
+    public Dictionary<uint, int> Stage() => Player.Stage(Work, byHand: false);
 
     /// <summary>The player has every garden tended that needs it.</summary>
     public void Tend()
@@ -503,7 +500,7 @@ internal sealed class WorldTrial
         var shares = Work.Plans.Shares(Time.Now);
         if (Buys != Buying.WhatsNext)
         {
-            return Buys is Buying.Nothing or Buying.ForThem ? [] : shares.ToGet.ToDictionary(k => k.Item, k => k.Missing);
+            return Buys is Buying.Nothing or Buying.ForThem ? [] : shares.ToGet.Where(k => !ByHand(k.Item)).ToDictionary(k => k.Item, k => k.Missing);
         }
 
         // One stage at a time: what's planted by the next visit, and the seeds and crops a plan starts or ends with.
@@ -517,8 +514,11 @@ internal sealed class WorldTrial
             lacks[item] = own ? missing : Math.Clamp(stage - World.Held(item), 0, missing);
         }
 
-        return lacks.Where(l => l.Value > 0).ToDictionary(l => l.Key, l => l.Value);
+        return lacks.Where(l => l.Value > 0 && !ByHand(l.Key)).ToDictionary(l => l.Key, l => l.Value);
     }
+
+    // Whether no plan has an item bought.
+    private bool ByHand(uint item) => Work.Plans.All.Where(u => u.DoneAt is null).All(u => Work.Plans.Offer(item, 0).For(u.Gathers).ByHand);
 
     /// <summary>EstateKeeper is started afresh, with nothing but what it saved.</summary>
     public void Restart()

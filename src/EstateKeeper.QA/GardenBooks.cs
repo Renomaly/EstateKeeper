@@ -14,6 +14,9 @@ public enum WorldDeed
     /// <summary>It was gathered.</summary>
     Gathered,
 
+    /// <summary>A shop gave it for something else than gil.</summary>
+    Traded,
+
     /// <summary>A seed went into a bed, with its soil.</summary>
     Planted,
 

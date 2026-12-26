@@ -264,6 +264,10 @@ public partial class CrossUseTests
         Assert.Equal("Gather 4, Middle La Noscea", today.Source(four, board.For(gathers: true), 0, null, "Middle La Noscea"));
         Assert.Equal("Gather 4", today.Source(four, new(0, null, true, CanGather: true), 0, null));
         Assert.Equal("Buy 4, price unknown", today.Source(four, new(), 0, null));
+
+        // Seals only count where nobody sells it for gil.
+        Assert.Equal("Get 4, 15 Allied Seals each", today.Source(four, new() { Trade = "15 Allied Seals" }, 0, null));
+        Assert.Equal("Buy 4, about 3,600 gil", today.Source(four, board with { Trade = "500 company seals" }, 0, null));
         Assert.Equal(["In your bags", "Owned", "With your retainer Mimiko"], new[] { today.Source(have, board, 4, null), today.Source(have, board, 1, null), today.Source(have, board, 1, "Mimiko") });
         Assert.Equal(["From the next harvest", "From the harvest on 5 Jan"], new[] { now, now.AddDays(3) }.Select(at => today.Source(four with { Comes = at }, board, 0, null)));
     }

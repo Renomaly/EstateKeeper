@@ -13,8 +13,11 @@ internal sealed class CropBook
     private Dictionary<uint, string>? areas;
     private CropNames? names;
 
-    /// <summary>Gets every seed and soil that crossing them takes: those are remembered in bags and at retainers.</summary>
+    /// <summary>Gets every seed and soil that growing in a garden patch takes: plans know their prices.</summary>
     public static IReadOnlySet<uint> Supplies { get; } = Crops.All.Where(c => !c.PotOnly).Select(c => c.Seed).Concat(Soils.ForCrossing.Select(s => s.Item)).Concat(Soils.ForCrops).Append(Soils.Potting).ToHashSet();
+
+    /// <summary>Gets all of those and the seeds of flowers: they're remembered in bags and at retainers.</summary>
+    public static IReadOnlySet<uint> Everything { get; } = Crops.All.Select(c => c.Seed).Concat(Supplies).ToHashSet();
 
     /// <summary>Gets which crops give which when crossed.</summary>
     public CrossTable Crosses { get; private set; } = CrossTable.Known;
@@ -37,7 +40,7 @@ internal sealed class CropBook
     /// <summary>Gets whether botanists or miners gather a seed or a soil.</summary>
     public bool Gathered(uint item)
     {
-        gathered ??= [.. Plugin.DataManager.GetExcelSheet<GatheringItem>().Select(g => g.Item.RowId).Where(Supplies.Contains)];
+        gathered ??= [.. Plugin.DataManager.GetExcelSheet<GatheringItem>().Select(g => g.Item.RowId).Where(Everything.Contains)];
         return gathered.Contains(item);
     }
 
@@ -48,7 +51,7 @@ internal sealed class CropBook
         {
             areas = [];
             var points = Plugin.DataManager.GetSubrowExcelSheet<GatheringItemPoint>();
-            foreach (var row in Plugin.DataManager.GetExcelSheet<GatheringItem>().Where(g => Supplies.Contains(g.Item.RowId)))
+            foreach (var row in Plugin.DataManager.GetExcelSheet<GatheringItem>().Where(g => Everything.Contains(g.Item.RowId)))
             {
                 var area = points.TryGetRow(row.RowId, out var at)
                     ? at.Select(p => p.GatheringPoint.ValueNullable?.TerritoryType.ValueNullable?.PlaceName.ValueNullable?.Name.ToString()).FirstOrDefault(n => n is { Length: > 0 })

@@ -6,8 +6,17 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="Crops">Whether they want the crops themselves, which grow once more, and not only their seeds.</param>
 public sealed record CrossAim(int Target, int Wanted, bool Crops = false)
 {
-    /// <summary>The most a plan can be for.</summary>
+    /// <summary>The most seeds a plan can be for, and the most crops that come one a bed.</summary>
     public const int Most = 99;
+
+    /// <summary>Gets the most crops, or seeds, that a plan is for: as many as 99 beds give, and never more than three digits.</summary>
+    /// <param name="target">The crop.</param>
+    /// <param name="crops">Whether it's for the crops, and not for their seeds.</param>
+    public static int MostOf(Crop target, bool crops)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return crops ? Math.Min(999, Most * target.Yields[0]) : Most;
+    }
 
     /// <summary>
     /// Gets the same goal for another plan after this one. Seeds the player still has count towards a goal of seeds, so it's

@@ -460,7 +460,7 @@ internal sealed unsafe class FurnishingWatcher
                 }
 
                 var id = slot->GetBaseItemId();
-                if (id == 0 || (!furnishingIds!.Contains(id) && (inHome || (!materials.Contains(id) && !listed.Contains(id) && !(gardening && CropBook.Supplies.Contains(id))))))
+                if (id == 0 || (!furnishingIds!.Contains(id) && (inHome || (!materials.Contains(id) && !listed.Contains(id) && !(gardening && CropBook.Everything.Contains(id))))))
                 {
                     continue;
                 }

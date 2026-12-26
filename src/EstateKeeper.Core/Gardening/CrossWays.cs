@@ -13,10 +13,19 @@ public sealed record SeedOffer(int Owned = 0, long? Price = null, bool Findable 
     public bool Gathers { get; private init; }
 
     /// <summary>Gets what it costs to get one, or null when nobody knows. What can be gathered too counts at its price, unless the player says that they gather it.</summary>
-    public long? Costs => Gathers ? 0 : Price ?? (CanGather ? 0 : null);
+    public long? Costs => Gathers ? 0 : Price ?? (CanGather || Trade is not null ? 0 : null);
 
     /// <summary>Gets whether more can be had than the player has.</summary>
-    public bool CanGet => Findable || Price is not null;
+    public bool CanGet => Findable || Price is not null || Trade is not null;
+
+    /// <summary>Gets what a shop takes for one instead of gil, such as "15 Allied Seals", or null when none does.</summary>
+    public string? Trade { get; init; }
+
+    /// <summary>Gets a value indicating whether the player trades something else for it, because nobody sells it for gil.</summary>
+    public bool Trades => !Gathers && !CanGather && Price is null && Trade is not null;
+
+    /// <summary>Gets a value indicating whether the player gets it themselves, and Shopping doesn't.</summary>
+    public bool ByHand => Gathers || Trades;
 
     /// <summary>Gets the same for a plan whose seeds and soils the player gathers where that's possible, or buys.</summary>
     /// <param name="gathers">Whether they gather them.</param>
@@ -309,7 +318,9 @@ public sealed class CrossSearch(CrossAsking asking)
 
     private readonly Dictionary<string, CrossRated?> rated = [];
     private readonly Dictionary<(string, int), CrossRated?> lucky = [];
-    private readonly Dictionary<int, SeedOffer> seeds = Crops.All.ToDictionary(c => c.Id, c => asking.Offers(c.Seed));
+
+    // Nobody is sent for Allied Seals when gil would do: seeds that only come for those are for whoever wants that very crop.
+    private readonly Dictionary<int, SeedOffer> seeds = Crops.All.ToDictionary(c => c.Id, c => asking.Offers(c.Seed) is { Trades: true } offer && c.Id != asking.Aim.Target ? offer with { Trade = null } : asking.Offers(c.Seed));
     private Worths[]? values;
 
     // What one seed of a crop comes to, and the pair that gives it, or null when it's bought.
@@ -557,7 +568,9 @@ public sealed class CrossSearch(CrossAsking asking)
         var target = Crops.Find(asking.Aim.Target)!;
         if (asking.Offers(asking.Aim.Crops ? target.Item : target.Seed).Price is not null)
         {
-            foreach (var last in new[] { 0, 1, strategy.BuysLast - 1, strategy.BuysLast + 1, strategy.BuysLast + 3, asking.Aim.Wanted / 2 }.Distinct().Where(n => n >= 0 && n < asking.Aim.Wanted && n != strategy.BuysLast))
+            // Where buying is the better way anyhow, one that grows still grows at least half of them.
+            var most = asking.Aim.Wanted / 2;
+            foreach (var last in new[] { 0, 1, strategy.BuysLast - 1, strategy.BuysLast + 1, strategy.BuysLast + 3, most }.Distinct().Where(n => n >= 0 && n <= most && n != strategy.BuysLast))
             {
                 var bought = strategy.Copy();
                 bought.BuysLast = last;

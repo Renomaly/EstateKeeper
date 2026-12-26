@@ -59,6 +59,10 @@ internal interface IGardenHost
     /// <summary>Gets prices on the market board, for one place that shows or needs them.</summary>
     IGardenPrices NewPrices();
 
+    /// <summary>Gets whether players can sell an item on the market board. Where they can't, nobody ever knows its price.</summary>
+    /// <param name="item">The item.</param>
+    bool Marketable(uint item);
+
     /// <summary>Gets what a merchant takes for an item, or null when none sells it for gil.</summary>
     /// <param name="item">The item.</param>
     long? MerchantPrice(uint item);
@@ -66,6 +70,10 @@ internal interface IGardenHost
     /// <summary>Gets whether botanists or miners gather a seed or a soil.</summary>
     /// <param name="item">The item.</param>
     bool Gathered(uint item);
+
+    /// <summary>Gets what a shop takes for a seed or a soil instead of gil, such as "15 Allied Seals", or null when none does.</summary>
+    /// <param name="item">The item.</param>
+    string? TradedFor(uint item);
 
     /// <summary>Gets what the game calls a crop.</summary>
     /// <param name="crop">The crop.</param>
@@ -183,10 +191,16 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
     public IGardenPrices NewPrices() => new BrowsePrices(plugin);
 
     /// <inheritdoc/>
+    public bool Marketable(uint item) => plugin.Furniture.IsMarketable(item);
+
+    /// <inheritdoc/>
     public long? MerchantPrice(uint item) => plugin.Sources.GilPrice(item);
 
     /// <inheritdoc/>
     public bool Gathered(uint item) => plugin.Crops.Gathered(item);
+
+    /// <inheritdoc/>
+    public string? TradedFor(uint item) => plugin.Sources.SpecialCost(item);
 
     /// <inheritdoc/>
     public string NameOf(Crop crop) => plugin.Crops.Name(crop);

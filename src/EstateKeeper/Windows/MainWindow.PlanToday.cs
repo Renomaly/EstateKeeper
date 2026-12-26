@@ -38,10 +38,10 @@ internal sealed partial class MainWindow
     /// <param name="Stage">What the next stage takes, or null when everything is planted.</param>
     /// <param name="Sources">Where that comes from, item by item.</param>
     /// <param name="Bags">How many of an item are in the player's bags for the plan.</param>
-    /// <param name="CanGather">Whether an item can be gathered.</param>
+    /// <param name="ByHand">Whether the player gathers an item or trades something for it, so that Shopping doesn't buy it.</param>
     /// <param name="Spent">What has been spent so far.</param>
     /// <param name="More">How many of the wanted crops the player got in another way, and hasn't said whether they count.</param>
-    private sealed record PlanView(long At, CrossUse Use, PlanToday Says, IReadOnlyList<PlanTask> Tasks, IReadOnlyList<PlanTask> Coming, bool Guides, PlanStage? Stage, IReadOnlyList<string> Sources, Func<uint, int> Bags, Func<uint, bool> CanGather, long Spent, int More)
+    private sealed record PlanView(long At, CrossUse Use, PlanToday Says, IReadOnlyList<PlanTask> Tasks, IReadOnlyList<PlanTask> Coming, bool Guides, PlanStage? Stage, IReadOnlyList<string> Sources, Func<uint, int> Bags, Func<uint, bool> ByHand, long Spent, int More)
     {
         /// <summary>Gets a value indicating whether there's something to do today.</summary>
         public bool Any => Tasks.Any(t => !t.Done);
@@ -50,7 +50,7 @@ internal sealed partial class MainWindow
         public bool Waits => Any && Tasks.All(t => t.Done || t.When.Tone == Tone.Attention && t.Job == TendJob.Plant);
 
         /// <summary>Gets how many seeds and soils the player still has to buy for the next stage.</summary>
-        public IReadOnlyList<(uint Item, int Need)> ToBuy => [.. (Stage?.Items ?? []).Where(i => i.Have < i.Need && i.Comes is null && !(Use.Gathers && CanGather(i.Item))).Select(i => (i.Item, i.Need))];
+        public IReadOnlyList<(uint Item, int Need)> ToBuy => [.. (Stage?.Items ?? []).Where(i => i.Have < i.Need && i.Comes is null && !ByHand(i.Item)).Select(i => (i.Item, i.Need))];
     }
 
     private PlanView PlanViewOf(CrossUse use, CrossShares shares, DateTimeOffset now)
@@ -86,7 +86,7 @@ internal sealed partial class MainWindow
             stage,
             [.. (stage?.Items ?? []).Select(i => says.Source(i, plans.Offer(i.Item, i.Have).For(use.Gathers), Bags(i.Item), plans.KeeperOf(i.Item), plugin.Crops.GatheredAt(i.Item), plugin.Supplies.BuysFor(use)))],
             Bags,
-            plugin.Crops.Gathered,
+            i => plans.Offer(i, 0).For(use.Gathers).ByHand,
             plans.Spent(use, now),
             progress.Elsewhere(plans.Owned, plugin.Store.Data.Harvests, plans.All));
     }
