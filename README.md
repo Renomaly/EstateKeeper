@@ -1,6 +1,4 @@
-<p align="center"><img src="docs-src/assets/img/social.png" width="100%" alt="EstateKeeper, your FFXIV housing companion: five painted islands, one for each housing district, under a midday sun"></p>
-
-# EstateKeeper
+<h1 align="center"><img src="docs-src/assets/img/readme-banner.png" width="440" alt="EstateKeeper"></h1>
 
 **Find your home. Make it yours.**
 
@@ -31,7 +29,7 @@ Stable is recommended. To try features early, turn on **Get plugin testing build
 
 Every plot for sale on your worlds, with entry counts from PaissaDB, your estimated chance, saved search alerts, a watchlist and Compare. Entries, results and refunds record themselves on every character, with reminders in good time. Plan works out what a house costs and how to use your entries.
 
-<a href="docs-src/screenshots/plots.webp"><img src="docs-src/screenshots/plots.webp" width="100%" alt="House Hunt: the list of open plots with entries, expected entries and chances, and the details of one plot in the Goblet beside it"></a>
+<a href="docs-src/screenshots/plots-cards.webp"><img src="docs-src/screenshots/plots-cards.webp" width="100%" alt="House Hunt: open plots as cards, each with its status, its estimated chance and likely range, its entries, and buttons for its details, the map and travel"></a>
 
 ### Homes
 
