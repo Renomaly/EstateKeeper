@@ -19,7 +19,7 @@ public class NextSuppliesTests
 
     private readonly Estate home = Home();
     private readonly EstateData data = new();
-    private readonly CrossUse use;
+    private CrossUse use;
     private readonly Dictionary<uint, int> held = new() { [Seed(Kukuru)] = 9, [Soils.Potting] = 1 };
 
     public NextSuppliesTests()
@@ -66,6 +66,59 @@ public class NextSuppliesTests
         Assert.Contains(Lines(stage, Seed(Mimett)), l => l.Item == Seed(Mimett));
         use.Gathers = true;
         Assert.DoesNotContain(Lines(stage, Seed(Mimett)), l => l.Item == Seed(Mimett));
+    }
+
+    [Fact]
+    public void AnotherPluginGathersWhatTheStageStillNeeds()
+    {
+        var stage = Stage((Seed(Mimett), 4, 1), (Soils.Best.Item, 7, 0), (Soils.Potting, 1, 1));
+        IReadOnlyList<GatherLine> Gathers(PlanStage? next) => NextSupplies.Gathers(use, next, Shares, i => new() { Price = 100, CanGather = i != Soils.Best.Item });
+
+        // Only for a plan whose player chose that.
+        Assert.Empty(Gathers(stage));
+        use.Gathers = true;
+        Assert.Empty(Gathers(stage));
+        use.GathersForMe = true;
+        Assert.Equal([new(Seed(Mimett), 3)], Gathers(stage));
+        Assert.Empty(Gathers(null));
+        use.Paused = true;
+        Assert.Empty(Gathers(stage));
+        use.Paused = false;
+
+        // Of the seeds it crosses itself only those it starts with are gathered.
+        use.Strategy.Crosses[Mimett] = CrossRule.Of(new(49, 9, [Mimett]));
+        Assert.Empty(Gathers(stage));
+        use.Strategy.Starts[Mimett] = 2;
+        Assert.Equal([new(Seed(Mimett), 2)], Gathers(stage));
+    }
+
+    [Fact]
+    public void WhatIsStillMissingAfterGatheringIsBought()
+    {
+        held[Seed(Mimett)] = 1;
+        var stage = Stage((Seed(Mimett), 4, 1), (Soils.Best.Item, 7, 0));
+        (use.Gathers, use.GathersForMe) = (true, true);
+        Assert.Equal([Soils.Best.Item], Lines(stage, Seed(Mimett)).Select(l => l.Item));
+
+        use.EndGathering(over: true);
+        Assert.Equal((true, false), (use.FellShort, use.GathersNext));
+        Assert.Contains(new(Seed(Mimett), 4, 3), Lines(stage, Seed(Mimett)));
+
+        // That's kept with the plan, and what's planted next is gathered again.
+        use = JsonSerializer.Deserialize<CrossUse>(JsonSerializer.Serialize(use))!;
+        Assert.True(use.FellShort);
+        use.Plantings[0].PlantedAt = Now;
+        Assert.Equal((false, true), (use.FellShort, use.GathersNext));
+
+        // The player can ask for it once more.
+        use.EndGathering(over: true);
+        use.EndGathering(over: false);
+        Assert.Equal((null, true), (use.GatherOver, use.GathersNext));
+
+        // Where the player gathers, nothing ever ends early.
+        use.EndGathering(over: true);
+        use.GathersForMe = false;
+        Assert.True(use.GathersNext);
     }
 
     [Fact]

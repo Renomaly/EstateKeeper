@@ -258,8 +258,9 @@ public static class GrowPage
     /// <summary>Gets how much of a plan can be gathered and what that's worth, or nothing when no way needs anything that can be.</summary>
     /// <param name="choice">All ways.</param>
     /// <param name="way">The way.</param>
-    /// <param name="gathers">Whether the player gathers it.</param>
-    public static (string Title, string About) Gathering(CrossChoice choice, CrossWay way, bool gathers)
+    /// <param name="gathers">Whether it's gathered, and not bought.</param>
+    /// <param name="forMe">What another plugin gathers for the player, with its names and when its spots are there. Null while the player gathers.</param>
+    public static (string Title, string About) Gathering(CrossChoice choice, CrossWay way, bool gathers, IReadOnlyList<(uint Item, string Name, IReadOnlyList<GatherTime> Times)>? forMe = null)
     {
         ArgumentNullException.ThrowIfNull(choice);
         ArgumentNullException.ThrowIfNull(way);
@@ -270,7 +271,8 @@ public static class GrowPage
         return kinds.Count == 0 && !gathers && !choice.All.Any(w => w.CanGather.Count > 0) ? (string.Empty, string.Empty)
             : kinds.Count == 0 ? ("Some supplies can be gathered", gathers ? "This plan needs none of them." : "This plan needs none of them. Gathering may make another plan better.")
             : ($"{HeaderWords.Capital(HeaderWords.Spelled(kinds.Count))} {(kinds.Count == 1 ? "kind" : "kinds")} can be gathered",
-                gathers ? $"{(saves > 0 ? $"{(kinds.Count == 1 ? "It's" : "They're")} worth about {CrossPage.Nearly(saves)} gil. " : string.Empty)}The plan says what, where and how many."
+                gathers && forMe is not null ? string.Join(" ", new[] { saves > 0 ? $"Saves about {CrossPage.Nearly(saves)} gil." : string.Empty, $"{GatherPage.Name} gathers for one stage at a time.", GatherTime.Say(forMe) }.Where(s => s.Length > 0))
+                : gathers ? $"{(saves > 0 ? $"{(kinds.Count == 1 ? "It's" : "They're")} worth about {CrossPage.Nearly(saves)} gil. " : string.Empty)}The plan says what, where and how many."
                 : saves > 0 ? $"Gathering {(kinds.Count == 1 ? "it" : "them")} saves about {CrossPage.Nearly(saves)} gil." : "Not on the market board right now.");
     }
 

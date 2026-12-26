@@ -57,12 +57,12 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
 
     /// <summary>Gets what the plans' pages say the next stages still lack.</summary>
     /// <param name="work">EstateKeeper's gardens and plans.</param>
-    /// <param name="byHand">Whether it's what the player gathers or trades something for, and not what's bought.</param>
+    /// <param name="byHand">Whether it's what the player gathers or trades something for, and not what's bought. What's gathered for them is neither.</param>
     public Dictionary<uint, int> Stage(GardenWork work, bool byHand)
     {
         var shares = work.Plans.Shares(world.Now);
         return work.Plans.All.Where(u => u is { DoneAt: null, Rests: false })
-            .SelectMany(u => (Says(work, u, shares).Next(i => shares.Of(u, i), shares.For(u))?.Items ?? []).Where(i => work.Plans.Offer(i.Item, 0).For(u.Gathers).ByHand == byHand))
+            .SelectMany(u => (Says(work, u, shares).Next(i => shares.Of(u, i), shares.For(u))?.Items ?? []).Where(i => work.Plans.Offer(i.Item, 0).For(u.GathersNext) is var offer && offer.ByHand == byHand && !(offer.Gathers && u.GathersForMe)))
             .Where(i => i.Comes is null && i.Have < i.Need).GroupBy(i => i.Item).ToDictionary(g => g.Key, g => g.Sum(i => i.Need - i.Have));
     }
 

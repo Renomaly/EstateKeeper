@@ -15,6 +15,12 @@ internal sealed record StageSupplies(PlanStage? Stage, IReadOnlyList<SupplyLine>
     /// <summary>Gets the homes where something of the plan is ready to harvest. What comes out may change what it takes next.</summary>
     public IReadOnlyList<Guid> Ripe { get; init; } = [];
 
+    /// <summary>Gets what another plugin is to gather for it.</summary>
+    public IReadOnlyList<GatherLine> Gathers { get; init; } = [];
+
+    /// <summary>Gets everything the plan still takes until it's done, and what one of them costs it. What's gathered costs nothing.</summary>
+    public IReadOnlyList<(uint Item, int Count, long Each)> Rest { get; init; } = [];
+
     /// <summary>Gets how many things have to be bought for it.</summary>
     public int ToBuy => Lines.Count(l => l.Buys > 0);
 }
@@ -70,7 +76,7 @@ internal sealed class GardenSupplies(GardenWork work)
 
     /// <summary>
     /// Gets the plans a round shops for: those whose next stage is planted in one of its gardens today and lacks something. A
-    /// harvest that's due there may still change what that takes, so it goes first. A plan that has planted everything and only
+    /// harvest that's due there may still change what that takes, so it goes first, and so does what's gathered. A plan that has planted everything and only
     /// lacks the last things it buys needs no garden for them, so any round shops for it too.
     /// </summary>
     /// <param name="homes">The gardens of the round, or none for a trip by itself.</param>
@@ -84,7 +90,7 @@ internal sealed class GardenSupplies(GardenWork work)
 
         foreach (var use in work.Plans.All.Where(u => BuysFor(u) && NextSupplies.Goes(u)))
         {
-            if (Of(use) is not { Lines.Count: > 0 } stage || ListOf(use) is not { } list || stage.Ripe.Any(homes.Contains))
+            if (Of(use) is not { Lines.Count: > 0 } stage || ListOf(use) is not { } list || stage.Ripe.Any(homes.Contains) || work.Gathering.Ahead(use))
             {
                 continue;
             }
@@ -104,9 +110,23 @@ internal sealed class GardenSupplies(GardenWork work)
     public bool AfterHarvest(IReadOnlyCollection<Guid> homes) =>
         work.Host.Configuration.GardeningChoices().Plant && work.Plans.All.Any(u => BuysFor(u) && NextSupplies.Goes(u) && Of(u) is { ToBuy: > 0 } stage && stage.Ripe.Any(homes.Contains));
 
-    /// <summary>Gets in how many beds of a home a round plants something once it has shopped for it. Then it's one of its stops, even when there's nothing else to do.</summary>
+    /// <summary>Gets in how many beds of a home a round plants something once it has gathered or shopped for it. Then it's one of its stops, even when there's nothing else to do.</summary>
     /// <param name="home">The home.</param>
-    public int BringsTo(Guid home) => ForRound([home]).Sum(w => Of(w.Use).Lacking.GetValueOrDefault(home));
+    public int BringsTo(Guid home) =>
+        ForRound([home]).Select(w => w.Use).Concat(work.Gathering.ForRound([home]).Select(w => w.Use).Where(u => work.Gathering.Missing is null || BuysFor(u))).Sum(u => Of(u).Lacking.GetValueOrDefault(home));
+
+    /// <summary>Gets whether some of what's planted in a home once a round has its supplies is gathered, and not only bought.</summary>
+    /// <param name="home">The home.</param>
+    public bool GathersFor(Guid home) =>
+        work.Gathering.Missing is null && (work.Gathering.ForRound([home]).Count > 0 || (work.Gathering.Going && work.Plans.All.Any(u => work.Gathering.IsFor(u) && Of(u).Lacking.ContainsKey(home))));
+
+    /// <summary>Gets the limit a plan needs for a trip that costs more than it leaves. It covers what the plan still takes after that, so that the player isn't asked a second time.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="cap">What its limit leaves.</param>
+    /// <param name="most">The most the trip may cost it.</param>
+    /// <param name="buys">How many of an item the trip buys for it.</param>
+    public long Covering(CrossUse use, RunCap cap, long most, Func<uint, int> buys) =>
+        CrossLimits.Covering(use.Limits!.Gil - cap.Left + most + Of(use).Rest.Sum(r => Math.Max(0, r.Count - buys(r.Item)) * r.Each));
 
     /// <summary>The player allows a plan to spend more. Nothing else about it changes.</summary>
     /// <param name="use">The plan.</param>
@@ -198,10 +218,13 @@ internal sealed class GardenSupplies(GardenWork work)
                 int Bags(uint item) => bags.Of(use, item) + Math.Max(0, bags.Free(item));
                 var stage = StageOf(use, all, now);
                 var lines = NextSupplies.Of(use, stage, all, Bags, i => work.Plans.Offer(i, 0));
+                var gathers = NextSupplies.Gathers(use, stage, all, i => work.Plans.Offer(i, 0));
                 var progress = all.Plans.First(p => p.Use == use).Progress;
                 stages[use.Id] = new(stage, lines, work.Plans.Spent(use, course))
                 {
-                    Lacking = lines.Count == 0 ? new Dictionary<Guid, int>() : work.Host.Homes.Where(h => h.Garden is not null).Select(h => (h.Id, Beds: Lacks(all.Wants(use, h), Bags))).Where(h => h.Beds > 0).ToDictionary(h => h.Id, h => h.Beds),
+                    Gathers = gathers,
+                    Rest = [.. all.For(use).Where(l => l.Missing > 0).Select(l => (l.Item, l.Missing, work.Plans.Offer(l.Item, 0).For(use.Gathers).Costs ?? 0))],
+                    Lacking = lines.Count + gathers.Count == 0 ? new Dictionary<Guid, int>() : work.Host.Homes.Where(h => h.Garden is not null).Select(h => (h.Id, Beds: Lacks(all.Wants(use, h), Bags))).Where(h => h.Beds > 0).ToDictionary(h => h.Id, h => h.Beds),
                     Ripe = [.. progress.Growing.Where(s => progress.ReadyAt(s) <= now && s.Parts.Any(p => !progress.Keeps(p) && progress.Standing(p).Count > 0)).Select(s => s.Home).Distinct()],
                 };
                 wrote |= !work.Host.Shops.Going && NextSupplies.Write(data, use, lines, all, CrossPage.TitleOf(use, work.Host.Names), work.Host.ItemName, now);

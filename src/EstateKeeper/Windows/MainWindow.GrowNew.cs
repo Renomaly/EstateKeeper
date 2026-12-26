@@ -56,7 +56,8 @@ internal sealed partial class MainWindow
     private void RepeatPlan(CrossUse use, DateTimeOffset now)
     {
         var aim = plugin.CrossPlans.Again(use, now);
-        (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossSeedsOnly, plugin.Configuration.CrossGathers) = (aim.Target, aim.Wanted, !aim.Crops, use.Gathers);
+        (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossSeedsOnly) = (aim.Target, aim.Wanted, !aim.Crops);
+        (plugin.Configuration.CrossGathers, plugin.Configuration.CrossGathersForMe) = (use.Gathers, use.GathersForMe);
         (growWay, growLimit) = (null, null);
         plugin.SaveConfigurationSoon();
         OpenPage(MainTab.GrowNew);
@@ -170,6 +171,7 @@ internal sealed partial class MainWindow
         });
         DrawGrowFoot(way, choice?.Day ?? 0, wish, foot, small, clock);
         DrawStartPlan(now);
+        DrawGatherNotice();
         DrawUndo();
     }
 

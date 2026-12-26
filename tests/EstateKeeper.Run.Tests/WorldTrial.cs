@@ -73,6 +73,7 @@ internal sealed class WorldTrial
         World = new GardenWorld(() => Time.Now, [.. homes.Select((patches, n) => new WorldHome($"Home {n + 1}", patches))], gil);
 
         World.OpenShops();
+        Gatherer = new QaWorldGatherer(World);
         for (var n = 0; n < homes.Count; n++)
         {
             // The ways that several tests share name their homes, so those are the same in each of them.
@@ -102,6 +103,9 @@ internal sealed class WorldTrial
     public QaWorldHost Host { get; private set; }
 
     public QaWorldHands Hands { get; private set; }
+
+    /// <summary>Gets the pretend Gather &amp; Chill. It's another plugin, so it goes on when EstateKeeper is restarted.</summary>
+    public QaWorldGatherer Gatherer { get; }
 
     /// <summary>Gets the player who gardens by hand (<see cref="VisitByHand"/>).</summary>
     public QaWorldPlayer Player => new(World, Gardens, Data);
@@ -153,6 +157,15 @@ internal sealed class WorldTrial
     /// <summary>Gets or sets a value indicating whether the plans they start count on what they gather.</summary>
     public bool Gathers { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the plans they start have Gather &amp; Chill gather that.</summary>
+    public bool ForMe { get; set; }
+
+    /// <summary>Gets what was gathered for the plans, one line for each time.</summary>
+    public List<string> Gathered { get; } = [];
+
+    /// <summary>Gets or sets what happens while something is gathered for the plans, or null.</summary>
+    public Action? OnTheHunt { get; set; }
+
     /// <summary>Gets or sets the most a plan they start may cost, or null for what follows from the plan.</summary>
     public long? Limit { get; set; }
 
@@ -200,6 +213,7 @@ internal sealed class WorldTrial
     public CrossUse Start(Crop target, int wanted, CrossWay way, double day, bool crops = true, int? place = null, IReadOnlyList<Estate>? homes = null)
     {
         var use = Work.Plans.New(way, day, new(new(target.Id, wanted, crops), Gathers, Limit), homes ?? Homes, Time.Now);
+        use.GathersForMe = Gathers && ForMe;
         use.Shops = Buys == Buying.ForThem;
         Work.Plans.Start(use, place ?? Work.Plans.All.Count, Time.Now);
         return use;
@@ -338,9 +352,28 @@ internal sealed class WorldTrial
                 }
             }
 
+            Hunt();
             return !Work.Rounds.Going;
         });
         Work.Rounds.Clear();
+    }
+
+    /// <summary>What's gathered for the plans comes in. That can take hours, so the clock runs faster until it's over.</summary>
+    public void Hunt()
+    {
+        if (Work.Gathering is not { Going: true, Order: { } order })
+        {
+            return;
+        }
+
+        for (var n = 0; Work.Gathering.Going; n++)
+        {
+            Assert.True(n < 20_000, $"gathering never ended: {order.Got} of {order.Wanted}");
+            Tick(5);
+            OnTheHunt?.Invoke();
+        }
+
+        Gathered.Add($"{Time.Now:d MMM HH:mm}: {order.Got} of {order.Wanted} in {(Time.Now - order.StartedAt).TotalMinutes:0} min, {order.End}: {string.Join(", ", order.Lines.Select(l => $"{l.Count} {GardenBooks.Name(l.Item)}"))}");
     }
 
     /// <summary>Lets the clock run until something is so.</summary>
@@ -412,7 +445,8 @@ internal sealed class WorldTrial
         World.Fetch();
         var lacks = shares.GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
         var parts = RunCosts.Of(shares, lists[0], [.. lacks.Where(l => World.Shops.ContainsKey(l.Key)).Select(l => (l.Key, l.Value, Cost(l.Key, l.Value)))]).SelectMany(p => p).ToLookup(p => p.ProjectId, p => p.Gil);
-        RunAuthorisation says = new(lacks.Where(l => World.Shops.ContainsKey(l.Key)).Sum(l => Cost(l.Key, l.Value)), 10, 0) { Capped = [.. Work.Supplies.Caps(lists.Select(l => (Guid?)l)).Select(c => (c, parts[c.ListId].Sum()))] };
+        RunAuthorisation Says() => new(lacks.Where(l => World.Shops.ContainsKey(l.Key)).Sum(l => Cost(l.Key, l.Value)), 10, 0) { Capped = [.. Work.Supplies.Caps(lists.Select(l => (Guid?)l)).Select(c => (c, parts[c.ListId].Sum()))] };
+        var says = Says();
         if (says.Short.Count > 0 && !Raises)
         {
             Refused++;
@@ -422,8 +456,11 @@ internal sealed class WorldTrial
         foreach (var (cap, part) in says.Short)
         {
             var use = Work.Supplies.PlanOf(cap.ListId)!;
-            Work.Supplies.Raise(use, CrossLimits.Covering(use.Limits!.Gil - cap.Left + says.WithTolerance(part)));
+            Work.Supplies.Raise(use, Work.Supplies.Covering(use, cap, says.WithTolerance(part), i => shares.Where(s => s.ProjectId == cap.ListId && s.ItemId == i).Sum(s => s.Quantity)));
         }
+
+        // The review shows the new limit before the player presses Start.
+        says = Says();
 
         Reviews.Add($"{Time.Now:d MMM HH:mm}: {string.Join(", ", lacks.Select(l => $"{l.Value} {GardenBooks.Name(l.Key)}"))}, at most {says.Limit}{string.Concat(says.Capped.Select(c => $", {c.Cap.Left} left for {c.Cap.Name}"))}");
         Buy(lacks, new FakeHost { Data = Data }, new ShoppingRun.RunContext(lists[0], "Balanced", "Region", null, 0, null!)
@@ -518,7 +555,7 @@ internal sealed class WorldTrial
     }
 
     // Whether no plan has an item bought.
-    private bool ByHand(uint item) => Work.Plans.All.Where(u => u.DoneAt is null).All(u => Work.Plans.Offer(item, 0).For(u.Gathers).ByHand);
+    private bool ByHand(uint item) => Work.Plans.All.Where(u => u.DoneAt is null).All(u => Work.Plans.Offer(item, 0).For(u.GathersNext).ByHand);
 
     /// <summary>EstateKeeper is started afresh, with nothing but what it saved.</summary>
     public void Restart()
@@ -560,7 +597,7 @@ internal sealed class WorldTrial
     private (QaWorldGardens, GardenWork, QaWorldHost, QaWorldHands) Load(EstateData data, bool keep)
     {
         var gardens = new QaWorldGardens(World, data.Estates, keep);
-        var host = new QaWorldHost(World, gardens, data, Settings, () => data.Estates, c => GardenRules.Of(c.Seed)?.Name ?? $"Crop {c.Id}", () => true, Shopping);
+        var host = new QaWorldHost(World, gardens, data, Settings, () => data.Estates, c => GardenRules.Of(c.Seed)?.Name ?? $"Crop {c.Id}", () => true, Shopping, Gatherer);
         var work = new GardenWork(host);
         var tends = hands(World, gardens, data);
         (work.Gardener.Hands, work.Gardener.Held) = (tends, World.Held);

@@ -648,6 +648,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the player gathers a plan's seeds and soils themselves where that's possible, and doesn't buy them.</summary>
     public bool CrossGathers { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether Gather &amp; Chill gathers them for the player.</summary>
+    public bool CrossGathersForMe { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player has read what it means to let another plugin gather.</summary>
+    public bool GatheringNoticed { get; set; }
+
     /// <summary>Gets or sets which watched world the Plots page shows, when more than one is watched (null: the first).</summary>
     public string? PlotsWorld { get; set; }
 

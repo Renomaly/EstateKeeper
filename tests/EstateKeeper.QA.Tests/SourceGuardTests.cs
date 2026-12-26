@@ -163,7 +163,7 @@ public class SourceGuardTests
     public void Other_plugin_calls_only_exist_behind_the_integration_switch()
     {
         // Each of these files checks Integrations.IsLoaded (false in QA) before any call, or returns first in QA.
-        var allowed = new[] { "LifestreamTravel.cs", "NavmeshWalker.cs" };
+        var allowed = new[] { "GatherChillLink.cs", "LifestreamTravel.cs", "NavmeshWalker.cs" };
         Assert.Equal(allowed, FilesMatching(QaSources(), @"GetIpcSubscriber"));
 
         // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's

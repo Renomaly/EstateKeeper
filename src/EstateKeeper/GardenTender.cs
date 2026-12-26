@@ -280,7 +280,7 @@ internal sealed class GardenTender(GardenWork work)
     /// <param name="chosen">Whether the player chose just that, with its soil, so there's nothing to ask about.</param>
     public void Start(Estate home, IReadOnlyList<TendStep> steps, bool chosen = false)
     {
-        if (!On || Working)
+        if (!On || Working || work.Gathering.Going)
         {
             return;
         }

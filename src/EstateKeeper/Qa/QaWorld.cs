@@ -30,6 +30,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     private QaWorldGardens? gardens;
     private QaWorldHost? host;
     private QaWorldHands? hands;
+    private QaWorldGatherer? gatherer;
 
     /// <summary>Gets a value indicating whether a world stands.</summary>
     public bool Stands => world is not null;
@@ -70,6 +71,8 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     /// "hand": the player does all of today's tasks that their supplies are there for, as the pages say, and EstateKeeper
     /// sees it. With a home's number only those there.
     /// "gather": the player gathers, or trades seals for, what the plans' next stages leave to them.
+    /// "gatherer": how the pretend Gather &amp; Chill behaves, see <see cref="QaWorldGatherer.Behave"/>. "gathernow": the player presses
+    /// "Gather now" for the plans that have it gather, and "gatherstop" stops that.
     /// "correct": the player sets a bed right on its page, see <see cref="QaWorldCorrections"/>: "1.1.3 water". "undo" takes
     /// their last record back, or the third with "3". "check": they want a home's garden checked again.
     /// "store" and "back": the player puts a patch into the outdoor storeroom, by its home and number as in "1.1", or back into
@@ -137,6 +140,13 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 return null;
             case "gather" when parts is []:
                 return new QaWorldPlayer(world, gardens, data).Gather(Work!) ? null : "nobody gathers or trades some of it";
+            case "gatherer":
+                return gatherer!.Behave(words);
+            case "gathernow" when parts is []:
+                return Work!.Gathering.Start(Work.Plans.All, world.Now) ? null : Work.Gathering.Refused ?? "something is being gathered already";
+            case "gatherstop" when parts is []:
+                Work!.Gathering.Stop(world.Now);
+                return null;
             case "hinder":
                 return hands.Hinder(words);
             case "stand" when parts is []:
@@ -185,7 +195,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 Restart();
                 return null;
             default:
-                return "say start, move, luck, give, price, room, player, neighbour, hand, correct, undo, check, store, back, forget, cross, early, hinder, stand, look, character, fetch or restart, and what they need";
+                return "say start, move, luck, give, price, room, player, neighbour, hand, gather, gatherer, gathernow, gatherstop, correct, undo, check, store, back, forget, cross, early, hinder, stand, look, character, fetch or restart, and what they need";
         }
     }
 
@@ -210,6 +220,15 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             spent = world.Books.Spent,
             bags = Named(world.Bags),
             retainer = Named(world.Retainer),
+
+            // The pretend Gather & Chill, and what EstateKeeper has it do.
+            gathering = new
+            {
+                missing = Work.Gathering.Missing,
+                works = gatherer!.Works,
+                refused = Work.Gathering.Refused,
+                order = Work.Gathering.Order is { } order ? new { lines = order.Lines.Select(l => $"{l.Count} {GardenBooks.Name(l.Item)}"), got = order.Got, wanted = order.Wanted, end = order.End?.ToString() } : null,
+            },
             stored = gardens.Homes.SelectMany(h => (h.Garden?.Stored ?? []).Select(p => new { where = gardens.Of(p, p.Beds[0]).Bed.Patch.ToString(), since = p.Rests?[^1].From })),
             beds = gardens.Homes.SelectMany(h => (h.Garden is { } garden ? garden.Planters.Concat(garden.Stored) : []).SelectMany(p => p.Beds.Select(b => (Known: b, Bed: gardens.Of(p, b).Bed)))).Select(b => new
             {
@@ -245,6 +264,10 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 // Who buys its supplies, what its trips paid by Shopping's own records, and what its limit leaves.
                 shops = p.Shops,
                 buysNow = Work.Supplies.BuysFor(p),
+
+                // Who gathers them, and what's still to be gathered for the next stage.
+                gathers = !p.Gathers ? "nobody" : p.GathersForMe ? "Gather & Chill" : "the player",
+                gathersNow = Work.Gathering.Lacks(p).Select(l => $"{l.Count} {GardenBooks.Name(l.Item)}"),
                 spent = Work.Supplies.Of(p).Spent,
                 left = Work.Supplies.Left(p) is < long.MaxValue and var left ? left : (long?)null,
                 trips = p.Trips.Select(t => new { at = t.At, gil = t.Gil, bought = t.Bought.Select(b => $"{b.Count} {GardenBooks.Name(b.Item)} for {b.Gil}") }),
@@ -287,7 +310,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
         }
 
         Work?.Gardener.Stop(world.Now);
-        (world, gardens, host, hands, Work) = (null, null, null, null, null);
+        (world, gardens, host, hands, gatherer, Work) = (null, null, null, null, null, null);
         time.PutBack();
         return true;
     }
@@ -347,6 +370,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
         End();
         world = new GardenWorld(() => time.Now, built, gil);
         world.OpenShops();
+        gatherer = new QaWorldGatherer(world);
         Load(keep: false);
         return null;
     }
@@ -406,6 +430,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     private void Restart()
     {
         Work?.Gardener.Stop(world!.Now);
+        Work?.Gathering.LeaveOff();
         foreach (var home in gardens!.Homes)
         {
             home.Garden = Again(home.Garden);
@@ -421,7 +446,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     private void Load(bool keep)
     {
         gardens = new QaWorldGardens(world!, [.. homes()], keep);
-        host = new QaWorldHost(world!, gardens, data, configuration, homes, nameOf, save, shops);
+        host = new QaWorldHost(world!, gardens, data, configuration, homes, nameOf, save, shops, gatherer!);
         hands = new QaWorldHands(world!, gardens, data);
         Work = make(host);
         (Work.Gardener.Hands, Work.Gardener.Held) = (hands, world!.Held);

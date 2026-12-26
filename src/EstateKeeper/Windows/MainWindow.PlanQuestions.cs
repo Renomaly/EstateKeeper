@@ -42,6 +42,9 @@ internal sealed partial class MainWindow
 
     // Who buys the plan's supplies from now on, or null while the question leaves that as it is.
     private bool? limitsShop;
+
+    // Whether another plugin is to gather for it, or null while that isn't changed.
+    private bool? limitsGather;
     private long? limitsCost;
 
     /// <summary>How a new plan goes in one place, and how many days later the others are done.</summary>
@@ -63,9 +66,21 @@ internal sealed partial class MainWindow
                 limitsCost = use.Costs;
             }
 
-            limitsShop = null;
+            (limitsShop, limitsGather) = (null, null);
             (pauseKeepsBeds, forkWay) = (false, use.Fork?.Best);
             Question.Open(asked);
+        }
+
+        // The notice about gathering stands in the limits' place until it's answered.
+        if (Question.IsOpen(GatherNotice))
+        {
+            DrawGatherNotice();
+            if (!Question.IsOpen(GatherNotice))
+            {
+                Question.Open(PlanLimits);
+            }
+
+            return;
         }
 
         DrawMovePlan(now);
@@ -121,7 +136,7 @@ internal sealed partial class MainWindow
 
     private void StartPlan(CrossUse use, bool first, DateTimeOffset now)
     {
-        use.Shops = GrowShops;
+        (use.Shops, use.GathersForMe) = (GrowShops, GrowForMe);
         plugin.CrossPlans.Start(use, first ? 0 : plugin.CrossPlans.All.Count, now);
         GardenChanged();
         OpenPlan(use);
@@ -399,6 +414,12 @@ internal sealed partial class MainWindow
         });
         var buys = limitsShop ?? plugin.Supplies.BuysFor(use);
         LimitRow("Supplies", string.Empty, Widgets.SegmentSwitchWidth([new("I'll buy them"), new("Buy them for me")]) / scale, () => limitsShop = DrawSupplyChoice("limit-supplies", buys) ?? limitsShop);
+        if (use.Gathers)
+        {
+            var forMe = limitsGather ?? use.GathersForMe;
+            LimitRow("Gathering", string.Empty, Widgets.SegmentSwitchWidth([new("I'll gather"), new("Gather for me")]) / scale, () => limitsGather = DrawGatherChoice("limit-gather", forMe ? 2 : 1, null) is { } which ? which == 2 : limitsGather);
+        }
+
         LimitRow("Use what another plan keeps", string.Empty, ImGui.CalcTextSize("Always asks").X / scale, () => ImGui.TextColored(Theme.Muted, "Always asks"), centred: true);
         if (Question.Answers(("Save limits", Answer.Next)) is null)
         {
@@ -406,7 +427,7 @@ internal sealed partial class MainWindow
         }
 
         use.Limits = limitsNow;
-        use.Shops = limitsShop ?? use.Shops;
+        (use.Shops, use.GathersForMe) = (limitsShop ?? use.Shops, limitsGather ?? use.GathersForMe);
         CrossLimits.Recheck(use);
         limitsNow = new();
         plugin.CrossPlans.Changed(clock.Now);

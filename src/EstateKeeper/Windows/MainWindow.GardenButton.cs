@@ -261,7 +261,7 @@ internal sealed partial class MainWindow
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var width = ImGui.GetContentRegionAvail().X / scale;
         var foot = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (QuickFoot * scale);
-        var stop = tour is null ? string.Empty : tour.Phase == TourPhase.Shops ? ShoppingStop().Trip : $"Stop {tour.Stop} of {tour.Homes.Count}";
+        var stop = tour is null ? string.Empty : tour.Supplies ? SuppliesStop().Trip : $"Stop {tour.Stop} of {tour.Homes.Count}";
         var about = tending is { } work ? tour is null ? work.Page.LineAt(name) : $"{stop} · {name}"
             : here is { Home: var at } ? at.Nickname is { Length: > 0 } ? HomeText.Address(at) : HomeText.About(at, HouseSize(at), NameOf)
             : tour is not null ? stop

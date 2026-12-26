@@ -73,8 +73,8 @@ internal sealed partial class MainWindow
         homes = [.. homes.OrderBy(h => gardenOrder.IndexOf(h.Home.Id) is >= 0 and var at ? at : int.MaxValue)];
         var round = homes.Where(h => !h.Page.Garden.NotInRounds).ToLookup(h => h.Page.Garden.SkippedToday(clock));
         IReadOnlyList<TendStep> ToDo(Estate home) => gardener.On ? gardener.ToDo(home, null, now) : gardener.Tasks(home, null, now);
-        int Shops(Estate home) => gardener.On ? plugin.Supplies.BringsTo(home.Id) : 0;
-        var stops = GardenRound.Stops(round[false], ToDo, Shops);
+        (int Beds, bool Gathers) Later(Estate home) => gardener.On ? (plugin.Supplies.BringsTo(home.Id), plugin.Supplies.GathersFor(home.Id)) : default;
+        var stops = GardenRound.Stops(round[false], ToDo, Later);
         var choices = gardener.On ? plugin.Configuration.GardeningChoices() : TendChoices.ByHand;
         return allGardens = new AllGardens(
             ticks,
@@ -85,7 +85,7 @@ internal sealed partial class MainWindow
             plans,
             GardenWeek.Of(homes, clock, choices, [.. plans.Plans.SelectMany(p => p.Progress.Ahead)]),
             stops,
-            GardenRound.Stops(round[true], ToDo, Shops),
+            GardenRound.Stops(round[true], ToDo, Later),
             gardener.On ? GardenRound.Stops(homes, home => gardener.Tasks(home, null, now)) : [],
             gardener.On ? [] : [.. homes.Where(h => stops.All(s => s.Home != h.Home)).Select(h => GardenDone.Of(h.Home, clock, plugin.Store.Data.Harvests)).Where(d => d.Any)]);
     }

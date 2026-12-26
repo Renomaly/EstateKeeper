@@ -28,6 +28,9 @@ public enum TourPhase
 
     /// <summary>Something that's planted today is still to be bought. It goes on after the shopping trip.</summary>
     Shops,
+
+    /// <summary>Another plugin gathers something that's planted today. Then the rest is bought, and it goes on.</summary>
+    Gathers,
 }
 
 /// <summary>
@@ -51,6 +54,9 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
     // Whether the player already went over to the other half of this garden, the house or the yard. Once is enough.
     private bool wentOver;
 
+    // Whether it goes to the gardens only to plant what comes in, so none of them is visited for nothing.
+    private bool onlyPlants;
+
     /// <summary>Gets the homes it visits, in order.</summary>
     public IReadOnlyList<Guid> Homes => homes;
 
@@ -60,11 +66,14 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
     /// <summary>Gets how many gardens it has been to.</summary>
     public int Behind => at;
 
-    /// <summary>Gets the home it's at or travels to, or null while it shops and once it's over.</summary>
-    public Guid? Now => Phase is TourPhase.Over or TourPhase.Shops ? null : homes[at];
+    /// <summary>Gets a value indicating whether it's between two gardens, while its supplies come in.</summary>
+    public bool Supplies => Phase is TourPhase.Shops or TourPhase.Gathers;
+
+    /// <summary>Gets the home it's at or travels to, or null while its supplies come in and once it's over.</summary>
+    public Guid? Now => Phase == TourPhase.Over || Supplies ? null : homes[at];
 
     /// <summary>Gets the home after that, or null when it's the last one.</summary>
-    public Guid? Next => Phase == TourPhase.Over ? null : homes.Skip(Phase == TourPhase.Shops ? at : at + 1).Select(h => (Guid?)h).FirstOrDefault();
+    public Guid? Next => Phase == TourPhase.Over ? null : homes.Skip(Supplies ? at : at + 1).Select(h => (Guid?)h).FirstOrDefault();
 
     /// <summary>Gets a value indicating whether it has been through all gardens, and comes back only to plant what the harvests made room for.</summary>
     public bool ComesBack { get; private set; }
@@ -83,7 +92,7 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
     /// <param name="page">The garden now.</param>
     /// <param name="rest">Where there's more to do: inside the house, in the yard, or null when that was all.</param>
     /// <param name="now">The time now.</param>
-    /// <param name="shops">Whether it may shop after the last garden (<see cref="Done"/>).</param>
+    /// <param name="shops">Whether it may gather or shop after the last garden (<see cref="Done"/>).</param>
     public void Ended(TendEnd end, GardenPage page, TourPhase? rest, DateTimeOffset now, bool shops = false)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -117,7 +126,7 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
 
     /// <summary>There's nothing more to do here. It goes on in a moment, or is over after the last garden.</summary>
     /// <param name="now">The time now.</param>
-    /// <param name="shops">Whether it may shop after the last garden, for what the harvests made room for. That's decided once the plans have been worked out again.</param>
+    /// <param name="shops">Whether it may gather or shop after the last garden, for what the harvests made room for. That's decided once the plans have been worked out again.</param>
     public void Done(DateTimeOffset now, bool shops = false)
     {
         var last = Next is null;
@@ -125,29 +134,42 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
         GoesOnAt = Phase == TourPhase.GoesOn ? last ? now : now + Rests : null;
     }
 
-    /// <summary>Something is to be bought before the first garden.</summary>
+    /// <summary>Something is to be bought before it goes on to the next garden.</summary>
     public void ShopFirst() => Move(TourPhase.Shops);
+
+    /// <summary>Something is to be gathered before it goes on to the next garden.</summary>
+    public void GatherFirst()
+    {
+        onlyPlants = true;
+        Move(TourPhase.Gathers);
+    }
 
     /// <summary>Something is to be bought after the last garden, and planted then.</summary>
     /// <param name="then">The homes it goes back to.</param>
-    public void ShopThen(IEnumerable<Guid> then)
+    public void ShopThen(IEnumerable<Guid> then) => ComeBack(then, TourPhase.Shops);
+
+    /// <summary>Something is to be gathered after the last garden, and planted then.</summary>
+    /// <param name="then">The homes it goes back to.</param>
+    public void GatherThen(IEnumerable<Guid> then) => ComeBack(then, TourPhase.Gathers);
+
+    private void ComeBack(IEnumerable<Guid> then, TourPhase phase)
     {
         homes.AddRange(then);
         (at, wentOver, ComesBack) = (at + 1, false, true);
-        Move(TourPhase.Shops);
+        Move(phase);
     }
 
-    /// <summary>It goes on after shopping. Returns the home to travel to, or null when that was all.</summary>
-    /// <param name="still">Whether there's something to do at a home. Gardens it hasn't been at yet are visited anyway.</param>
+    /// <summary>It goes on once its supplies are there. Returns the home to travel to, or null when that was all.</summary>
+    /// <param name="still">Whether there's something to do at a home. Gardens it set out for with something else to do are visited anyway.</param>
     public Guid? Shopped(Func<Guid, bool> still)
     {
         ArgumentNullException.ThrowIfNull(still);
-        if (Phase != TourPhase.Shops)
+        if (!Supplies)
         {
             return null;
         }
 
-        if (ComesBack)
+        if (ComesBack || onlyPlants)
         {
             List<Guid> rest = [.. homes.Skip(at).Where(still)];
             homes.RemoveRange(at, homes.Count - at);

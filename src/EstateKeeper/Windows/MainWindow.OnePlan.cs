@@ -405,7 +405,7 @@ internal sealed partial class MainWindow
 
     // Whether a round can start from the plan's page.
     private bool RoundStarts(PlanView view, AllGardens all) =>
-        plugin.Gardener.On && view.Any && all.Stops.Count > 0 && !plugin.Rounds.Going && !plugin.Gardener.Working && !view.Use.Paused;
+        plugin.Gardener.On && view.Any && all.Stops.Count > 0 && !plugin.Rounds.Going && !plugin.Gardener.Working && !plugin.Gathering.Going && !view.Use.Paused;
 
     private void DrawOnePlanFoot(PlanView view, float tall, bool small, DateTimeOffset now)
     {

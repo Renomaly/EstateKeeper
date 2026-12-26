@@ -397,6 +397,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the supplies of those plans, and their shopping lists.</summary>
     internal GardenSupplies Supplies => gardens.Supplies;
 
+    /// <summary>Gets what has another plugin gather for the growing plans.</summary>
+    internal GardenGathering Gathering => gardens.Gathering;
+
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
 
@@ -817,6 +820,7 @@ public sealed class Plugin : IDisposable
         // disposed on its own, so one failing can't skip the final save (release audit, 2026-12-16).
         Safely(() => shopping?.Unload("the plugin was switched off or reloaded, or the game was closed"));
         Safely(() => shopping?.Dispose());
+        Safely(() => Gathering.LeaveOff());
 #if !QA_BUILD
         Safely(() => LifestreamTravel.Bell?.Stop());
         Safely(WardHop.Shutdown);

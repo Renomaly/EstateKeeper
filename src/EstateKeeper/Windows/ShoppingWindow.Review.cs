@@ -104,6 +104,7 @@ internal sealed partial class ShoppingWindow
                 },
                 !Features.AutomaticShopping ? ShoppingAutomation.Off
                     : gil is null ? "Log in with your character first."
+                    : plugin.Gathering.Going ? $"{Core.Gardening.GatherPage.Name} is gathering for a growing plan. Stop that first, or wait until it's done."
                     : refused is not null ? refused
                     : auth.Short.Count > 0 ? "The plan's spending limit doesn't cover this trip. Tick the box that raises it, or leave items out."
                     : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Tick the box that raises it, or leave items out."
@@ -113,7 +114,7 @@ internal sealed partial class ShoppingWindow
                     : "Buys from merchants and exchanges first, then travels to each world and buys from its market board. It pauses by itself in combat or a duty, and you can stop it at any time.",
                 FontAwesomeIcon.Play,
                 Main: true,
-                On: Features.AutomaticShopping && gil is not null && confirmed && preview.CanStart && refused is null && !auth.CarriedTooLittle && auth.Short.Count == 0 && !nothingLeft)]);
+                On: Features.AutomaticShopping && gil is not null && !plugin.Gathering.Going && confirmed && preview.CanStart && refused is null && !auth.CarriedTooLittle && auth.Short.Count == 0 && !nothingLeft)]);
     }
 
     /// <summary>Lists what the run does: its route, what it may spend, and where that leaves the player.</summary>

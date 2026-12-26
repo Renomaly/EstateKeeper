@@ -265,18 +265,63 @@ public class GardenTodayTests
     }
 
     [Fact]
-    public void ARoundSaysWhatItPlantsAfterShopping()
+    public void ARoundSaysWhatItPlantsOnceItHasTheSupplies()
     {
         var garden = Home("Amberdome");
         Grow(Beds(garden), ThavnairianOnion, 40, 23);
-        var stops = GardenRound.Stops([Read(garden)], ByHand, _ => 6);
+        var stops = GardenRound.Stops([Read(garden)], ByHand, _ => (6, false));
         Assert.Equal("Water 6, plant 6 after shopping", stops.Single().Jobs);
+        Assert.Equal("Water 6, plant 6 after gathering", GardenRound.Stops([Read(garden)], ByHand, _ => (6, true)).Single().Jobs);
+        Assert.Equal("Water 6", GardenRound.Stops([Read(garden)], ByHand).Single().Jobs);
 
         // One where nothing else is to do is visited only for that, and says it when something else is planted there already.
         Assert.Equal("Plant 6 after shopping", GardenRound.Say(Read(garden).Page, [], 6));
         var planter = garden.Home.Garden!.Planters[0];
         TendStep plants = new(planter, planter.Beds[0], TendJob.Plant, Crops.Find(KrakkaRoot)) { Soil = Soils.Potting };
         Assert.Equal("Plant 1, plant 6 more after shopping", GardenRound.Say(Read(garden).Page, [plants], 6));
+    }
+
+    [Fact]
+    public void ARoundGathersBeforeItPlants()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        GardenTour tour = new([first, second]);
+        tour.GatherFirst();
+        Assert.Equal((TourPhase.Gathers, true, null, first), (tour.Phase, tour.Supplies, tour.Now, tour.Next));
+
+        // The rest is bought after that, and it only goes where there's something to plant then.
+        tour.ShopFirst();
+        Assert.Equal((TourPhase.Shops, true), (tour.Phase, tour.Supplies));
+        Assert.Equal(second, tour.Shopped(h => h == second));
+        Assert.Equal((TourPhase.Travels, second, null, false), (tour.Phase, tour.Now, tour.Next, tour.Supplies));
+
+        // Nothing came in, so there's nothing to go for.
+        GardenTour none = new([first, second]);
+        none.GatherFirst();
+        Assert.Null(none.Shopped(_ => false));
+        Assert.Equal(TourPhase.Over, none.Phase);
+    }
+
+    [Fact]
+    public void ARoundGathersAfterTheLastHarvestAndComesBack()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        var page = Read(Home("Amberdome")).Page;
+        GardenTour tour = new([first, second]);
+        foreach (var _ in tour.Homes.ToList())
+        {
+            tour.Began();
+            tour.Ended(TendEnd.Done, page, rest: null, Now, shops: true);
+            if (tour.Next is not null)
+            {
+                tour.GoOn();
+            }
+        }
+
+        tour.GatherThen([first]);
+        Assert.Equal((TourPhase.Gathers, true, null, first), (tour.Phase, tour.ComesBack, tour.Now, tour.Next));
+        Assert.Equal(first, tour.Shopped(_ => true));
+        Assert.Equal((TourPhase.Travels, first, 3), (tour.Phase, tour.Now, tour.Stop));
     }
 
     [Fact]

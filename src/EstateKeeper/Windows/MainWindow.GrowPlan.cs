@@ -33,6 +33,9 @@ internal sealed partial class MainWindow
     // Shopping's own switch goes first. While that's off nothing is bought, whatever was chosen here.
     private bool GrowShops => (growShops ?? true) && plugin.Supplies.CanBuy;
 
+    // Without its plugins nothing gathers for the player, whatever was chosen before.
+    private bool GrowForMe => plugin.Configuration is { CrossGathers: true, CrossGathersForMe: true } && plugin.Gathering.Missing is null;
+
     private GrowWish GrowsFor => new(GrowAim, plugin.Configuration.CrossGathers, growLimit);
 
     /// <summary>Gets the most the shown plan may cost: what the player typed, or a third above what it's likely to take.</summary>
@@ -216,6 +219,78 @@ internal sealed partial class MainWindow
         return y + 10;
     }
 
+    // What the player chose on a page while the notice about gathering was still to be read, and on which.
+    private (string Id, int Choice)? gathersOnce;
+
+    /// <summary>
+    /// Who gets the seeds and soils that can be gathered. "Gather for me" is there only with the plugins it needs, and its
+    /// notice comes first the first time. Returns the choice when it has changed: 0 for buying them, 1 for the player, 2 for the plugin.
+    /// </summary>
+    /// <param name="id">The switch's id.</param>
+    /// <param name="chosen">What's chosen now.</param>
+    /// <param name="buys">What buying them is called, or null where that's no choice any more.</param>
+    private int? DrawGatherChoice(string id, int chosen, string? buys)
+    {
+        if (gathersOnce is { } waits && waits.Id == id && plugin.Configuration.GatheringNoticed)
+        {
+            gathersOnce = null;
+            return waits.Choice;
+        }
+
+        var missing = plugin.Gathering.Missing;
+        var skips = buys is null ? 1 : 0;
+        var which = chosen - skips;
+        List<Widgets.Segment> choices = [.. buys is null ? Array.Empty<Widgets.Segment>() : [new(buys)], new("I'll gather"), new("Gather for me", Tip: missing is null ? null : $"Needs {missing}.", Off: missing is not null)];
+        if (!Widgets.SegmentSwitch(id, choices, ref which))
+        {
+            return null;
+        }
+
+        if (which + skips == 2 && !plugin.Configuration.GatheringNoticed)
+        {
+            gathersOnce = (id, 2);
+            Question.Open(GatherNotice);
+            return null;
+        }
+
+        return which + skips;
+    }
+
+    private const string GatherNotice = "gather-notice";
+
+    /// <summary>What the player reads the first time they let another plugin gather for them. It counts for every plan after that.</summary>
+    private void DrawGatherNotice()
+    {
+        var open = true;
+        using var question = Question.Ask(GatherNotice, GatherPage.Title, 460, ref open);
+        if (!question)
+        {
+            // Closed without an answer.
+            gathersOnce = plugin.Configuration.GatheringNoticed ? gathersOnce : null;
+            return;
+        }
+
+        Question.Tell(GatherPage.Does);
+        ImGuiHelpers.ScaledDummy(2f);
+        Question.Tell(GardenNotice.Rule);
+        ImGuiHelpers.ScaledDummy(2f);
+        Question.Tell(GatherPage.WayBack);
+        if (Question.Answers(("Cancel", Answer.Plain), ("Gather for me", Answer.Next)) is not { } answer)
+        {
+            return;
+        }
+
+        Question.Close();
+        if (answer == 0)
+        {
+            gathersOnce = null;
+            return;
+        }
+
+        plugin.Configuration.GatheringNoticed = true;
+        plugin.SaveConfiguration();
+    }
+
     /// <summary>
     /// Who buys a plan's supplies. Without automatic shopping its own notice comes first, and whoever doesn't agree to that
     /// keeps buying themselves. Returns the choice when it has changed.
@@ -294,17 +369,16 @@ internal sealed partial class MainWindow
             y = Lines(GrowPage.Supplies(GrowStage(choice, way, wish with { Limit = GrowLimitOf(way) }, now), item => plugin.CrossPlans.Offer(item, 0).For(wish.Gathers)), y, Theme.Muted) + 13;
         }
 
-        var (title, about) = GrowPage.Gathering(choice, way, wish.Gathers);
+        var (title, about) = GrowPage.Gathering(choice, way, wish.Gathers, GrowForMe ? [.. way.CanGather.Select(n => (n.Item, plugin.Crops.Name(n.Item), plugin.Crops.AppearsAt(n.Item)))] : null);
         if (title.Length > 0)
         {
             Section(bought ? "Growing them instead" : title);
             using (new Widgets.Buttons(28))
             {
                 ImGui.SetCursorScreenPos(pen.At(Pad, y + 1));
-                var gathers = wish.Gathers ? 1 : 0;
-                if (Widgets.Segmented("cross-gather", [way.CanGather.Count == 1 ? "Buy it" : "Buy them", "I'll gather"], ref gathers))
+                if (DrawGatherChoice("cross-gather", !wish.Gathers ? 0 : GrowForMe ? 2 : 1, way.CanGather.Count == 1 ? "Buy it" : "Buy them") is { } gathers)
                 {
-                    plugin.Configuration.CrossGathers = gathers == 1;
+                    (plugin.Configuration.CrossGathers, plugin.Configuration.CrossGathersForMe) = (gathers > 0, gathers == 2);
                     plugin.SaveConfigurationSoon();
                 }
 

@@ -39,7 +39,7 @@ internal sealed partial class MainWindow
     /// <summary>Gets what the button does at a home, or null when there's nothing to do or no way to do it.</summary>
     private TendWay? TendWayOf(Estate home, DateTimeOffset now)
     {
-        if (!plugin.Gardener.On || plugin.Gardener.Working)
+        if (!plugin.Gardener.On || plugin.Gardener.Working || plugin.Gathering.Going)
         {
             return null;
         }

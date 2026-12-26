@@ -66,15 +66,16 @@ public static class GardenRound
     /// <summary>Gets the gardens of the round, in the order they're visited.</summary>
     /// <param name="gardens">The homes with a garden.</param>
     /// <param name="toDo">Gets what there is to do at a home.</param>
-    /// <param name="shops">Gets how many beds a home's plans would plant if the round shopped for them first, or null when it doesn't shop.</param>
-    public static IReadOnlyList<GardenStop> Stops(IEnumerable<HomeGarden> gardens, Func<Estate, IReadOnlyList<TendStep>> toDo, Func<Estate, int>? shops = null)
+    /// <param name="later">Gets how many beds a home's plans would plant if the round got their supplies first, and whether those are gathered and not only bought. Null when it gets none.</param>
+    public static IReadOnlyList<GardenStop> Stops(IEnumerable<HomeGarden> gardens, Func<Estate, IReadOnlyList<TendStep>> toDo, Func<Estate, (int Beds, bool Gathers)>? later = null)
     {
         ArgumentNullException.ThrowIfNull(toDo);
         return
         [
             .. from garden in GardenList.Sorted(gardens)
                let steps = toDo(garden.Home)
-               let jobs = Say(garden.Page, steps, shops?.Invoke(garden.Home) ?? 0)
+               let supplies = later?.Invoke(garden.Home) ?? default
+               let jobs = Say(garden.Page, steps, supplies.Beds, supplies.Gathers)
                where jobs.Length > 0
                select new GardenStop(garden.Home, garden.Page, jobs, Why(garden.Page)),
         ];
@@ -98,16 +99,17 @@ public static class GardenRound
     /// <summary>Says what there is to do in a garden, such as "Water 4, harvest 1, plant 2" or "Harvest both flowerpots".</summary>
     /// <param name="page">The garden.</param>
     /// <param name="steps">What there is to do.</param>
-    /// <param name="shops">How many more beds are planted once the round has shopped for them.</param>
-    public static string Say(GardenPage page, IReadOnlyList<TendStep> steps, int shops = 0)
+    /// <param name="later">How many more beds are planted once the round has their supplies.</param>
+    /// <param name="gathers">Whether some of those are gathered, and not only bought.</param>
+    public static string Say(GardenPage page, IReadOnlyList<TendStep> steps, int later = 0, bool gathers = false)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(steps);
-        if (shops > 0)
+        if (later > 0)
         {
             var now = steps.Count == 0 ? string.Empty : Say(page, steps);
-            var later = $"plant {shops}{(now.Contains("lant ", StringComparison.Ordinal) ? " more" : string.Empty)} after shopping";
-            return now.Length == 0 ? HeaderWords.Capital(later) : $"{now}, {later}";
+            var then = $"plant {later}{(now.Contains("lant ", StringComparison.Ordinal) ? " more" : string.Empty)} after {(gathers ? "gathering" : "shopping")}";
+            return now.Length == 0 ? HeaderWords.Capital(then) : $"{now}, {then}";
         }
 
         int Count(TendJob job) => steps.Count(s => s.Job == job);

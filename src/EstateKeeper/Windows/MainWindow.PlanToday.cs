@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
@@ -40,8 +41,9 @@ internal sealed partial class MainWindow
     /// <param name="Bags">How many of an item are in the player's bags for the plan.</param>
     /// <param name="ByHand">Whether the player gathers an item or trades something for it, so that Shopping doesn't buy it.</param>
     /// <param name="Spent">What has been spent so far.</param>
+    /// <param name="Gathers">Whether another plugin gathers for the next stage, or could go on with that.</param>
     /// <param name="More">How many of the wanted crops the player got in another way, and hasn't said whether they count.</param>
-    private sealed record PlanView(long At, CrossUse Use, PlanToday Says, IReadOnlyList<PlanTask> Tasks, IReadOnlyList<PlanTask> Coming, bool Guides, PlanStage? Stage, IReadOnlyList<string> Sources, Func<uint, int> Bags, Func<uint, bool> ByHand, long Spent, int More)
+    private sealed record PlanView(long At, CrossUse Use, PlanToday Says, IReadOnlyList<PlanTask> Tasks, IReadOnlyList<PlanTask> Coming, bool Guides, PlanStage? Stage, IReadOnlyList<string> Sources, Func<uint, int> Bags, Func<uint, bool> ByHand, long Spent, bool Gathers, int More)
     {
         /// <summary>Gets a value indicating whether there's something to do today.</summary>
         public bool Any => Tasks.Any(t => !t.Done);
@@ -84,10 +86,11 @@ internal sealed partial class MainWindow
             says.Coming(all.Week),
             !gardener.On || !plugin.Configuration.GardeningChoices().Plant,
             stage,
-            [.. (stage?.Items ?? []).Select(i => says.Source(i, plans.Offer(i.Item, i.Have).For(use.Gathers), Bags(i.Item), plans.KeeperOf(i.Item), plugin.Crops.GatheredAt(i.Item), plugin.Supplies.BuysFor(use)))],
+            [.. (stage?.Items ?? []).Select(i => says.Source(i, plans.Offer(i.Item, i.Have).For(use.GathersNext), Bags(i.Item), plans.KeeperOf(i.Item), plugin.Crops.GatheredAt(i.Item), plugin.Supplies.BuysFor(use), use.GathersForMe))],
             Bags,
-            i => plans.Offer(i, 0).For(use.Gathers).ByHand,
+            i => plans.Offer(i, 0).For(use.GathersNext).ByHand,
             plans.Spent(use, now),
+            use.GathersForMe && ((plugin.Gathering.Going && plugin.Gathering.IsFor(use)) || plugin.Gathering.Lacks(use).Count > 0 || plugin.Gathering.Short(use)),
             progress.Elsewhere(plans.Owned, plugin.Store.Data.Harvests, plans.All));
     }
 
@@ -396,7 +399,72 @@ internal sealed partial class MainWindow
         OpenPage(MainTab.Shopping);
     }
 
-    private static float PlanSuppliesTall(PlanView view) => TaskHead + (Math.Max(1, view.Stage?.Items.Count ?? 0) * TaskRow) + 56 + (view.ToBuy.Count == 0 ? 0 : 44);
+    // Whether gathering is what the player's own part goes on with now, so that its button is the one that stands out.
+    private bool GathersMain(PlanView view) =>
+        view is { Gathers: true, Waits: true, Use.FellShort: false } && plugin.Gathering is { Going: false, Missing: null } && !plugin.Shopping.Running && !RoundStarts(view, GardensNow());
+
+    /// <summary>What another plugin gathers for the plan: how far it is and the way to stop it, or the button that starts it.</summary>
+    private void DrawPlanGathering(PlanView view, GardenClock clock, Lettering pen, float y, float to)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var gathering = plugin.Gathering;
+        var (mine, over) = (gathering.IsFor(view.Use), view.Use.FellShort);
+        var order = mine ? gathering.Order : null;
+        var going = mine && gathering.Going;
+        var missing = gathering.Missing;
+
+        // Why it can't start now, in place of when it does.
+        var why = going ? null
+            : missing is not null ? $"Needs {missing}."
+            : gathering.Going ? "It's gathering for another plan."
+            : plugin.Shopping.Running ? "Shopping is under way."
+            : plugin.Rounds.Going || plugin.Gardener.Working ? "A round is under way."
+            : view.Use.Rests ? "The plan is paused." : null;
+        using var panel = Theme.OnPanel();
+        using var low = new Widgets.Buttons(30);
+        var words = going ? "Stop gathering" : over ? "Gather the rest" : "Gather now";
+        var icon = going ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt;
+        ImGui.SetCursorScreenPos(pen.At(TaskPad, y));
+        bool clicked;
+        using (ImRaii.Disabled(why is not null || (going && order!.Stopping)))
+        {
+            clicked = GathersMain(view) ? Widgets.PrimaryButton($"{words}##plan-gather", icon: icon) : Widgets.IconTextButton(icon, $"{words}##plan-gather");
+        }
+
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plan.gather", ref clicked, why ?? (order is null ? null : GatherPage.Stands(order)));
+#endif
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip(why ?? (going ? "What was gathered stays in your bags." : $"{GatherPage.Name} gathers what the next stage needs. You can stop it at any time."));
+        }
+
+        var after = TaskPad + (Widgets.IconTextButtonWidth(icon, words) / scale) + 13;
+        var (ink, says) = going ? (Theme.Text, (IReadOnlyList<string>)[GatherPage.Stands(order!)])
+            : missing is not null ? (Theme.Attention, [why!, "Plugin missing"])
+            : why is null && mine && gathering.Refused is { } refused ? (Theme.Attention, [refused, refused.Split(". ")[0]])
+            : over ? (Theme.Muted, GatherPage.Ended(order))
+            : (Theme.Muted, plugin.Gardener.On && plugin.Configuration.GardeningChoices().Plant ? JoinsRound(view, clock) : [$"with {GatherPage.Name}"]);
+        pen.Write(fonts.Note, after, y, 28, ink, pen.Fit(fonts.Note, says, to - after));
+        if (!clicked || why is not null)
+        {
+            return;
+        }
+
+        if (going)
+        {
+            gathering.Stop(clock.Now);
+        }
+        else
+        {
+            gathering.Start([view.Use], clock.Now);
+        }
+
+        planViews.Clear();
+    }
+
+    private static float PlanSuppliesTall(PlanView view) => TaskHead + (Math.Max(1, view.Stage?.Items.Count ?? 0) * TaskRow) + 56 + (view.Gathers ? 44 : 0) + (view.ToBuy.Count == 0 ? 0 : 44);
 
     /// <summary>What the next stage takes, what has been spent so far, and the way to the shopping list.</summary>
     private void DrawPlanSupplies(PlanView view, GardenClock clock, float width, float tall)
@@ -460,6 +528,12 @@ internal sealed partial class MainWindow
         }
 
         y += 45;
+        if (view.Gathers)
+        {
+            DrawPlanGathering(view, clock, pen, y, width - TaskPad);
+            y += 44;
+        }
+
         if (view.ToBuy is { Count: > 0 } toBuy)
         {
             // While Shopping buys for the plan the trip can start here, or with the round that needs the supplies.
@@ -470,7 +544,7 @@ internal sealed partial class MainWindow
             ImGui.SetCursorScreenPos(pen.At(TaskPad, y));
 
             // One button stands out. A round that shops by itself goes first.
-            var clicked = view.Waits && !RoundStarts(view, GardensNow()) ? Widgets.PrimaryButton($"{list}##plan-shop", icon: FontAwesomeIcon.ShoppingCart) : Widgets.IconTextButton(FontAwesomeIcon.ShoppingCart, $"{list}##plan-shop");
+            var clicked = view.Waits && !GathersMain(view) && !RoundStarts(view, GardensNow()) ? Widgets.PrimaryButton($"{list}##plan-shop", icon: FontAwesomeIcon.ShoppingCart) : Widgets.IconTextButton(FontAwesomeIcon.ShoppingCart, $"{list}##plan-shop");
 #if TEST_COMMANDS
             Qa.TestHook.Press("plan.shop", ref clicked, shops ? "now" : null);
 #endif

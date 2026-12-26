@@ -11,6 +11,7 @@ internal sealed class CropBook
     private readonly Dictionary<int, string> many = [];
     private HashSet<uint>? gathered;
     private Dictionary<uint, string>? areas;
+    private Dictionary<uint, IReadOnlyList<GatherTime>>? times;
     private CropNames? names;
 
     /// <summary>Gets every seed and soil that growing in a garden patch takes: plans know their prices.</summary>
@@ -47,9 +48,22 @@ internal sealed class CropBook
     /// <summary>Gets the area a seed or a soil is gathered in, such as "North Shroud", or null when the game's tables don't say.</summary>
     public string? GatheredAt(uint item)
     {
+        ReadPlaces();
+        return areas!.GetValueOrDefault(item);
+    }
+
+    /// <summary>Gets when the spots of a seed or a soil are there, or none when they always are.</summary>
+    public IReadOnlyList<GatherTime> AppearsAt(uint item)
+    {
+        ReadPlaces();
+        return times!.GetValueOrDefault(item) ?? [];
+    }
+
+    private void ReadPlaces()
+    {
         if (areas is null)
         {
-            areas = [];
+            (areas, times) = ([], []);
             var points = Plugin.DataManager.GetSubrowExcelSheet<GatheringItemPoint>();
             foreach (var row in Plugin.DataManager.GetExcelSheet<GatheringItem>().Where(g => Everything.Contains(g.Item.RowId)))
             {
@@ -60,10 +74,13 @@ internal sealed class CropBook
                 {
                     areas.TryAdd(row.Item.RowId, area);
                 }
+
+                if (area is not null && at.Select(p => Plugin.DataManager.GetExcelSheet<GatheringPointTransient>().GetRowOrDefault(p.GatheringPoint.RowId)?.GatheringRarePopTimeTable.ValueNullable).FirstOrDefault(t => t is not null) is { RowId: > 0 } table)
+                {
+                    times!.TryAdd(row.Item.RowId, GatherTime.Of(table.StartTime, table.Duration));
+                }
             }
         }
-
-        return areas.GetValueOrDefault(item);
     }
 
     // The game writes them in small letters in the middle of a sentence. In a title they look like the name itself.

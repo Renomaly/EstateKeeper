@@ -21,7 +21,8 @@ namespace EstateKeeper.Qa;
 /// <param name="nameOf">What the game calls a crop.</param>
 /// <param name="save">Saves the data.</param>
 /// <param name="shops">Shopping, which buys in the world's shops.</param>
-internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, EstateData data, Configuration configuration, Func<IReadOnlyCollection<Estate>> homes, Func<Crop, string> nameOf, Func<bool> save, IGardenShops shops) : IGardenHost
+/// <param name="gatherer">What gathers for the player.</param>
+internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, EstateData data, Configuration configuration, Func<IReadOnlyCollection<Estate>> homes, Func<Crop, string> nameOf, Func<bool> save, IGardenShops shops, QaWorldGatherer gatherer) : IGardenHost
 {
     /// <summary>What the player's retainer in a world is called.</summary>
     public const string Retainer = "Mimiko";
@@ -103,6 +104,9 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
     public bool Gathered(uint item) => world.Shops.TryGetValue(item, out var offer) && offer.Gathered;
 
     /// <inheritdoc/>
+    public IReadOnlyList<GatherTime> AppearsAt(uint item) => QaWorldGatherer.Times(item);
+
+    /// <inheritdoc/>
     public string? TradedFor(uint item) => world.Shops.TryGetValue(item, out var offer) ? offer.Trade : null;
 
     /// <inheritdoc/>
@@ -116,6 +120,9 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
 
     /// <inheritdoc/>
     public IGardenShops Shops => shops;
+
+    /// <inheritdoc/>
+    public IGardenGatherer Gatherer => gatherer;
 
     /// <inheritdoc/>
     public bool GoTo(Estate home)

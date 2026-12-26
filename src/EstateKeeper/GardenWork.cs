@@ -12,6 +12,7 @@ internal sealed class GardenWork
         Gardener = new GardenTender(this);
         Rounds = new GardenRounds(this);
         Supplies = new GardenSupplies(this);
+        Gathering = new GardenGathering(this);
         Gardener.Ended += Rounds.Ended;
     }
 
@@ -30,6 +31,9 @@ internal sealed class GardenWork
     /// <summary>Gets the supplies of those plans, and their shopping lists.</summary>
     public GardenSupplies Supplies { get; }
 
+    /// <summary>Gets what has another plugin gather some of them.</summary>
+    public GardenGathering Gathering { get; }
+
     // The character who works in the gardens.
     private ulong character;
 
@@ -42,6 +46,7 @@ internal sealed class GardenWork
             // Whoever was there leaves their round where it is. It can go on once they're back.
             character = Host.Character;
             Rounds.LeaveOff();
+            Gathering.LeaveOff();
             Gardener.LeaveOff();
         }
 
@@ -52,6 +57,7 @@ internal sealed class GardenWork
 
         Plans.Follow(now);
         Supplies.Follow(now);
+        Gathering.Follow(now);
         if (Gardener.Possible)
         {
             Gardener.Tick(Host.Standing, now);

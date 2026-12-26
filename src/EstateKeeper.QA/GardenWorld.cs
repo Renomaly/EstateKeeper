@@ -260,7 +260,8 @@ public sealed class GardenWorld
     {
         foreach (var (item, each) in Prices)
         {
-            Shops[item] = new WorldOffer(each);
+            // Botanists and miners gather the same seeds and soils as in the game.
+            Shops[item] = new WorldOffer(each, Gathered: item is (>= 7715 and <= 7744) or (>= 7758 and <= 7766) or 13765 or 13767 or 13768);
         }
 
         // Botanists gather what grows into shards. What those cost here is made up: the game's prices jump about too much.

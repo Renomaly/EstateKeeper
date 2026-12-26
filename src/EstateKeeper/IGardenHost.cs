@@ -71,6 +71,10 @@ internal interface IGardenHost
     /// <param name="item">The item.</param>
     bool Gathered(uint item);
 
+    /// <summary>Gets when the spots of a seed or a soil are there, or none when they always are.</summary>
+    /// <param name="item">The item.</param>
+    IReadOnlyList<GatherTime> AppearsAt(uint item);
+
     /// <summary>Gets what a shop takes for a seed or a soil instead of gil, such as "15 Allied Seals", or null when none does.</summary>
     /// <param name="item">The item.</param>
     string? TradedFor(uint item);
@@ -88,6 +92,9 @@ internal interface IGardenHost
 
     /// <summary>Gets Shopping, which buys what the plans take.</summary>
     IGardenShops Shops { get; }
+
+    /// <summary>Gets the plugin that gathers what the plans take.</summary>
+    IGardenGatherer Gatherer { get; }
 
     /// <summary>Sets off to a home.</summary>
     /// <param name="home">The home.</param>
@@ -113,6 +120,33 @@ internal interface IGardenShops
     /// <summary>Opens its review of one trip for some lists. Nothing is bought before the player has ticked it and pressed Start shopping.</summary>
     /// <param name="lists">The lists, the one that goes first in front.</param>
     void Review(IReadOnlyList<Guid> lists);
+}
+
+/// <summary>
+/// A plugin that gathers for the player. It decides where, when and how, and has its own settings. EstateKeeper gives it an
+/// order, looks at how that stands, and stops nothing but that order.
+/// </summary>
+internal interface IGardenGatherer
+{
+    /// <summary>Gets what's missing before it can gather, such as "vnavmesh", or null when everything is there.</summary>
+    string? Missing { get; }
+
+    /// <summary>Gets whether it knows a way to an item that the character can gather.</summary>
+    /// <param name="item">The item.</param>
+    bool Can(uint item);
+
+    /// <summary>Has it gather some items on top of those that are there.</summary>
+    /// <param name="lines">What.</param>
+    /// <returns>The job, or null when it didn't start, and what it says about it.</returns>
+    (Guid? Job, string Says) Start(IReadOnlyList<GatherLine> lines);
+
+    /// <summary>Gets how a job stands, or null when the plugin isn't there any more.</summary>
+    /// <param name="job">The job.</param>
+    (GathererState State, string Says)? Look(Guid job);
+
+    /// <summary>Stops a job of EstateKeeper's.</summary>
+    /// <param name="job">The job.</param>
+    void Stop(Guid job);
 }
 
 /// <summary>The plugin's Shopping, for its gardening.</summary>
@@ -200,6 +234,9 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
     public bool Gathered(uint item) => plugin.Crops.Gathered(item);
 
     /// <inheritdoc/>
+    public IReadOnlyList<GatherTime> AppearsAt(uint item) => plugin.Crops.AppearsAt(item);
+
+    /// <inheritdoc/>
     public string? TradedFor(uint item) => plugin.Sources.SpecialCost(item);
 
     /// <inheritdoc/>
@@ -213,6 +250,9 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
 
     /// <inheritdoc/>
     public IGardenShops Shops { get; } = new PluginGardenShops(plugin);
+
+    /// <inheritdoc/>
+    public IGardenGatherer Gatherer { get; } = new GatherChillLink();
 
     /// <inheritdoc/>
     public bool GoTo(Estate home)

@@ -87,6 +87,10 @@ public partial class CrossWaysTests
         Assert.Equal((900, 0), (offers[Seed(Cabbage)].Price, offers[Seed(Cabbage)].Costs));
         Assert.Matches("^They're worth about [\\d,]+ gil\\. The plan says what, where and how many\\.$", GrowPage.Gathering(gathered, gathered.Best, gathers: true).About);
 
+        // Another plugin does it, and only the spots that aren't always there are worth a word.
+        Assert.Matches("^Saves about [\\d,]+ gil\\. Gather & Chill gathers for one stage at a time\\.$", GrowPage.Gathering(gathered, gathered.Best, gathers: true, forMe: []).About);
+        Assert.EndsWith("one stage at a time. The topsoil appears for 9 minutes every 70.", GrowPage.Gathering(gathered, gathered.Best, gathers: true, forMe: [(7760, "Grade 3 Shroud Topsoil", [new(19, 3)])]).About, StringComparison.Ordinal);
+
         // Without anything to gather there's nothing to choose.
         var none = bought.Best with { Needs = [.. bought.Best.Needs.Except(kinds)] };
         Assert.Equal(string.Empty, GrowPage.Gathering(new([none], none), none, gathers: false).Title);

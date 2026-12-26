@@ -134,7 +134,7 @@ internal sealed partial class MainWindow
         var some = chosen is null ? 0 : Math.Min(beds.Count, Math.Min(free(chosen.Seed), free(plantSoil)));
         var here = GardenStanding() is { } stands && stands.Home.Id == home.Id;
         var trip = here ? null : Trip.For(home);
-        var plants = some > 0 && plugin.Gardener.On && !plugin.Gardener.Working && (trip is not null || GardenStanding() is { Outside: true });
+        var plants = some > 0 && plugin.Gardener.On && !plugin.Gardener.Working && !plugin.Gathering.Going && (trip is not null || GardenStanding() is { Outside: true });
         ImGuiHelpers.ScaledDummy(4f);
         using (ImRaii.Disabled(chosen is null))
         {

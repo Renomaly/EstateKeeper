@@ -859,10 +859,12 @@ internal sealed class ShoppingPlanner
             .. from cap in caps
                let use = plugin.Supplies.PlanOf(cap.ListId)!
                let part = parts[cap.ListId].Sum()
-               let raise = part > cap.Left ? Core.Gardening.CrossLimits.Covering(use.Limits!.Gil - cap.Left + SpendGuard.Limit(part, Math.Max(0, view.Preferences.TolerancePercent))) : (long?)null
+               let raise = part > cap.Left ? plugin.Supplies.Covering(use, cap, SpendGuard.Limit(part, Math.Max(0, view.Preferences.TolerancePercent)), i => Buys(cap.ListId, i)) : (long?)null
                let raised = raise is { } to && acceptedPlanLimits.GetValueOrDefault(use.Id) == to
                select new PlanCap(use, raised ? cap with { Left = cap.Left + raise!.Value - use.Limits!.Gil } : cap, part, raise, raised),
         ];
+
+        int Buys(Guid list, uint item) => view.Shares.Count == 0 ? buys.Where(b => b.Key == item).Sum(b => b.Quantity) : view.Shares.Where(s => s.ProjectId == list && s.ItemId == item).Sum(s => s.Quantity);
     }
 
     /// <summary>Ticks or unticks a plan's higher spending limit. It's written into the plan when the trip starts.</summary>

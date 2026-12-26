@@ -282,6 +282,68 @@ public sealed class QaWorldTests
         int Held() => State.GetProperty("bags").TryGetProperty(QA.GardenBooks.Name((uint)seed), out var many) ? many.GetInt32() : 0;
     }
 
+    // The same with the pretend Gather & Chill, and what the snapshot says about it.
+    [Fact]
+    public void Gather_and_Chill_can_gather_for_a_plan()
+    {
+        var seeds = QA.GardenBooks.Name(15865);
+        settings.AutomaticGardening = false;
+        Begin("deluxe");
+        Assert.Null(world.Do("give", "16026 10"));
+        GrowWish wish = new(new(71, 400, true), Gathers: true);
+        var choice = world.Work!.Plans.Ask(wish, time.Now).Ways();
+        var plan = world.Work.Plans.New(choice[CrossWayKind.Balanced], choice.Day, wish, homes, time.Now);
+        plan.GathersForMe = true;
+        world.Work.Plans.Start(plan, 0, time.Now);
+        world.Work.Tick();
+        var mine = State.GetProperty("plans")[0];
+        Assert.Equal("Gather & Chill", mine.GetProperty("gathers").GetString());
+        var wanted = int.Parse(Assert.Single(mine.GetProperty("gathersNow").EnumerateArray()).GetString()!.Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(wanted, 4, 16);
+
+        Assert.StartsWith("say works", world.Do("gatherer", "sings"), StringComparison.Ordinal);
+        foreach (var (mood, why) in new[] { ("busy", "Gather & Chill couldn't start. It may be busy."), ("gone", "Needs Gather & Chill.") })
+        {
+            Assert.Null(world.Do("gatherer", mood));
+            Assert.Equal(why, world.Do("gathernow", null));
+            Assert.Equal(why, Gathering().GetProperty("refused").GetString());
+        }
+
+        // The player stops it after two. A new start only asks for the rest.
+        Assert.Null(world.Do("gatherer", "works"));
+        Assert.Null(world.Do("gathernow", null));
+        Assert.Equal("something is being gathered already", world.Do("gathernow", null));
+        Later(45);
+        Assert.Equal((true, 2, wanted, seeds), (Gathering().GetProperty("works").GetBoolean(), Order("got").GetInt32(), Order("wanted").GetInt32(), Order("lines")[0].GetString()!.Split(' ', 2)[1]));
+        Assert.Null(world.Do("gatherstop", null));
+        Later(5);
+        Assert.Equal(("Stopped", false), (Order("end").GetString(), Gathering().GetProperty("works").GetBoolean()));
+        Assert.Null(world.Do("gathernow", null));
+        Assert.Equal(wanted - 2, Order("wanted").GetInt32());
+
+        // EstateKeeper closes its own order when it's closed itself.
+        Assert.Null(world.Do("restart", null));
+        world.Work.Tick();
+        Assert.Equal((false, JsonValueKind.Null), (Gathering().GetProperty("works").GetBoolean(), Gathering().GetProperty("order").ValueKind));
+        Assert.Null(world.Do("gathernow", null));
+        Later(600);
+        Assert.Equal(("Done", wanted), (Order("end").GetString(), State.GetProperty("bags").GetProperty(seeds).GetInt32()));
+        Assert.Empty(State.GetProperty("plans")[0].GetProperty("gathersNow").EnumerateArray());
+
+        JsonElement Gathering() => State.GetProperty("gathering");
+
+        JsonElement Order(string what) => Gathering().GetProperty("order").GetProperty(what);
+
+        void Later(int seconds)
+        {
+            for (var second = 0; second < seconds; second++)
+            {
+                time.MoveOn(TimeSpan.FromSeconds(1));
+                world.Work!.Tick();
+            }
+        }
+    }
+
     [Fact]
     public void A_patch_can_be_stored_and_another_character_can_come()
     {

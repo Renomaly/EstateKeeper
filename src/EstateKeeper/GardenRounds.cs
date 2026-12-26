@@ -33,7 +33,7 @@ internal sealed class GardenRounds(GardenWork work)
     /// <param name="now">The time now.</param>
     public void Start(IReadOnlyList<Guid> homes, DateTimeOffset now)
     {
-        if (homes.Count == 0 || work.Gardener is not { On: true, Working: false })
+        if (homes.Count == 0 || work.Gardener is not { On: true, Working: false } || work.Gathering.Going)
         {
             return;
         }
@@ -41,9 +41,17 @@ internal sealed class GardenRounds(GardenWork work)
         Tour = new(homes);
         Plugin.Log.Information($"[garden] round through {homes.Count} gardens");
 
-        // What a harvest of today may still change is bought after it.
+        // What a harvest of today may still change is bought after it. Nothing that's due waits for what's gathered: that can take hours.
+        work.Gathering.Fresh();
         work.Supplies.Follow(now, atOnce: true);
         FellShort = false;
+        if (GathersFirst(homes, now))
+        {
+            Tour.GatherFirst();
+            Gather(now);
+            return;
+        }
+
         if (work.Supplies.ForRound(homes).Count > 0)
         {
             Tour.ShopFirst();
@@ -63,13 +71,24 @@ internal sealed class GardenRounds(GardenWork work)
         }
     }
 
-    /// <summary>Goes on to the next garden now, also without what it would buy first.</summary>
+    /// <summary>Gets whether a round gathers before its first garden, because nothing else is due in any of them.</summary>
+    /// <param name="homes">The gardens it goes to.</param>
+    /// <param name="now">The time now.</param>
+    public bool GathersFirst(IReadOnlyList<Guid> homes, DateTimeOffset now) =>
+        work.Gathering.ForRound(homes).Count > 0 && !homes.Any(id => HomeOf(id) is { } home && work.Gardener.Any(home, now));
+
+    /// <summary>Goes on to the next garden now, also without what it would gather or buy first.</summary>
     /// <param name="now">The time now.</param>
     public void GoOn(DateTimeOffset now)
     {
         if (Tour is { Phase: TourPhase.Shops })
         {
             AfterShopping(now);
+        }
+        else if (Tour is { Phase: TourPhase.Gathers })
+        {
+            // It goes on by itself once the other plugin has put its hands down.
+            work.Gathering.Stop(now);
         }
         else if (Tour?.GoOn() is not null)
         {
@@ -99,6 +118,10 @@ internal sealed class GardenRounds(GardenWork work)
         if (Tour!.Phase == TourPhase.Travels)
         {
             work.Host.StopTravel();
+        }
+        else if (Tour.Phase == TourPhase.Gathers)
+        {
+            work.Gathering.Stop(now);
         }
 
         work.Gardener.ForgetTravel();
@@ -138,7 +161,7 @@ internal sealed class GardenRounds(GardenWork work)
 
         var now = work.Host.Now;
         asked = false;
-        tour.Ended(run.End, new GardenPage(garden, now, TimeZoneInfo.Local, work.Host.NameOf), work.Host.Standing is { } here && here.Home.Id == home ? RestOf(at, here.Outside, now) : null, now, MayShop);
+        tour.Ended(run.End, new GardenPage(garden, now, TimeZoneInfo.Local, work.Host.NameOf), work.Host.Standing is { } here && here.Home.Id == home ? RestOf(at, here.Outside, now) : null, now, MayComeBack);
         Plugin.Log.Information($"[garden] round, stop {tour.Stop} of {tour.Homes.Count}: {tour.Phase}");
     }
 
@@ -180,7 +203,7 @@ internal sealed class GardenRounds(GardenWork work)
                     work.Gardener.Start(over.Home, indoors: !over.Outside, now);
                     if (!work.Gardener.Working)
                     {
-                        tour.Done(now, MayShop);
+                        tour.Done(now, MayComeBack);
                     }
                 }
 
@@ -190,6 +213,9 @@ internal sealed class GardenRounds(GardenWork work)
                 break;
             case TourPhase.GoesOn when now >= tour.GoesOnAt:
                 GoOn(now);
+                break;
+            case TourPhase.Gathers when !work.Gathering.Going && !work.Plans.Thinking:
+                AfterGathering(tour, now);
                 break;
             case TourPhase.Shops when work.Host.Shops.Going:
                 shopping = true;
@@ -216,10 +242,10 @@ internal sealed class GardenRounds(GardenWork work)
         }
     }
 
-    // Whether there's anything Shopping buys for the plans while the round goes on.
-    private bool MayShop => work.Host.Configuration.GardeningChoices().Plant && work.Plans.All.Any(u => !u.Away && work.Supplies.BuysFor(u));
+    // Whether anything is gathered or bought for the plans while the round goes on.
+    private bool MayComeBack => work.Host.Configuration.GardeningChoices().Plant && work.Plans.All.Any(u => !u.Away && (work.Supplies.BuysFor(u) || u.GathersForMe));
 
-    // After the last garden: what the harvests made room for is bought and planted, or that's the end of it.
+    // After the last garden: what the harvests made room for is gathered or bought, and planted, or that's the end of it.
     private void Decide(GardenTour tour, DateTimeOffset now)
     {
         if (work.Plans.Thinking)
@@ -228,7 +254,12 @@ internal sealed class GardenRounds(GardenWork work)
         }
 
         work.Supplies.Follow(now, atOnce: true);
-        if (work.Supplies.ForRound(tour.Homes) is { Count: > 0 } wanted)
+        if (work.Gathering.ForRound(tour.Homes) is { Count: > 0 } gathers)
+        {
+            tour.GatherThen(gathers.SelectMany(g => g.Homes).Concat(work.Supplies.ForRound(tour.Homes).SelectMany(w => w.Homes)).Distinct().ToList());
+            Gather(now);
+        }
+        else if (work.Supplies.ForRound(tour.Homes) is { Count: > 0 } wanted)
         {
             FellShort = false;
             tour.ShopThen(wanted.SelectMany(w => w.Homes).Distinct());
@@ -237,6 +268,28 @@ internal sealed class GardenRounds(GardenWork work)
         else
         {
             tour.End();
+        }
+    }
+
+    private void Gather(DateTimeOffset now) => work.Gathering.Start(work.Gathering.ForRound(Tour!.Homes).Select(g => g.Use), now, round: true);
+
+    // The bags are counted. What's still missing is bought if the plans may, and the round goes on with what's there.
+    private void AfterGathering(GardenTour tour, DateTimeOffset now)
+    {
+        work.Supplies.Follow(now, atOnce: true);
+        if (work.Gathering.Order is { End: GatherEnd.Done } && work.Gathering.ForRound(tour.Homes).Count > 0)
+        {
+            Gather(now);
+        }
+        else if (work.Supplies.ForRound(tour.Homes).Count > 0)
+        {
+            FellShort = false;
+            tour.ShopFirst();
+            Review();
+        }
+        else
+        {
+            AfterShopping(now);
         }
     }
 
@@ -271,7 +324,7 @@ internal sealed class GardenRounds(GardenWork work)
         }
         else
         {
-            tour.Done(now, MayShop);
+            tour.Done(now, MayComeBack);
         }
     }
 

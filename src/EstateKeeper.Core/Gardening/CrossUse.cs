@@ -23,8 +23,32 @@ public sealed class CrossUse
     /// <summary>Gets or sets which way the player chose.</summary>
     public CrossWayKind Way { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the player gathers its seeds and soils themselves where that's possible, and doesn't buy them.</summary>
+    /// <summary>Gets or sets a value indicating whether its seeds and soils are gathered where that's possible, and not bought.</summary>
     public bool Gathers { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether another plugin gathers them, one stage at a time, and not the player themselves.</summary>
+    public bool GathersForMe { get; set; }
+
+    /// <summary>Gets or sets how much had been planted for it when gathering for its next stage ended early, or null when that didn't happen.</summary>
+    public int? GatherOver { get; set; }
+
+    /// <summary>Gets a value indicating whether gathering for its next stage ended early. The stage after that begins anew.</summary>
+    [JsonIgnore]
+    public bool FellShort => GathersForMe && GatherOver == Planted;
+
+    /// <summary>
+    /// Gets a value indicating whether what its next stage lacks is gathered. After gathering ended early the rest is on its
+    /// shopping list: "What's still missing when you stop is bought at the next trip, if the plan may buy" (specification
+    /// approved by Renomaly, 2026-12-26).
+    /// </summary>
+    [JsonIgnore]
+    public bool GathersNext => Gathers && !FellShort;
+
+    /// <summary>Gathering for its next stage ended early, or begins again.</summary>
+    /// <param name="over">Whether it ended.</param>
+    public void EndGathering(bool over) => GatherOver = over ? Planted : null;
+
+    private int Planted => Plantings.Count(p => p.PlantedAt is not null);
 
     /// <summary>Gets or sets a value indicating whether Shopping buys its supplies for the player, trip by trip. Otherwise it only keeps the list.</summary>
     public bool Shops { get; set; }

@@ -42,15 +42,11 @@ public static class NextSupplies
             return [];
         }
 
-        var crossed = use.Strategy.Crosses.Keys.Select(c => Crops.Find(c)?.Seed ?? 0).ToHashSet();
-        var lacks = shares.For(use).ToDictionary(l => l.Item, l => l.Missing);
+        var lacks = Lacks(use, stage, shares);
         List<SupplyLine> lines = [];
         foreach (var item in stage.Items)
         {
-            // Of the seeds it crosses itself, only those it starts with are bought.
-            var buys = offers(item.Item).For(use.Gathers) is { ByHand: true } ? 0
-                : crossed.Contains(item.Item) ? Math.Min(item.Need - item.Have, lacks.GetValueOrDefault(item.Item))
-                : item.Need - item.Have;
+            var buys = offers(item.Item).For(use.GathersNext) is { ByHand: true } ? 0 : lacks[item.Item];
             if (buys > 0)
             {
                 // Shopping counts everything that's there, also the crops the plan has grown.
@@ -63,6 +59,32 @@ public static class NextSupplies
         }
 
         return lines;
+    }
+
+    /// <summary>Gets what another plugin gathers for a plan's next stage. What it brings is counted, so this is always what's still missing.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="stage">Its next stage, or null when it takes nothing any more.</param>
+    /// <param name="shares">What there is for the plans, wherever it is.</param>
+    /// <param name="offers">How the player comes by an item.</param>
+    public static IReadOnlyList<GatherLine> Gathers(CrossUse use, PlanStage? stage, CrossShares shares, Func<uint, SeedOffer> offers)
+    {
+        ArgumentNullException.ThrowIfNull(shares);
+        ArgumentNullException.ThrowIfNull(offers);
+        if (!Goes(use) || stage is null || use is not { Gathers: true, GathersForMe: true })
+        {
+            return [];
+        }
+
+        var lacks = Lacks(use, stage, shares);
+        return [.. stage.Items.Where(i => lacks[i.Item] > 0 && offers(i.Item).CanGather).Select(i => new GatherLine(i.Item, lacks[i.Item]))];
+    }
+
+    // How many of each thing a stage takes that have to come from outside. Of the seeds the plan crosses itself those are only the ones it starts with.
+    private static Dictionary<uint, int> Lacks(CrossUse use, PlanStage stage, CrossShares shares)
+    {
+        var crossed = use.Strategy.Crosses.Keys.Select(c => Crops.Find(c)?.Seed ?? 0).ToHashSet();
+        var lacks = shares.For(use).ToDictionary(l => l.Item, l => l.Missing);
+        return stage.Items.ToDictionary(i => i.Item, i => crossed.Contains(i.Item) ? Math.Min(i.Need - i.Have, lacks.GetValueOrDefault(i.Item)) : i.Need - i.Have);
     }
 
     /// <summary>Gets the shopping list of a plan, or null while it has none.</summary>

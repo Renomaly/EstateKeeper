@@ -1804,7 +1804,8 @@ internal static class Widgets
     /// <param name="Count">A count shown beside the label, or null.</param>
     /// <param name="Tip">The hover text, or null.</param>
     /// <param name="Icon">True to draw the label with the icon font.</param>
-    public readonly record struct Segment(string Label, string? Count = null, string? Tip = null, bool Icon = false);
+    /// <param name="Off">Whether it can't be picked now. Its hover text says why.</param>
+    public readonly record struct Segment(string Label, string? Count = null, string? Tip = null, bool Icon = false, bool Off = false);
 
     /// <summary>Gets how wide <see cref="SegmentSwitch"/> draws these segments.</summary>
     public static float SegmentSwitchWidth(IReadOnlyList<Segment> segments) =>
@@ -1861,7 +1862,7 @@ internal static class Widgets
                 Qa.TestHook.Press($"{id}.{segment.Label}", ref clicked, selected == i);
             }
 #endif
-            if (clicked && selected != i)
+            if (clicked && selected != i && !segment.Off)
             {
                 selected = i;
                 changed = true;
@@ -1870,7 +1871,7 @@ internal static class Widgets
             var hovered = ImGui.IsItemHovered();
             if (hovered)
             {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                ImGui.SetMouseCursor(segment.Off ? ImGuiMouseCursor.Arrow : ImGuiMouseCursor.Hand);
                 if (segment.Tip is not null)
                 {
                     Tooltip(segment.Tip);
@@ -1878,7 +1879,7 @@ internal static class Widgets
             }
 
             var on = selected == i;
-            if (on || hovered)
+            if (on || (hovered && !segment.Off))
             {
                 draw.AddRectFilled(min, max, U32(on ? Theme.Plain : Theme.Surface3), (max.Y - min.Y) / 2);
             }
@@ -1894,7 +1895,7 @@ internal static class Widgets
             using (SegmentFont(segment, on).Push())
             {
                 var size = ImGui.CalcTextSize(segment.Label);
-                draw.AddText(new Vector2(MathF.Round(textX + ((label - size.X) / 2)), start.Y + ((height - size.Y) / 2)), U32(on ? Theme.OnAccent : Theme.Text), segment.Label);
+                draw.AddText(new Vector2(MathF.Round(textX + ((label - size.X) / 2)), start.Y + ((height - size.Y) / 2)), U32(on ? Theme.OnAccent : segment.Off ? Theme.Muted : Theme.Text), segment.Label);
                 size.X = label;
                 textX += size.X;
             }
