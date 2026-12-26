@@ -418,10 +418,68 @@ public class CrossUseTests
 
         // Slower in its own gardens is fine: only the date moves.
         CrossLimits.Allow(use, slower: true);
-        Assert.Equal((2, asked.Slower.DoneBy), (use.Limits.Homes.Count, use.Limits.DoneBy));
+        Assert.Equal((2, asked.Slower.DoneBy + CrossLimits.Later), (use.Limits.Homes.Count, use.Limits.DoneBy));
         Course().Renew([], Offer);
         Assert.Equal(8, Shares().In(amberdome, false).Steps.Count);
         Assert.Empty(Shares().In(hanami, false).Steps);
+    }
+
+    // The Krakka Roots are ripe two days before the cabbages, so the patch is harvested on two visits.
+    [Fact]
+    public void APatchThatsHalfHarvestedAsksNothingYetAndCountsBothHalves()
+    {
+        var use = Begin();
+        use.Limits!.DoneBy = use.Late!.Value.AddDays(1);
+        Plant(amberdome);
+        Plant(frostlantern);
+        var planting = use.Plantings.Single(p => p.Home == amberdome.Id && p.PlantedAt is not null);
+        var beds = amberdome.Garden!.Planters[0].Beds;
+        now = now.AddDays(3).AddHours(1);
+        Assert.False(At().Halved(planting));
+        Gather(b => b.Crop == Krakka, 0);
+        Assert.Equal(4, beds.Count(b => b.Look == BedLook.Empty));
+        Assert.True(At().Halved(planting));
+        Assert.Empty(Shares().Observe(log).Harvested);
+        var later = use.Plantings.Where(p => p.PlantedAt is null).Select(p => (p.Home, p.Gives, p.From)).ToList();
+        Course().Renew([], Offer);
+        Assert.Null(use.Asks);
+        Assert.Equal(later, use.Plantings.Where(p => p.PlantedAt is null).Select(p => (p.Home, p.Gives, p.From)));
+
+        // The rest brings two seeds, and none of the first half's is forgotten.
+        now = now.AddDays(2);
+        Gather(_ => true, 2);
+        var harvested = Shares().Observe(log).Harvested;
+        Assert.Same(planting, Assert.Single(harvested).Planting);
+        Assert.Equal(3, planting.Got);
+
+        void Gather(Func<Bed, bool> which, int seeds)
+        {
+            // The first half gives one seed too.
+            seeds = Math.Max(1, seeds);
+            foreach (var bed in beds.Where(b => b.Look != BedLook.Empty && which(b)).ToList())
+            {
+                log.Add(amberdome.Id, amberdome.Garden.Planters[0], bed, 1, seeds-- > 0 ? Mimett : 0, now);
+                bags[Seed(Mimett)] = Held(Seed(Mimett)) + (seeds >= 0 ? 1 : 0);
+                bed.Clear(now);
+            }
+        }
+    }
+
+    // A crop of the plan is gone without a harvest, and the limits hold for what that changes too.
+    [Fact]
+    public void AnyChangeBeyondWhatWasAllowedIsAsked()
+    {
+        var use = Begin();
+        use.Limits!.DoneBy = use.Late!.Value.AddDays(1);
+        now = now.AddDays(9);
+        foreach (var bed in amberdome.Garden!.Planters[0].Beds.Concat(frostlantern.Garden!.Planters[0].Beds))
+        {
+            bed.Plant(Crops.Find(Onion)!, Soils.Potting, now);
+        }
+
+        Course().Renew([], Offer);
+        Assert.Contains(CrossAsk.Date, use.Limits.Beyond(use.Asks!));
+        Assert.Empty(Shares().In(amberdome, false).Steps);
     }
 
     [Fact]

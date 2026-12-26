@@ -162,6 +162,9 @@ public class RoundTests
         Assert.Equal(0, Held(8182));
         Assert.Equal(RoundFate.DoneAfterAll, Fate(6));
         Assert.Contains(Page().Found, l => l.Title == "Bed 6 was done after all");
+
+        // It grows since the round came to it, and in that soil.
+        Assert.Equal((round.Steps.Single(s => s.Bed == 6 && s.Job == TendJob.Plant).At, Soils.Potting), (Patch.Beds[5].PlantedAt, Patch.Beds[5].Soil));
     }
 
     [Fact]

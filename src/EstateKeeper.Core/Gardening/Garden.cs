@@ -213,6 +213,12 @@ public sealed class Bed
     /// <summary>Gets or sets the soil item that crop is planted in.</summary>
     public uint ThenSoil { get; set; } = Soils.Potting;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether another crop was found in it than the one EstateKeeper knew there. Whoever
+    /// planted that may be someone else with a key, so it's watered, and never harvested without the player.
+    /// </summary>
+    public bool ByOthers { get; set; }
+
     /// <summary>Gets or sets when it was planted, or null when nobody saw that.</summary>
     public DateTimeOffset? PlantedAt { get; set; }
 
@@ -255,6 +261,15 @@ public sealed class Bed
         (PlantedAt, WateredAt, ReadyAt) = (now, now, now + crop.Grows);
     }
 
+    /// <summary>It turns out when the crop in it was planted, and in what. Nobody had seen that.</summary>
+    /// <param name="soil">The soil item.</param>
+    /// <param name="planted">When it was planted.</param>
+    public void PlantedAfterAll(uint soil, DateTimeOffset planted)
+    {
+        (Soil, PlantedAt, WateredAt) = (soil, planted, WateredAt ?? planted);
+        ReadyAt = Look == BedLook.Ready ? ReadyAt : planted + Growing?.Grows ?? ReadyAt;
+    }
+
     /// <summary>The crop has been watered. A dead one can't be.</summary>
     public void Water(DateTimeOffset now)
     {
@@ -287,7 +302,7 @@ public sealed class Bed
     public void Clear(DateTimeOffset now)
     {
         EmptySince = Look == BedLook.Empty ? EmptySince ?? now : now;
-        (Crop, Soil, Beside, Look, LookedAt, Fertilized) = (0, 0, 0, BedLook.Empty, now, 0);
+        (Crop, Soil, Beside, Look, LookedAt, Fertilized, ByOthers) = (0, 0, 0, BedLook.Empty, now, 0, false);
         (PlantedAt, ReadyAt, WateredAt, FertilizedAt, WiltingFrom) = (null, null, null, null, null);
     }
 
@@ -302,7 +317,7 @@ public sealed class Bed
             Clear(now);
         }
 
-        (Crop, Look, LookedAt, EmptySince) = (crop.Id, Look == BedLook.Wilting ? BedLook.Wilting : BedLook.Well, now, null);
+        (Crop, Look, LookedAt, EmptySince, ByOthers) = (crop.Id, Look == BedLook.Wilting ? BedLook.Wilting : BedLook.Well, now, null, false);
         if (planted is { } at)
         {
             (PlantedAt, ReadyAt) = (at, at + crop.Grows);
@@ -341,6 +356,7 @@ public sealed class Bed
             || (crop is not null && Crop != 0 && crop.Id != Crop)
             || (grows && (Look is BedLook.Ready or BedLook.Dead || now - ReadyAt > LateAtMost)))
         {
+            ByOthers = Look is not (BedLook.Empty or BedLook.Unseen) && Crop != 0;
             Crop = crop?.Id ?? (Look is BedLook.Well or BedLook.Wilting ? Crop : 0);
             (Soil, Beside, PlantedAt, ReadyAt, WateredAt, FertilizedAt, Fertilized, WiltingFrom, Look, LookedAt) = (0, 0, null, null, null, null, 0, null, BedLook.Unseen, null);
         }

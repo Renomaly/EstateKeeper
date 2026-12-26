@@ -1,6 +1,5 @@
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
-using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper;
 
@@ -8,8 +7,8 @@ namespace EstateKeeper;
 /// A round through several gardens (Renomaly approved the mock-ups, 2026-12-25): it travels to the first one, has it
 /// tended, and goes on to the next. The player can stop it at any time, and what's left stays on the page.
 /// </summary>
-/// <param name="plugin">The plugin.</param>
-internal sealed class GardenRounds(Plugin plugin)
+/// <param name="work">All that works in the gardens.</param>
+internal sealed class GardenRounds(GardenWork work)
 {
     // How long a way may take to begin, or to go on after it broke off, before the round gives it up.
     private static readonly TimeSpan LostAfter = TimeSpan.FromSeconds(40);
@@ -31,7 +30,7 @@ internal sealed class GardenRounds(Plugin plugin)
     /// <param name="now">The time now.</param>
     public void Start(IReadOnlyList<Guid> homes, DateTimeOffset now)
     {
-        if (homes.Count == 0 || plugin.Gardener is not { On: true, Agreed: true, Working: false })
+        if (homes.Count == 0 || work.Gardener is not { On: true, Agreed: true, Working: false })
         {
             return;
         }
@@ -72,12 +71,12 @@ internal sealed class GardenRounds(Plugin plugin)
 
         if (Tour!.Phase == TourPhase.Travels)
         {
-            LifestreamTravel.Stop();
+            work.Host.StopTravel();
         }
 
-        plugin.Gardener.ForgetTravel();
+        work.Gardener.ForgetTravel();
         Tour.End();
-        plugin.Gardener.Stop(now);
+        work.Gardener.Stop(now);
     }
 
     /// <summary>Forgets a round that's over.</summary>
@@ -99,9 +98,9 @@ internal sealed class GardenRounds(Plugin plugin)
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = work.Host.Now;
         asked = false;
-        tour.Ended(run.End, new GardenPage(garden, now, TimeZoneInfo.Local, plugin.Crops.Name), plugin.GardenStanding is { } here && here.Home.Id == home ? RestOf(at, here.Outside, now) : null, now);
+        tour.Ended(run.End, new GardenPage(garden, now, TimeZoneInfo.Local, work.Host.NameOf), work.Host.Standing is { } here && here.Home.Id == home ? RestOf(at, here.Outside, now) : null, now);
         Plugin.Log.Information($"[garden] round, stop {tour.Stop} of {tour.Homes.Count}: {tour.Phase}");
     }
 
@@ -115,7 +114,7 @@ internal sealed class GardenRounds(Plugin plugin)
             return;
         }
 
-        if (!plugin.Gardener.On)
+        if (!work.Gardener.On)
         {
             End(now);
             return;
@@ -123,25 +122,25 @@ internal sealed class GardenRounds(Plugin plugin)
 
         switch (tour.Phase)
         {
-            case TourPhase.Travels when plugin.Gardener.Working:
+            case TourPhase.Travels when work.Gardener.Working:
                 tour.Began();
                 break;
-            case TourPhase.Travels when here is { } at && at.Home.Id == tour.Now && !LifestreamTravel.Travelling:
+            case TourPhase.Travels when here is { } at && at.Home.Id == tour.Now && !work.Host.Travelling:
                 Arrive(tour, at, now);
                 break;
-            case TourPhase.Travels when LifestreamTravel.Travelling:
+            case TourPhase.Travels when work.Host.Travelling:
                 leftAt = now;
                 break;
             case TourPhase.Travels when now - leftAt > LostAfter:
                 // The way broke off. The player goes there by themselves, or ends the round.
                 Lost = true;
                 break;
-            case TourPhase.Inside or TourPhase.Outside when here is { } over && over.Home.Id == tour.Now && over.Outside == (tour.Phase == TourPhase.Outside) && !plugin.Gardener.Working:
+            case TourPhase.Inside or TourPhase.Outside when here is { } over && over.Home.Id == tour.Now && over.Outside == (tour.Phase == TourPhase.Outside) && !work.Gardener.Working:
                 if (!asked)
                 {
                     asked = true;
-                    plugin.Gardener.Start(over.Home, indoors: !over.Outside, now);
-                    if (!plugin.Gardener.Working)
+                    work.Gardener.Start(over.Home, indoors: !over.Outside, now);
+                    if (!work.Gardener.Working)
                     {
                         tour.Done(now);
                     }
@@ -163,9 +162,9 @@ internal sealed class GardenRounds(Plugin plugin)
         }
 
         asked = true;
-        plugin.Gardener.ForgetTravel();
-        plugin.Gardener.Start(at.Home, !at.Outside, now);
-        if (plugin.Gardener.Working)
+        work.Gardener.ForgetTravel();
+        work.Gardener.Start(at.Home, !at.Outside, now);
+        if (work.Gardener.Working)
         {
             tour.Began();
         }
@@ -182,7 +181,7 @@ internal sealed class GardenRounds(Plugin plugin)
 
     // Where there's more to do than where the player stands: in the house, or in the yard.
     private TourPhase? RestOf(Estate home, bool outside, DateTimeOffset now) =>
-        plugin.Gardener.ToDo(home, indoors: outside, now).Count == 0 ? null : outside ? TourPhase.Inside : TourPhase.Outside;
+        work.Gardener.ToDo(home, indoors: outside, now).Count == 0 ? null : outside ? TourPhase.Inside : TourPhase.Outside;
 
     private void Leave(DateTimeOffset now)
     {
@@ -193,19 +192,13 @@ internal sealed class GardenRounds(Plugin plugin)
             return;
         }
 
-        if (plugin.GardenStanding is { } here && here.Home.Id == next)
+        if (work.Host.Standing is { } here && here.Home.Id == next)
         {
             return;
         }
 
-        if (Trip.For(home) is not { } trip)
-        {
-            Lost = true;
-            return;
-        }
-
-        LifestreamTravel.Start(trip.Place);
+        Lost = !work.Host.GoTo(home);
     }
 
-    private Estate? HomeOf(Guid id) => plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).FirstOrDefault(h => h.Id == id);
+    private Estate? HomeOf(Guid id) => work.Host.Homes.FirstOrDefault(h => h.Id == id);
 }

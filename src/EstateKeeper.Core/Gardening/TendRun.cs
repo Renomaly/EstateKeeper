@@ -106,7 +106,7 @@ public sealed class TendRun
     /// <summary>Initializes a new instance of the <see cref="TendRun"/> class.</summary>
     /// <param name="hands">What does the work.</param>
     /// <param name="steps">What there is to do, in order.</param>
-    /// <param name="then">Asked once, when all of that is done: what can be planted now, with the seeds that were just harvested. Asked twice when beds are looked at first, because only that tells what there is to do.</param>
+    /// <param name="then">Asked once, when all of that is done or only planting that awaits it is left (<see cref="TendStep.Awaits"/>): what can be planted now, with the seeds that were just harvested. Asked twice when beds are looked at first, because only that tells what there is to do.</param>
     public TendRun(IGardenHands hands, IReadOnlyList<TendStep> steps, Func<IReadOnlyList<TendStep>>? then = null)
     {
         ArgumentNullException.ThrowIfNull(hands);
@@ -192,10 +192,14 @@ public sealed class TendRun
         {
             item.Stand = stand;
             hands.LetGo();
-            while (Current is null && asks > 0)
+
+            // What waited for the harvest is decided now.
+            while (Current is null or { Step.Awaits: true } && asks > 0)
             {
                 asks--;
-                items.AddRange(then!().Where(s => items.All(i => i.Step.Bed != s.Bed || i.Stand != TendStand.LeftAlone)).Select(s => new TendItem(s)));
+                var more = then!();
+                items.RemoveAll(i => i.Stand == TendStand.Waiting && (i.Step.Job == TendJob.Plant || more.Any(s => s.Bed == i.Step.Bed && s.Job == i.Step.Job)));
+                items.AddRange(more.Where(s => items.All(i => i.Step.Bed != s.Bed || i.Stand != TendStand.LeftAlone)).Select(s => new TendItem(s)));
             }
 
             if (Current is null)

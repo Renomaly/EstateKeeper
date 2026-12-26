@@ -8,8 +8,8 @@ namespace EstateKeeper;
 /// Automatic gardening (Renomaly, 2026-12-24: "EstateKeeper should water, plant or harvest for you", with a switch to turn
 /// it off). It works at the player's own homes and those shared with them, in the yard or in the room they stand in.
 /// </summary>
-/// <param name="plugin">The plugin.</param>
-internal sealed class GardenTender(Plugin plugin)
+/// <param name="work">All that works in the gardens.</param>
+internal sealed class GardenTender(GardenWork work)
 {
     // How long after pressing Travel and tend the work still starts by itself.
     private static readonly TimeSpan TravelsAtMost = TimeSpan.FromMinutes(10);
@@ -32,10 +32,10 @@ internal sealed class GardenTender(Plugin plugin)
     public bool Possible => Hands is not null;
 
     /// <summary>Gets a value indicating whether it can, and the player lets it.</summary>
-    public bool On => Possible && plugin.Configuration.AutomaticGardening;
+    public bool On => Possible && work.Host.Configuration.AutomaticGardening;
 
     /// <summary>Gets a value indicating whether the player has read the notice and agreed.</summary>
-    public bool Agreed => plugin.Configuration.GardeningAcknowledgedAt is not null;
+    public bool Agreed => work.Host.Configuration.GardeningAcknowledgedAt is not null;
 
     /// <summary>Gets the work at a home: what's going on, or what was done a moment ago.</summary>
     public (Guid Home, TendRun Run)? Last { get; private set; }
@@ -60,7 +60,7 @@ internal sealed class GardenTender(Plugin plugin)
             return [];
         }
 
-        var choices = plugin.Configuration.GardeningChoices();
+        var choices = work.Host.Configuration.GardeningChoices();
         var fertilizer = Held(TendPlan.Fertilizer);
 
         // After a round that broke off, its beds are looked at first. What's planted in them is decided once that's done.
@@ -94,29 +94,29 @@ internal sealed class GardenTender(Plugin plugin)
     private IReadOnlyList<TendStep> Unasked(Estate home, IReadOnlyList<TendStep> steps, DateTimeOffset now) =>
         home.Garden is { } garden ? Guard.Allowed(garden, steps, Planned(home, now)) : steps;
 
-    private SoilGuard Guard => new(plugin.Configuration.GardeningSoilUpTo, Worth);
+    private SoilGuard Guard => new(work.Host.Configuration.GardeningSoilUpTo, Worth);
 
     // The soils that free beds get, with what they cost on the market board. Nobody is asked about Potting Soil.
-    private readonly BrowsePrices soilPrices = new(plugin);
+    private readonly IGardenPrices soilPrices = work.Host.NewPrices();
     private long soilsLookedUpAt;
 
     private long? Worth(uint soil)
     {
         var board = soilPrices.Of(soil).ToBuy;
-        return plugin.Sources.GilPrice(soil) is { } merchant && !(board < merchant) ? merchant : board;
+        return work.Host.MerchantPrice(soil) is { } merchant && !(board < merchant) ? merchant : board;
     }
 
     // Looked up ahead, so that they're known by the time the player presses the button.
     private void LookUpSoils()
     {
         var ticks = Environment.TickCount64;
-        if (!On || !plugin.Configuration.GardeningPlants || ticks - soilsLookedUpAt < 1_000)
+        if (!On || !work.Host.Configuration.GardeningPlants || ticks - soilsLookedUpAt < 1_000)
         {
             return;
         }
 
         soilsLookedUpAt = ticks;
-        List<uint> soils = [.. plugin.CrossPlans.Homes.Select(h => h.Garden).OfType<Garden>().SelectMany(g => g.SoilsUsed).Where(s => s != Soils.Potting).Distinct().Order()];
+        List<uint> soils = [.. work.Host.Homes.Select(h => h.Garden).OfType<Garden>().SelectMany(g => g.SoilsUsed).Where(s => s != Soils.Potting).Distinct().Order()];
         if (soils.Count > 0)
         {
             soilPrices.Want(soils);
@@ -128,11 +128,11 @@ internal sealed class GardenTender(Plugin plugin)
     /// <summary>Gets how the round at a home that's going on or broke off compares with its garden, or null when there is none.</summary>
     /// <param name="home">The home.</param>
     public RoundCheck? Broken(Estate home) =>
-        home.Garden is { } garden && plugin.Store.Data.Rounds?.Find(r => r.Home == home.Id) is { } round ? new(round, garden, Held, Working) : null;
+        home.Garden is { } garden && work.Host.Data.Rounds?.Find(r => r.Home == home.Id) is { } round ? new(round, garden, Held, Working) : null;
 
     /// <summary>Gets the round at a home that's going on or broke off, or null.</summary>
     /// <param name="home">The home.</param>
-    public Round? RoundAt(Estate home) => plugin.Store.Data.Rounds?.Find(r => r.Home == home.Id);
+    public Round? RoundAt(Estate home) => work.Host.Data.Rounds?.Find(r => r.Home == home.Id);
 
     /// <summary>The player doesn't want to go on with a round that broke off.</summary>
     /// <param name="home">The home.</param>
@@ -140,10 +140,10 @@ internal sealed class GardenTender(Plugin plugin)
     {
         if (!Working && RoundAt(home) is { } round && !round.GiveUp(Broken(home)))
         {
-            plugin.Store.Data.Rounds!.Remove(round);
+            work.Host.Data.Rounds!.Remove(round);
         }
 
-        plugin.Store.Save();
+        work.Host.Save();
     }
 
     /// <summary>The player decides about a bed that was found empty with a seed or soil gone.</summary>
@@ -153,13 +153,13 @@ internal sealed class GardenTender(Plugin plugin)
     public void Decide(Estate home, RoundBed bed, bool again)
     {
         RoundAt(home)?.Decide(bed, again);
-        plugin.Store.Save();
+        work.Host.Save();
     }
 
     /// <summary>Gets the player's crossbreeding plans, with the beds, seeds and soils that are kept for each.</summary>
     /// <param name="now">The time now.</param>
     public CrossShares Plans(DateTimeOffset now) =>
-        new(plugin.Store.Data.Crossbreeding ?? [], [.. plugin.Store.Estates.All, .. plugin.Store.Estates.Shared], Held, now);
+        new(work.Host.Data.Crossbreeding ?? [], work.Host.Homes, Held, now);
 
     /// <summary>Starts on what there is to do where the player stands.</summary>
     public void Start(Estate home, bool indoors, DateTimeOffset now) => Start(home, ToDo(home, indoors, now));
@@ -175,7 +175,7 @@ internal sealed class GardenTender(Plugin plugin)
             return;
         }
 
-        steps = chosen ? steps : Unasked(home, steps, DateTimeOffset.UtcNow);
+        steps = chosen ? steps : Await(home, Unasked(home, steps, work.Host.Now), work.Host.Now);
         if (steps.Count == 0)
         {
             return;
@@ -186,28 +186,43 @@ internal sealed class GardenTender(Plugin plugin)
         Last = (home.Id, new TendRun(Hands!, steps, Then));
 
         // A round that broke off goes on. It's written down before anything is done.
-        var rounds = plugin.Store.Data.Rounds ??= [];
+        var rounds = work.Host.Data.Rounds ??= [];
         if (rounds.Find(r => r.Home == home.Id) is { } broken)
         {
             broken.GoOn();
         }
         else
         {
-            rounds.Add(new() { Home = home.Id, StartedAt = DateTimeOffset.UtcNow });
+            rounds.Add(new() { Home = home.Id, StartedAt = work.Host.Now });
         }
 
-        plugin.Store.Save();
+        work.Host.Save();
         Plugin.Log.Information($"[garden] starts on {steps.Count} beds: {TendPlan.Promise(steps)}");
 
         // What the beds that were looked at need, and then what can be planted with the seeds that were just harvested.
         IReadOnlyList<TendStep> Then()
         {
-            // The plans decide with the seeds that came out.
-            plugin.CrossPlans.Follow(DateTimeOffset.UtcNow, atOnce: true);
+            // The plans decide with the seeds that came out, and with what turned out to be planted already.
+            if (looks && Broken(home) is { } check)
+            {
+                Round.Settle(check);
+            }
+
+            work.Plans.Follow(work.Host.Now, atOnce: true);
             var (everything, pots) = (looks, steps[0].Pot);
             looks = false;
-            return pots && !everything ? [] : [.. Unasked(home, ToDo(home, pots, DateTimeOffset.UtcNow), DateTimeOffset.UtcNow).Where(s => everything || s.Job == TendJob.Plant)];
+            var now = work.Host.Now;
+            var all = pots && !everything ? [] : Unasked(home, ToDo(home, pots, now), now);
+            return everything ? Await(home, all, now) : [.. all.Where(s => s.Job == TendJob.Plant)];
         }
+    }
+
+    // A harvest changes the plans, and with them what's planted in any of their patches there. So that isn't settled yet.
+    private IReadOnlyList<TendStep> Await(Estate home, IReadOnlyList<TendStep> steps, DateTimeOffset now)
+    {
+        var planned = Planned(home, now);
+        bool InPlan(TendStep step) => !step.Pot && planned.Contains(step.Planter.Number);
+        return steps.Any(s => s.Job == TendJob.Harvest && InPlan(s)) ? [.. steps.Select(s => s.Job == TendJob.Plant && InPlan(s) ? s with { Awaits = true } : s)] : steps;
     }
 
     /// <summary>Starts once the player gets to a home they're travelling to.</summary>
@@ -247,7 +262,7 @@ internal sealed class GardenTender(Plugin plugin)
             {
                 travelled = null;
             }
-            else if (trip.Home == at.Home.Id && !LifestreamTravel.Travelling)
+            else if (trip.Home == at.Home.Id && !work.Host.Travelling)
             {
                 visited = (at.Home.Id, at.Outside);
                 Start(at.Home, trip.Only is { } only ? [.. only.Where(s => s.Pot != at.Outside)] : ToDo(at.Home, !at.Outside, now), chosen: trip.Only is not null);
@@ -259,7 +274,7 @@ internal sealed class GardenTender(Plugin plugin)
         if (visited != (at.Home.Id, at.Outside))
         {
             visited = (at.Home.Id, at.Outside);
-            if (plugin.Configuration.GardeningStarts == TendStart.InYard)
+            if (work.Host.Configuration.GardeningStarts == TendStart.InYard)
             {
                 Start(at.Home, !at.Outside, now);
             }
@@ -275,21 +290,21 @@ internal sealed class GardenTender(Plugin plugin)
         }
 
         run.Tick(now);
-        var rounds = plugin.Store.Data.Rounds;
+        var rounds = work.Host.Data.Rounds;
         var round = rounds?.Find(r => r.Home == home);
         var news = round?.Follow(run, Held, now) == true;
-        var garden = plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).FirstOrDefault(h => h.Id == home)?.Garden;
+        var garden = work.Host.Homes.FirstOrDefault(h => h.Id == home)?.Garden;
         RoundCheck? Check() => garden is null ? null : new(round!, garden, Held, goesOn: true);
-        if (news && Check() is { } check)
+        if ((news || run.Items.Any(i => i.Step.Job == TendJob.Look)) && Check() is { } check)
         {
-            Round.Settle(check);
+            news |= Round.Settle(check);
         }
 
         if (run.End == TendEnd.None)
         {
             if (news)
             {
-                plugin.Store.Save();
+                work.Host.Save();
             }
 
             return;
@@ -298,10 +313,10 @@ internal sealed class GardenTender(Plugin plugin)
         if (round?.Close(run.End, Check()) == false)
         {
             rounds!.Remove(round);
-            plugin.Store.Data.Rounds = rounds.Count == 0 ? null : rounds;
+            work.Host.Data.Rounds = rounds.Count == 0 ? null : rounds;
         }
 
-        plugin.Store.Save();
+        work.Host.Save();
         var alone = run.Items.Count(i => i.Stand == TendStand.LeftAlone);
         Plugin.Log.Information($"[garden] {run.End}: {run.Items.Count(i => i.Stand == TendStand.Done)} of {run.Items.Count} done, {alone} left alone");
         Ended?.Invoke(home, run);

@@ -74,7 +74,7 @@ internal sealed partial class MainWindow
     /// <param name="only">The one garden it may be about, or null for all of them.</param>
     private bool DrawRoundCard(AllGardens all, float width, Estate? only = null)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = plugin.GardenTime.Now;
         var (rounds, gardener) = (plugin.Rounds, plugin.Gardener);
         if (!gardener.Possible)
         {
@@ -106,7 +106,7 @@ internal sealed partial class MainWindow
     private void DrawBrokenRound(AllGardens all, HomeGarden garden, float width)
     {
         var (home, page) = garden;
-        var now = DateTimeOffset.UtcNow;
+        var now = plugin.GardenTime.Now;
         var gardener = plugin.Gardener;
         var (check, round) = (gardener.Broken(home)!, gardener.RoundAt(home)!);
         var says = new RoundPage(check, page);
@@ -345,7 +345,7 @@ internal sealed partial class MainWindow
     /// <summary>Leaves a garden out of today's round, or takes it back in. Whether it's part of the player's rounds stays as it is.</summary>
     private void SkipToday(Estate home, bool skip)
     {
-        home.Garden!.SkippedAt = skip ? DateTimeOffset.UtcNow : null;
+        home.Garden!.SkippedAt = skip ? plugin.GardenTime.Now : null;
         GardenChanged();
     }
 
@@ -419,7 +419,7 @@ internal sealed partial class MainWindow
             // The player may have left a garden out just now.
             (allGardens, closedReport) = (null, plugin.Gardener.Last?.Run);
             tendWays.Clear();
-            plugin.Rounds.Start([.. GardensNow().Stops.OrderBy(s => s.Home != first).Select(s => s.Home.Id)], DateTimeOffset.UtcNow);
+            plugin.Rounds.Start([.. GardensNow().Stops.OrderBy(s => s.Home != first).Select(s => s.Home.Id)], plugin.GardenTime.Now);
         }, TendQuestion);
     }
 
@@ -432,7 +432,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        var now = DateTimeOffset.UtcNow;
+        var now = plugin.GardenTime.Now;
         List<HomeGarden> homes = tour is null ? [alone!] : [.. tour.Homes.Select(id => all.Homes.FirstOrDefault(h => h.Home.Id == id)).OfType<HomeGarden>()];
         var at = tour is null ? 0 : tour.Stop - 1;
         var from = Math.Clamp(at - 1, 0, Math.Max(0, homes.Count - StopsShown));
@@ -517,7 +517,7 @@ internal sealed partial class MainWindow
 #endif
         if (ends)
         {
-            plugin.Rounds.End(DateTimeOffset.UtcNow);
+            plugin.Rounds.End(plugin.GardenTime.Now);
         }
 
         if (run is null)
@@ -544,7 +544,7 @@ internal sealed partial class MainWindow
     private void DrawReport(AllGardens all, HomeGarden garden, TendRun run, float width)
     {
         var (home, page) = garden;
-        var now = DateTimeOffset.UtcNow;
+        var now = plugin.GardenTime.Now;
         var tour = plugin.Rounds.Tour is { } round && round.Homes.Contains(home.Id) ? round : null;
         var report = new TendReport(run, page, plugin.Crops.Name);
         var next = tour?.Next is { } id && HomeOf(all, id) is { } other && tour.Phase != TourPhase.Over ? HomeText.Name(other) : null;

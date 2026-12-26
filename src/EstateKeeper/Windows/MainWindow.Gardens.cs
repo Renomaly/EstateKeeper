@@ -49,7 +49,7 @@ internal sealed partial class MainWindow
             return known;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = plugin.GardenTime.Now;
         var clock = new GardenClock(now, TimeZoneInfo.Local);
         List<HomeGarden> homes = [];
         foreach (var home in plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared))

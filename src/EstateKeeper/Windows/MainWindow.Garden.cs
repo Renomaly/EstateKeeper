@@ -97,7 +97,7 @@ internal sealed partial class MainWindow
         var before = beds.Select(b => (b.Bed, b.Bed.WateredAt, b.Bed.WiltingFrom, b.Bed.Look, b.Bed.LookedAt)).ToList();
         foreach (var spot in beds)
         {
-            spot.Bed.Water(DateTimeOffset.UtcNow);
+            spot.Bed.Water(plugin.GardenTime.Now);
         }
 
         GardenChanged();

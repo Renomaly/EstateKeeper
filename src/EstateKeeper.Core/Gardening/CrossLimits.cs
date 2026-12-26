@@ -131,7 +131,7 @@ public sealed class CrossLimits
         }
     }
 
-    /// <summary>The player agrees to the change that waits. Only what it goes beyond is raised, and no further than it needs.</summary>
+    /// <summary>The player agrees to the change that waits. Only what it goes beyond is raised, and gil no further than it needs. A later date gets as many days to spare as a new plan, or every crop that's a day late would be asked about again.</summary>
     /// <param name="use">The plan.</param>
     /// <param name="slower">Whether they'd rather have it slower and in its own gardens.</param>
     /// <param name="behind">How much later than expected it goes on, because it has waited for the answer.</param>
@@ -143,7 +143,7 @@ public sealed class CrossLimits
             var change = slower && asked.Slower is { } without ? without : asked;
             (limits.Gil, limits.Each) = (Math.Max(limits.Gil, change.Gil), Math.Max(limits.Each, change.Dearest));
             limits.Homes = [.. limits.Homes.Union(change.Homes)];
-            limits.DoneBy = change.DoneBy + behind > limits.DoneBy ? change.DoneBy + behind : limits.DoneBy;
+            limits.DoneBy = change.DoneBy + behind > limits.DoneBy ? change.DoneBy + behind + Later : limits.DoneBy;
         }
 
         use.Asks = null;

@@ -89,17 +89,17 @@ internal sealed partial class MainWindow
         if (way.Trip is null)
         {
             // What's allowed there may have been settled a moment ago.
-            plugin.Gardener.Start(home, !way.Chosen && GardenStanding() is { } at && at.Home.Id == home.Id ? plugin.Gardener.ToDo(home, !at.Outside, DateTimeOffset.UtcNow) : way.Steps, chosen: way.Chosen);
+            plugin.Gardener.Start(home, !way.Chosen && GardenStanding() is { } at && at.Home.Id == home.Id ? plugin.Gardener.ToDo(home, !at.Outside, plugin.GardenTime.Now) : way.Steps, chosen: way.Chosen);
             return;
         }
 
         // Without the planting there may be nothing left to go there for.
-        if (!way.Chosen && !plugin.Gardener.Any(home, DateTimeOffset.UtcNow))
+        if (!way.Chosen && !plugin.Gardener.Any(home, plugin.GardenTime.Now))
         {
             return;
         }
 
-        plugin.Gardener.StartAfterTravel(home, DateTimeOffset.UtcNow, way.Chosen ? way.Steps : null);
+        plugin.Gardener.StartAfterTravel(home, plugin.GardenTime.Now, way.Chosen ? way.Steps : null);
         LifestreamTravel.Start(way.Trip.Place);
     }
 
@@ -152,7 +152,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        plugin.Configuration.GardeningAcknowledgedAt = DateTimeOffset.UtcNow;
+        plugin.Configuration.GardeningAcknowledgedAt = plugin.GardenTime.Now;
         plugin.SaveConfiguration();
         Answered(asked.Homes, asked.Go);
     }
@@ -189,7 +189,7 @@ internal sealed partial class MainWindow
         var ticks = Environment.TickCount64;
         if (soilAsked.At == 0 || ticks - soilAsked.At >= StandingAgainMs)
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = plugin.GardenTime.Now;
             var dear = homes.SelectMany(h => plugin.Gardener.DearSoils(h, now).Select(s => (Home: h, Soil: s))).Where(d => !answered.Contains((d.Home.Id, d.Soil.Soil))).ToList();
             soilAsked = (ticks, dear.Count == 0 ? null : dear[0]);
         }
@@ -328,7 +328,7 @@ internal sealed partial class MainWindow
 #endif
         if (stop)
         {
-            plugin.Gardener.Stop(DateTimeOffset.UtcNow);
+            plugin.Gardener.Stop(plugin.GardenTime.Now);
         }
 
         return end;

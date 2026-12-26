@@ -95,7 +95,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = plugin.GardenTime.Now;
         var here = GardenHere(now);
         if (shown == GardenButtonShown.OnEstate && here is null)
         {
@@ -253,7 +253,7 @@ internal sealed partial class MainWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
-        var now = DateTimeOffset.UtcNow;
+        var now = plugin.GardenTime.Now;
         var tour = plugin.Rounds.Going ? plugin.Rounds.Tour : null;
         var tending = here is { } mine ? TendingAt(mine.Home, mine.Page, now) : null;
         var name = here is { } there ? HomeText.Card(there.Home, HouseSize(there.Home)).Name : string.Empty;

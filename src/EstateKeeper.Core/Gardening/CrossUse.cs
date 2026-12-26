@@ -254,6 +254,14 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         return planting.PlantedAt is not null && !Over(planting) ? PlanterOf(planting)?.Beds.FindAll(b => Open(planting, b)) ?? [] : [];
     }
 
+    /// <summary>Gets whether some of a planting has been harvested, and the rest still stands.</summary>
+    /// <param name="planting">The planting, in the ground.</param>
+    public bool Halved(CrossPlanting planting)
+    {
+        ArgumentNullException.ThrowIfNull(planting);
+        return PlanterOf(planting) is { } planter && Standing(planting).Count + Bare(planting).Count is > 0 and var left && left < planting.BedsOf(planter.Kind);
+    }
+
     /// <summary>Gets the home a planting is at, or null when it's gone.</summary>
     /// <param name="planting">The planting.</param>
     public Estate? HomeOf(CrossPlanting planting)
@@ -277,8 +285,10 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         foreach (var planting in use.Plantings.Where(p => p.HarvestedAt is null && Over(p)))
         {
             planting.HarvestedAt = now;
-            var gave = log?.Latest.Find(h => !h.Pot && h.Home == planting.Home && h.Patch == planting.Patch && h.At >= planting.PlantedAt);
-            planting.Got = gave is null ? null : (planting.Grows ? gave.Crops : gave.Seeds).GetValueOrDefault(planting.Gives);
+
+            // Its two crops are seldom ripe on the same day, so it's often harvested on two visits.
+            var gave = log?.Latest.FindAll(h => !h.Pot && h.Home == planting.Home && h.Patch == planting.Patch && h.At >= planting.PlantedAt) ?? [];
+            planting.Got = gave.Count == 0 ? null : gave.Sum(h => (planting.Grows ? h.Crops : h.Seeds).GetValueOrDefault(planting.Gives));
             if (planting.Grows)
             {
                 use.Grown += planting.Got ?? (PlanterOf(planting) is { } planter ? planting.UpTo(planter.Kind) : 0);
@@ -395,5 +405,6 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
             || (PlanterOf(planting) is { } planter && !planter.Beds.Any(b => b.Look != BedLook.Empty && b.PlantedAt >= planted && !(harvested == planting.Home && Ready(b))));
     }
 
-    private bool Ready(Bed bed) => BedReading.Of(bed, now).State == BedState.Ready;
+    // Someone else's crop is theirs to harvest, and the plan waits for that.
+    private bool Ready(Bed bed) => !bed.ByOthers && BedReading.Of(bed, now).State == BedState.Ready;
 }

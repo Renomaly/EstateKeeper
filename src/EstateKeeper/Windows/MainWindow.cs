@@ -43,7 +43,6 @@ internal sealed partial class MainWindow : FoldingWindow
     {
         this.plugin = plugin;
         browsePrices = new BrowsePrices(plugin);
-        growPrices = new BrowsePrices(plugin);
         BgAlpha = 0.98f;
 
         // No Dalamud ≡ window menu: its options live in Settings › Appearance (Renomaly, 2026-12-14).
@@ -273,10 +272,10 @@ internal sealed partial class MainWindow : FoldingWindow
             case MainTab.Decorate: DrawHomePage(now); break;
             case MainTab.Browse: DrawBrowse(); break;
             case MainTab.Owned: DrawEverythingOwned(); break;
-            case MainTab.Gardens: DrawGardensToday(now); break;
-            case MainTab.GardenPlans: DrawGardenPlans(now); break;
-            case MainTab.GrowNew: DrawGrowNew(now); break;
-            case MainTab.Garden: DrawOneGarden(now); break;
+            case MainTab.Gardens: DrawGardensToday(plugin.GardenTime.Now); break;
+            case MainTab.GardenPlans: DrawGardenPlans(plugin.GardenTime.Now); break;
+            case MainTab.GrowNew: DrawGrowNew(plugin.GardenTime.Now); break;
+            case MainTab.Garden: DrawOneGarden(plugin.GardenTime.Now); break;
             case MainTab.AddressBook: DrawDirectory(now); break;
             case MainTab.Shopping: DrawShopping(); break;
             default: DrawAllDates(now); break;

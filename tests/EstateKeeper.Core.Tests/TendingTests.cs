@@ -204,6 +204,28 @@ public class TendingTests
     }
 
     [Fact]
+    public void WhatAwaitsAHarvestIsDecidedAfterIt()
+    {
+        // Bed 5 is harvested and planted for a plan, and bed 7 for no plan.
+        var garden = Amberdome();
+        var hands = new Hands { Reply = TendReply.Done };
+        List<TendStep> steps = [.. TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(6)).Select(s => s.Job == TendJob.Plant && s.Bed.Number == 5 ? s with { Awaits = true } : s)];
+        Assert.Equal("H5 P5 P7", Order(steps));
+
+        // What came out changes the plan, so bed 5 gets something else. Bed 7 is planted once.
+        var asked = 0;
+        var run = new TendRun(hands, steps, () =>
+        {
+            asked++;
+            Assert.Equal("H5", Order(hands.Begun));
+            return [.. steps.Where(s => s.Job == TendJob.Plant).Select(s => s.Bed.Number == 5 ? s with { Crop = Crops.Find(CurielRoot), Awaits = false } : s)];
+        });
+        Finish(run);
+        Assert.Equal(("H5 P5 P7", CurielRoot, KrakkaRoot, 1), (Order(hands.Begun), hands.Begun[1].Crop!.Id, hands.Begun[2].Crop!.Id, asked));
+        Assert.Equal(TendEnd.Done, run.End);
+    }
+
+    [Fact]
     public void WhatWiltsTomorrowIsWateredOnTheWayButIsNoReasonToStart()
     {
         var garden = new Garden();
@@ -249,6 +271,28 @@ public class TendingTests
         // A bed that's to be left alone stays dry.
         beds[4].Rule = TendRule.LeaveAlone;
         Assert.DoesNotContain(TendPlan.For(garden, false, All, 0, Now), s => s.Bed == beds[4]);
+    }
+
+    [Fact]
+    public void ACropThatSomeoneElsePlantedIsWateredAndNeverHarvested()
+    {
+        var garden = new Garden();
+        var beds = garden.Planter(PlanterKind.Round, 1).Beds;
+        beds.ForEach(b => b.Clear(Now));
+        Grow(beds[0], ThavnairianOnion, 100, 20);
+        Grow(beds[1], KrakkaRoot, 100, 20);
+        Grow(beds[2], KrakkaRoot, 100, 20);
+        beds[0].See(BedLook.Wilting, Crops.Find(KrakkaRoot), Now);
+        beds[1].See(BedLook.Ready, Crops.Find(CurielRoot), Now);
+        beds[2].See(BedLook.Ready, Crops.Find(KrakkaRoot), Now);
+        beds[3].See(BedLook.Well, Crops.Find(KrakkaRoot), Now);
+        Assert.Equal([true, true, false, false], beds.Select(b => b.ByOthers));
+        Assert.Equal("W1 W4 H3", Order(TendPlan.For(garden, false, All, 0, Now)));
+
+        // Once it's gone, the bed is the player's again.
+        beds[1].See(BedLook.Empty, null, Now);
+        Assert.False(beds[1].ByOthers);
+        Assert.Equal("W1 W4 H3 P2 P3", Order(TendPlan.For(garden, false, All, 0, Now, Krakka(6))));
     }
 
     [Fact]

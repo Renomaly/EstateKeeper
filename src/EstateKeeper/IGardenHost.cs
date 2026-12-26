@@ -1,0 +1,138 @@
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Storage;
+using EstateKeeper.Core.Travel;
+
+namespace EstateKeeper;
+
+/// <summary>
+/// The plugin's own services that tending the gardens and the growing plans use: saved data, settings, prices, travel and
+/// the time. <see cref="PluginGardenHost"/> is the plugin. A test world stands in for it, so that a plan of many weeks can
+/// be followed from its first seed to its last harvest without the game.
+/// </summary>
+internal interface IGardenHost
+{
+    /// <summary>Gets the time now. Gardening asks nobody else for it.</summary>
+    DateTimeOffset Now { get; }
+
+    /// <summary>Gets the saved data: the plans, the harvests and the rounds.</summary>
+    EstateData Data { get; }
+
+    /// <summary>Gets the player's settings.</summary>
+    Configuration Configuration { get; }
+
+    /// <summary>Gets the player's homes, and those shared with them.</summary>
+    IReadOnlyCollection<Estate> Homes { get; }
+
+    /// <summary>Gets which crops give which when crossed.</summary>
+    CrossTable Crosses { get; }
+
+    /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard, or null.</summary>
+    (Estate Home, bool Outside)? Standing { get; }
+
+    /// <summary>Gets a value indicating whether the player is on the way somewhere.</summary>
+    bool Travelling { get; }
+
+    /// <summary>Saves <see cref="Data"/>.</summary>
+    /// <returns>Whether that worked.</returns>
+    bool Save();
+
+    /// <summary>Gets how many of an item the player has in all.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="inBags">How many of them are in their bags. The places EstateKeeper remembers come on top.</param>
+    int Owned(uint item, int inBags);
+
+    /// <summary>Gets prices on the market board, for one place that shows or needs them.</summary>
+    IGardenPrices NewPrices();
+
+    /// <summary>Gets what a merchant takes for an item, or null when none sells it for gil.</summary>
+    /// <param name="item">The item.</param>
+    long? MerchantPrice(uint item);
+
+    /// <summary>Gets whether botanists or miners gather a seed or a soil.</summary>
+    /// <param name="item">The item.</param>
+    bool Gathered(uint item);
+
+    /// <summary>Gets what the game calls a crop.</summary>
+    /// <param name="crop">The crop.</param>
+    string NameOf(Crop crop);
+
+    /// <summary>Sets off to a home.</summary>
+    /// <param name="home">The home.</param>
+    /// <returns>Whether a way there is known.</returns>
+    bool GoTo(Estate home);
+
+    /// <summary>Stops wherever the player is on the way.</summary>
+    void StopTravel();
+}
+
+/// <summary>Prices on the market board, looked up a few at a time.</summary>
+internal interface IGardenPrices
+{
+    /// <summary>Gets what an item costs, as far as that was looked up.</summary>
+    /// <param name="itemId">The item.</param>
+    BrowsePrice Of(uint itemId);
+
+    /// <summary>Says which items are needed, for as long as they are.</summary>
+    /// <param name="items">The items.</param>
+    void Want(IReadOnlyList<uint> items);
+}
+
+/// <summary>The plugin, for its gardening.</summary>
+internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
+{
+    /// <inheritdoc/>
+    public DateTimeOffset Now => plugin.GardenTime.Now;
+
+    /// <inheritdoc/>
+    public EstateData Data => plugin.Store.Data;
+
+    /// <inheritdoc/>
+    public Configuration Configuration => plugin.Configuration;
+
+    /// <inheritdoc/>
+    public IReadOnlyCollection<Estate> Homes => [.. plugin.Store.Estates.All, .. plugin.Store.Estates.Shared];
+
+    /// <inheritdoc/>
+    public CrossTable Crosses => plugin.Crops.Crosses;
+
+    /// <inheritdoc/>
+    public (Estate Home, bool Outside)? Standing => plugin.GardenStanding;
+
+    /// <inheritdoc/>
+    public bool Travelling => LifestreamTravel.Travelling;
+
+    /// <inheritdoc/>
+    public bool Save() => plugin.Store.Save();
+
+    /// <inheritdoc/>
+    public int Owned(uint item, int inBags) => plugin.MaterialHave(item, inBags);
+
+    /// <inheritdoc/>
+    public IGardenPrices NewPrices() => new BrowsePrices(plugin);
+
+    /// <inheritdoc/>
+    public long? MerchantPrice(uint item) => plugin.Sources.GilPrice(item);
+
+    /// <inheritdoc/>
+    public bool Gathered(uint item) => plugin.Crops.Gathered(item);
+
+    /// <inheritdoc/>
+    public string NameOf(Crop crop) => plugin.Crops.Name(crop);
+
+    /// <inheritdoc/>
+    public bool GoTo(Estate home)
+    {
+        if (Trip.For(home) is not { } trip)
+        {
+            return false;
+        }
+
+        LifestreamTravel.Start(trip.Place);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void StopTravel() => LifestreamTravel.Stop();
+}

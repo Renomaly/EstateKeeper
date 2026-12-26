@@ -45,6 +45,9 @@ internal sealed class DeadlineNotifier
     private TimeSpan? summaryAway;
     private readonly List<string> summaryMissed = [];
 
+    // When the gardens were last looked at, by their own clock.
+    private DateTimeOffset? gardensLookedAt;
+
     public DeadlineNotifier(Plugin plugin, Action<NavTarget> open, Action<AlertToast> post)
     {
         this.plugin = plugin;
@@ -148,7 +151,11 @@ internal sealed class DeadlineNotifier
             }).ToList()
             : [];
         var chores = store.Estates.DueChores(since, now);
-        var tending = DueGardens(since, now);
+
+        // Gardening's own clock can be ahead of the others in a test, and may jump. Whatever came due on the way counts.
+        var gardensNow = plugin.GardenTime.Now;
+        var tending = DueGardens(gardensLookedAt is { } before && before <= gardensNow ? before : gardensNow - (now - since), gardensNow);
+        gardensLookedAt = gardensNow;
 
         // The first check after login: when the login summary will show, the alerts missed while offline that it
         // covers are folded into it instead of arriving as a stack of "While you were away" cards.
@@ -235,7 +242,7 @@ internal sealed class DeadlineNotifier
         }
 
         plugin.Toasts.Refresh();
-        RemindOfGardens(tending, now);
+        RemindOfGardens(tending, gardensNow);
         var opportunities = CheckOpportunities(now);
         opportunities |= CheckSavedSearches(now);
 
@@ -305,7 +312,7 @@ internal sealed class DeadlineNotifier
             Key = reminder.Key,
             Width = 430,
             ChatText = $"{name}{(name == address ? string.Empty : $" ({address})")}. {reminder.Note.Words}.",
-            Again = () => GardensAt(DateTimeOffset.UtcNow).Find(g => g.Home.Id == home.Id) is { } garden && GardenReminders.Again(garden, reminder) is { } still ? GardenToast(still) : null,
+            Again = () => GardensAt(plugin.GardenTime.Now).Find(g => g.Home.Id == home.Id) is { } garden && GardenReminders.Again(garden, reminder) is { } still ? GardenToast(still) : null,
         };
     }
 
@@ -565,7 +572,7 @@ internal sealed class DeadlineNotifier
         if (sections.HasFlag(SummarySections.Homes))
         {
             rows.AddRange(LoginSummaries.Homes(store.Estates.Statuses(now), store.Estates.All, now));
-            rows.AddRange(LoginSummaries.Gardens(GardensAt(now), now));
+            rows.AddRange(LoginSummaries.Gardens(GardensAt(plugin.GardenTime.Now), plugin.GardenTime.Now));
         }
 
         bool Taking(Core.Live.LivePlot p) => store.Status(p, now).Status == Core.Live.PlotAvailabilityStatus.TakingEntries;

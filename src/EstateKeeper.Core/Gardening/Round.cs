@@ -131,7 +131,10 @@ public sealed class Round
     /// <summary>Notes that a round that broke off goes on.</summary>
     public void GoOn() => BrokeAt = Steps.Count > 0 ? LastAt : null;
 
-    /// <summary>Notes which beds were found empty with a seed or soil gone.</summary>
+    /// <summary>
+    /// Notes which beds were found empty with a seed or soil gone, and since when the crop grows that the round had planted
+    /// after all.
+    /// </summary>
     /// <param name="check">How it compares with the garden.</param>
     /// <returns>Whether there's something new to save.</returns>
     public static bool Settle(RoundCheck check)
@@ -139,7 +142,11 @@ public sealed class Round
         ArgumentNullException.ThrowIfNull(check);
         var found = check.Asks.Where(b => !b.Step.Lost).ToList();
         found.ForEach(b => b.Step.Lost = true);
-        return found.Count > 0;
+
+        // It was empty when the round came to it. A seed less isn't asked for here: the player may have got a new one since.
+        var after = check.Beds.Where(b => b is { Fate: RoundFate.DoneAfterAll or RoundFate.Changed, Step: { Job: TendJob.Plant, Mark: RoundMark.Begun, At: not null }, Bed: { PlantedAt: null, Look: BedLook.Well or BedLook.Wilting or BedLook.Ready } } && b.Bed.Crop == b.Step.Crop).ToList();
+        after.ForEach(b => b.Bed.PlantedAfterAll(b.Step.Soil, b.Step.At!.Value));
+        return found.Count + after.Count > 0;
     }
 
     /// <summary>Notes that the work ended.</summary>

@@ -1,6 +1,5 @@
 // Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
 #if QA_BUILD
-using System.Diagnostics;
 using EstateKeeper.Core.Gardening;
 
 namespace EstateKeeper.Qa;
@@ -9,13 +8,14 @@ namespace EstateKeeper.Qa;
 /// Tends the made-up gardens of <see cref="QaGarden"/>, so that the pages, the pause and every way it can stop are checked
 /// without walking anywhere. It writes to the pretend beds what the game would have said, and never touches the game.
 /// </summary>
-internal sealed class QaGardenHands : IGardenHands
+/// <param name="clock">The time.</param>
+internal sealed class QaGardenHands(Func<DateTimeOffset> clock) : IGardenHands
 {
     private static readonly TimeSpan EachBed = TimeSpan.FromSeconds(1.5);
 
     private readonly Dictionary<uint, int> bags = [];
-    private readonly Stopwatch since = new();
     private TendStep? step;
+    private DateTimeOffset since;
     private string hinder = string.Empty;
 
     /// <inheritdoc/>
@@ -46,16 +46,12 @@ internal sealed class QaGardenHands : IGardenHands
     }
 
     /// <inheritdoc/>
-    public void Begin(TendStep step)
-    {
-        this.step = step;
-        since.Restart();
-    }
+    public void Begin(TendStep step) => (this.step, since) = (step, clock());
 
     /// <inheritdoc/>
     public TendReply Work()
     {
-        if (step is null || since.Elapsed < EachBed || hinder == "silent")
+        if (step is null || clock() - since < EachBed || hinder == "silent")
         {
             return TendReply.Busy;
         }
@@ -65,7 +61,7 @@ internal sealed class QaGardenHands : IGardenHands
             return TendReply.NotAsExpected;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = clock();
         switch (step.Job)
         {
             case TendJob.Harvest when hinder == "bags":

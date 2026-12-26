@@ -82,6 +82,15 @@ public class CrossOutlookTests
     }
 
     [Fact]
+    public void OnlyTheFirstBedIsNeverCrossed()
+    {
+        // Its second half still stands, and every bed of that had a neighbour.
+        CrossGrowth half = new(Deluxe, Route[Onion], Onion, 4, Now.AddDays(-5), Now.AddDays(1), 0) { First = false };
+        Assert.Equal((4, 3), (half.UpTo, (half with { First = true }).UpTo));
+        Assert.Equal(4, new CrossGrowth(Deluxe, null, Onion, 4, Now, Now.AddDays(1), 0).UpTo);
+    }
+
+    [Fact]
     public void TheDatesAreARange()
     {
         var seeds = Outlook(10, false, Deluxe, Oblong).Dates(Stand())!;

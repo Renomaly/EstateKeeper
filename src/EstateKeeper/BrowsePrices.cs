@@ -7,7 +7,7 @@ namespace EstateKeeper;
 /// What the furnishings on screen in Browse furnishings cost to buy and to craft. Universalis is asked about a screenful at
 /// a time, and only once the page stands still. What it says is kept for an hour and never saved.
 /// </summary>
-internal sealed class BrowsePrices(Plugin plugin)
+internal sealed class BrowsePrices(Plugin plugin) : IGardenPrices
 {
     private const int RestMs = 500, KeptMs = 3_600_000, AgainMs = 60_000;
 

@@ -16,8 +16,11 @@ public sealed record CrossAim(int Target, int Wanted, bool Crops = false);
 /// <param name="Likely">How many seeds or crops it's likely to give.</param>
 public sealed record CrossGrowth(CrossPatch Patch, CrossPair? Pair, int Gives, int Beds, DateTimeOffset From, DateTimeOffset To, double Likely)
 {
-    /// <summary>Gets how many it gives at most. The first bed planted has no neighbour yet, so it's never crossed.</summary>
-    public int UpTo => Math.Max(0, Beds - (Pair is null ? 0 : 1));
+    /// <summary>Gets a value indicating whether the first bed is among them. It had no neighbour yet when it was planted, so it's never crossed.</summary>
+    public bool First { get; init; } = true;
+
+    /// <summary>Gets how many it gives at most.</summary>
+    public int UpTo => Math.Max(0, Beds - (Pair is null || !First ? 0 : 1));
 }
 
 /// <summary>What a plan starts from: a new one from what the player has, and one in use from what came out so far.</summary>

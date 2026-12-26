@@ -20,7 +20,7 @@ public sealed class QaGardenTests
     {
         homes[1].Garden = new Garden();
         homes[1].Garden!.Planter(PlanterKind.Round, 1).Beds[0].Plant(Crops.Find(49)!, 0, Now.AddHours(-1));
-        garden = new QaGarden(data, new EstateBook(homes));
+        garden = new QaGarden(data, new EstateBook(homes), () => Now);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class QaGardenTests
         garden.PutBack();
         Assert.Null(garden.Standing);
         Assert.NotNull(garden.Put("roses", Now));
-        Assert.NotNull(new QaGarden(data, new EstateBook([])).Put("mixed", Now));
+        Assert.NotNull(new QaGarden(data, new EstateBook([]), () => Now).Put("mixed", Now));
     }
 }
 #endif

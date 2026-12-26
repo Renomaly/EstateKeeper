@@ -79,6 +79,9 @@ public sealed class CrossShares
     /// <summary>Gets what's kept for them, item by item.</summary>
     public IReadOnlyList<CrossKept> Kept { get; }
 
+    /// <summary>Gets what the player still has to buy or gather for them. Seeds that some plan crosses itself are neither bought nor gathered.</summary>
+    public IReadOnlyList<CrossKept> ToGet => [.. Kept.Where(k => k.Missing > 0 && !plans.Exists(p => p.Use.Route.Keys.Any(c => Crops.Find(c)?.Seed == k.Item)))];
+
     /// <summary>Gets how many of an item are kept for a plan.</summary>
     public int Of(CrossUse use, uint item) => plans.Find(p => p.Use == use).Kept?.GetValueOrDefault(item) ?? 0;
 

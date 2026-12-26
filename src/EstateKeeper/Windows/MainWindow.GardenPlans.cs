@@ -158,14 +158,11 @@ internal sealed partial class MainWindow
 
             Space(16);
         });
-        var missing = shares.Kept.Where(k => k.Missing > 0 && !Crossed(shares, k.Item)).ToList();
+        var missing = shares.ToGet;
         var count = missing.Sum(k => k.Missing);
         List<WindowFrame.Button> buttons = count == 0 ? [] : [ShopButton("Growing plans", [.. missing.Select(k => (k.Item, k.Plans.Sum(p => p.Takes)))], count, small)];
         DrawPlanFoot("plans", count == 0 ? "You have everything these plans still take." : small ? $"{count:N0} to get" : "A bed, seed or soil belongs to one plan at a time. Free beds never take them.", buttons, foot, small);
     }
-
-    // Seeds that some plan crosses itself are neither bought nor gathered.
-    private static bool Crossed(CrossShares shares, uint item) => shares.Plans.Any(p => p.Use.Route.Keys.Any(c => Crops.Find(c)?.Seed == item));
 
     private WindowFrame.Button ShopButton(string list, IReadOnlyList<(uint Item, int Need)> needs, int count, bool small, bool main = true) =>
         new("shop", small ? $"Add {Figure(count)} to Shopping" : "Add missing materials to Shopping", () => ShopFor(list, needs), "Puts the seeds and soils you don't have on a shopping list of their own.", FontAwesomeIcon.ShoppingCart, Main: main);

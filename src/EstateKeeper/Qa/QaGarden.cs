@@ -11,7 +11,10 @@ namespace EstateKeeper.Qa;
 /// Puts made-up gardens on the QA store's homes: a real one takes days to grow. The first call sets the homes' own gardens
 /// aside, with the growing plans, the harvests and the rounds, and <see cref="PutBack"/> brings them back. Nothing is planted, watered or harvested in the game.
 /// </summary>
-internal sealed class QaGarden(EstateData data, EstateBook estates)
+/// <param name="data">The saved data.</param>
+/// <param name="estates">The homes.</param>
+/// <param name="clock">The time.</param>
+internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTimeOffset> clock)
 {
     private const int CurielRoot = 44, MimettGourd = 46, KrakkaRoot = 49, ThavnairianOnion = 50, Glazenut = 42, RoyalKukuru = 36, Apricot = 37, Almond = 30, Tulip = 86, Viola = 79;
 
@@ -25,7 +28,7 @@ internal sealed class QaGarden(EstateData data, EstateBook estates)
     public string? Standing { get; private set; }
 
     /// <summary>Gets the pretend gardener that tends them.</summary>
-    public QaGardenHands Hands { get; } = new();
+    public QaGardenHands Hands { get; } = new(clock);
 
     /// <summary>Gets the home <see cref="Standing"/> is about.</summary>
     public Estate? First => Homes.FirstOrDefault();
@@ -54,13 +57,7 @@ internal sealed class QaGarden(EstateData data, EstateBook estates)
             return "no home is known yet";
         }
 
-        if (setAside is null)
-        {
-            setAside = homes.ToDictionary(h => h.Id, h => h.Garden is null ? null : JsonSerializer.Serialize(h.Garden));
-            others = (data.Crossbreeding, data.Harvests, data.Rounds);
-        }
-
-        (data.Crossbreeding, data.Harvests, data.Rounds) = (null, null, null);
+        SetAside();
         homes.ForEach(h => h.Garden = null);
         Hands.FillBags();
         if (which == "none")
@@ -140,6 +137,18 @@ internal sealed class QaGarden(EstateData data, EstateBook estates)
                 bed.Water(now.AddHours(-watered));
             }
         }
+    }
+
+    /// <summary>Sets the homes' own gardens aside, with the plans, harvests and rounds, unless that's done already. There are none of those then.</summary>
+    public void SetAside()
+    {
+        if (setAside is null)
+        {
+            setAside = Homes.ToDictionary(h => h.Id, h => h.Garden is null ? null : JsonSerializer.Serialize(h.Garden));
+            others = (data.Crossbreeding, data.Harvests, data.Rounds);
+        }
+
+        (data.Crossbreeding, data.Harvests, data.Rounds) = (null, null, null);
     }
 
     /// <summary>Has the player stand somewhere, for the garden button.</summary>

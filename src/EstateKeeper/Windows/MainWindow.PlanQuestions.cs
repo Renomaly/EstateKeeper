@@ -76,21 +76,21 @@ internal sealed partial class MainWindow
     private void AskToStart(CrossWay way, CrossAim aim, DateTimeOffset now)
     {
         var plans = plugin.CrossPlans;
-        List<Estate> homes = [.. PatchesToPlan(now).Select(p => p.Home).OfType<Estate>().Distinct()];
+        List<Estate> homes = [.. plans.Patches(now).Select(p => p.Home).OfType<Estate>().Distinct()];
         var others = PlansGoing;
         if (others.Count == 0)
         {
-            StartPlan(PlanOf(way, aim, homes, now), first: false, now);
+            StartPlan(plans.New(way, aim, homes, now), first: false, now);
             return;
         }
 
         // Gardens that no plan uses, when there's a choice.
         var used = plans.Shares(now).Plans.SelectMany(p => p.Progress.Patches.Select(a => a.Home)).ToHashSet();
         List<Estate> apart = [.. homes.Where(h => !used.Contains(h.Id))];
-        List<(CrossPlace Place, CrossUse Use)> places = [(CrossPlace.After, PlanOf(way, aim, homes, now)), (CrossPlace.Before, PlanOf(way, aim, homes, now))];
+        List<(CrossPlace Place, CrossUse Use)> places = [(CrossPlace.After, plans.New(way, aim, homes, now)), (CrossPlace.Before, plans.New(way, aim, homes, now))];
         if (apart.Count > 0 && apart.Count < homes.Count)
         {
-            places.Add((CrossPlace.Apart, PlanOf(way, aim, apart, now)));
+            places.Add((CrossPlace.Apart, plans.New(way, aim, apart, now)));
         }
 
         // The courses read everything now, and are worked out beside the game.
@@ -108,34 +108,6 @@ internal sealed partial class MainWindow
         });
         (planStart, startPlace) = ((aim, places, apart, dates), CrossPlace.After);
         Question.Open(PlanStart);
-    }
-
-    // A plan as it starts. What it may do by itself is known once its dates are.
-    private CrossUse PlanOf(CrossWay way, CrossAim aim, IReadOnlyList<Estate> homes, DateTimeOffset now)
-    {
-        var shares = plugin.CrossPlans.Shares(now);
-        Dictionary<uint, int> had = [];
-        foreach (var item in CropBook.Supplies)
-        {
-            // Any of the crossing soils will do.
-            var free = (item == Soils.Best.Item ? Soils.ForCrossing.Select(s => s.Item) : [item]).Sum(i => Math.Max(0, shares.Free(i)));
-            if (free > 0)
-            {
-                had[item] = free;
-            }
-        }
-
-        return new()
-        {
-            Target = aim.Target,
-            Wanted = aim.Wanted,
-            Crops = aim.Crops,
-            Way = way.Kind,
-            StartedAt = now,
-            Route = new(way.Route),
-            Had = had,
-            Limits = new() { Gil = long.MaxValue, Each = long.MaxValue, Homes = [.. homes.Select(h => h.Id)], DoneBy = DateTimeOffset.MaxValue },
-        };
     }
 
     private void StartPlan(CrossUse use, bool first, DateTimeOffset now)
@@ -356,7 +328,7 @@ internal sealed partial class MainWindow
         openPlan = null;
         OfferUndo(use.DoneAt is null ? $"Plan stopped: {title}. Its crops stay in their beds." : $"Plan removed: {title}.", () =>
         {
-            plugin.CrossPlans.Put(before, DateTimeOffset.Now);
+            plugin.CrossPlans.Put(before, plugin.GardenTime.Now);
             GardenChanged();
         });
     }

@@ -333,7 +333,7 @@ internal sealed partial class MainWindow
         (changingBed, changeAsked) = (PlaceOf(home, spot), true);
         (changeCrop, changeSearch, plantedTouched) = (spot.Bed.Crop, string.Empty, false);
         (plantedNumber, plantedUnit) = spot.Bed.PlantedAt is not { } planted ? (1, 2)
-            : DateTimeOffset.UtcNow - planted is var ago && ago.TotalHours < 48 ? (Math.Max(0, (int)Math.Round(ago.TotalHours)), 0)
+            : plugin.GardenTime.Now - planted is var ago && ago.TotalHours < 48 ? (Math.Max(0, (int)Math.Round(ago.TotalHours)), 0)
             : ((int)Math.Round(ago.TotalDays), 1);
     }
 

@@ -39,7 +39,7 @@ public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, 
     /// <summary>Gets how many beds it has.</summary>
     public int Beds => Garden.BedsIn(Kind);
 
-    /// <summary>Gets the patches of homes, as they're planted now. Nobody knows when a crop that hasn't been recognised is ready, so those patches count as free.</summary>
+    /// <summary>Gets the patches of homes, as they're planted now. Nobody knows when a crop that hasn't been recognised is ready, so those patches count as free. Nor when someone else harvests a crop of theirs: until then a patch comes free the day after tomorrow at the earliest.</summary>
     public static IReadOnlyList<CrossPatch> Of(IEnumerable<Estate> homes, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(homes);
@@ -48,7 +48,8 @@ public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, 
             .. from home in homes
                from planter in home.Garden?.Planters ?? []
                where planter.Kind != PlanterKind.Flowerpot
-               let ready = planter.Beds.Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Max(b => b.ReadyAt)
+               let theirs = planter.Beds.Exists(b => b.ByOthers) ? new DateTimeOffset(now.UtcDateTime.Date.AddDays(2), TimeSpan.Zero) : (DateTimeOffset?)null
+               let ready = planter.Beds.Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Select(b => b.ReadyAt).Append(theirs).Max()
                select new CrossPatch(home, planter.Kind, planter.Number, ready > now ? ready : null),
         ];
     }

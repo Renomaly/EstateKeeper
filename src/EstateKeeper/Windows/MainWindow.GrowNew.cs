@@ -70,37 +70,16 @@ internal sealed partial class MainWindow
         growLookedAt = ticks;
         var plans = plugin.CrossPlans;
         plans.Prices.Want(crossItems ??= [.. CropBook.Supplies]);
-        var finished = Crops.Find(aim.Target)!.Item;
-        var shares = plans.Shares(now);
-        Dictionary<uint, SeedOffer> offers = [];
-        foreach (var item in CropBook.Supplies)
-        {
-            // Any of the crossing soils will do.
-            IEnumerable<uint> kinds = item == Soils.Best.Item ? Soils.ForCrossing.Select(s => s.Item) : [item];
-            offers[item] = plans.Offer(item, kinds.Sum(i => Math.Max(0, shares.Free(i))));
-        }
-
-        var patches = PatchesToPlan(now);
-        var course = plans.Course(now).Knowing(plugin.Crops.Crosses.Crossed, plans.Owned);
-        var price = growPrices.Of(finished).ToBuy;
-        growPrices.Want([finished]);
-        var key = string.Join(";", [$"{aim}", $"{now.Ticks / TimeSpan.TicksPerHour}", course.Basis, $"{price}", .. offers.Select(o => $"{o.Key}:{o.Value.Owned}:{o.Value.Price}"), .. patches.Select(p => $"{p.Home?.Id}{p.Number}{p.Kind}{p.FreeAt?.ToUnixTimeSeconds() / 3600}")]);
-        if (known is not null && grown!.Value.For == key)
+        plans.CropPrices.Want([Crops.Find(aim.Target)!.Item]);
+        var (from, ways) = plans.Ask(aim, now);
+        if (known is not null && grown!.Value.For == from)
         {
             return known;
         }
 
-        var (table, chance) = (plugin.Crops.Crosses, (plugin.Store.Data.Harvests ?? new()).Chance(Soils.Best));
-        growing = (key, aim, Task.Run(() => CrossWays.Of(table, aim, patches, course, i => offers.GetValueOrDefault(i) ?? new(), price, chance, now)));
+        growing = (from, aim, Task.Run(ways));
         return known;
     }
-
-    // The wanted crop's own price is asked for apart, so that choosing another one doesn't ask about all seeds again.
-    private readonly BrowsePrices growPrices;
-
-    /// <summary>Gets the patches a new plan may use: those of the gardens where EstateKeeper may plant. Without one it's worked out for a deluxe patch.</summary>
-    private IReadOnlyList<CrossPatch> PatchesToPlan(DateTimeOffset now) =>
-        CrossPatch.Of(plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Where(TendRules.Plants), now) is { Count: > 0 } patches ? patches : [new(null, PlanterKind.Deluxe)];
 
     private void DrawGrowNew(DateTimeOffset now)
     {
@@ -657,7 +636,7 @@ internal sealed partial class MainWindow
         }
 
         var chance = (plugin.Store.Data.Harvests ?? new()).Chance(Soils.Best);
-        var beds = PatchesToPlan(DateTimeOffset.UtcNow).Max(p => p.UpTo);
+        var beds = plugin.CrossPlans.Patches(plugin.GardenTime.Now).Max(p => p.UpTo);
         return $"{Math.Ceiling(CrossPlanner.Grows(step.Pair!).TotalDays):0} days, {CrossPage.Likely(beds * chance(step.Pair!, step.Crop)).Replace(" seeds", string.Empty, StringComparison.Ordinal).Replace(" seed", string.Empty, StringComparison.Ordinal)} a patch";
     }
 

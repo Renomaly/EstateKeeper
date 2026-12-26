@@ -203,7 +203,7 @@ public sealed class CrossCourse
     {
         ArgumentNullException.ThrowIfNull(harvested);
         ArgumentNullException.ThrowIfNull(offers);
-        var dates = Dates(use => harvested.Any(h => h.Use == use) || use.Late is null);
+        var dates = Dates(use => harvested.Any(h => h.Use == use) || use.Late is null || use.Asks is not null);
         var kept = Kept();
         for (var n = 0; n < plans.Count; n++)
         {
@@ -243,21 +243,39 @@ public sealed class CrossCourse
                 continue;
             }
 
-            if (harvested.LastOrDefault(h => h.Use == use).Planting is { } last)
+            // The player has just started it, or changed something about it.
+            if (late is null)
             {
                 (use.Early, use.Late) = (found.Early, found.Late);
-                var change = Change(use, found, offers);
-                change.Takes = Taken(use, kept, Kept());
-                use.News = News(progress, last, before, late, change.Gil);
-                CrossLimits.Try(use, change);
-                if (use.Asks is not null && found.Late > use.Limits!.DoneBy)
+                continue;
+            }
+
+            // Whatever changed, it may not go beyond what they allowed. While a patch is only half harvested, nobody knows
+            // yet whether it has to: the plan stays as it is until the rest is in.
+            var last = harvested.LastOrDefault(h => h.Use == use).Planting;
+            var change = Change(use, found, offers);
+            change.Takes = Taken(use, kept, Kept());
+            if (last is null && use.Asks is null)
+            {
+                if (use.Limits is not { } limits || limits.Beyond(change).Count == 0)
                 {
-                    use.Asks = Faster(use, change, offers) ?? change;
+                    continue;
+                }
+
+                if (progress.Growing.Any(progress.Halved))
+                {
+                    use.Plantings.RemoveAll(p => p.PlantedAt is null);
+                    use.Plantings.AddRange(before);
+                    continue;
                 }
             }
-            else if (late is null)
+
+            (use.Early, use.Late) = (found.Early, found.Late);
+            use.News = last is null ? use.News : News(progress, last, before, late, change.Gil);
+            CrossLimits.Try(use, change);
+            if (use.Asks is not null && found.Late > use.Limits!.DoneBy)
             {
-                (use.Early, use.Late) = (found.Early, found.Late);
+                use.Asks = Faster(use, change, offers) ?? change;
             }
         }
     }
@@ -390,10 +408,11 @@ public sealed class CrossCourse
         }
 
         var from = planting.PlantedAt ?? planting.From;
-        var beds = whole ? planting.BedsOf(planter.Kind) : progress.Standing(planting).Count + progress.Bare(planting).Count;
+        List<Bed> left = whole ? [] : [.. progress.Standing(planting), .. progress.Bare(planting)];
+        var beds = whole ? planting.BedsOf(planter.Kind) : left.Count;
         var to = progress.ReadyAt(planting) ?? (from + (one.Grows > other.Grows ? one.Grows : other.Grows));
         CrossPatch patch = new(progress.HomeOf(planting), planter.Kind, planter.Number);
-        CrossGrowth growth = new(patch, planting.Grows ? null : outlook.PairOf(planting), planting.Gives, beds, from, to + CrossOutlook.Waits, 0);
+        CrossGrowth growth = new(patch, planting.Grows ? null : outlook.PairOf(planting), planting.Gives, beds, from, to + CrossOutlook.Waits, 0) { First = whole || left.Exists(b => b.Number == 1) };
         return growth with { Likely = growth.Pair is { } pair ? growth.UpTo * outlook.Chance(pair, planting.Gives) : beds };
     }
 }

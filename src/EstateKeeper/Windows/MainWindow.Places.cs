@@ -194,7 +194,7 @@ internal sealed partial class MainWindow
                     now,
                     TimeZoneInfo.Local,
                     e => plugin.Store.Characters.Find(e.OwnerCharacterId)?.Name),
-                MainPlace.Gardening => PlaceNotes.Gardening(GardensNow().Homes, now),
+                MainPlace.Gardening => PlaceNotes.Gardening(GardensNow().Homes, plugin.GardenTime.Now),
                 _ => PlaceNotes.Shopping(leftToBuy.Pieces, leftToBuy.Projects + leftToBuy.Lists),
             };
         }
