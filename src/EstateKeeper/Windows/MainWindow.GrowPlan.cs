@@ -492,7 +492,7 @@ internal sealed partial class MainWindow
 
         pen.Write(fonts.Stat, Pad, y - 1, 22.5f, Theme.Pale, "First, a garden patch");
         y += 33;
-        var steps = GrowPage.First(plans.Homes, HouseSize, plans.CropPrices.Of(GrowPage.DeluxePatch).ToBuy, plans.Owned(GrowPage.DeluxePatch));
+        var steps = GrowPage.First(plans.Homes, HouseSize, plugin.Sources.GilPrice(GrowPage.DeluxePatch), plans.CropPrices.Of(GrowPage.DeluxePatch).ToBuy, plans.Owned(GrowPage.DeluxePatch));
         for (var i = 0; i < steps.Count; i++)
         {
             var step = steps[i];

@@ -148,14 +148,19 @@ public partial class CrossWaysTests
         PlotSize? Size(Estate home) => home == small ? PlotSize.Small : home == medium ? PlotSize.Medium : null;
 
         // A room has no yard, and the house with room for the most patches counts.
-        Assert.Equal([false, false, false], GrowPage.First([room], Size, 51_000, 0).Select(s => s.Done));
-        var steps = GrowPage.First([room, small, medium], Size, 51_234, 0);
+        Assert.Equal([false, false, false], GrowPage.First([room], Size, null, 51_000, 0).Select(s => s.Done));
+        var steps = GrowPage.First([room, small, medium], Size, null, 51_234, 0);
         Assert.Equal([true, false, false], steps.Select(s => s.Done));
         Assert.Equal("Amberdome, a medium house. It has room for two patches.", steps[0].About);
         Assert.Equal("Eight beds, about 51,000 gil on the market board.", steps[1].About);
-        Assert.Equal("Violet Rest, a small house. It has room for one patch.", GrowPage.First([small], Size, null, 0)[0].About);
-        Assert.Equal(("You have one.", true), (GrowPage.First([small], Size, 1, 1)[1].About, GrowPage.First([small], Size, 1, 1)[1].Done));
-        Assert.Equal("Eight beds. None on the market board right now.", GrowPage.First([small], Size, null, 0)[1].About);
+
+        // The Housing Merchant always has it, so the market board only counts when it's cheaper there.
+        Assert.Equal("Eight beds, 48,000 gil at the Housing Merchant in any residential district.", GrowPage.First([small], Size, 48_000, 51_234, 0)[1].About);
+        Assert.Equal("Eight beds, 48,000 gil at the Housing Merchant in any residential district.", GrowPage.First([small], Size, 48_000, null, 0)[1].About);
+        Assert.Equal("Eight beds, about 31,000 gil on the market board.", GrowPage.First([small], Size, 48_000, 31_234, 0)[1].About);
+        Assert.Equal("Violet Rest, a small house. It has room for one patch.", GrowPage.First([small], Size, null, null, 0)[0].About);
+        Assert.Equal(("You have one.", true), (GrowPage.First([small], Size, 1, 1, 1)[1].About, GrowPage.First([small], Size, 1, 1, 1)[1].Done));
+        Assert.Equal("Eight beds. None on the market board right now.", GrowPage.First([small], Size, null, null, 0)[1].About);
 
         var ways = CrossWays.Of(new CrossCourse([], [], Held, null, Now).Asking(Table, TenOnions, [new(null, PlanterKind.Deluxe)], Offer));
         Assert.Equal("A garden patch you still have to place", GrowPage.GardensOf(ways.Best!));

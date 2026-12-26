@@ -1,3 +1,4 @@
+using System.Globalization;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
@@ -282,9 +283,10 @@ public static class GrowPage
     /// </summary>
     /// <param name="homes">Their homes, and those shared with them.</param>
     /// <param name="sizeOf">Gets the size of a home's plot, or null when it isn't known.</param>
-    /// <param name="price">What a deluxe patch costs on the market board, or null.</param>
+    /// <param name="merchant">What a merchant takes for a deluxe patch, or null when none sells it.</param>
+    /// <param name="board">What a deluxe patch costs on the market board, or null.</param>
     /// <param name="owned">How many patches they have in their bags or stored.</param>
-    public static IReadOnlyList<GardenStep> First(IEnumerable<Estate> homes, Func<Estate, PlotSize?> sizeOf, long? price, int owned)
+    public static IReadOnlyList<GardenStep> First(IEnumerable<Estate> homes, Func<Estate, PlotSize?> sizeOf, long? merchant, long? board, int owned)
     {
         ArgumentNullException.ThrowIfNull(homes);
         ArgumentNullException.ThrowIfNull(sizeOf);
@@ -297,7 +299,10 @@ public static class GrowPage
             new("A house with a yard", yard is null ? "A small house has room for one patch, a medium one for two and a large one for three."
                 : room is { } size ? $"{HomeText.Name(yard)}, a {Lower(size.ToString())} house. It has room for {size switch { PlotSize.Small => "one patch", PlotSize.Medium => "two patches", _ => "three patches" }}."
                 : $"{HomeText.Name(yard)}.", yard is not null),
-            new("A deluxe garden patch", owned > 0 ? "You have one." : price is { } gil ? $"Eight beds, about {CrossPage.Near(gil)} gil on the market board." : "Eight beds. None on the market board right now.", owned > 0),
+            new("A deluxe garden patch", owned > 0 ? "You have one."
+                : merchant is { } gil && !(board < gil) ? string.Create(CultureInfo.InvariantCulture, $"Eight beds, {gil:N0} gil at the Housing Merchant in any residential district.")
+                : board is { } price ? $"Eight beds, about {CrossPage.Near(price)} gil on the market board."
+                : "Eight beds. None on the market board right now.", owned > 0),
             new("Place it in the yard", "In the game's housing menu. EstateKeeper sees it the next time you stand there.", false),
         ];
     }
