@@ -137,6 +137,12 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
     /// <summary>Gets the player's lottery number, or null when it isn't known or isn't about one.</summary>
     public int? Number { get; init; }
 
+    /// <summary>Gets a price for the thing to show, before it got cheaper, or null.</summary>
+    public string? OldPrice { get; init; }
+
+    /// <summary>Gets how many percent cheaper something got, or null when it isn't about one thing.</summary>
+    public int? PercentOff { get; init; }
+
     /// <summary>Gets the card's width in unscaled pixels (wider for the login summary).</summary>
     public float Width { get; init; } = 380;
 

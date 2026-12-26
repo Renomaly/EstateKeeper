@@ -65,7 +65,7 @@ internal sealed partial class AlertToasts
             var words = MeasureWords(toast);
             var wall = MathF.Max(Room.LowFloor - Room.Top, words + 22);
             var floor = Room.Top + wall;
-            DrawStage(live, prop, new PropAbout(district) { Number = toast.Number }, palette, light, left, floor);
+            DrawStage(live, prop, new PropAbout(district) { Number = toast.Number, Price = toast.OldPrice ?? toast.Plot?.Price, Off = toast.PercentOff }, palette, light, left, floor);
 
             // The words stand in the middle of the wall beside the thing.
             ImGui.SetCursorScreenPos(origin + (new Vector2(WordsX, Room.Top + MathF.Max(10, (wall - 7 - words) / 2)) * scale));

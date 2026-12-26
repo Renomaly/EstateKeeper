@@ -55,6 +55,7 @@ internal sealed class PlacardPrompt
             NavTarget.Plot(seen.World, info.District, info.Ward, info.Plot))
         {
             Key = Key,
+            Prop = Core.Look.Props.AlertProp.StarOnSign,
             Duration = null,
             Plot = AlertPlot.ForSale(info) with { Entries = entries },
             Buttons =
