@@ -130,6 +130,9 @@ public partial class CrossWaysTests
         Assert.Equal($"{List} The first is 7 pieces for about 17,000 gil.", GrowPage.Supplies(stage, Offer));
         Assert.Equal($"{List} The first is 4 pieces for about 14,000 gil.", GrowPage.Supplies(stage, i => Offer(i).For(gathers: true)));
         Assert.Equal($"{List} The first is 7 pieces.", GrowPage.Supplies(stage, _ => new()));
+
+        // What only comes for seals isn't bought either.
+        Assert.Equal($"{List} Nothing has to be bought for the first.", GrowPage.Supplies(stage, _ => new() { Trade = "15 Allied Seals" }));
         Assert.Equal($"{List} You have everything for the first.", GrowPage.Supplies(new(Now, [new(1, 2, 2, null)]), Offer));
         Assert.Equal($"{List} Nothing has to be bought for the first.", GrowPage.Supplies(new(Now, [new(Seed(Cabbage), 4, 1, null)]), i => Offer(i).For(gathers: true)));
     }

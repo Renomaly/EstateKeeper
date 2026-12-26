@@ -247,7 +247,7 @@ public static class GrowPage
         }
 
         var gets = stage.Items.Where(i => i.Have < i.Need && i.Comes is null).Select(i => (Count: i.Need - i.Have, Offer: offers(i.Item))).ToList();
-        var buys = gets.Where(g => !g.Offer.Gathers).ToList();
+        var buys = gets.Where(g => !g.Offer.ByHand).ToList();
         var pieces = buys.Sum(b => b.Count);
         return gets.Count == 0 ? $"{List} You have everything for the first."
             : pieces == 0 ? $"{List} Nothing has to be bought for the first."
