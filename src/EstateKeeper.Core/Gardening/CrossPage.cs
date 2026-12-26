@@ -331,7 +331,7 @@ public static class CrossPage
         var days = Moved(use);
         says.Add(Math.Abs(days) < Same ? "Estimated completion unchanged."
             : $"Estimated completion {Days(TimeSpan.FromDays(Math.Abs(days)))} {(days > 0 ? "later" : "sooner")}.");
-        return (news.More != 0 || Math.Abs(days) >= Same ? "Plan adjusted after harvest" : "Harvested as planned", string.Join(" ", says));
+        return (news.More != 0 || Math.Abs(days) >= Same ? "Plan adjusted after harvest" : "Plan unchanged after harvest", string.Join(" ", says));
     }
 
     /// <summary>Gets the same item by item, held against what the player allowed.</summary>

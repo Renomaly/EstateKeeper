@@ -149,8 +149,11 @@ internal sealed partial class MainWindow
             {
                 Space(18);
                 DrawGrowRoute(way, aim, width);
-                Space(14);
-                DrawCrossCredit();
+                if (way.Route.Count > 0)
+                {
+                    Space(14);
+                    DrawCrossCredit();
+                }
             }
 
             Space(16);

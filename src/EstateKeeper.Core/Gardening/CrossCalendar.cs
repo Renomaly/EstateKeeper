@@ -185,6 +185,12 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
                 break;
             }
 
+            // The day it begins on may have begun before it.
+            if (day != 0 && at < From)
+            {
+                continue;
+            }
+
             var words = clock.DayOver(day, month);
             month = day == 0 ? 0 : clock.Month(day);
             ticks.Add(new(day == 0 ? clock.Now : at, day == 0 ? "Today" : words));

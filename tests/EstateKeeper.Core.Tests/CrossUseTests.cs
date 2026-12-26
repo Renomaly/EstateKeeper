@@ -351,7 +351,7 @@ public class CrossUseTests
         var was = CrossCalendar.Of([(done, new CrossProgress(done, Homes, later))], Homes, later, past: true);
         Assert.Equal(CrossSpanKind.Harvested, Assert.Single(Assert.Single(was.Lanes).Spans).Kind);
         Assert.Equal((done.Plantings[0].PlantedAt, true), (was.From, was.To < later));
-        Assert.DoesNotContain(was.Ticks(new(later, Zone), 8), t => t.Words == "Today");
+        Assert.DoesNotContain(was.Ticks(new(later, Zone), 8), t => t.Words == "Today" || t.At < was.From || t.At > was.To);
 
         // Steps that follow each other can be shown as one, and the crops at the end apart from them.
         var together = CrossCalendar.Together(Of(past: false).Lanes[0], TimeSpan.Zero, whole: true);
