@@ -255,6 +255,7 @@ internal sealed class PlotPhotos : IDisposable
         {
             Key = "plot-photo",
             Image = path,
+            Prop = Core.Look.Props.AlertProp.Camera,
             Duration = TimeSpan.FromSeconds(30),
             Plot = AlertPlot.ForSale(info),
             Buttons =

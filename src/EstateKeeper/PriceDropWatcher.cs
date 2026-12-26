@@ -2,6 +2,7 @@ using System.Globalization;
 using Dalamud.Interface;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Look.Props;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Windows;
 
@@ -367,6 +368,9 @@ internal sealed class PriceDropWatcher
             Duration = TimeSpan.FromSeconds(20),
             ChatText = chat,
             Key = "price-drop",
+            Prop = AlertProp.PriceTag,
+            OldPrice = was > 0 ? N(was) : null,
+            PercentOff = a.PercentOff > 0 ? a.PercentOff : null,
         };
     }
 
@@ -396,6 +400,7 @@ internal sealed class PriceDropWatcher
             Duration = TimeSpan.FromSeconds(20),
             ChatText = chat,
             Key = "price-drop",
+            Prop = AlertProp.PriceTag,
         };
     }
 
