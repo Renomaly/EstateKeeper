@@ -30,7 +30,7 @@ public static class GardenRound
     public static IReadOnlyList<GardenStop> Stops(IEnumerable<HomeGarden> gardens, Func<Estate, IReadOnlyList<TendStep>>? toDo = null)
     {
         List<GardenStop> stops = [];
-        foreach (var (home, page) in GardenList.Sorted(gardens, GardenOrder.Urgent))
+        foreach (var (home, page) in GardenList.Sorted(gardens))
         {
             var jobs = toDo is null
                 ? Promise(page.Counts.ToWater, page.Counts.Ready, 0)

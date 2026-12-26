@@ -139,6 +139,22 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     public IReadOnlyList<(Guid Home, int Patch, bool Grows)> Patches =>
         [.. use.Plantings.Where(p => !Over(p)).GroupBy(p => (p.Home, p.Patch)).Select(g => (g.Key.Home, g.Key.Patch, g.Any(p => p.PlantedAt is not null)))];
 
+    /// <summary>
+    /// Gets the beds of a patch that are its own: those its crops stand in, and the free ones. Where something else still
+    /// grows, the plan waits for the harvest.
+    /// </summary>
+    /// <param name="home">The home.</param>
+    /// <param name="patch">The patch's number.</param>
+    public IReadOnlySet<int> BedsOf(Guid home, int patch)
+    {
+        if (use.Plantings.Find(p => p.Home == home && p.Patch == patch && !Over(p)) is not { } planting || PlanterOf(planting) is not { } planter)
+        {
+            return new HashSet<int>();
+        }
+
+        return planter.Beds.Where(b => b.Look is BedLook.Empty or BedLook.Unseen || b.PlantedAt >= planting.PlantedAt).Select(b => b.Number).ToHashSet();
+    }
+
     /// <summary>Gets how many seeds and soils everything takes that it still plants, and the seeds it's for. What can be any of the crossing soils counts as the best one.</summary>
     public IReadOnlyDictionary<uint, int> Takes
     {

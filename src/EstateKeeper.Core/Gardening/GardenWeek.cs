@@ -94,9 +94,9 @@ public static class GardenWeek
         ];
     }
 
-    /// <summary>Gets the next visits after a round, the soonest first: what "After that" lists.</summary>
+    /// <summary>Gets the next visits after a round, the soonest first: what Upcoming tasks lists.</summary>
     /// <param name="week">The days.</param>
-    /// <param name="round">The gardens of today's round. Others may still need something later today.</param>
+    /// <param name="round">The gardens of today's round, and those the player left out of it. Others may still need something later today.</param>
     /// <param name="count">How many.</param>
     public static IReadOnlyList<GardenVisit> After(IReadOnlyList<GardenDate> week, IReadOnlyList<GardenStop> round, int count)
     {
@@ -150,7 +150,7 @@ public static class GardenWeek
 
                 var at = first < clock.Now ? clock.Now : first;
                 water = water < first ? water : first;
-                foreach (var bed in patch.Where(b => b.Grows && (b.WaterBy - at <= TendPlan.WatersAlong || (b.Thirsty && clock.Days(b.WaterBy!.Value) <= day))))
+                foreach (var bed in patch.Where(b => b.Grows && ((b.WaterBy - at <= TendPlan.WatersAlong && !(at - b.WateredAt < TendPlan.JustWatered)) || (b.Thirsty && clock.Days(b.WaterBy!.Value) <= day))))
                 {
                     jobs[bed.Spot.Bed].Add(TendJob.Water);
                     bed.Water(at);
@@ -223,6 +223,7 @@ public static class GardenWeek
             ReadyAt = reading.State == BedState.Ready ? now : Grows ? reading.ReadyAt : null;
             WaterBy = !Grows ? null : reading.State == BedState.Wilting ? now : BedReading.DryAt(spot.Bed);
             EmptyFrom = reading.State == BedState.Empty ? now : null;
+            WateredAt = spot.Bed.WateredAt;
         }
 
         public BedSpot Spot { get; }
@@ -236,6 +237,8 @@ public static class GardenWeek
         public DateTimeOffset? WaterBy { get; private set; }
 
         public DateTimeOffset? EmptyFrom { get; private set; }
+
+        public DateTimeOffset? WateredAt { get; }
 
         public bool Empty => EmptyFrom is not null;
 

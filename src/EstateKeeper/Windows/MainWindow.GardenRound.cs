@@ -204,8 +204,10 @@ internal sealed partial class MainWindow
         var lines = note.Length == 0 ? [] : pen.Wrap(fonts.Note, note, room);
         var shown = Math.Min(stops.Count, stops.Count == StopsShown + 1 ? stops.Count : StopsShown);
         var more = stops.Count - shown;
+        var skipped = all.Skipped;
+        var skips = skipped.Count == 0 ? 0 : SkipHead + (skipped.Count * SkipRow) + 10;
         var button = stops.Count > 0 && (on || Trip.For(stops[0].Home) is not null);
-        var tall = Pad + 26.4f + 12 + (shown * Row) + (more > 0 ? 24 : 0) + (button ? 4 + 36 + 9 : 0) + (lines.Count * 18.9f) + Pad - (lines.Count > 0 ? 2 : 4);
+        var tall = Pad + 26.4f + 12 + (shown * Row) + (more > 0 ? 24 : 0) + skips + (button ? 4 + 36 + 9 : 0) + (lines.Count * 18.9f) + Pad - (lines.Count > 0 ? 2 : 4);
         CardGround(pen, width, tall);
 
         var title = GardenRound.Title(clock);
@@ -216,8 +218,11 @@ internal sealed partial class MainWindow
         {
             var stop = stops[i];
             var (min, max) = (pen.At(Pad - 6, y - 4), pen.At(width - Pad + 6, y + Row - 8));
+
+            // The row opens the garden, and its end leaves it out.
+            var skip = width - Pad - (Widgets.LinkWidth(Skip) / scale);
             ImGui.SetCursorScreenPos(min);
-            var clicked = ImGui.InvisibleButton($"##stop-{stop.Home.Id}", max - min);
+            var clicked = ImGui.InvisibleButton($"##stop-{stop.Home.Id}", max - min - new Vector2((width - Pad + 6 - skip + 6) * scale, 0));
 #if TEST_COMMANDS
             Qa.TestHook.Press($"gardens.stop.{HomeText.Name(stop.Home)}", ref clicked, stop.Jobs);
 #endif
@@ -233,7 +238,12 @@ internal sealed partial class MainWindow
             var font = stop.When.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong;
             var to = pen.Right(font, width - Pad, y + 1, 21, Theme.Quiet(stop.When.Tone), stop.When.Words) - 10;
             pen.Write(fonts.Strong, x, y, 21, Theme.Text, pen.Fit(fonts.Strong, HomeText.Name(stop.Home), to - x));
-            pen.Write(fonts.Note, x, y + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, stop.Jobs, width - Pad - x));
+            pen.Write(fonts.Note, x, y + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, stop.Jobs, skip - 12 - x));
+            if (SkipLink(pen, skip, y + 19.5f, stop, Skip))
+            {
+                SkipToday(stop.Home, true);
+            }
+
             if (clicked)
             {
                 OpenGarden(stop.Home);
@@ -246,6 +256,12 @@ internal sealed partial class MainWindow
         {
             pen.Write(fonts.Note, Pad + (2 * Circle) + 13, y - 6, 18.9f, Theme.Muted, $"and {more} more");
             y += 24;
+        }
+
+        if (skipped.Count > 0)
+        {
+            DrawSkipped(skipped, pen, Pad, y, room);
+            y += skips;
         }
 
         if (button)
@@ -267,10 +283,59 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(width, tall) * scale);
     }
 
+    private const string Skip = "Skip";
+    private const string Include = "Include";
+    private const float SkipHead = 24;
+    private const float SkipRow = 28;
+
+    /// <summary>The gardens the player left out of today's round, with what they need and the way back into it.</summary>
+    private void DrawSkipped(IReadOnlyList<GardenStop> skipped, Lettering pen, float x, float y, float width)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        Widgets.Rule(pen.At(x, y - 6), width * scale);
+        pen.Write(fonts.NoteStrong, x, y + 1, 18.9f, Theme.Muted, "Skipped today");
+        y += SkipHead;
+        foreach (var stop in skipped)
+        {
+            var link = x + width - (Widgets.LinkWidth(Include) / scale);
+            var font = stop.When.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong;
+            var when = link - 14 - pen.Width(font, stop.When.Words);
+            pen.Write(font, when, y, SkipRow - 6, Theme.Quiet(stop.When.Tone), stop.When.Words);
+            pen.Write(fonts.Body, x, y, SkipRow - 6, Theme.Text, pen.Fit(fonts.Body, HomeText.Name(stop.Home), when - 10 - x));
+            if (SkipLink(pen, link, y + 0.5f, stop, Include))
+            {
+                SkipToday(stop.Home, false);
+            }
+
+            y += SkipRow;
+        }
+    }
+
+    // The link that leaves a garden out of today's round, or takes it back in.
+    private static bool SkipLink(Lettering pen, float x, float y, GardenStop stop, string words)
+    {
+        ImGui.SetCursorScreenPos(pen.At(x, y));
+        var name = HomeText.Name(stop.Home);
+        var clicked = Widgets.LinkText($"{words}##skip-{stop.Home.Id}", words == Skip ? $"Leave {name} out of {stop.Page.Clock.Today}'s round. Tomorrow's round has it again, and its reminders stay on." : $"Take {name} back into {stop.Page.Clock.Today}'s round.", quiet: words == Skip);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"gardens.{(words == Skip ? "skip" : "include")}.{name}", ref clicked);
+#endif
+        return clicked;
+    }
+
+    /// <summary>Leaves a garden out of today's round, or takes it back in. Whether it's part of the player's rounds stays as it is.</summary>
+    private void SkipToday(Estate home, bool skip)
+    {
+        home.Garden!.SkippedAt = skip ? DateTimeOffset.UtcNow : null;
+        GardenChanged();
+    }
+
     private static string NothingToDo(AllGardens all)
     {
         var clock = all.Homes[0].Page.Clock;
-        return all.Homes.All(h => h.Page.Garden.NotInRounds) ? "None of your gardens is part of your rounds. You can change that on a garden's page."
+        return all.Skipped.Count > 0 ? $"Every garden that needs you is skipped {clock.Today}."
+            : all.Homes.All(h => h.Page.Garden.NotInRounds) ? "No garden is part of your rounds. You can change that on a garden's page."
             : all.Homes.Any(h => h.Page.Counts.Unknown > 0) && all.Homes.All(h => h.Page.Learning) ? "Click each bed once, so that EstateKeeper knows what grows there."
             : GardenWeek.After(all.Week, all.Stops, 1) is [var next] ? $"Nothing to do {clock.Today}. {HomeText.Name(next.Home)} is next, {clock.When(clock.Due(next.At))}."
             : $"Nothing to do {clock.Today}.";

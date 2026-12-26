@@ -270,19 +270,53 @@ public class GardenReminderTests
         Assert.Null(Note(home, Evening));
         Onion(Patch(home)[0], Evening.AddHours(-22.5));
         var note = Note(home, Evening)!;
-        Assert.Equal(("1h to water", NoteTone.Soon, home.Id), (note.Text, note.Tone, note.Home));
+        Assert.Equal(("1h until watering", "1h", NoteTone.Soon, home.Id), (note.Text, note.Short, note.Tone, note.Home));
         Assert.Equal("Amberdome: 1 to water by 8:50 PM.", note.Tip);
 
         // Red once it wilts, as on the page.
-        Assert.Equal(NoteTone.LastDay, Note(home, Evening.AddHours(3))!.Tone);
+        note = Note(home, Evening.AddHours(3))!;
+        Assert.Equal(("1 crop wilting", "1 wilting", NoteTone.LastDay), (note.Text, note.Short, note.Tone));
+        Assert.Equal("Amberdome: 1 crop wilting, dies tomorrow, 8 PM.", note.Tip);
 
-        // Ripe crops have no deadline: they only count.
+        // Ripe crops have no deadline.
         Patch(home)[0].See(BedLook.Ready, Crops.Find(ThavnairianOnion), Evening);
         note = Note(home, Evening)!;
-        Assert.Equal(("1", NoteTone.Count, "Amberdome: 1 ready to harvest."), (note.Text, note.Tone, note.Tip));
-
-        static PlaceNote? Note(Estate home, DateTimeOffset now) => PlaceNotes.Gardening([At(home, now)], now);
+        Assert.Equal(("1 ready to harvest", NoteTone.Ready, home.Id, "Amberdome: 1 ready to harvest."), (note.Text, note.Tone, note.Home, note.Tip));
+        Assert.Null(note.DueIn);
     }
+
+    [Fact]
+    public void TheHeaderSaysTheWorstAlone()
+    {
+        // As in Renomaly's picture: one crop wilts at a home where three more are due sooner than it dies.
+        var (amber, kai) = (Home(), Home("Kai's apartment"));
+        Onion(Patch(amber)[0], Evening.AddHours(-46));
+        foreach (var bed in Patch(amber).Skip(1).Take(3))
+        {
+            Onion(bed, Evening.AddHours(-23.25));
+        }
+
+        foreach (var pot in new[] { 1, 2 })
+        {
+            kai.Garden!.Planter(PlanterKind.Flowerpot, pot).Beds[0].See(BedLook.Ready, Crops.Find(Tulip), Evening);
+        }
+
+        var note = PlaceNotes.Gardening([At(kai, Evening), At(amber, Evening)], Evening)!;
+        Assert.Equal(("1 crop wilting", NoteTone.LastDay, amber.Id, 2), (note.Text, note.Tone, note.Home, (int)note.DueIn!.Value.TotalHours));
+        Assert.Equal("Amberdome: 1 crop wilting, dies at 9:20 PM, 3 more to water.\nKai's apartment: 2 ready to harvest.", note.Tip);
+
+        // Watered, that one is out of the way; then what's ready is all there is, and any deadline elsewhere goes before it.
+        Patch(amber)[0].Water(Evening);
+        Assert.Equal(("45m until watering", NoteTone.Soon), PlaceNotes.Gardening([At(kai, Evening), At(amber, Evening)], Evening) is { } soon ? (soon.Text, soon.Tone) : default);
+        Patch(amber).ForEach(b => b.Water(Evening));
+        note = PlaceNotes.Gardening([At(kai, Evening), At(amber, Evening)], Evening)!;
+        Assert.Equal(("2 ready to harvest", "2 ready", NoteTone.Ready), (note.Text, note.Short, note.Tone));
+        Assert.Equal((MainPlace.Gardening, note), PlaceNotes.Nearest([null, null, null, note]));
+        PlaceNote visit = new("5d to visit", "5d", NoteTone.Plain, string.Empty) { DueIn = TimeSpan.FromDays(5) };
+        Assert.Equal((MainPlace.Homes, visit), PlaceNotes.Nearest([null, visit, null, note]));
+    }
+
+    private static PlaceNote? Note(Estate home, DateTimeOffset now) => PlaceNotes.Gardening([At(home, now)], now);
 
     [Fact]
     public void TheMiniWindowPutsWaterBeforeAVisitThatCanWait()

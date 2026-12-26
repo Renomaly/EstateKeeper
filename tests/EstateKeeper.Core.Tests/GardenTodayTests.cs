@@ -70,7 +70,22 @@ public class GardenTodayTests
             home.Page.Spots.Take(6).Select(s => home.Page.TileOf(s)).Select(t => (t.Words, t.Tone)));
         var (first, then) = home.Page.MiddleOf(home.Page.Garden.Planters[0]);
         Assert.Equal(("2 to water", Tone.Lost, "1 ready, 1 empty"), (first.Words, first.Tone, then));
-        Assert.Equal("seen just now", home.Page.Seen);
+        Assert.Equal(("Last updated just now", "Updated just now", "Just now"), home.Page.Updated);
+        Assert.Equal(("Last updated yesterday", "Updated yesterday", "Yesterday"), Read(home, Now.AddHours(20)).Page.Updated);
+    }
+
+    [Fact]
+    public void AGardenCanBeLeftOutOfOneDaysRound()
+    {
+        var garden = Home("Kai's apartment").Page.Garden;
+        Assert.False(garden.SkippedToday(Clock));
+        garden.SkippedAt = Now;
+        Assert.True(garden.SkippedToday(Clock));
+        Assert.True(garden.SkippedToday(new(Now.AddHours(4), Zone)));
+
+        // After midnight where the player is, the round has it again, and nothing else about it has changed.
+        Assert.False(garden.SkippedToday(new(Now.AddHours(5), Zone)));
+        Assert.False(garden.NotInRounds);
     }
 
     [Fact]
@@ -88,6 +103,12 @@ public class GardenTodayTests
         Assert.Equal("Harvest 6, plant 6", Assert.Single(week[2].Visits).Jobs);
         Assert.True(week[0].Visits[0].By);
         Assert.Equal(Now.AddHours(4), week[0].Visits[0].At);
+
+        // Those watered a moment ago aren't watered along with the rest.
+        Grow(Beds(home), KrakkaRoot, 40, 23.5);
+        Grow(Beds(home).Take(2), KrakkaRoot, 40, 0.1);
+        Assert.Equal(4, GardenWeek.Of([Read(home)], Clock, All)[0].Water);
+        Grow(Beds(home), KrakkaRoot, 40, 20);
 
         // Chosen for the free beds of that time alone, nothing goes in after the harvest.
         home.Page.Garden.FreeBedsOnce = Now;
@@ -240,6 +261,12 @@ public class GardenTodayTests
         var narrow = GardenLayout.Of(gardens, 200, 30, 80, 96);
         Assert.Equal([0f, 200 + GardenLayout.Under, 500 + (2 * GardenLayout.Under)], narrow.At.Select(a => a.Y));
         Assert.All(narrow.At, a => Assert.Equal(200, a.Width));
+
+        // Four homes, with two small ones in the middle: those stand under each other, and all have room beside each other.
+        var four = GardenLayout.Of([(3, 370), (2, 220), (2, 140), (3, 310)], 737, 30, 78, 132);
+        Assert.Equal((0f, four.At[1].X, 220 + GardenLayout.Under, 0f), (four.At[1].Y, four.At[2].X, four.At[2].Y, four.At[3].Y));
+        Assert.Equal((80, 380), (four.Bed, four.Height));
+        Assert.True(four.At[3].X > four.At[2].X);
     }
 
     [Fact]

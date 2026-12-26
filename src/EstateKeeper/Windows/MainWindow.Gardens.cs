@@ -19,21 +19,27 @@ internal sealed partial class MainWindow
 
     private AllGardens? allGardens;
 
+    // The homes in the order they were in last.
+    private List<Guid> gardenOrder = [];
+
     /// <summary>Every home with a garden, as it was a moment ago.</summary>
     /// <param name="At">When it was worked out, in the system's ticks.</param>
-    /// <param name="Homes">The homes, in the player's order.</param>
+    /// <param name="Homes">The homes, the one that needs the player first in front.</param>
     /// <param name="Words">The header's words for them.</param>
     /// <param name="ToWater">How many crops are to be watered today.</param>
     /// <param name="Ready">How many are ready.</param>
     /// <param name="Plans">The player's plans, with the beds, seeds and soils that are kept for them.</param>
     /// <param name="Week">What the next days ask for.</param>
     /// <param name="Stops">The gardens of today's round, in order.</param>
-    private sealed record AllGardens(long At, IReadOnlyList<HomeGarden> Homes, HeaderWords Words, int ToWater, int Ready, CrossShares Plans, IReadOnlyList<GardenDate> Week, IReadOnlyList<GardenStop> Stops)
+    /// <param name="Skipped">Those the player left out of it for today.</param>
+    private sealed record AllGardens(long At, IReadOnlyList<HomeGarden> Homes, HeaderWords Words, int ToWater, int Ready, CrossShares Plans, IReadOnlyList<GardenDate> Week, IReadOnlyList<GardenStop> Stops, IReadOnlyList<GardenStop> Skipped)
     {
         /// <summary>Gets the plan a patch is kept for now, or null.</summary>
-        public CrossUse? Keeps(Estate home, Planter planter) =>
-            planter.Kind != PlanterKind.Flowerpot && Plans.Queue(home.Id, planter.Number) is [var use, ..] && !(use.Paused && !use.KeepsBeds) ? use : null;
+        public CrossUse? Keeps(Estate home, Planter planter) => KeptBy(Plans, home, planter);
     }
+
+    private static CrossUse? KeptBy(CrossShares plans, Estate home, Planter planter) =>
+        planter.Kind != PlanterKind.Flowerpot && plans.Queue(home.Id, planter.Number) is [var use, ..] && !(use.Paused && !use.KeepsBeds) ? use : null;
 
     private AllGardens GardensNow()
     {
@@ -56,6 +62,16 @@ internal sealed partial class MainWindow
 
         var gardener = plugin.Gardener;
         var plans = gardener.Plans(now);
+
+        // While one of them is tended they stay where they are, so that none moves away under the player's eyes.
+        if (gardenOrder.Count == 0 || !(gardener.Working || plugin.Rounds.Going))
+        {
+            gardenOrder = [.. GardenList.Sorted(homes, g => g.Page.Spots.Count(s => s.Reading.State == BedState.Empty && KeptBy(plans, g.Home, s.Planter) is null)).Select(g => g.Home.Id)];
+        }
+
+        homes = [.. homes.OrderBy(h => gardenOrder.IndexOf(h.Home.Id) is >= 0 and var at ? at : int.MaxValue)];
+        var round = homes.Where(h => !h.Page.Garden.NotInRounds).ToLookup(h => h.Page.Garden.SkippedToday(clock));
+        Func<Estate, IReadOnlyList<TendStep>>? toDo = gardener.On ? home => gardener.ToDo(home, null, now) : null;
         return allGardens = new AllGardens(
             ticks,
             homes,
@@ -64,7 +80,8 @@ internal sealed partial class MainWindow
             homes.Sum(h => h.Page.Counts.Ready),
             plans,
             GardenWeek.Of(homes, clock, plugin.Configuration.GardeningChoices(), [.. plans.Plans.SelectMany(p => p.Progress.Ahead)]),
-            GardenRound.Stops(homes.Where(h => !h.Page.Garden.NotInRounds), gardener.On ? home => gardener.ToDo(home, null, now) : null));
+            GardenRound.Stops(round[false], toDo),
+            GardenRound.Stops(round[true], toDo));
     }
 
     /// <summary>The most urgent thing about a home's garden, after a small sign. Returns where it ends.</summary>

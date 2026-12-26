@@ -22,6 +22,11 @@ internal sealed partial class MainWindow
     // A garden's name and when it was seen, over its beds.
     private const float GardenHead = 48;
 
+    // How far a garden's name stands from its picture's left edge, and how far one in the last column reaches out beside the
+    // round.
+    private const float NameInset = 54;
+    private const float BesideGardens = 24;
+
     // More homes than this are sections.
     private const int GardensOpen = 6;
 
@@ -47,6 +52,7 @@ internal sealed partial class MainWindow
             return;
         }
 
+        DrawGardenActionsHere();
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;
@@ -85,7 +91,7 @@ internal sealed partial class MainWindow
                 DrawGardenPatches(all, day, left);
                 ImGui.Dummy(new Vector2(0, 20 * scale));
                 gardensTall = ImGui.GetCursorScreenPos().Y - from;
-            }, left * scale);
+            }, (left + BesideGardens) * scale);
             ImGui.SetCursorScreenPos(new Vector2(at.X, Math.Min(end, at.Y + gardensTall)));
             DrawGardenWeek(all, left);
 
@@ -109,7 +115,8 @@ internal sealed partial class MainWindow
     private void DrawGardenPatches(AllGardens all, GardenDate day, float width)
     {
         var beds = GardenTileTall;
-        var layout = AsSections(all.Homes) ? null : GardenLayout.Of([.. all.Homes.Select(h => (AcrossOf(h.Page), GardenHead + BlockTall(all, h, beds)))], width, SmallWindow ? 22 : 30, SmallWindow ? 72 : 78, Math.Min(132, (width - (2 * GardenLayout.Gap)) / 3));
+        List<float> talls = [.. all.Homes.Select(h => GardenHead + BlockTall(all, h, beds))];
+        var layout = AsSections(all.Homes) ? null : GardenLayout.Of([.. all.Homes.Select((h, i) => (AcrossOf(h.Page), talls[i]))], width, SmallWindow ? 22 : 30, SmallWindow ? 72 : 78, Math.Min(132, (width - (2 * GardenLayout.Gap)) / 3));
         var scale = ImGuiHelpers.GlobalScale;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         if (layout is null)
@@ -118,10 +125,16 @@ internal sealed partial class MainWindow
             return;
         }
 
+        // A name can reach over its beds, as far as the next garden beside it. They all say in the same words when they were
+        // seen, so when one has no room for them the others are brief too.
+        float RoomAt(int i) => Enumerable.Range(0, layout.At.Count)
+            .Where(o => layout.At[o] is var other && other.X > layout.At[i].X && other.Y < layout.At[i].Y + GardenHead && other.Y + talls[o] > layout.At[i].Y)
+            .Select(o => layout.At[o].X - 6).DefaultIfEmpty(width + (SmallWindow ? 0 : BesideGardens)).Min() - layout.At[i].X;
+        var brief = Enumerable.Range(0, all.Homes.Count).Any(i => pen.Width(plugin.Fonts.Note, all.Homes[i].Page.Updated.Words) > RoomAt(i) - NameInset);
         for (var i = 0; i < all.Homes.Count; i++)
         {
             var (x, y, wide) = layout.At[i];
-            DrawGardenName(all.Homes[i], day, pen, x, y, wide + (SmallWindow ? 0 : 24));
+            DrawGardenName(all.Homes[i], day, pen, x, y, RoomAt(i), brief);
             DrawGardenBlock(all, all.Homes[i], day, pen, x, y + GardenHead, wide, beds);
         }
 
@@ -143,27 +156,60 @@ internal sealed partial class MainWindow
 
     private const float KeptTall = 82;
 
-    // How tall a garden's beds are, with its flowerpots and what's kept for a plan.
+    // The room between a plan's outline and the beds in it, and how tall its words are under them.
+    private const float PlanInset = 8;
+    private const float PlanWords = 71;
+
+    /// <summary>How a patch belongs to a plan.</summary>
+    /// <param name="Use">The plan.</param>
+    /// <param name="Beds">The beds that are its own.</param>
+    /// <param name="Whole">Whether all of them are, so that one outline around the patch says it (Renomaly, 2026-12-26).</param>
+    /// <param name="Says">Whether the plan's words stand inside that outline, because it has no other patch here.</param>
+    private readonly record struct PlanPatch(CrossUse? Use, IReadOnlySet<int> Beds, bool Whole, bool Says);
+
+    private static readonly HashSet<int> NoBeds = [];
+
+    private static PlanPatch PlanOf(AllGardens all, Estate home, Planter patch)
+    {
+        if (all.Keeps(home, patch) is not { } use)
+        {
+            return new(null, NoBeds, false, false);
+        }
+
+        var beds = all.Plans.BedsOf(use, home.Id, patch.Number);
+        var whole = beds.Count == patch.Beds.Count;
+        return new(use, beds, whole, whole && home.Garden!.Planters.Count(p => all.Keeps(home, p) == use) == 1);
+    }
+
+    // The plans whose words stand under the patches, and not in the outline around one.
+    private static IEnumerable<CrossUse> PlansUnder(AllGardens all, Estate home, IEnumerable<Planter> patches) =>
+        patches.Select(p => PlanOf(all, home, p)).Where(p => !p.Says).Select(p => p.Use).OfType<CrossUse>().Distinct();
+
+    // How tall a patch is with its plan's outline.
+    private static float PatchTall(AllGardens all, Estate home, Planter patch, float bed) =>
+        PatchTall(patch.Kind, bed) + (PlanOf(all, home, patch) is { Whole: true } plan ? (2 * PlanInset) + (plan.Says ? PlanWords : 0) : 0);
+
+    // How tall a garden's beds are, with its flowerpots and what's reserved for a plan.
     private static float BlockTall(AllGardens all, HomeGarden garden, float bed)
     {
         var (home, page) = garden;
         var patches = page.Garden.Planters.Where(p => p.Kind != PlanterKind.Flowerpot).ToList();
         var pots = page.Garden.Planters.Count - patches.Count;
-        var tall = patches.Sum(p => PatchTall(p.Kind, bed) + GardenLayout.Gap);
+        var tall = patches.Sum(p => PatchTall(all, home, p, bed) + GardenLayout.Gap);
         tall += pots == 0 ? 0 : patches.Count == 0 ? ((pots + 1) / 2) * (bed + GardenLayout.Gap) : ((pots + 1) / 2) * (GardenPotTall + GardenLayout.Gap);
-        tall += patches.Select(p => all.Keeps(home, p)).OfType<CrossUse>().Distinct().Count() * (KeptTall + GardenLayout.Gap);
+        tall += PlansUnder(all, home, patches).Count() * (KeptTall + GardenLayout.Gap);
         return tall - GardenLayout.Gap;
     }
 
     /// <summary>A home over its beds: its picture, its name and when its garden was last seen. A click opens its garden.</summary>
-    private void DrawGardenName(HomeGarden garden, GardenDate day, Lettering pen, float x, float y, float width)
+    private void DrawGardenName(HomeGarden garden, GardenDate day, Lettering pen, float x, float y, float width, bool brief)
     {
         var (home, page) = garden;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         DrawHomePicture(home, pen.At(x, y + 4), new Vector2(45, 29));
-        var from = x + 54;
-        var name = pen.Fit(fonts.Stat, HomeText.Shorter(home, HomeText.Card(home, HouseSize(home)).Name), width - 54 - 14);
+        var from = x + NameInset;
+        var name = pen.Fit(fonts.Stat, HomeText.Shorter(home, HomeText.Card(home, HouseSize(home)).Name), width - NameInset - 14);
         var end = from + pen.Width(fonts.Stat, name);
         ImGui.SetCursorScreenPos(pen.At(x, y));
         var clicked = ImGui.InvisibleButton($"##gardens-{home.Id}", new Vector2(end + 14 - x, GardenHead - 7) * scale);
@@ -180,20 +226,20 @@ internal sealed partial class MainWindow
         }
 
         Widgets.Outline(pen.At(x, y), pen.At(end + 14, y + GardenHead - 7), 6 * scale);
-        pen.Write(fonts.Note, from, y + 20, 18.9f, Theme.Muted, pen.Fit(fonts.Note, AboutGarden(home, page, day), width - 54));
+        pen.Write(fonts.Note, from, y + 20, 18.9f, Theme.Muted, pen.Fit(fonts.Note, AboutGarden(home, page, day, brief), width - NameInset));
         if (clicked)
         {
             OpenGarden(home);
         }
     }
 
-    private static string[] AboutGarden(Estate home, GardenPage page, GardenDate day) =>
-        day.Day > 0 ? [day.Visits.First(v => v.Home == home).Any ? $"expected {day.Name}" : "nothing to do"]
-        : home.Shared ? [$"shared, {page.Seen}", page.Seen]
-        : home.Kind == EstateKind.FreeCompanyHouse ? [$"FC house, {page.Seen}", page.Seen]
-        : [page.Seen];
+    private static string[] AboutGarden(Estate home, GardenPage page, GardenDate day, bool brief = false) =>
+        day.Day > 0 ? [day.Visits.First(v => v.Home == home).Any ? $"Forecast for {day.Name}" : "No tasks"]
+        : (home.Shared ? "Shared" : home.Kind == EstateKind.FreeCompanyHouse ? "FC house" : null) is not { } whose ? [brief ? page.Updated.Short : page.Updated.Words, page.Updated.Short, page.Updated.When]
+        : brief ? [$"{whose} · {page.Updated.Short}", page.Updated.Short, page.Updated.When]
+        : [$"{whose} · {page.Updated.Words}", page.Updated.Words, page.Updated.Short, page.Updated.When];
 
-    /// <summary>A garden's patches as they lie in the yard, its flowerpots and what's kept for a plan. Returns where it ends.</summary>
+    /// <summary>A garden's patches as they lie in the yard, its flowerpots and what's reserved for a plan. Returns where it ends.</summary>
     private float DrawGardenBlock(AllGardens all, HomeGarden garden, GardenDate day, Lettering pen, float x, float y, float width, float bed)
     {
         var (home, page) = garden;
@@ -206,7 +252,7 @@ internal sealed partial class MainWindow
         }
 
         y = DrawGardenPots(garden, pots, visit, pen, x, y, width, patches.Count == 0 ? bed : null);
-        foreach (var use in patches.Select(p => all.Keeps(home, p)).OfType<CrossUse>().Distinct())
+        foreach (var use in PlansUnder(all, home, patches))
         {
             DrawKeptFor(all, use, pen, x, y, width);
             y += KeptTall + GardenLayout.Gap;
@@ -221,8 +267,14 @@ internal sealed partial class MainWindow
         const float Gap = GardenLayout.Gap;
         var fonts = plugin.Fonts;
         var (home, page) = garden;
-        var kept = all.Keeps(home, patch) is not null;
+        var plan = PlanOf(all, home, patch);
         var (beds, across) = BedsOf(patch.Kind);
+        var foot = y + PatchTall(all, home, patch, bed);
+        if (plan.Whole)
+        {
+            DrawPlanOutline(all, plan, pen, x, y, width, foot);
+            (x, y, width) = (x + PlanInset, y + PlanInset, width - (2 * PlanInset));
+        }
 
         // A round patch among larger ones is as wide as they are.
         var wide = (width - ((across - 1) * Gap)) / across;
@@ -242,11 +294,36 @@ internal sealed partial class MainWindow
             }
             else if (page.Spots.FirstOrDefault(s => s.Planter == patch && s.Bed.Number == beds[i]) is { } spot)
             {
-                DrawGardenTile(home, page, spot, visit?.Beds[spot.Bed], kept, pen, left, top, wide, bed);
+                DrawGardenTile(home, page, spot, visit?.Beds[spot.Bed], plan, pen, left, top, wide, bed);
             }
         }
 
-        return y + PatchTall(patch.Kind, bed);
+        return foot;
+    }
+
+    /// <summary>One thin outline around a patch that belongs to a plan as a whole, with the plan's words under its beds.</summary>
+    private void DrawPlanOutline(AllGardens all, PlanPatch plan, Lettering pen, float x, float y, float width, float foot)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var draw = ImGui.GetWindowDrawList();
+        var (min, max, round) = (pen.At(x, y), pen.At(x + width, foot), (12 + PlanInset) * scale);
+        if (plan is { Says: true, Use: { } use })
+        {
+            var top = pen.At(x, foot - PlanWords - (PlanInset / 2));
+            if (PlanClicked(use, top, max, out var hovered))
+            {
+                OpenPlan(use);
+            }
+
+            if (hovered)
+            {
+                draw.AddRectFilled(top, max, ImGui.GetColorU32(Theme.Surface), round, ImDrawFlags.RoundCornersBottom);
+            }
+
+            DrawPlanWords(all, use, pen, x + PlanInset + 5, foot - PlanWords - 1, width - (2 * (PlanInset + 5)));
+        }
+
+        draw.AddRect(min, max, ImGui.GetColorU32(Theme.Pending with { W = 0.6f }), round, ImDrawFlags.None, 1.25f * scale);
     }
 
     // What a patch asks for on another day.
@@ -273,7 +350,7 @@ internal sealed partial class MainWindow
         for (var i = 0; i < pots.Count; i++)
         {
             var (left, top) = (x + (i % across * (wide + Gap)), y + (i / across * (tall + Gap)));
-            DrawGardenTile(home, page, pots[i], visit?.Beds[pots[i].Bed], kept: false, pen, left, top, wide, tall, flat: bed is null);
+            DrawGardenTile(home, page, pots[i], visit?.Beds[pots[i].Bed], default, pen, left, top, wide, tall, flat: bed is null);
         }
 
         return y + ((pots.Count + across - 1) / across * (tall + Gap));
@@ -304,12 +381,14 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// A bed: its crop, and when it needs the player. A crop about to die is filled in red, one to water has an orange edge,
-    /// one that's ready a green one, and a bed that's kept for a plan a light blue one.
+    /// one that's ready a green one, and a bed that's reserved for a plan a light blue one, unless the whole patch is.
     /// </summary>
+    /// <param name="plan">How its patch belongs to a plan.</param>
     /// <param name="day">What it asks for on another day, or null for now.</param>
     /// <param name="flat">Whether the words stand beside the picture, as on a flowerpot.</param>
-    private void DrawGardenTile(Estate home, GardenPage page, BedSpot spot, BedDay? day, bool kept, Lettering pen, float x, float y, float width, float tall, bool flat = false)
+    private void DrawGardenTile(Estate home, GardenPage page, BedSpot spot, BedDay? day, PlanPatch plan, Lettering pen, float x, float y, float width, float tall, bool flat = false)
     {
+        var kept = plan is { Use: not null, Whole: false } && plan.Beds.Contains(spot.Bed.Number);
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
@@ -353,7 +432,7 @@ internal sealed partial class MainWindow
         }
         else if (tile.Empty || (tile.Crop is null && spot.Reading.State == BedState.Unknown && day is null))
         {
-            var words = kept && tile.Empty ? "Plan" : tile.Words;
+            var words = kept && tile.Empty ? "Reserved" : tile.Words;
             var tone = kept && tile.Empty ? Theme.Pending : Theme.Muted;
             var middle = x + (width / 2);
             if (kept && tile.Empty)
@@ -387,7 +466,7 @@ internal sealed partial class MainWindow
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip(AboutTile(home, page, spot, name, day, kept));
+            Widgets.Tooltip(AboutTile(page, spot, name, day, plan));
         }
 
         if (clicked)
@@ -412,7 +491,7 @@ internal sealed partial class MainWindow
         var (from, end) = (x + 9 + picture + 9, x + width - 6);
         var name = tile.Crop is { } grows ? page.NameOf(grows) : "Unknown crop";
         var top = y + ((tall - 34) / 2);
-        pen.Write(fonts.NoteStrong, from, top, 17, Theme.Text, pen.Fit(fonts.NoteStrong, name, end - from));
+        pen.Write(fonts.NoteStrong, from, top, 17, Theme.Text, pen.Fit(fonts.NoteStrong, [name, name.Split(' ')[^1]], end - from));
         if (tile.Sign is { } sign)
         {
             pen.Icon(sign, from + 5, top + 17 + 8.5f, 10, ink);
@@ -422,7 +501,7 @@ internal sealed partial class MainWindow
         pen.Write(tile.Acts ? fonts.NoteStrong : fonts.Note, from, top + 17, 17, ink, pen.Fit(fonts.Note, tile.Words, end - from));
     }
 
-    private string AboutTile(Estate home, GardenPage page, BedSpot spot, string name, BedDay? day, bool kept)
+    private string AboutTile(GardenPage page, BedSpot spot, string name, BedDay? day, PlanPatch plan)
     {
         List<string> lines = [spot.Reading.State is BedState.Empty or BedState.Unknown && day is null ? $"{name}, {(spot.Reading.State == BedState.Empty ? "empty" : "not seen yet")}" : $"{(day?.Crop is { } then ? page.NameOf(then) : day is { Empty: true } ? "Empty" : page.CropOf(spot))}, {char.ToLowerInvariant(name[0])}{name[1..]}"];
         if (day is null && spot.Reading.State is not (BedState.Empty or BedState.Unknown))
@@ -431,50 +510,68 @@ internal sealed partial class MainWindow
             lines.AddRange(new[] { row.Water.Words, row.Ready.Tone == Tone.Plain && row.Ready.Words.Length > 0 ? $"Ready: {row.Ready.Words}" : row.Ready.Words }.Where(w => w.Length > 0));
         }
 
-        if (kept && GardensNow().Keeps(home, spot.Planter) is { } use)
+        if (plan.Use is { } use && plan.Beds.Contains(spot.Bed.Number))
         {
-            lines.Add($"Kept for your plan: {CrossPage.TitleOf(use, plugin.Crops.Name)}");
+            lines.Add($"Reserved for plan: {CrossPage.TitleOf(use, plugin.Crops.Name)}");
         }
 
         return string.Join('\n', lines);
     }
 
-    /// <summary>What a patch is kept for, under it. A click opens the plan.</summary>
+    /// <summary>What beds are reserved for, under their patches. A click opens the plan.</summary>
     private void DrawKeptFor(AllGardens all, CrossUse use, Lettering pen, float x, float y, float width)
     {
         const float Inset = 13;
         var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
         var (min, max) = (pen.At(x, y), pen.At(x + width, y + KeptTall));
-        ImGui.SetCursorScreenPos(min);
-        ImGui.PushID($"kept-{x}-{y}");
-        var clicked = ImGui.InvisibleButton("##kept", max - min);
-        ImGui.PopID();
-#if TEST_COMMANDS
-        Qa.TestHook.Press("gardens.kept", ref clicked);
-#endif
-        var hovered = ImGui.IsItemHovered();
+        var clicked = PlanClicked(use, min, max, out var hovered);
         var draw = ImGui.GetWindowDrawList();
         if (hovered)
         {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             draw.AddRectFilled(min, max, ImGui.GetColorU32(Theme.Surface), 12 * scale);
         }
 
         draw.AddRect(min, max, ImGui.GetColorU32(Theme.Pending), 12 * scale, ImDrawFlags.None, 1.5f * scale);
-        Widgets.Outline(min, max, 12 * scale);
-        var room = width - (2 * Inset);
-        pen.Icon(FontAwesomeIcon.Lock, x + Inset + 5, y + 20, 11, Theme.Pending);
-        pen.Write(fonts.NoteStrong, x + Inset + 17, y + 10, 18.9f, Theme.Pending, pen.Fit(fonts.NoteStrong, ["Kept for your plan", "Your plan"], room - 17));
-        pen.Write(fonts.Strong, x + Inset, y + 30, 21, Theme.Text, pen.Fit(fonts.Strong, CrossPage.TitleOf(use, plugin.Crops.Name), room));
-        if (all.Plans.Plans.FirstOrDefault(p => p.Use == use).Progress is { } progress)
-        {
-            pen.Write(fonts.Note, x + Inset, y + 52, 18.9f, Theme.Muted, pen.Fit(fonts.Note, use.Paused ? $"Paused at {CrossPage.StepOf(progress)}" : CrossPage.Now(progress, all.Homes[0].Page.Clock), room));
-        }
-
+        DrawPlanWords(all, use, pen, x + Inset, y + 10, width - (2 * Inset));
         if (clicked)
         {
             OpenPlan(use);
         }
     }
+
+    // The part of the page that opens a plan. Returns whether it was clicked.
+    private static bool PlanClicked(CrossUse use, Vector2 min, Vector2 max, out bool hovered)
+    {
+        ImGui.SetCursorScreenPos(min);
+        ImGui.PushID($"kept-{min.X}-{min.Y}");
+        var clicked = ImGui.InvisibleButton("##kept", max - min);
+        ImGui.PopID();
+#if TEST_COMMANDS
+        Qa.TestHook.Press("gardens.kept", ref clicked, use.Paused);
+#endif
+        hovered = ImGui.IsItemHovered();
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        Widgets.Outline(min, max, 12 * ImGuiHelpers.GlobalScale);
+        return clicked;
+    }
+
+    // "Reserved for plan", what the plan is for, and how far it is.
+    private void DrawPlanWords(AllGardens all, CrossUse use, Lettering pen, float x, float y, float room)
+    {
+        var fonts = plugin.Fonts;
+        pen.Icon(FontAwesomeIcon.Lock, x + 5, y + 10, 11, Theme.Pending);
+        pen.Write(fonts.NoteStrong, x + 17, y, 18.9f, Theme.Pending, pen.Fit(fonts.NoteStrong, ["Reserved for plan", "Reserved"], room - 17));
+        pen.Write(fonts.Strong, x, y + 20, 21, Theme.Text, pen.Fit(fonts.Strong, CrossPage.TitleOf(use, plugin.Crops.Name), room));
+        if (all.Plans.Plans.FirstOrDefault(p => p.Use == use).Progress is { } progress)
+        {
+            pen.Write(fonts.Note, x, y + 42, 18.9f, Theme.Muted, pen.Fit(fonts.Note, PlanStands(use, progress, all.Homes[0].Page.Clock), room));
+        }
+    }
+
+    private static string PlanStands(CrossUse use, CrossProgress progress, GardenClock clock) =>
+        use.Paused ? $"Paused · {HeaderWords.Capital(CrossPage.StepOf(progress))}" : CrossPage.Now(progress, clock);
 }

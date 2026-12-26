@@ -30,8 +30,25 @@ internal sealed partial class MainWindow
 
     private void DrawGardenPlans() => DrawCrossbreed();
 
+    /// <summary>The same on the page itself, where the player wants no pictures and there's no strip.</summary>
+    private void DrawGardenActionsHere()
+    {
+        if (Theme.Display != DisplayOption.Minimal)
+        {
+            return;
+        }
+
+        const float Tall = 34;
+        var scale = ImGuiHelpers.GlobalScale;
+        var width = ImGui.GetContentRegionAvail().X / scale;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        DrawGardenActions(pen, 0, width, 14, strip: false);
+        ImGui.SetCursorScreenPos(pen.At(0, Tall));
+    }
+
     /// <summary>What Gardening's own pages have at the right end of the strip under the picture.</summary>
-    private void DrawGardenActions(Lettering pen, float from, float end, float middle)
+    /// <param name="strip">Whether it's on that strip, and not on the page.</param>
+    private void DrawGardenActions(Lettering pen, float from, float end, float middle, bool strip = true)
     {
         const float Tall = 28, Gap = 9;
         var scale = ImGuiHelpers.GlobalScale;
@@ -39,11 +56,12 @@ internal sealed partial class MainWindow
         using var low = new Widgets.Buttons(Tall);
         if (page != MainTab.GrowNew && plugin.Crops.Crosses.Crossed.Any())
         {
-            const string Grow = "Grow something new";
+            const string Grow = "Create growing plan";
             var wide = Widgets.IconTextButtonWidth(FontAwesomeIcon.Plus, Grow) / scale;
             var brief = small || end - wide < from + 20;
             end -= brief ? Tall : wide;
             ImGui.SetCursorScreenPos(pen.At(end, middle - (Tall / 2)));
+            using var stands = Theme.OnPanel(strip);
             var clicked = brief ? Widgets.IconButton("##grow-new", FontAwesomeIcon.Plus) : Widgets.IconTextButton(FontAwesomeIcon.Plus, $"{Grow}##grow-new");
 #if TEST_COMMANDS
             Qa.TestHook.Press("gardens.grow", ref clicked);

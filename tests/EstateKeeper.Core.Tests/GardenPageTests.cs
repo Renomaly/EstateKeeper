@@ -228,8 +228,8 @@ public class GardenPageTests
     public void TheHeaderCountsEveryGarden()
     {
         GardenPage[] two = [Page(Amberdome()), Page(Planted(PlanterKind.Round, KrakkaRoot, 80, 1))];
-        Assert.Equal(("Two gardens: 4 crops to water now, 5 ready to harvest", "4 to water, 5 ready"), Words(two));
-        Assert.Equal("One garden: 4 crops growing, and nothing to do", Words([Page(Planted(PlanterKind.Round, KrakkaRoot, 1, 1))]).Line);
+        Assert.Equal(("Due now: 4 to water, 5 to harvest", "4 to water, 5 to harvest"), Words(two));
+        Assert.Equal("Nothing due now, 4 crops growing", Words([Page(Planted(PlanterKind.Round, KrakkaRoot, 1, 1))]).Line);
 
         (string Line, string Short) Words(GardenPage[] pages) => GardenPage.Heading(pages) is var words ? (words.Line, words.Short) : default;
     }

@@ -19,7 +19,7 @@ internal sealed partial class MainWindow
         homes.Count > GardensOpen || Theme.Display == DisplayOption.Minimal || homes.Any(h => h.Page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) > 1);
 
     private bool SectionOpen(AllGardens all, HomeGarden garden) =>
-        gardenFolds.TryGetValue(garden.Home.Id, out var open) ? open : garden == GardenList.Sorted(all.Homes, GardenOrder.Urgent)[0];
+        gardenFolds.TryGetValue(garden.Home.Id, out var open) ? open : garden == all.Homes[0];
 
     private void DrawGardenSections(AllGardens all, GardenDate day, float width)
     {
@@ -208,7 +208,7 @@ internal sealed partial class MainWindow
         if (patches.Count > 0)
         {
             var label = patches.Count > 1 ? Label : 0;
-            var layout = GardenLayout.Of([.. patches.Select(p => (p.Kind == PlanterKind.Round ? 2 : 3, label + PatchTall(p.Kind, bed)))], width, SmallWindow ? 20 : 26, 60, Math.Min(108, (width - (2 * GardenLayout.Gap)) / 3));
+            var layout = GardenLayout.Of([.. patches.Select(p => (p.Kind == PlanterKind.Round ? 2 : 3, label + PatchTall(all, home, p, bed)))], width, SmallWindow ? 20 : 26, 60, Math.Min(108, (width - (2 * GardenLayout.Gap)) / 3));
             for (var i = 0; i < patches.Count; i++)
             {
                 var (left, top, wide) = layout.At[i];
@@ -232,7 +232,7 @@ internal sealed partial class MainWindow
             y = DrawGardenPots(garden, pots, visit, pen, 0, y, patches.Count > 0 || pots.Count > 2 ? width : Math.Min(width, 360), null, Math.Min(most, Math.Max(2, pots.Count)));
         }
 
-        foreach (var use in patches.Select(p => all.Keeps(home, p)).OfType<CrossUse>().Distinct())
+        foreach (var use in PlansUnder(all, home, patches))
         {
             DrawKeptFor(all, use, pen, 0, y, Math.Min(width, 380));
             y += KeptTall + GardenLayout.Gap;

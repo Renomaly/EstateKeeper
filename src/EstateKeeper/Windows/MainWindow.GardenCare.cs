@@ -251,7 +251,7 @@ internal sealed partial class MainWindow
             var progress = all.Plans.Plans.First(p => p.Use == use).Progress;
             var now = patches.Any(p => all.Keeps(garden.Home, p) == use);
             pen.Write(fonts.Strong, From, y + 9, 21, Theme.Text, pen.Fit(fonts.Strong, CrossPage.TitleOf(use, plugin.Crops.Name), width - From - 30));
-            pen.Write(fonts.Note, From, y + 30, 18.9f, Theme.Pending, pen.Fit(fonts.Note, use.Paused ? $"Paused at {CrossPage.StepOf(progress)}" : now ? CrossPage.Now(progress, garden.Page.Clock) : "Takes it after the plan before", width - From - 30));
+            pen.Write(fonts.Note, From, y + 30, 18.9f, Theme.Pending, pen.Fit(fonts.Note, now || use.Paused ? PlanStands(use, progress, garden.Page.Clock) : "Next in line for this patch", width - From - 30));
             pen.Icon(FontAwesomeIcon.ChevronRight, width - 17, y + (Tall / 2), 11, hovered ? Theme.Text : Theme.Muted);
             if (clicked)
             {
@@ -285,6 +285,13 @@ internal sealed partial class MainWindow
             {
                 garden.NotInRounds = !part;
                 GardenChanged();
+            }
+
+            // Only for today: the switch above is the lasting choice.
+            var today = !garden.SkippedToday(page.Clock);
+            if (part && Switch($"In {page.Clock.Today}'s round", "round-today", ref today))
+            {
+                SkipToday(home, !today);
             }
 
             Line("Automatic care");

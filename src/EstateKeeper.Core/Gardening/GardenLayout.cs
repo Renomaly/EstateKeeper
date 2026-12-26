@@ -8,8 +8,9 @@ namespace EstateKeeper.Core.Gardening;
 public sealed record GardenColumns(float Bed, IReadOnlyList<(float X, float Y, float Width)> At, float Width, float Height);
 
 /// <summary>
-/// Lays the gardens out in columns, as the beds lie in the yards. Each stands under the first one that's as wide, or beside
-/// the last one while there's room. Its beds are as wide as they can be without making the page any longer.
+/// Lays the gardens out in columns, as the beds lie in the yards. Each stands beside the last one while there's room, else
+/// under the first one that's as wide; or the columns are filled one after the other, when that's shorter. Beds are as wide
+/// as they can be without making the page any longer.
 /// </summary>
 public static class GardenLayout
 {
@@ -18,6 +19,9 @@ public static class GardenLayout
 
     /// <summary>The room under a garden.</summary>
     public const float Under = 20;
+
+    // More gardens than this are only put one after the other.
+    private const int MostBroken = 8;
 
     /// <summary>Gets how wide a garden is.</summary>
     /// <param name="across">How many beds stand beside each other.</param>
@@ -36,14 +40,46 @@ public static class GardenLayout
         GardenColumns? best = null;
         for (var bed = MathF.Floor(most); bed >= least; bed--)
         {
-            if (Try(gardens, room, between, bed) is { } found && (best is null || found.Height < best.Height - 0.5f))
+            Take(Try(gardens, room, between, bed));
+
+            // Every way to break the row of gardens into columns. There are few enough of them.
+            for (var breaks = 1; gardens.Count <= MostBroken && breaks < 1 << (gardens.Count - 1); breaks++)
             {
-                best = found;
+                Take(Broken(gardens, room, between, bed, breaks));
             }
         }
 
         // In a very narrow place they stand under each other, as wide as it is.
         return best ?? Stacked(gardens, room);
+
+        void Take(GardenColumns? found)
+        {
+            if (found is not null && (best is null || found.Height < best.Height - 0.5f))
+            {
+                best = found;
+            }
+        }
+    }
+
+    // The columns one after the other: a new one starts after each garden whose bit is set.
+    private static GardenColumns? Broken(IReadOnlyList<(int Across, float Height)> gardens, float room, float between, float bed, int breaks)
+    {
+        List<(float X, float Y, float Width)> at = [];
+        var (x, y, wide, tall) = (0f, 0f, 0f, 0f);
+        for (var i = 0; i < gardens.Count; i++)
+        {
+            if (i > 0 && (breaks & (1 << (i - 1))) != 0)
+            {
+                (x, y, wide) = (x + wide + between, 0, 0);
+            }
+
+            var own = Wide(gardens[i].Across, bed);
+            at.Add((x, y, own));
+            (wide, tall) = (Math.Max(wide, own), Math.Max(tall, y + gardens[i].Height));
+            y += gardens[i].Height + Under;
+        }
+
+        return x + wide <= room ? new(bed, at, x + wide, tall) : null;
     }
 
     private static GardenColumns? Try(IReadOnlyList<(int Across, float Height)> gardens, float room, float between, float bed)

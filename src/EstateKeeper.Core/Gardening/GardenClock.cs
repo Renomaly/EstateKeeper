@@ -62,6 +62,9 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         _ => Local(at).ToString("d MMM", CultureInfo.InvariantCulture),
     };
 
+    /// <summary>Says a day without its name, such as "30 Dec".</summary>
+    public string ShortDate(DateTimeOffset at) => Local(at).ToString("d MMM", CultureInfo.InvariantCulture);
+
     /// <summary>Says a time that has passed: "today, 8:10 PM", "yesterday, 8:10 PM" or "Sun 20 Dec, 8:10 PM".</summary>
     public string Past(DateTimeOffset at) => Days(at) switch
     {

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace EstateKeeper.Core.Tests;
 
-/// <summary>The page with all gardens: which home comes first, and which beds it shows.</summary>
+/// <summary>The page with all gardens: which home comes first.</summary>
 public class GardenListTests
 {
     private const int KrakkaRoot = 49, ThavnairianOnion = 50;
@@ -31,41 +31,29 @@ public class GardenListTests
         return new HomeGarden(home, new GardenPage(garden, Now, TimeZoneInfo.Utc, c => $"Crop {c.Id}"));
     }
 
-    // In the player's own order: nothing planted, growing, two ready, four ready, to water soon, and one that wilts.
+    // In the player's own order: nothing planted, all planted and well, two ready, four ready, to water soon, one that dies
+    // tomorrow, and one that dies sooner.
     private static List<HomeGarden> Homes() =>
     [
         Home("Bare", PlanterKind.Round),
-        Home("Growing", PlanterKind.Round, (ThavnairianOnion, 30, 2)),
+        Home("Well", PlanterKind.Flowerpot, (ThavnairianOnion, 30, 2)),
         Home("Two ready", PlanterKind.Round, (KrakkaRoot, 80, 20), (KrakkaRoot, 80, 20)),
         Home("Four ready", PlanterKind.Round, (KrakkaRoot, 80, 20), (KrakkaRoot, 80, 20), (KrakkaRoot, 80, 20), (KrakkaRoot, 80, 20)),
         Home("Dry", PlanterKind.Round, (ThavnairianOnion, 197, 23)),
-        Home("Wilting", PlanterKind.Round, (KrakkaRoot, 80, 20), (ThavnairianOnion, 100, 30)),
+        Home("Wilting", PlanterKind.Round, (KrakkaRoot, 80, 20), (ThavnairianOnion, 100, 30), (ThavnairianOnion, 100, 30)),
+        Home("Dying", PlanterKind.Round, (ThavnairianOnion, 100, 46), (ThavnairianOnion, 100, 23.8)),
     ];
 
-    private static IEnumerable<string?> Names(GardenOrder order) => GardenList.Sorted(Homes(), order).Select(h => h.Home.Nickname);
-
+    // "Crops at risk of dying. Crops requiring watering. Crops ready to harvest. Gardens requiring planting. Healthy gardens." (Renomaly, 2026-12-26)
     [Fact]
     public void TheGardenThatNeedsThePlayerComesFirst() =>
-        Assert.Equal(["Wilting", "Dry", "Four ready", "Two ready", "Growing", "Bare"], Names(GardenOrder.Urgent));
+        Assert.Equal(["Dying", "Wilting", "Dry", "Four ready", "Two ready", "Bare", "Well"], GardenList.Sorted(Homes()).Select(h => h.Home.Nickname));
 
     [Fact]
-    public void OrTheOneWithSomethingToHarvest() =>
-        Assert.Equal(["Wilting", "Four ready", "Two ready", "Dry", "Growing", "Bare"], Names(GardenOrder.Ready));
-
-    [Fact]
-    public void OrThePlayersOwnOrder() =>
-        Assert.Equal(["Bare", "Growing", "Two ready", "Four ready", "Dry", "Wilting"], Names(GardenOrder.Homes));
-
-    [Theory]
-    [InlineData(GardenFilter.Everything, "Bed 2|Bed 1")]
-    [InlineData(GardenFilter.ToWater, "Bed 2")]
-    [InlineData(GardenFilter.Ready, "Bed 1")]
-    public void AFilterShowsOnlyTheBedsItIsFor(GardenFilter filter, string rows)
+    public void BedsReservedForAPlanArentFreeToPlant()
     {
-        var wilting = Homes()[^1].Page;
-        Assert.Equal(rows.Split('|'), GardenList.Shown(wilting, filter).Select(r => r.Where));
+        HomeGarden[] all = [Home("Reserved", PlanterKind.Round, (ThavnairianOnion, 30, 2)), Home("Free", PlanterKind.Round, (ThavnairianOnion, 30, 2), (ThavnairianOnion, 30, 2))];
+        Assert.Equal(["Reserved", "Free"], GardenList.Sorted(all).Select(h => h.Home.Nickname));
+        Assert.Equal(["Free", "Reserved"], GardenList.Sorted(all, g => g.Home.Nickname == "Free" ? 2 : 0).Select(h => h.Home.Nickname));
     }
-
-    [Fact]
-    public void ABareGardenHasNoRows() => Assert.Empty(GardenList.Shown(Homes()[0].Page, GardenFilter.Everything));
 }

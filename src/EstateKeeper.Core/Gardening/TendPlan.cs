@@ -67,7 +67,7 @@ public static class TendPlan
     public static readonly TimeSpan WatersAlong = TimeSpan.FromHours(24);
 
     // A crop that was watered a moment ago isn't watered again.
-    private static readonly TimeSpan JustWatered = TimeSpan.FromHours(1);
+    internal static readonly TimeSpan JustWatered = TimeSpan.FromHours(1);
 
     /// <summary>Plans the work.</summary>
     /// <param name="garden">The garden.</param>

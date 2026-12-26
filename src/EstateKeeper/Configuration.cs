@@ -632,9 +632,6 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how the Watchlist is sorted.</summary>
     public Core.Watchlist.WatchlistSort WatchlistSort { get; set; }
 
-    /// <summary>Gets or sets the order of the homes on the page with all gardens.</summary>
-    public Core.Gardening.GardenOrder GardenOrder { get; set; }
-
     /// <summary>Gets or sets the crop whose seeds the crossbreeding page plans: its row in the game's GardeningSeed sheet.</summary>
     public int CrossTarget { get; set; } = 50;
 

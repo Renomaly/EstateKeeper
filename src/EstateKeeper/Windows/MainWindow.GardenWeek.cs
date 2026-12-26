@@ -20,35 +20,62 @@ internal sealed partial class MainWindow
 
     private static bool AnyStep(AllGardens all) => all.Week.Any(d => d.Step > 0);
 
-    private static (int Across, float Tall) WeekShape(AllGardens all, float width)
-    {
-        var across = (width - (6 * GardenLayout.Gap)) / GardenWeek.Days >= 62 ? GardenWeek.Days : 4;
-        var line = Theme.Display == DisplayOption.Immersive ? 21f : 19f;
-        return (across, (Theme.Display == DisplayOption.Immersive ? 38 : 31) + ((AnyStep(all) ? 3 : 2) * line) + 5);
-    }
+    // Today's tile is as wide as this many others, because it tells what's due now from what the whole day brings.
+    private const int TodayWide = 3;
+
+    // Whether all days stand beside each other. In a narrower window today has a row of its own.
+    private static bool WeekInOneRow(float width) => WeekTile(width, GardenWeek.Days - 1 + TodayWide) >= 62;
+
+    private static float WeekTile(float width, int across) => (width - ((across - 1) * GardenLayout.Gap)) / across;
+
+    private static int WeekAcross(float width) => WeekTile(width, GardenWeek.Days - 1) >= 62 ? GardenWeek.Days - 1 : (GardenWeek.Days - 1) / 2;
+
+    private static float DayTall(AllGardens all) =>
+        (Theme.Display == DisplayOption.Immersive ? 38 : 31) + ((AnyStep(all) ? 3 : 2) * (Theme.Display == DisplayOption.Immersive ? 21f : 19f)) + 5;
 
     // The week with its name over it.
-    private static float WeekTall(AllGardens all, float width) =>
-        WeekShape(all, width) is var (across, tall) ? 32 + ((GardenWeek.Days + across - 1) / across * (tall + GardenLayout.Gap)) - GardenLayout.Gap : 0;
+    private static float WeekTall(AllGardens all, float width)
+    {
+        var rows = WeekInOneRow(width) ? 1 : 1 + ((GardenWeek.Days - 1) / WeekAcross(width));
+        return 32 + (rows * (DayTall(all) + GardenLayout.Gap)) - GardenLayout.Gap;
+    }
 
-    /// <summary>The seven days, each with how much there is to water and to harvest. A click on one shows what it asks for.</summary>
+    // Where a day's tile stands under the week's name.
+    private static (float X, float Y, float Width) DayAt(int day, float width, float tall)
+    {
+        const float Gap = GardenLayout.Gap;
+        if (WeekInOneRow(width))
+        {
+            var one = WeekTile(width, GardenWeek.Days - 1 + TodayWide);
+            return day == 0 ? (0, 0, (TodayWide * (one + Gap)) - Gap) : ((TodayWide - 1 + day) * (one + Gap), 0, one);
+        }
+
+        var across = WeekAcross(width);
+        var wide = WeekTile(width, across);
+        return day == 0 ? (0, 0, width) : ((day - 1) % across * (wide + Gap), (1 + ((day - 1) / across)) * (tall + Gap), wide);
+    }
+
+    /// <summary>
+    /// The seven days, each with how much there is to water and to harvest. Today says apart what's due now (Renomaly,
+    /// 2026-12-26: "I'd distinguish between Due now and Today's forecast."). A click on a day shows its tasks.
+    /// </summary>
     private void DrawGardenWeek(AllGardens all, float width)
     {
-        const float Gap = GardenLayout.Gap, Inset = 11;
+        const float Inset = 11;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
         var pen = new Lettering(draw, ImGui.GetCursorScreenPos());
         var after = pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, "This week") + 12;
-        pen.Stand(fonts.Note, after, pen.Foot(fonts.Stat, 22.5f), Theme.Muted, "click a day to see what it asks for");
-        var (across, tall) = WeekShape(all, width);
-        var wide = (width - ((across - 1) * Gap)) / across;
+        pen.Stand(fonts.Note, after, pen.Foot(fonts.Stat, 22.5f), Theme.Muted, "Select a day to view tasks");
+        var tall = DayTall(all);
         var full = Theme.Display == DisplayOption.Immersive;
         var (head, line) = full ? (9f, 21f) : (6f, 19f);
-        var inset = wide < 90 ? 8 : Inset;
         foreach (var day in all.Week)
         {
-            var (x, y) = (day.Day % across * (wide + Gap), 32 + (day.Day / across * (tall + Gap)));
+            var (x, y, wide) = DayAt(day.Day, width, tall);
+            y += 32;
+            var inset = wide < 90 ? 8 : Inset;
             var (min, max) = (pen.At(x, y), pen.At(x + wide, y + tall));
             var open = day.Day == gardenDay;
             ImGui.SetCursorScreenPos(min);
@@ -65,20 +92,27 @@ internal sealed partial class MainWindow
 
             Widgets.Outline(min, max, 12 * scale);
             var room = wide - inset - 5;
-            pen.Write(fonts.NoteStrong, x + inset, y + head, 18.9f, Theme.Text, pen.Fit(fonts.NoteStrong, [day.Name, string.Join(' ', day.Name.Split(' ').Take(2))], room));
             var top = y + head + line + (full ? 1 : 0);
-            Line(FontAwesomeIcon.Tint, day.Water, day.Day == 0 ? Theme.Attention : Theme.Text);
-            Line(FontAwesomeIcon.Check, day.Harvest, day.Day == 0 ? Theme.Good : Theme.Text);
-            if (day.Step > 0)
+            if (day.Day == 0)
             {
-                pen.Icon(FontAwesomeIcon.Seedling, x + inset + 5, top + 10, 11, Theme.Pending);
-                pen.Write(fonts.Note, x + inset + 18, top, 18.9f, Theme.Pending, pen.Fit(fonts.Note, [$"Step {day.Step}", $"{day.Step}"], room - 18));
+                DrawToday(all, day, pen, x + inset, y + head, wide - (2 * inset), top, line);
+            }
+            else
+            {
+                pen.Write(fonts.NoteStrong, x + inset, y + head, 18.9f, Theme.Text, pen.Fit(fonts.NoteStrong, [day.Name, string.Join(' ', day.Name.Split(' ').Take(2))], room));
+                Line(FontAwesomeIcon.Tint, day.Water);
+                Line(FontAwesomeIcon.Check, day.Harvest);
+                if (day.Step > 0)
+                {
+                    pen.Icon(FontAwesomeIcon.Seedling, x + inset + 5, top + 10, 11, Theme.Pending);
+                    pen.Write(fonts.Note, x + inset + 18, top, 18.9f, Theme.Pending, pen.Fit(fonts.Note, [$"Step {day.Step}", $"{day.Step}"], room - 18));
+                }
             }
 
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip(AboutDay(day));
+                Widgets.Tooltip(AboutDay(all, day));
             }
 
             if (clicked)
@@ -86,11 +120,10 @@ internal sealed partial class MainWindow
                 gardenDay = open ? 0 : day.Day;
             }
 
-            void Line(FontAwesomeIcon icon, int count, Vector4 ink)
+            void Line(FontAwesomeIcon icon, int count)
             {
-                ink = count == 0 ? Theme.Middle : ink;
-                pen.Icon(icon, x + inset + 5, top + 10, 11, count == 0 || day.Day > 0 ? count == 0 ? Theme.Middle : Theme.Muted : ink);
-                pen.Write(fonts.Note, x + inset + 18, top, 18.9f, ink, Figure(count));
+                pen.Icon(icon, x + inset + 5, top + 10, 11, count == 0 ? Theme.Middle : Theme.Muted);
+                pen.Write(fonts.Note, x + inset + 18, top, 18.9f, count == 0 ? Theme.Middle : Theme.Text, Figure(count));
                 top += line;
             }
         }
@@ -99,18 +132,57 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(width, WeekTall(all, width)) * scale);
     }
 
-    private static string AboutDay(GardenDate day)
+    /// <summary>Today as a small table: what's due now, and what the whole day brings.</summary>
+    /// <param name="x">Where its words start.</param>
+    /// <param name="y">The top of its first line.</param>
+    /// <param name="width">How wide its words can be.</param>
+    /// <param name="top">Where the lines under its name start.</param>
+    /// <param name="line">How tall one is.</param>
+    private void DrawToday(AllGardens all, GardenDate day, Lettering pen, float x, float y, float width, float top, float line)
     {
-        string[] says =
-        [
-            .. new[]
-            {
-                day.Water > 0 ? $"{HeaderWords.Counted(day.Water, "crop")} to water" : null,
-                day.Harvest > 0 ? $"{HeaderWords.Counted(day.Harvest, "crop")} to harvest" : null,
-                day.Step > 0 ? $"step {day.Step} of your plan to plant" : null,
-            }.OfType<string>(),
-        ];
-        return $"{day.Title}: {(says.Length == 0 ? "nothing to do" : string.Join(", ", says))}";
+        const string Now = "Due now", Forecast = "Forecast";
+        var fonts = plugin.Fonts;
+        var second = x + width - Math.Max(pen.Width(fonts.Note, Forecast), width * 0.27f);
+        var first = second - Math.Max(pen.Width(fonts.NoteStrong, Now) + 14, width * 0.32f);
+        pen.Write(fonts.NoteStrong, x, y, 18.9f, Theme.Text, pen.Fit(fonts.NoteStrong, day.Name, first - x - 8));
+        pen.Write(fonts.NoteStrong, first, y, 18.9f, Theme.Text, Now);
+        pen.Write(fonts.Note, second, y, 18.9f, Theme.Muted, Forecast);
+        var (water, harvest) = OfToday(all, day);
+        Line(FontAwesomeIcon.Tint, "Water", all.ToWater, all.Homes.Any(h => h.Page.Counts.Wilting > 0) ? Theme.Lost : Theme.Attention, water);
+        Line(FontAwesomeIcon.Check, "Harvest", all.Ready, Theme.Good, harvest);
+        if (day.Step > 0)
+        {
+            pen.Icon(FontAwesomeIcon.Seedling, x + 5, top + 10, 11, Theme.Pending);
+            pen.Write(fonts.Note, x + 18, top, 18.9f, Theme.Pending, $"Plant step {day.Step}");
+        }
+
+        void Line(FontAwesomeIcon icon, string job, int now, Vector4 ink, int all)
+        {
+            pen.Icon(icon, x + 5, top + 10, 11, all == 0 ? Theme.Middle : Theme.Muted);
+            pen.Write(fonts.Note, x + 18, top, 18.9f, all == 0 ? Theme.Middle : Theme.Muted, pen.Fit(fonts.Note, job, first - x - 24));
+            pen.Write(now == 0 ? fonts.Note : fonts.NoteStrong, first, top, 18.9f, now == 0 ? Theme.Middle : ink, Figure(now));
+            pen.Write(fonts.Note, second, top, 18.9f, all == 0 ? Theme.Middle : Theme.Text, Figure(all));
+            top += line;
+        }
+    }
+
+    // What the whole of today brings. A crop that wilts is due now, also when it's ripe before the day ends.
+    private static (int Water, int Harvest) OfToday(AllGardens all, GardenDate day) => (Math.Max(day.Water, all.ToWater), Math.Max(day.Harvest, all.Ready));
+
+    private static string AboutDay(AllGardens all, GardenDate day)
+    {
+        var (water, harvest) = day.Day == 0 ? OfToday(all, day) : (day.Water, day.Harvest);
+        var step = day.Step > 0 ? $"step {day.Step} of your plan to plant" : null;
+        return day.Day == 0
+            ? $"Due now: {Says(all.ToWater, all.Ready)}\nToday's forecast: {Says(water, harvest, step)}, with what's due now"
+            : $"{day.Title}: {Says(water, harvest, step)}";
+
+        static string Says(int water, int harvest, string? step = null) => string.Join(", ", new[]
+        {
+            water > 0 ? $"{HeaderWords.Counted(water, "crop")} to water" : null,
+            harvest > 0 ? $"{HeaderWords.Counted(harvest, "crop")} to harvest" : null,
+            step,
+        }.OfType<string>()) is { Length: > 0 } words ? words : "no tasks";
     }
 
     /// <summary>What today asks for, or the day the player chose.</summary>
@@ -119,7 +191,7 @@ internal sealed partial class MainWindow
         if (day.Day == 0)
         {
             DrawRound(all, width);
-            DrawAfterThat(all, width);
+            DrawUpcoming(all, width);
             return;
         }
 
@@ -148,12 +220,12 @@ internal sealed partial class MainWindow
         }
 
         pen.Write(fonts.Heading, Pad, Pad, 26.4f, Theme.Pale, pen.Fit(fonts.Heading, [day.Title, day.Name], end - 24 - Pad));
-        pen.Write(fonts.Note, Pad, Pad + 27, 18.9f, Theme.Muted, pen.Fit(fonts.Note, ["What to expect if everything is watered on time", "If everything is watered on time"], width - (2 * Pad)));
+        pen.Write(fonts.Note, Pad, Pad + 27, 18.9f, Theme.Muted, pen.Fit(fonts.Note, ["Assumes everything is watered on time", "If watered on time"], width - (2 * Pad)));
         var y = Pad + title;
         if (visits.Count == 0)
         {
             Widgets.Rule(pen.At(Pad, y), (width - (2 * Pad)) * scale);
-            pen.Write(fonts.Body, Pad, y + 8, 21, Theme.Text, "Nothing to do.");
+            pen.Write(fonts.Body, Pad, y + 8, 21, Theme.Text, "No tasks.");
             y += 32;
         }
 
@@ -191,8 +263,8 @@ internal sealed partial class MainWindow
         {
             y += 12;
             var missing = ready.Sum(r => Math.Max(0, r.Takes - r.Held));
-            pen.Write(fonts.Stat, Pad, y, 22.5f, Theme.Pale, "Have ready");
-            pen.Right(fonts.NoteStrong, width - Pad, y + 2, 18.9f, missing == 0 ? Theme.Good : Theme.Attention, missing == 0 ? "all in your bags" : $"{missing} missing");
+            pen.Write(fonts.Stat, Pad, y, 22.5f, Theme.Pale, "Required items");
+            pen.Right(fonts.NoteStrong, width - Pad, y + 2, 18.9f, missing == 0 ? Theme.Good : Theme.Attention, missing == 0 ? "All in your bags" : $"{missing} missing");
             y += 30;
             foreach (var (item, takes, held) in ready)
             {
@@ -211,7 +283,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(pen.At(0, tall + 12));
         if (day.Step > 0)
         {
-            var words = $"Step {day.Step} of your plan can still change with what the harvest before it gives.";
+            var words = $"Step {day.Step} can still change with the harvest before it.";
             foreach (var line in pen.Wrap(fonts.Note, words, width - 4))
             {
                 var here = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
@@ -242,10 +314,10 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The next visits after today, with when they're due.</summary>
-    private void DrawAfterThat(AllGardens all, float width)
+    private void DrawUpcoming(AllGardens all, float width)
     {
         const float Row = 36;
-        var next = GardenWeek.After(all.Week, all.Stops, 4);
+        var next = GardenWeek.After(all.Week, [.. all.Stops, .. all.Skipped], 4);
         if (next.Count == 0)
         {
             return;
@@ -255,7 +327,7 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var clock = all.Homes[0].Page.Clock;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, "After that");
+        pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, "Upcoming tasks");
         var whens = next.Select(v => WhenOf(clock, v)).ToList();
         var from = whens.Max(w => pen.Width(fonts.Note, w)) + 20;
         var y = 30f;

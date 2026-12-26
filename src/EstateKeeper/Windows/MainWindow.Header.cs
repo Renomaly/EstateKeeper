@@ -197,9 +197,9 @@ internal sealed partial class MainWindow
             case MainTab.Owned:
                 return new PageHeader(HeaderKind.Behind, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
             case MainTab.Gardens:
-                return new PageHeader(HeaderKind.PagesAndTitle, GardensNow().Words, Backdrop.Home, GardensDistrict, Picture.Home(GardensDistrict, night: false));
+                return new PageHeader(HeaderKind.PagesAndTitle, GardensNow().Words, Backdrop.Place, GardensDistrict, Picture.Garden, 28);
             case MainTab.GardenPlans or MainTab.GrowNew:
-                return new PageHeader(HeaderKind.PagesAndLowTitle, page == MainTab.GrowNew ? GrowNewWords : PlansWords, Backdrop.Home, GardensDistrict, Picture.Home(GardensDistrict, night: false));
+                return new PageHeader(HeaderKind.PagesAndLowTitle, page == MainTab.GrowNew ? GrowNewWords : PlansWords, Backdrop.Place, GardensDistrict, Picture.Garden, 28);
             case MainTab.Garden when GardenHome is { } at:
                 return new PageHeader(HeaderKind.Behind, GardenWords(at), Backdrop.Home, at.District, Picture.Home(at.District, night: false));
             case MainTab.AddressBook:
@@ -441,7 +441,7 @@ internal sealed partial class MainWindow
         {
             case Backdrop.Home or Backdrop.Place:
                 var home = header.Backdrop == Backdrop.Home;
-                land.Sky(home ? header.District is { } d ? Skies.For(d) : Skies.Project : Skies.Place, Skies.HomeNight, night);
+                land.Sky(header.District is { } d ? Skies.For(d) : home ? Skies.Project : Skies.Place, Skies.HomeNight, night);
 
                 // In a wide window the treetops stand beside the first row of words. In a smaller one that row reaches over
                 // them, so they stay below it, and the painting starts where the pages under it end.
@@ -691,7 +691,7 @@ internal sealed partial class MainWindow
 #endif
         var hovered = ImGui.IsItemHovered();
         var last = due.Tone == NoteTone.LastDay;
-        var colour = last ? Theme.Text : due.Tone == NoteTone.Soon ? Theme.Attention : Theme.Pending;
+        var colour = last ? Theme.Text : due.Tone switch { NoteTone.Soon => Theme.Attention, NoteTone.Ready => Theme.Good, _ => Theme.Pending };
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(pen.At(x, middle - half), pen.At(end, middle + half), ImGui.GetColorU32(last ? Theme.StopFill : hovered ? Theme.Surface2 : Theme.Surface), half * scale);
         if (hovered)
@@ -701,7 +701,16 @@ internal sealed partial class MainWindow
             Widgets.HeaderTooltip(words == due.Text ? due.Tip : $"{due.Text}\n{due.Tip}", pen.At(x, 0).X, pen.At(0, middle + half).Y);
         }
 
-        DrawClock(draw, pen.At(x + half, middle), colour);
+        // A crop that wilts and one that's ready have no clock: neither counts down.
+        if (place == MainPlace.Gardening && due.Tone is NoteTone.LastDay or NoteTone.Ready)
+        {
+            pen.Icon(due.Tone == NoteTone.Ready ? FontAwesomeIcon.Check : FontAwesomeIcon.ExclamationTriangle, x + half, middle, 11, colour);
+        }
+        else
+        {
+            DrawClock(draw, pen.At(x + half, middle), colour);
+        }
+
         if (words is not null)
         {
             pen.Write(font, x + half + NoteClock + 5, middle - 7.2f, 13.5f, colour, words);

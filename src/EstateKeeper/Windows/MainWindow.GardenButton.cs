@@ -243,7 +243,7 @@ internal sealed partial class MainWindow
 
         using var low = new Widgets.Buttons(28);
         var first = true;
-        foreach (var (home, page) in GardenList.Sorted(all.Homes, GardenOrder.Urgent))
+        foreach (var (home, page) in all.Homes)
         {
             var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
             var trip = Trip.For(home);

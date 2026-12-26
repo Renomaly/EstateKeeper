@@ -163,7 +163,7 @@ internal sealed partial class MainWindow
 
         var beds = WateringOf(page);
         const string All = "Mark all as watered";
-        var words = $"{Capital(page.Seen)}. Click {(patches.Count == 0 ? "a flowerpot" : "a bed")} to {(plugin.Gardener.On ? "water, harvest or plant only that one" : "see more about it")}.";
+        var words = $"{page.Updated.Words}. Click {(patches.Count == 0 ? "a flowerpot" : "a bed")} to {(plugin.Gardener.On ? "water, harvest or plant only that one" : "see more about it")}.";
         y += 5;
         foreach (var line in pen.Wrap(fonts.Note, words, width))
         {

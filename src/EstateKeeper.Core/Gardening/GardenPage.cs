@@ -273,16 +273,22 @@ public sealed class GardenPage
         return (says[0], string.Join(", ", says.Skip(1).Take(2).Select(s => s.Words)));
     }
 
-    /// <summary>Gets when the garden was last seen, such as "seen 12 minutes ago" or "seen yesterday".</summary>
-    public string Seen
+    /// <summary>Gets when the garden was last seen, such as "Last updated 12 minutes ago" or "Last updated yesterday", and the same in fewer words, down to "Yesterday".</summary>
+    public (string Words, string Short, string When) Updated
     {
         get
         {
             var at = Spots.Max(s => new[] { s.Bed.LookedAt, s.Bed.WateredAt, s.Bed.PlantedAt, s.Bed.EmptySince }.Max());
-            return at is not { } seen ? "not seen yet"
-                : clock.Now - seen is var ago && ago < TimeSpan.FromMinutes(2) ? "seen just now"
-                : ago < TimeSpan.FromHours(1) ? $"seen {(int)ago.TotalMinutes} minutes ago"
-                : clock.Days(seen) switch { >= 0 => "seen today", -1 => "seen yesterday", var days => $"seen {-days} days ago" };
+            if (at is not { } seen)
+            {
+                return ("Not seen yet", "Not seen yet", "Not seen");
+            }
+
+            var ago = clock.Now - seen;
+            var when = ago < TimeSpan.FromMinutes(2) ? "just now"
+                : ago < TimeSpan.FromHours(1) ? $"{(int)ago.TotalMinutes} minutes ago"
+                : clock.Days(seen) switch { >= 0 => "today", -1 => "yesterday", var days => $"{-days} days ago" };
+            return ($"Last updated {when}", $"Updated {when}", HeaderWords.Capital(when));
         }
     }
 
@@ -416,7 +422,7 @@ public sealed class GardenPage
         return GoalWords.Listed(parts);
     }
 
-    /// <summary>Gets the words over all gardens, such as "Four gardens: 4 crops to water now, 7 ready to harvest".</summary>
+    /// <summary>Gets the words over all gardens, such as "Due now: 4 to water, 7 to harvest". What comes later today is in the week's forecast.</summary>
     /// <param name="gardens">Each home's garden.</param>
     public static HeaderWords Heading(IReadOnlyCollection<GardenPage> gardens)
     {
@@ -429,14 +435,14 @@ public sealed class GardenPage
 
         var (water, ready) = (gardens.Sum(g => g.Counts.ToWater), gardens.Sum(g => g.Counts.Ready));
         var growing = gardens.Sum(g => g.Counts.Growing);
-        var (what, brief) = (water, ready) switch
+        return (water, ready) switch
         {
-            (> 0, > 0) => ($"{HeaderWords.Counted(water, "crop")} to water now, {ready} ready to harvest", $"{water} to water, {ready} ready"),
-            (> 0, _) => ($"{HeaderWords.Counted(water, "crop")} to water now", $"{water} to water now"),
-            (_, > 0) => ($"{HeaderWords.Counted(ready, "crop")} ready to harvest", $"{ready} ready to harvest"),
-            _ => (growing > 0 ? $"{HeaderWords.Counted(growing, "crop")} growing, and nothing to do" : "nothing planted", growing > 0 ? $"{growing} growing" : "Nothing planted"),
+            (> 0, > 0) => new(Title, $"Due now: {water} to water, {ready} to harvest", $"{water} to water, {ready} to harvest"),
+            (> 0, _) => new(Title, $"Due now: {water} to water", $"{water} to water now"),
+            (_, > 0) => new(Title, $"Due now: {ready} to harvest", $"{ready} to harvest now"),
+            _ when growing > 0 => new(Title, $"Nothing due now, {HeaderWords.Counted(growing, "crop")} growing", $"{growing} growing"),
+            _ => new(Title, "Nothing planted", "Nothing planted"),
         };
-        return new(Title, $"{HeaderWords.Capital(HeaderWords.Spelled(gardens.Count))} {(gardens.Count == 1 ? "garden" : "gardens")}: {what}", brief);
     }
 
     private IEnumerable<(PlanterKind Kind, int Count)> Kinds() =>

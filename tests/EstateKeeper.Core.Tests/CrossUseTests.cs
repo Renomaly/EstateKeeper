@@ -222,23 +222,41 @@ public class CrossUseTests
     }
 
     [Fact]
+    public void ABedBelongsToThePlanOnceNothingElseGrowsInIt()
+    {
+        var use = Use();
+        Fill();
+        var beds = frostlantern.Garden!.Planters[0].Beds;
+        IReadOnlySet<int> Own() => new CrossShares([use], Homes, Held, now).BedsOf(use, frostlantern.Id, 1);
+        Assert.Equal(beds.Select(b => b.Number), Own().Order());
+
+        // An onion that was there before the plan keeps its bed until it's harvested.
+        beds[2].Plant(Crops.Find(Onion)!, Soils.Potting, now.AddDays(-1));
+        Assert.Equal(beds.Select(b => b.Number).Where(n => n != 3), Own().Order());
+        beds[2].Clear(now);
+        Plant(use, frostlantern);
+        Assert.Equal(beds.Count, Own().Count);
+        Assert.Empty(new CrossShares([use], Homes, Held, now).BedsOf(use, frostlantern.Id, 9));
+    }
+
+    [Fact]
     public void ThePageShowsTheRoundItsIn()
     {
         var use = Use();
         Fill();
-        Assert.Equal("Step 1 of 4 is next: Tend the garden plants it in Frostlantern.", Page(use).Starts);
+        Assert.Equal("Step 1 of 4 · Plant in Frostlantern", Page(use).Starts);
         Assert.Equal((2, 7, "What it still takes"), (Page(use).Plan.Rounds, Page(use).Plan.PerRound, Page(use).NeedsTitle));
         Assert.Equal("Then both steps once more, because one round gives 7 seeds at most", Page(use).Again);
         Plant(use, frostlantern);
-        Assert.Equal("Step 1 of 4 is next: Tend the garden plants it in Amberdome.", Page(use).Starts);
+        Assert.Equal("Step 1 of 4 · Plant in Amberdome", Page(use).Starts);
         Assert.DoesNotContain(Page(use).Plan.Needs, n => n.Crop?.Id is Apple or Fig);
         Plant(use, amberdome);
-        Assert.Equal("Step 1 of 4 grows until Sat 2 Jan.", Page(use).Starts);
+        Assert.Equal("Step 1 of 4 · Ready 2 Jan", Page(use).Starts);
 
         // Both patches of the next step's seeds come from this one.
         Assert.DoesNotContain(Page(use).Plan.Needs, n => n.Crop is not null);
         now = now.AddDays(7);
-        Assert.Equal("Step 1 of 4 is ready to harvest.", Page(use).Starts);
+        Assert.Equal("Step 1 of 4 · Ready to harvest", Page(use).Starts);
 
         // Without one of its patches there's no plan to show.
         frostlantern.Garden = null;

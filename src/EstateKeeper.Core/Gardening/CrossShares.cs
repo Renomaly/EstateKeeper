@@ -99,6 +99,12 @@ public sealed class CrossShares
            select plan.Use,
     ];
 
+    /// <summary>Gets the beds of a patch that belong to a plan already.</summary>
+    /// <param name="use">The plan that has the patch.</param>
+    /// <param name="home">The home.</param>
+    /// <param name="patch">The patch's number.</param>
+    public IReadOnlySet<int> BedsOf(CrossUse use, Guid home, int patch) => plans.Find(p => p.Use == use).Progress?.BedsOf(home, patch) ?? new HashSet<int>();
+
     /// <summary>Gets what there is to plant in a garden for all plans.</summary>
     /// <param name="home">The home.</param>
     /// <param name="harvests">Whether crops that are ready are harvested before that.</param>

@@ -55,6 +55,9 @@ public sealed class Garden
     /// <summary>Gets or sets a value indicating whether the rounds through all gardens leave it out. It can still be tended alone.</summary>
     public bool NotInRounds { get; set; }
 
+    /// <summary>Gets or sets when the player left it out of that day's round, or null. The next day's round has it again by itself.</summary>
+    public DateTimeOffset? SkippedAt { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the player wants no reminders about it.</summary>
     public bool NoReminders { get; set; }
 
@@ -66,6 +69,14 @@ public sealed class Garden
 
     /// <summary>Gets or sets when the player chose it for the beds free at that time alone, or null when beds get it again after each harvest.</summary>
     public DateTimeOffset? FreeBedsOnce { get; set; }
+
+    /// <summary>Gets whether the player left it out of today's round.</summary>
+    /// <param name="clock">The time now.</param>
+    public bool SkippedToday(GardenClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        return SkippedAt is { } at && clock.Days(at) == 0;
+    }
 
     /// <summary>Gets whether a free bed gets the garden's crop, or will once what grows in it is harvested.</summary>
     /// <param name="bed">The bed.</param>

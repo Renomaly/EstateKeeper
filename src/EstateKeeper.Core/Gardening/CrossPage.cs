@@ -56,7 +56,7 @@ public sealed class CrossPage(CrossPlan plan, GardenClock clock, Func<Crop, stri
     }
 
     /// <summary>Gets when the first step can start, or how far a plan in use is.</summary>
-    public string Starts => progress is { } at ? $"{Now(at, clock)}." : plan.WaitsFor is { } patch ? $"Starts when the last bed {In(patch)} is harvested." : $"Step 1 can start now {In(plan.Steps[0].Beds[0].Patch)}.";
+    public string Starts => progress is { } at ? Now(at, clock) : plan.WaitsFor is { } patch ? $"Starts when the last bed {In(patch)} is harvested." : $"Step 1 can start now {In(plan.Steps[0].Beds[0].Patch)}.";
 
     /// <summary>Gets which step a plan in use is at, such as "step 2 of 4".</summary>
     public static string StepOf(CrossProgress progress)
@@ -65,16 +65,16 @@ public sealed class CrossPage(CrossPlan plan, GardenClock clock, Func<Crop, stri
         return $"step {progress.Step} of {progress.Steps}";
     }
 
-    /// <summary>Gets how far a plan in use is, such as "Step 2 of 6 grows until Fri 1 Jan".</summary>
+    /// <summary>Gets how far a plan in use is, such as "Step 2 of 6 · Ready 30 Dec" (Renomaly's words, 2026-12-26).</summary>
     /// <param name="at">The plan.</param>
     /// <param name="clock">The time now.</param>
     public static string Now(CrossProgress at, GardenClock clock)
     {
         ArgumentNullException.ThrowIfNull(at);
         ArgumentNullException.ThrowIfNull(clock);
-        return $"{HeaderWords.Capital(StepOf(at))} " + (at.Next is { } home ? $"is next: {TendPage.Press} plants it in {HomeText.Name(home)}"
-            : at.GrowsUntil is { } until && until > clock.Now ? $"grows until {clock.Date(until)}"
-            : "is ready to harvest");
+        return $"{HeaderWords.Capital(StepOf(at))} · " + (at.Next is { } home ? $"Plant in {HomeText.Name(home)}"
+            : at.GrowsUntil is { } until && until > clock.Now ? $"Ready {clock.ShortDate(clock.Ripe(until))}"
+            : "Ready to harvest");
     }
 
     private string Steps => plan.Steps.Count switch
