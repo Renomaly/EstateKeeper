@@ -1,0 +1,41 @@
+namespace EstateKeeper.Core.Gardening;
+
+/// <summary>
+/// Keeps valuable soil from being used up unasked: free beds only get soil worth more than the player's limit once they let it
+/// be used in that garden. A growing plan has limits of its own (<see cref="CrossLimits"/>).
+/// </summary>
+/// <param name="Limit">What one soil may be worth, in gil.</param>
+/// <param name="Price">Gets what one of a soil item costs, or null when nobody knows.</param>
+public sealed record SoilGuard(int Limit, Func<uint, long?> Price)
+{
+    /// <summary>Gets the soils the player is still to be asked about, how many beds would get each, and what one is worth.</summary>
+    /// <param name="garden">The garden.</param>
+    /// <param name="steps">What there is to do in it.</param>
+    /// <param name="planned">The patches a plan has there.</param>
+    public IReadOnlyList<(uint Soil, int Beds, long Worth)> Asks(Garden garden, IEnumerable<TendStep> steps, IReadOnlySet<int> planned)
+    {
+        ArgumentNullException.ThrowIfNull(garden);
+        ArgumentNullException.ThrowIfNull(steps);
+        ArgumentNullException.ThrowIfNull(planned);
+        return
+        [
+            .. steps
+                .Where(s => s.Job == TendJob.Plant && !(planned.Contains(s.Planter.Number) && !s.Pot) && garden.SoilsAllowed?.Contains(s.Soil) != true)
+                .GroupBy(s => s.Soil)
+                .Select(g => (g.Key, g.Count(), Price(g.Key) ?? 0))
+                .Where(s => s.Item3 > Limit),
+        ];
+    }
+
+    /// <summary>Gets what may be done without asking.</summary>
+    /// <param name="garden">The garden.</param>
+    /// <param name="steps">What there is to do in it.</param>
+    /// <param name="planned">The patches a plan has there.</param>
+    public IReadOnlyList<TendStep> Allowed(Garden garden, IReadOnlyList<TendStep> steps, IReadOnlySet<int> planned)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        ArgumentNullException.ThrowIfNull(planned);
+        var asks = Asks(garden, steps, planned).Select(a => a.Soil).ToHashSet();
+        return asks.Count == 0 ? steps : [.. steps.Where(s => s.Job != TendJob.Plant || !asks.Contains(s.Soil) || (planned.Contains(s.Planter.Number) && !s.Pot))];
+    }
+}

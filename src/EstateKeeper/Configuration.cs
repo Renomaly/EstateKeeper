@@ -111,6 +111,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether automatic gardening fertilizes, which uses up Fish Meal.</summary>
     public bool GardeningFertilizes { get; set; }
 
+    /// <summary>Gets or sets what a soil may be worth, in gil, before the player is asked about using it in free beds.</summary>
+    public int GardeningSoilUpTo { get; set; } = 1_000;
+
     /// <summary>Gets or sets when automatic gardening starts.</summary>
     public Core.Gardening.TendStart GardeningStarts { get; set; }
 

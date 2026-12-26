@@ -67,8 +67,15 @@ public sealed class Garden
     /// <summary>Gets or sets the soil item it's planted in. The better ones are only used up when the player picks them.</summary>
     public uint FreeBedsSoil { get; set; } = Soils.Potting;
 
+    /// <summary>Gets or sets the soils worth more than the player's limit that may be used here since they were asked, or null (<see cref="SoilGuard"/>).</summary>
+    public List<uint>? SoilsAllowed { get; set; }
+
     /// <summary>Gets or sets when the player chose it for the beds free at that time alone, or null when beds get it again after each harvest.</summary>
     public DateTimeOffset? FreeBedsOnce { get; set; }
+
+    /// <summary>Gets the soils that its free beds get.</summary>
+    [JsonIgnore]
+    public IEnumerable<uint> SoilsUsed => Planters.SelectMany(p => p.Beds).Where(b => b.Then is > 0).Select(b => b.ThenSoil).Concat(FreeBedsGet > 0 ? [FreeBedsSoil] : []);
 
     /// <summary>Gets whether the player left it out of today's round.</summary>
     /// <param name="clock">The time now.</param>

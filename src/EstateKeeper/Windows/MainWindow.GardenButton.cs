@@ -21,7 +21,7 @@ internal sealed partial class MainWindow
     private const int StandingAgainMs = 500;
 
     // In the order they're offered, with Renomaly's words.
-    private static readonly (GardenButtonShown Choice, string Words)[] GardenButtonChoices =
+    internal static readonly (GardenButtonShown Choice, string Words)[] GardenButtonChoices =
     [
         (GardenButtonShown.Never, "Disable"),
         (GardenButtonShown.OnEstate, "Only show while on estate"),
@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
                 ChooseGardenButton(choice);
                 if (choice == GardenButtonShown.Never)
                 {
-                    Plugin.ChatGui.Print("The garden button is hidden. Turn it back on from All gardens in EstateKeeper.", "EstateKeeper");
+                    Plugin.ChatGui.Print("The garden button is hidden. Turn it back on in Settings, Gardening.", "EstateKeeper");
                 }
             }
         }

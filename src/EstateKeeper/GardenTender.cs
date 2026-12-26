@@ -79,6 +79,52 @@ internal sealed class GardenTender(Plugin plugin)
         return steps;
     }
 
+    /// <summary>Gets the soils worth more than the player's limit that free beds of a home would get, which they're still to be asked about.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="now">The time now.</param>
+    public IReadOnlyList<(uint Soil, int Beds, long Worth)> DearSoils(Estate home, DateTimeOffset now) =>
+        home.Garden is { } garden ? Guard.Asks(garden, ToDo(home, null, now), Planned(home, now)) : [];
+
+    /// <summary>Gets whether anything can be done at a home without asking first.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="now">The time now.</param>
+    public bool Any(Estate home, DateTimeOffset now) => Unasked(home, ToDo(home, null, now), now).Count > 0;
+
+    // What may be done without asking about the soil.
+    private IReadOnlyList<TendStep> Unasked(Estate home, IReadOnlyList<TendStep> steps, DateTimeOffset now) =>
+        home.Garden is { } garden ? Guard.Allowed(garden, steps, Planned(home, now)) : steps;
+
+    private SoilGuard Guard => new(plugin.Configuration.GardeningSoilUpTo, Worth);
+
+    // The soils that free beds get, with what they cost on the market board. Nobody is asked about Potting Soil.
+    private readonly BrowsePrices soilPrices = new(plugin);
+    private long soilsLookedUpAt;
+
+    private long? Worth(uint soil)
+    {
+        var board = soilPrices.Of(soil).ToBuy;
+        return plugin.Sources.GilPrice(soil) is { } merchant && !(board < merchant) ? merchant : board;
+    }
+
+    // Looked up ahead, so that they're known by the time the player presses the button.
+    private void LookUpSoils()
+    {
+        var ticks = Environment.TickCount64;
+        if (!On || !plugin.Configuration.GardeningPlants || ticks - soilsLookedUpAt < 1_000)
+        {
+            return;
+        }
+
+        soilsLookedUpAt = ticks;
+        List<uint> soils = [.. plugin.CrossPlans.Homes.Select(h => h.Garden).OfType<Garden>().SelectMany(g => g.SoilsUsed).Where(s => s != Soils.Potting).Distinct().Order()];
+        if (soils.Count > 0)
+        {
+            soilPrices.Want(soils);
+        }
+    }
+
+    private IReadOnlySet<int> Planned(Estate home, DateTimeOffset now) => Plans(now).In(home, harvests: true).Patches;
+
     /// <summary>Gets how the round at a home that's going on or broke off compares with its garden, or null when there is none.</summary>
     /// <param name="home">The home.</param>
     public RoundCheck? Broken(Estate home) =>
@@ -119,9 +165,18 @@ internal sealed class GardenTender(Plugin plugin)
     public void Start(Estate home, bool indoors, DateTimeOffset now) => Start(home, ToDo(home, indoors, now));
 
     /// <summary>Starts on some beds.</summary>
-    public void Start(Estate home, IReadOnlyList<TendStep> steps)
+    /// <param name="home">The home.</param>
+    /// <param name="steps">What to do there.</param>
+    /// <param name="chosen">Whether the player chose just that, with its soil, so there's nothing to ask about.</param>
+    public void Start(Estate home, IReadOnlyList<TendStep> steps, bool chosen = false)
     {
-        if (!On || !Agreed || Working || steps.Count == 0)
+        if (!On || !Agreed || Working)
+        {
+            return;
+        }
+
+        steps = chosen ? steps : Unasked(home, steps, DateTimeOffset.UtcNow);
+        if (steps.Count == 0)
         {
             return;
         }
@@ -151,7 +206,7 @@ internal sealed class GardenTender(Plugin plugin)
             plugin.CrossPlans.Follow(DateTimeOffset.UtcNow, atOnce: true);
             var (everything, pots) = (looks, steps[0].Pot);
             looks = false;
-            return pots && !everything ? [] : [.. ToDo(home, pots, DateTimeOffset.UtcNow).Where(s => everything || s.Job == TendJob.Plant)];
+            return pots && !everything ? [] : [.. Unasked(home, ToDo(home, pots, DateTimeOffset.UtcNow), DateTimeOffset.UtcNow).Where(s => everything || s.Job == TendJob.Plant)];
         }
     }
 
@@ -172,6 +227,7 @@ internal sealed class GardenTender(Plugin plugin)
     /// <param name="now">The time now.</param>
     public void Tick((Estate Home, bool Outside)? here, DateTimeOffset now)
     {
+        LookUpSoils();
         if (Working)
         {
             Work(now);
@@ -194,7 +250,7 @@ internal sealed class GardenTender(Plugin plugin)
             else if (trip.Home == at.Home.Id && !LifestreamTravel.Travelling)
             {
                 visited = (at.Home.Id, at.Outside);
-                Start(at.Home, trip.Only is { } only ? [.. only.Where(s => s.Pot != at.Outside)] : ToDo(at.Home, !at.Outside, now));
+                Start(at.Home, trip.Only is { } only ? [.. only.Where(s => s.Pot != at.Outside)] : ToDo(at.Home, !at.Outside, now), chosen: trip.Only is not null);
                 return;
             }
         }

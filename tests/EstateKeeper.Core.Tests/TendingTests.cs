@@ -142,6 +142,37 @@ public class TendingTests
     }
 
     [Fact]
+    public void FreeBedsOnlyGetValuableSoilOnceThePlayerAllowsIt()
+    {
+        const uint Shroud = 7763;
+        var garden = Amberdome();
+        (garden.FreeBedsGet, garden.FreeBedsSoil) = (KrakkaRoot, Shroud);
+        long? worth = 2_300;
+        var guard = new SoilGuard(1_000, soil => soil == Shroud ? worth : 40);
+        var steps = TendPlan.For(garden, false, All, 0, Now, new Planting(Crops.Find(KrakkaRoot)!, Shroud, 6, 6));
+        var beds = steps.Count(s => s.Job == TendJob.Plant);
+        HashSet<int> none = [];
+
+        // Everything else is done meanwhile.
+        Assert.Equal([(Shroud, beds, 2_300L)], guard.Asks(garden, steps, none));
+        Assert.Equal(steps.Where(s => s.Job != TendJob.Plant), guard.Allowed(garden, steps, none));
+
+        // A plan has limits of its own, and a price nobody knows is no reason to ask.
+        Assert.Empty(guard.Asks(garden, steps, new HashSet<int> { 1 }));
+        Assert.Equal(steps, guard.Allowed(garden, steps, new HashSet<int> { 1 }));
+        worth = null;
+        Assert.Equal(steps, guard.Allowed(garden, steps, none));
+        worth = 1_000;
+        Assert.Empty(guard.Asks(garden, steps, none));
+
+        // It's asked once for each garden and soil.
+        worth = 2_300;
+        garden.SoilsAllowed = [Shroud];
+        Assert.Equal(steps, guard.Allowed(garden, steps, none));
+        Assert.Equal([Shroud], garden.SoilsUsed);
+    }
+
+    [Fact]
     public void PlantingStandsTogetherInTheListAndSaysWhatItUses()
     {
         var garden = Amberdome();

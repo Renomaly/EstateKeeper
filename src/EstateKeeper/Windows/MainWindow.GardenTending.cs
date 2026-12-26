@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Look;
@@ -61,12 +62,17 @@ internal sealed partial class MainWindow
 
     /// <summary>Starts, or asks first when it's the first time.</summary>
     /// <param name="question">The window's own question.</param>
-    private void PressTend(Estate home, TendWay way, string question) => AskToTend([home], () => Tend(home, way), question);
+    private void PressTend(Estate home, TendWay way, string question) => AskToTend([home], () => Tend(home, way), question, chosen: way.Chosen);
 
-    /// <summary>Asks what isn't settled yet, then does it: the notice before the first time, and what's allowed in a garden others share.</summary>
-    private void AskToTend(IReadOnlyList<Estate> homes, Action go, string question)
+    /// <summary>
+    /// Asks what isn't settled yet, then does it: the notice before the first time, what's allowed in a garden others share, and
+    /// soil that's worth a lot.
+    /// </summary>
+    /// <param name="chosen">Whether the player chose the beds and the soil themselves.</param>
+    private void AskToTend(IReadOnlyList<Estate> homes, Action go, string question, bool chosen = false)
     {
-        if (plugin.Gardener.Agreed && !homes.Any(TendRules.Asks))
+        soilsAnswered = chosen ? null : [];
+        if (plugin.Gardener.Agreed && !Unsettled(homes))
         {
             go();
             return;
@@ -83,7 +89,13 @@ internal sealed partial class MainWindow
         if (way.Trip is null)
         {
             // What's allowed there may have been settled a moment ago.
-            plugin.Gardener.Start(home, !way.Chosen && GardenStanding() is { } at && at.Home.Id == home.Id ? plugin.Gardener.ToDo(home, !at.Outside, DateTimeOffset.UtcNow) : way.Steps);
+            plugin.Gardener.Start(home, !way.Chosen && GardenStanding() is { } at && at.Home.Id == home.Id ? plugin.Gardener.ToDo(home, !at.Outside, DateTimeOffset.UtcNow) : way.Steps, chosen: way.Chosen);
+            return;
+        }
+
+        // Without the planting there may be nothing left to go there for.
+        if (!way.Chosen && !plugin.Gardener.Any(home, DateTimeOffset.UtcNow))
+        {
             return;
         }
 
@@ -105,6 +117,12 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (plugin.Gardener.Agreed && SoilToAsk(asked.Homes) is { } dear)
+        {
+            DrawSoilQuestion(id, dear.Home, dear.Soil);
+            return;
+        }
+
         var open = true;
         using var question = Question.Ask(id, "Let EstateKeeper garden for you?", 440, ref open);
         if (!question)
@@ -119,7 +137,7 @@ internal sealed partial class MainWindow
 
         Question.Tell("It walks to your beds, waters the patches that need it, harvests what's ready and plants the free beds you chose a crop for.");
         ImGuiHelpers.ScaledDummy(2f);
-        Question.Tell("Square Enix doesn't allow automation and can suspend an account for it. You can turn this off at any time in Settings, Housing, Garden.");
+        Question.Tell("Square Enix doesn't allow automation and can suspend an account for it. You can turn this off at any time in Settings, Gardening.");
         if (Question.Answers(("Only keep track", Answer.Plain), (TendPage.Press, Answer.Next)) is not { } answer)
         {
             return;
@@ -142,7 +160,8 @@ internal sealed partial class MainWindow
     // The next question comes in the same window, or it starts.
     private void Answered(IReadOnlyList<Estate> homes, Action go)
     {
-        if (homes.Any(TendRules.Asks))
+        soilAsked = default;
+        if (Unsettled(homes))
         {
             return;
         }
@@ -150,6 +169,66 @@ internal sealed partial class MainWindow
         tendAsked = null;
         Question.Close();
         go();
+    }
+
+    // The gardens whose soil the player has answered about since they pressed the button, or null when there's nothing to ask.
+    private HashSet<(Guid Home, uint Soil)>? soilsAnswered;
+
+    // The soil that's asked about, looked up once for each question.
+    private (long At, (Estate Home, (uint Item, int Beds, long Worth) Soil)? Dear) soilAsked;
+
+    private bool Unsettled(IReadOnlyList<Estate> homes) => homes.Any(TendRules.Asks) || SoilToAsk(homes) is not null;
+
+    private (Estate Home, (uint Item, int Beds, long Worth) Soil)? SoilToAsk(IReadOnlyList<Estate> homes)
+    {
+        if (soilsAnswered is not { } answered)
+        {
+            return null;
+        }
+
+        var ticks = Environment.TickCount64;
+        if (soilAsked.At == 0 || ticks - soilAsked.At >= StandingAgainMs)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var dear = homes.SelectMany(h => plugin.Gardener.DearSoils(h, now).Select(s => (Home: h, Soil: s))).Where(d => !answered.Contains((d.Home.Id, d.Soil.Soil))).ToList();
+            soilAsked = (ticks, dear.Count == 0 ? null : dear[0]);
+        }
+
+        return soilAsked.Dear;
+    }
+
+    /// <summary>Whether free beds may get soil that's worth more than the player's limit, asked once for each garden.</summary>
+    private void DrawSoilQuestion(string id, Estate home, (uint Item, int Beds, long Worth) soil)
+    {
+        var (homes, go, _) = tendAsked!.Value;
+        var open = true;
+        var name = plugin.Crops.Name(soil.Item);
+        using var question = Question.Ask(id, $"Use {name}?", 440, ref open);
+        if (!question)
+        {
+            if (!open || !Question.IsOpen(id))
+            {
+                tendAsked = null;
+            }
+
+            return;
+        }
+
+        Question.Tell($"{(soil.Beds == 1 ? "One free bed" : $"{HeaderWords.Capital(HeaderWords.Spelled(soil.Beds))} free beds")} in {HomeText.Name(home, brief: false)} would get it. One is worth {soil.Worth:N0} gil. Your limit is {plugin.Configuration.GardeningSoilUpTo:N0} gil.");
+        if (Question.Answers(("Skip planting", Answer.Plain), ("Use it", Answer.Next)) is not { } answer)
+        {
+            return;
+        }
+
+        soilsAnswered!.Add((home.Id, soil.Item));
+        if (answer == 1)
+        {
+            (home.Garden!.SoilsAllowed ??= []).Add(soil.Item);
+            GardenChanged();
+        }
+
+        tendWays.Clear();
+        Answered(homes, go);
     }
 
     /// <summary>What may be done in a garden that others have too, asked once for each.</summary>

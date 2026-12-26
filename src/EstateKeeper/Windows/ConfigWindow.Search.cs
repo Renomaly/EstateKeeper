@@ -33,8 +33,6 @@ internal sealed partial class ConfigWindow
         new("Characters", Page.Housing, 1, "account label service account alt forget remove eligibility"),
         new("Phases switch at", Page.Housing, 2, "schedule lottery cycle time daylight saving timezone"),
         new("Cycles shown", Page.Housing, 2, "schedule all dates cycles"),
-        new("Automatic gardening", Page.Housing, GardenTab, "garden tend water harvest plant seed soil fertilise fertilize automation gardening", Tends: true),
-        new("Start", Page.Housing, GardenTab, "automatic garden tend yard gardening", Tends: true),
         new("Entries", Page.Notifications, 0, "reminder entry period open close lottery"),
         new("Results", Page.Notifications, 0, "reminder results period"),
         new("Don't miss", Page.Notifications, 0, "unclaimed win uncollected refund forfeit"),
@@ -61,6 +59,14 @@ internal sealed partial class ConfigWindow
         new("Summary when I log in", Page.Notifications, 2, "login summary digest log in away missed"),
         new("Include", Page.Notifications, 2, "login summary lottery watchlist homes shopping run"),
         new("Show when all caught up", Page.Notifications, 2, "login summary caught up nothing"),
+        new("Automatic gardening", Page.Gardening, 0, "garden tend automation round", Tends: true),
+        new("Water", Page.Gardening, 0, "garden tend patch crop round", Tends: true),
+        new("Harvest", Page.Gardening, 0, "garden tend crop ready round", Tends: true),
+        new("Plant", Page.Gardening, 0, "garden tend seed soil free beds round", Tends: true),
+        new("Fertilise", Page.Gardening, 0, "garden tend fertilizer fertiliser fish meal round", Tends: true),
+        new("Start", Page.Gardening, 0, "garden tend yard button automatic round", Tends: true),
+        new("Ask before using soil worth more than", Page.Gardening, 0, "garden tend topsoil gil limit protection", Tends: true),
+        new("Garden button", Page.Gardening, 0, "garden game screen disable always visible estate floating", Garden: true),
         new("Automatic shopping", Page.Shopping, 0, "beta buy travel retainers automation"),
         new("Pay up to", Page.Shopping, 0, "price tolerance cap over planned tax purchasing"),
         new("When a planned listing is gone", Page.Shopping, 0, "fallback price increase seller world purchasing"),
@@ -140,7 +146,8 @@ internal sealed partial class ConfigWindow
             return [];
         }
 
-        var (gardens, tends) = (HasGardens, TendsGardens);
+        var gardens = HasGardens;
+        var tends = gardens && plugin.Gardener.Possible;
         return SearchIndex
             .Where(e => (gardens || !e.Garden) && (tends || !e.Tends))
             .Select(e => (Entry: e, Text: $"{e.Label} {Pages[(int)e.Page].Name} {TabName(e)} {e.Words}".ToLowerInvariant()))
