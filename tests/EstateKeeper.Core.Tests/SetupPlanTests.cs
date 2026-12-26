@@ -119,4 +119,16 @@ public class SetupPlanTests
         Assert.Equal("The window opens on the page you had open last.", plan.Summary[^1]);
         Assert.Equal(MainTab.Estates, plan.Start);
     }
+
+    [Theory]
+    [InlineData(true, false, false, false, true)] // Owns a house.
+    [InlineData(false, true, false, false, true)] // Looks after a Free Company house.
+    [InlineData(false, false, true, false, true)] // Moving means there's a home already.
+    [InlineData(false, false, false, true, true)] // EstateKeeper found a house or an apartment by itself.
+    [InlineData(false, false, false, false, false)]
+    public void Visitor_notifications_are_offered_only_with_a_home(bool owns, bool company, bool moving, bool known, bool offered)
+    {
+        var answers = new SetupAnswers(LookingForHouse: true, owns, company, moving, Decorating: true, KnownHome: known);
+        Assert.Equal(offered, answers.OffersVisitors);
+    }
 }

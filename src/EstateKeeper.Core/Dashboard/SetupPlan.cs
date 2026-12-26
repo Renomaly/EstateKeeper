@@ -7,13 +7,17 @@ namespace EstateKeeper.Core.Dashboard;
 /// <param name="Relocating">Owns a home and wants to move to a different plot.</param>
 /// <param name="Decorating">Is decorating a home, or planning a design for one they may not have yet.</param>
 /// <param name="Opens">Where the window opens from now on.</param>
-public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool ManagesFcHouse, bool Relocating, bool Decorating = false, OpensAt Opens = OpensAt.WhereILeftOff)
+/// <param name="KnownHome">EstateKeeper has already found a house or an apartment of theirs, whatever they answered.</param>
+public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool ManagesFcHouse, bool Relocating, bool Decorating = false, OpensAt Opens = OpensAt.WhereILeftOff, bool KnownHome = false)
 {
     /// <summary>Gets a value indicating whether the player is after a new plot (looking or relocating).</summary>
     public bool WantsAPlot => LookingForHouse || Relocating;
 
     /// <summary>Gets a value indicating whether the player has a house that can be demolished.</summary>
     public bool HasAHouse => OwnsHouse || ManagesFcHouse || Relocating;
+
+    /// <summary>Gets a value indicating whether visitor notifications are offered: only to someone with a house or an apartment.</summary>
+    public bool OffersVisitors => HasAHouse || KnownHome;
 
     /// <summary>Gets a value indicating whether anything was chosen.</summary>
     public bool Any => LookingForHouse || OwnsHouse || ManagesFcHouse || Relocating || Decorating;
