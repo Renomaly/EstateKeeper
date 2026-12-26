@@ -10,9 +10,8 @@ using EstateKeeper.Core.Look;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The beds of a garden (Renomaly approved the mock-ups, 2026-12-24): each patch as it lies in the yard, a deluxe one with
-/// its eight beds around the middle, and the flowerpots. A bed is orange when it's time to water it, red once it wilts and
-/// green when it's ready. A player who wants more rows than pictures has them as a table.
+/// The beds of a garden (Renomaly approved the mock-ups, 2026-12-24): how they lie in the yard, a deluxe patch with its
+/// eight beds around the middle, which one is open, and the edge of its tile.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -48,311 +47,10 @@ internal sealed partial class MainWindow
         _ => null,
     };
 
-    /// <summary>Draws a sign and words, and returns where they end.</summary>
-    private float DrawSign(Lettering pen, float x, float y, float line, float room, FontAwesomeIcon? sign, StatusText text, bool brief = false, Vector4? quiet = null)
-    {
-        const float Size = 11, Wide = 17;
-        var ink = text.Tone == Tone.Plain ? quiet ?? Theme.Muted : Theme.Of(text.Tone);
-        var font = text.Tone == Tone.Plain ? plugin.Fonts.Note : plugin.Fonts.NoteStrong;
-        if (sign is { } icon)
-        {
-            pen.Icon(icon, x + 6, y + (line / 2) + 0.5f, Size, ink);
-            (x, room) = (x + Wide, room - Wide);
-        }
-
-        return pen.Write(font, x, y, line, ink, brief ? pen.Fit(font, text.Brief, room) : pen.Fit(font, [text.Words, text.Brief], room));
-    }
-
-    /// <summary>The patches beside or under each other, and the flowerpots under them. Leaves the cursor under it all.</summary>
-    /// <param name="only">Whether only the flowerpots are drawn, or only the patches. Null draws both.</param>
-    /// <param name="quick">Whether it's in the garden button's window: its beds then open in EstateKeeper.</param>
-    private void DrawPlanters(Estate home, GardenPage page, float width, PlanterKind? only = null, bool quick = false)
-    {
-        const float Between = 20, Least = 210;
-        var scale = ImGuiHelpers.GlobalScale;
-        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        var patches = page.Garden.Planters.Where(p => p.Kind != PlanterKind.Flowerpot && only != PlanterKind.Flowerpot).ToList();
-        var pots = page.Spots.Where(s => s.Pot && only is null or PlanterKind.Flowerpot).ToList();
-        var y = 0f;
-        if (patches.Count > 0)
-        {
-            var across = Math.Clamp((int)((width + Between) / (Least + Between)), 1, patches.Count);
-            var wide = (width - ((across - 1) * Between)) / across;
-            for (var i = 0; i < patches.Count; i += across)
-            {
-                y += i > 0 ? Between : 0;
-                var row = patches.Skip(i).Take(across).ToList();
-                y = row.Select((p, n) => DrawPatch(home, page, p, pen, n * (wide + Between), y, wide, among: patches.Count > 1, quick)).Max();
-            }
-        }
-
-        if (pots.Count > 0)
-        {
-            const float Gap = 8;
-            var tall = Theme.Display == DisplayOption.Compact ? 50f : 54f;
-            var across = Math.Clamp((int)((width + Gap) / (200 + Gap)), 1, Math.Max(2, Math.Min(4, pots.Count)));
-            var wide = (width - ((across - 1) * Gap)) / across;
-            y += y > 0 ? Gap : 0;
-            for (var i = 0; i < pots.Count; i++)
-            {
-                DrawPot(home, page, pots[i], pen, i % across * (wide + Gap), y + (i / across * (tall + Gap)), wide, tall, quick);
-            }
-
-            var rows = (pots.Count + across - 1) / across;
-            y += (rows * tall) + ((rows - 1) * Gap);
-        }
-
-        ImGui.SetCursorScreenPos(pen.At(0, 0));
-        ImGui.Dummy(new Vector2(width, y) * scale);
-    }
-
-    /// <summary>One patch as it lies in the yard. Returns where it ends.</summary>
-    /// <param name="among">Whether the garden has more patches, so that this one says which it is.</param>
-    /// <param name="quick">Whether it's in the garden button's window: its beds then open in EstateKeeper.</param>
-    private float DrawPatch(Estate home, GardenPage page, Planter patch, Lettering pen, float x, float y, float width, bool among, bool quick = false)
-    {
-        const float Gap = 8;
-        var fonts = plugin.Fonts;
-        var small = width < 340;
-        var tall = small ? 78f : SmallPage ? 86f : 104f;
-        var (beds, across) = patch.Kind switch
-        {
-            PlanterKind.Round => (RoundBeds, 2),
-            PlanterKind.Oblong => (OblongBeds, 3),
-            _ => (DeluxeBeds, 3),
-        };
-        var name = among ? $"Patch {patch.Number}" : GardenPage.PatchName(patch.Kind);
-        var about = page.AboutPatch(patch, among || quick);
-        if (!beds.Contains(0))
-        {
-            // Only a deluxe patch has a middle for its name.
-            var end = pen.Write(fonts.Stat, x, y, 22.5f, Theme.Pale, name) + 10;
-            pen.Stand(fonts.Note, end, y + pen.Foot(fonts.Stat, 22.5f), Theme.Quiet(about.Tone), about.Words);
-            y += 22.5f + 6;
-        }
-
-        var wide = (width - ((across - 1) * Gap)) / across;
-        for (var i = 0; i < beds.Length; i++)
-        {
-            var (left, top) = (x + (i % across * (wide + Gap)), y + (i / across * (tall + Gap)));
-            if (beds[i] == 0)
-            {
-                var middle = left + (wide / 2);
-                var from = top + ((tall - (small ? 41.4f : 66)) / 2);
-                if (!small)
-                {
-                    pen.Icon(FontAwesomeIcon.Seedling, middle, from + 10, 19, Theme.Pale);
-                    from += 24.6f;
-                }
-
-                pen.Write(fonts.Stat, middle - (pen.Width(fonts.Stat, name) / 2), from, 22.5f, Theme.Pale, name);
-                var says = pen.Width(fonts.Note, about.Words) <= wide ? about.Words : about.Brief;
-                pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, says) / 2), from + 22.5f, 18.9f, Theme.Quiet(about.Tone), says);
-                continue;
-            }
-
-            if (page.Spots.FirstOrDefault(s => s.Planter == patch && s.Bed.Number == beds[i]) is { } spot)
-            {
-                DrawBed(home, page, spot, pen, left, top, wide, tall, small, quick);
-            }
-        }
-
-        return y + ((beds.Length + across - 1) / across * (tall + Gap)) - Gap;
-    }
-
-    /// <summary>Gets what a bed says, and its sign: how it's doing, or what's being done to it.</summary>
-    private (StatusText Text, FontAwesomeIcon? Sign, bool Busy) SayOf(Estate home, GardenPage page, BedSpot spot) =>
-        TendingAt(home, page, page.Clock.Now)?.Page.RowOf(spot) is { } row
-            ? (Told(row), TendSign(row).Sign, row.Stand == TendStand.Now)
-            : (page.NoteOf(spot), SignOf(spot.Reading), false);
-
-    // What's being done to a bed, or just was.
-    private static StatusText Told(TendRow row) =>
-        new(TendPage.NoteOf(row), row.Stand switch { TendStand.Now => Tone.Pick, TendStand.LeftAlone => Tone.Attention, _ => Tone.Plain }, Short: HeaderWords.Capital(row.Word));
-
-    /// <summary>What a bed or flowerpot does under the mouse and the keyboard, and the tile it stands on.</summary>
-    private void DrawBedTile(Estate home, GardenPage page, BedSpot spot, Vector2 min, Vector2 max, bool quick, bool busy)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var draw = ImGui.GetWindowDrawList();
-        var round = 12 * scale;
-        var place = PlaceOf(home, spot);
-        var open = !quick && openBed == place;
-        ImGui.SetCursorScreenPos(min);
-        var clicked = ImGui.InvisibleButton($"##bed-{place.Pot}-{place.Planter}-{place.Bed}", max - min);
-#if TEST_COMMANDS
-        Qa.TestHook.Press($"garden.{page.NameOf(spot)}{(page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) > 1 && !spot.Pot ? $", patch {spot.Planter.Number}" : string.Empty)}", ref clicked, open);
-#endif
-        var hovered = ImGui.IsItemHovered();
-        if (hovered)
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-
-        if (clicked && quick)
-        {
-            LeaveQuickGarden(() => OpenGarden(home, [spot]));
-        }
-        else if (clicked)
-        {
-            openBed = open ? null : place;
-            bedAsked = !open;
-        }
-
-        if (spot.Reading.State == BedState.Empty)
-        {
-            if (open || hovered)
-            {
-                draw.AddRectFilled(min, max, ImGui.GetColorU32(Theme.Surface), round);
-            }
-
-            if (!open)
-            {
-                DashedRect(draw, min, max, round, ImGui.GetColorU32(Theme.Middle), scale);
-            }
-        }
-        else
-        {
-            draw.AddRectFilled(min, max, ImGui.GetColorU32(open || hovered ? Theme.Surface2 : Theme.Surface), round);
-            if (spot.Reading.State is BedState.Wilting or BedState.Dead)
-            {
-                draw.AddRect(min, max, ImGui.GetColorU32(Theme.Lost), round, ImDrawFlags.None, 1.5f * scale);
-            }
-        }
-
-        if (busy)
-        {
-            draw.AddRect(min, max, ImGui.GetColorU32(Theme.Accent), round, ImDrawFlags.None, 2 * scale);
-        }
-        else if (open)
-        {
-            draw.AddRect(min, max, ImGui.GetColorU32(Theme.Plain), round, ImDrawFlags.None, 2 * scale);
-        }
-
-        Widgets.Outline(min, max, round);
-    }
-
-    private void DrawBed(Estate home, GardenPage page, BedSpot spot, Lettering pen, float x, float y, float width, float tall, bool small, bool quick)
-    {
-        const float Edge = 10, Name = 16.5f;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var (min, max) = (pen.At(x, y), pen.At(x + width, y + tall));
-        var (note, sign, busy) = SayOf(home, page, spot);
-        DrawBedTile(home, page, spot, min, max, quick, busy);
-        var middle = x + (width / 2);
-        var bed = page.NameOf(spot);
-        if (spot.Reading.State is BedState.Empty or BedState.Unknown)
-        {
-            var unknown = spot.Reading.State == BedState.Unknown;
-            var (first, under) = unknown ? ("?", small ? bed : pen.Fit(fonts.Note, [$"{bed}, not seen yet", bed], width - 8)) : ("Empty", bed);
-            var top = y + ((tall - 39.9f) / 2);
-            if (note.Tone != Tone.Plain)
-            {
-                // It's being planted, or was left alone.
-                var said = small ? note with { Words = note.Brief } : note;
-                pen.Write(fonts.Medium, middle - (pen.Width(fonts.Medium, bed) / 2), top, 21, Theme.Text, bed);
-                DrawSign(pen, Math.Max(x + 4, middle - ((17 + pen.Width(fonts.NoteStrong, said.Words)) / 2)), top + 21, 18.9f, width - 8, sign, said, brief: small);
-                return;
-            }
-
-            pen.Write(fonts.Medium, middle - (pen.Width(fonts.Medium, first) / 2), top, 21, unknown ? Theme.Muted : Theme.Text, first);
-            pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, under) / 2), top + 21, 18.9f, Theme.Muted, under);
-            return;
-        }
-
-        if (small)
-        {
-            const float Picture = 38;
-            Widgets.PiecePicture(IconOf(spot), pen.At(middle - (Picture / 2), y + 8), Picture * scale);
-            var brief = note with { Words = note.Brief };
-            var wide = 17 + pen.Width(note.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong, brief.Words);
-            if (wide > width - 8 && note.Tone == Tone.Plain)
-            {
-                // The time matters more than its sign, which only a coloured one needs.
-                (sign, wide) = (null, wide - 17);
-            }
-
-            DrawSign(pen, Math.Max(x + 4, middle - (wide / 2)), y + 8 + Picture + 5, 18.9f, width - 8, sign, brief, brief: true);
-            if (ImGui.IsMouseHoveringRect(min, max) && ImGui.IsWindowHovered())
-            {
-                Widgets.Tooltip($"{page.CropOf(spot)}, {bed.ToLowerInvariant()}\n{note.Words}");
-            }
-
-            return;
-        }
-
-        const float Side = 38;
-        var pad = tall > 90 ? 9f : 7f;
-        Widgets.PiecePicture(IconOf(spot), pen.At(x + Edge, y + pad + 6), Side * scale);
-        var from = x + Edge + Side + 9;
-        var room = width - Edge - Side - 9 - 6;
-        var name = pen.Wrap(fonts.NoteStrong, page.CropOf(spot), room);
-        var lines = name.Count <= 2 ? name : [name[0], pen.Fit(fonts.NoteStrong, string.Join(' ', name.Skip(1)), room)];
-        var line = y + pad + ((50 - (lines.Count * Name) - 17) / 2);
-        foreach (var words in lines)
-        {
-            pen.Write(fonts.NoteStrong, from, line, Name, Theme.Text, pen.Fit(fonts.NoteStrong, words, room));
-            line += Name;
-        }
-
-        pen.Write(fonts.Note, from, line, 17, Theme.Muted, bed);
-        var foot = y + tall - pad - 18.9f;
-        if (tall > 90 && (spot.Reading.State == BedState.Ready ? 1 : spot.Reading.Grown) is { } grown)
-        {
-            DrawMeter(pen, x + Edge, foot - 9, width - (2 * Edge), 5, grown, Theme.Background, spot.Reading.State == BedState.Ready ? Theme.Good : Theme.Pale);
-        }
-
-        DrawSign(pen, x + Edge, foot, 18.9f, width - Edge - 4, sign, note);
-    }
-
-    private void DrawPot(Estate home, GardenPage page, BedSpot spot, Lettering pen, float x, float y, float width, float tall, bool quick)
-    {
-        const float Side = 36;
-        var fonts = plugin.Fonts;
-        var (note, sign, busy) = SayOf(home, page, spot);
-        DrawBedTile(home, page, spot, pen.At(x, y), pen.At(x + width, y + tall), quick, busy);
-        var name = page.NameOf(spot);
-        if (spot.Reading.State is BedState.Empty or BedState.Unknown)
-        {
-            var words = $"{name}, {(spot.Reading.State == BedState.Empty ? "empty" : "not seen yet")}";
-            pen.Write(fonts.Note, x + ((width - pen.Width(fonts.Note, words)) / 2), y, tall, Theme.Muted, words);
-            return;
-        }
-
-        Widgets.PiecePicture(IconOf(spot), pen.At(x + 9, y + ((tall - Side) / 2)), Side * ImGuiHelpers.GlobalScale);
-        var (from, end) = (x + 9 + Side + 10, x + width - 8);
-        var top = y + ((tall - 36.9f) / 2);
-        var crop = pen.Fit(fonts.NoteStrong, page.CropOf(spot), end - from);
-        var after = pen.Write(fonts.NoteStrong, from, top, 18, Theme.Text, crop) + 9;
-        if (after + pen.Width(fonts.Note, name) <= end)
-        {
-            pen.Write(fonts.Note, after, top, 18, Theme.Muted, name);
-        }
-
-        DrawSign(pen, from, top + 18, 18.9f, end - from, sign, note);
-    }
-
     /// <summary>Draws a dashed line around a tile with round corners.</summary>
     private static void DashedRect(ImDrawListPtr draw, Vector2 min, Vector2 max, float round, uint colour, float scale)
     {
-        const int Corner = 6;
-        List<Vector2> way = [];
-        (Vector2 Middle, float From)[] corners =
-        [
-            (new(max.X - round, min.Y + round), -MathF.PI / 2),
-            (new(max.X - round, max.Y - round), 0),
-            (new(min.X + round, max.Y - round), MathF.PI / 2),
-            (new(min.X + round, min.Y + round), MathF.PI),
-        ];
-        foreach (var (middle, from) in corners)
-        {
-            for (var i = 0; i <= Corner; i++)
-            {
-                var (sin, cos) = MathF.SinCos(from + (i * MathF.PI / 2 / Corner));
-                way.Add(middle + (new Vector2(cos, sin) * round));
-            }
-        }
+        var way = EdgeOf(min, max, round);
 
         // Dashes and gaps of one length, as many as go around evenly.
         way.Add(way[0]);
@@ -379,5 +77,29 @@ internal sealed partial class MainWindow
                 }
             }
         }
+    }
+
+    /// <summary>Gets the points around a tile with round corners, clockwise from the right end of its top.</summary>
+    private static List<Vector2> EdgeOf(Vector2 min, Vector2 max, float round)
+    {
+        const int Corner = 6;
+        List<Vector2> way = [];
+        (Vector2 Middle, float From)[] corners =
+        [
+            (new(max.X - round, min.Y + round), -MathF.PI / 2),
+            (new(max.X - round, max.Y - round), 0),
+            (new(min.X + round, max.Y - round), MathF.PI / 2),
+            (new(min.X + round, min.Y + round), MathF.PI),
+        ];
+        foreach (var (middle, from) in corners)
+        {
+            for (var i = 0; i <= Corner; i++)
+            {
+                var (sin, cos) = MathF.SinCos(from + (i * MathF.PI / 2 / Corner));
+                way.Add(middle + (new Vector2(cos, sin) * round));
+            }
+        }
+
+        return way;
     }
 }

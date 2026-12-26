@@ -5,6 +5,7 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Windows;
 
@@ -43,6 +44,12 @@ internal sealed partial class MainWindow
         public bool Dragged { get; set; }
     }
 
+    /// <summary>What a button tells without being opened.</summary>
+    /// <param name="Words">A number or a time on its corner.</param>
+    /// <param name="Fill">Its ground, and the colour of the button's edge.</param>
+    /// <param name="Ink">The colour of the words.</param>
+    private readonly record struct FloatingBadge(string Words, Vector4 Fill, Vector4 Ink);
+
     // Out of the way in cutscenes always, and in duties and combat unless the player turns that off (Renomaly, 2026-12-12).
     internal static bool InCutscene() =>
         Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent] || Plugin.Condition[ConditionFlag.WatchingCutscene] || Plugin.Condition[ConditionFlag.WatchingCutscene78];
@@ -67,12 +74,14 @@ internal sealed partial class MainWindow
     /// <summary>Draws a small button and, when it's open, its window.</summary>
     /// <param name="button">The button.</param>
     /// <param name="start">Where it is until the player moves it.</param>
-    /// <param name="badge">A number on its corner and the number's background, or null.</param>
-    /// <param name="menu">Draws what a right-click opens, under Lock position.</param>
+    /// <param name="badge">What's on its corner, or null.</param>
+    /// <param name="done">How much of its work is done, for the ring around it, or null while it isn't at work.</param>
+    /// <param name="menu">Draws what a right-click opens.</param>
     /// <param name="wants">Gets how large its window would like to be, in pixels.</param>
-    /// <param name="ground">The window's background.</param>
+    /// <param name="panel">Whether the window has a card's background, and not a page's.</param>
+    /// <param name="colours">The window's own colours, or null for the button's.</param>
     /// <param name="body">Draws what's in the window.</param>
-    private void DrawFloating(Floating button, Vector2 start, (string Number, Vector4 Fill)? badge, Action menu, Func<Vector2> wants, Vector4 ground, Action body)
+    private void DrawFloating(Floating button, Vector2 start, FloatingBadge? badge, float? done, Action menu, Func<Vector2> wants, bool panel, Palette? colours, Action body)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
@@ -93,13 +102,18 @@ internal sealed partial class MainWindow
                 // Its menu has the same space around its words as in EstateKeeper's windows.
                 using var content = Theme.PushContent();
                 ImGui.SetCursorScreenPos(pos);
-                buttonHovered = DrawFloatingButton(button, pos, size, badge, menu);
+                buttonHovered = DrawFloatingButton(button, pos, size, badge, done, menu);
             }
 
             ImGui.End();
         }
 
-        var windowHovered = button.Open && DrawFloatingWindow(button, pos, size, min, max, wants(), ground, body);
+        var windowHovered = false;
+        if (button.Open)
+        {
+            using var look = colours is null ? null : Theme.Push(colours);
+            windowHovered = DrawFloatingWindow(button, pos, size, min, max, wants(), panel, body);
+        }
 
         // A click anywhere else closes the window, unless one of its menus is open: on another plugin window (ImGui sees
         // it) or on the game itself (only Windows sees it, see GameClicked) (Renomaly, 2026-12-20).
@@ -155,7 +169,7 @@ internal sealed partial class MainWindow
     /// The button itself: drag to move, click to open, right-click for its menu. It has no tooltip (Renomaly, 2026-12-24).
     /// Returns whether it's hovered.
     /// </summary>
-    private bool DrawFloatingButton(Floating button, Vector2 pos, Vector2 size, (string Number, Vector4 Fill)? badge, Action menu)
+    private bool DrawFloatingButton(Floating button, Vector2 pos, Vector2 size, FloatingBadge? badge, float? done, Action menu)
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.InvisibleButton($"##{button.Id}-button", size);
@@ -193,23 +207,22 @@ internal sealed partial class MainWindow
         var rounding = 12 * scale;
         var active = button.Open || hovered;
         draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(active ? Theme.Surface2 : Theme.Surface), rounding);
-        draw.AddRect(pos, pos + size, ImGui.GetColorU32(active ? Theme.Accent : Theme.Border), rounding, ImDrawFlags.None, 1.5f * scale);
-        Widgets.DrawIcon(button.Icon, pos + (size / 2), size.Y * 0.45f, ImGui.GetColorU32(Theme.Accent));
-        if (badge is var (number, fill))
+        draw.AddRect(pos, pos + size, ImGui.GetColorU32(active && done is null ? Theme.Accent : badge?.Fill ?? Theme.Border), rounding, ImDrawFlags.None, 1.5f * scale);
+        if (done is { } part)
         {
-            Widgets.Badge(draw, new Vector2(pos.X + size.X + (8 * scale) - Widgets.BadgeWidth(number), pos.Y + (2.5f * scale)), number, fill, Theme.OnAccent);
+            DrawRing(draw, pos, pos + size, rounding, part, ImGui.GetColorU32(Theme.Accent), 2.5f * scale);
+        }
+
+        Widgets.DrawIcon(button.Icon, pos + (size / 2), size.Y * 0.45f, ImGui.GetColorU32(Theme.Accent));
+        if (badge is var (words, fill, ink))
+        {
+            Widgets.Badge(draw, new Vector2(pos.X + size.X + (8 * scale) - Widgets.BadgeWidth(words), pos.Y + (2.5f * scale)), words, fill, ink);
         }
 
         using (var items = Widgets.Popup(name))
         {
             if (items)
             {
-                if (ImGui.MenuItem("Lock position", string.Empty, button.Locked()))
-                {
-                    button.Lock(!button.Locked());
-                    plugin.SaveConfiguration();
-                }
-
                 menu();
             }
         }
@@ -217,11 +230,38 @@ internal sealed partial class MainWindow
         return hovered;
     }
 
+    private void LockFloating(Floating button)
+    {
+        button.Lock(!button.Locked());
+        plugin.SaveConfiguration();
+    }
+
+    /// <summary>Draws a part of a tile's edge, clockwise from the middle of its top.</summary>
+    private static void DrawRing(ImDrawListPtr draw, Vector2 min, Vector2 max, float round, float part, uint colour, float thick)
+    {
+        var way = EdgeOf(min, max, round);
+        way.Insert(0, new Vector2((min.X + max.X) / 2, min.Y));
+        way.Add(way[0]);
+        var left = way.Zip(way.Skip(1), Vector2.Distance).Sum() * Math.Clamp(part, 0, 1);
+        draw.PathLineTo(way[0]);
+        for (var i = 1; i < way.Count && left > 0; i++)
+        {
+            var step = Vector2.Distance(way[i - 1], way[i]);
+            if (step > 0)
+            {
+                draw.PathLineTo(Vector2.Lerp(way[i - 1], way[i], Math.Min(1, left / step)));
+                left -= step;
+            }
+        }
+
+        draw.PathStroke(colour, ImDrawFlags.None, thick);
+    }
+
     /// <summary>
     /// The small window beside a button: below it, or above when there's no room, and pushed inside the screen's edges so
     /// it is never cut off. Returns whether the mouse is over it.
     /// </summary>
-    private static bool DrawFloatingWindow(Floating button, Vector2 pos, Vector2 size, Vector2 min, Vector2 max, Vector2 wants, Vector4 ground, Action body)
+    private static bool DrawFloatingWindow(Floating button, Vector2 pos, Vector2 size, Vector2 min, Vector2 max, Vector2 wants, bool panel, Action body)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var screen = max - min;
@@ -248,8 +288,8 @@ internal sealed partial class MainWindow
         ImGui.SetNextWindowPos(at, ImGuiCond.Always);
         ImGui.SetNextWindowSize(new Vector2(width, height), ImGuiCond.Always);
         using (ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 14 * scale).Push(ImGuiStyleVar.WindowBorderSize, scale).Push(ImGuiStyleVar.WindowPadding, new Vector2(14, 11) * scale))
-        using (ImRaii.PushColor(ImGuiCol.WindowBg, ground))
-        using (Theme.OnPanel(ground == Theme.Surface))
+        using (ImRaii.PushColor(ImGuiCol.WindowBg, panel ? Theme.Surface : Theme.Background))
+        using (Theme.OnPanel(panel))
         {
             if (ImGui.Begin($"##estatekeeper-quick-{button.Id}", FloatingFlags))
             {
@@ -290,8 +330,7 @@ internal sealed partial class MainWindow
         {
             if (Widgets.IconButton($"##quick-{button.Id}-lock", button.Locked() ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen))
             {
-                button.Lock(!button.Locked());
-                plugin.SaveConfiguration();
+                LockFloating(button);
             }
         }
 

@@ -20,6 +20,9 @@ public enum TourPhase
     /// <summary>What's left to do is inside the house, and the player has to go in.</summary>
     Inside,
 
+    /// <summary>What's left to do is in the yard, and the player has to go out.</summary>
+    Outside,
+
     /// <summary>It's over.</summary>
     Over,
 }
@@ -39,6 +42,9 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
     private static readonly TimeSpan Urgent = TimeSpan.FromHours(6);
 
     private int at;
+
+    // Whether the player already went over to the other half of this garden, the house or the yard. Once is enough.
+    private bool wentOver;
 
     /// <summary>Gets the homes it visits, in order.</summary>
     public IReadOnlyList<Guid> Homes => homes;
@@ -64,9 +70,9 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
     /// <summary>The work in a garden has ended.</summary>
     /// <param name="end">Why.</param>
     /// <param name="page">The garden now.</param>
-    /// <param name="inside">Whether there's more to do inside the house.</param>
+    /// <param name="rest">Where there's more to do: inside the house, in the yard, or null when that was all.</param>
     /// <param name="now">The time now.</param>
-    public void Ended(TendEnd end, GardenPage page, bool inside, DateTimeOffset now)
+    public void Ended(TendEnd end, GardenPage page, TourPhase? rest, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(page);
         if (Phase == TourPhase.Over)
@@ -81,13 +87,15 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
             return;
         }
 
-        if (Dying(page, now) is not null || end != TendEnd.Done)
+        // A crop that's dying in the other half is still going to be watered.
+        rest = wentOver ? null : rest;
+        if (end != TendEnd.Done || Dying(page, now, rest) is not null)
         {
             Move(TourPhase.Holds);
         }
-        else if (inside)
+        else if (rest is { } half)
         {
-            GoInside();
+            GoOver(half);
         }
         else
         {
@@ -103,8 +111,13 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
         GoesOnAt = Phase == TourPhase.GoesOn ? now + Rests : null;
     }
 
-    /// <summary>The rest is inside the house, where the player has to go in themselves.</summary>
-    public void GoInside() => Move(TourPhase.Inside);
+    /// <summary>The rest is inside the house or in the yard, and the player has to go there themselves.</summary>
+    /// <param name="rest">Where it is.</param>
+    public void GoOver(TourPhase rest)
+    {
+        wentOver = true;
+        Move(rest);
+    }
 
     /// <summary>Tends the garden it's at once more. Returns its home, or null when it's over.</summary>
     public Guid? Again()
@@ -114,15 +127,19 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
             return null;
         }
 
+        wentOver = false;
         Move(TourPhase.Travels);
         return homes[at];
     }
 
     /// <summary>Gets a bed whose crop dies within hours, or null.</summary>
-    public static BedSpot? Dying(GardenPage page, DateTimeOffset now)
+    /// <param name="page">The garden.</param>
+    /// <param name="now">The time now.</param>
+    /// <param name="but">The half that's left out: inside the house, or the yard.</param>
+    public static BedSpot? Dying(GardenPage page, DateTimeOffset now, TourPhase? but = null)
     {
         ArgumentNullException.ThrowIfNull(page);
-        return page.Spots.Where(s => s.Reading.State == BedState.Wilting && !(s.Reading.DiesAt - now > Urgent)).MinBy(s => s.Reading.DiesAt);
+        return page.Spots.Where(s => s.Reading.State == BedState.Wilting && !(s.Reading.DiesAt - now > Urgent) && but != (s.Pot ? TourPhase.Inside : TourPhase.Outside)).MinBy(s => s.Reading.DiesAt);
     }
 
     /// <summary>Goes on to the next garden, or ends when there is none. Returns the home to travel to.</summary>
@@ -135,6 +152,7 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
         }
 
         at++;
+        wentOver = false;
         Move(TourPhase.Travels);
         return homes[at];
     }

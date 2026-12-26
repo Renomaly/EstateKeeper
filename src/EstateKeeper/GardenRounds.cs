@@ -101,7 +101,7 @@ internal sealed class GardenRounds(Plugin plugin)
 
         var now = DateTimeOffset.UtcNow;
         asked = false;
-        tour.Ended(run.End, new GardenPage(garden, now, TimeZoneInfo.Local, plugin.Crops.Name), plugin.Gardener.ToDo(at, indoors: true, now).Count > 0 && plugin.GardenStanding is not { Outside: false }, now);
+        tour.Ended(run.End, new GardenPage(garden, now, TimeZoneInfo.Local, plugin.Crops.Name), plugin.GardenStanding is { } here && here.Home.Id == home ? RestOf(at, here.Outside, now) : null, now);
         Plugin.Log.Information($"[garden] round, stop {tour.Stop} of {tour.Homes.Count}: {tour.Phase}");
     }
 
@@ -136,11 +136,11 @@ internal sealed class GardenRounds(Plugin plugin)
                 // The way broke off. The player goes there by themselves, or ends the round.
                 Lost = true;
                 break;
-            case TourPhase.Inside when here is { Outside: false } inside && inside.Home.Id == tour.Now && !plugin.Gardener.Working:
+            case TourPhase.Inside or TourPhase.Outside when here is { } over && over.Home.Id == tour.Now && over.Outside == (tour.Phase == TourPhase.Outside) && !plugin.Gardener.Working:
                 if (!asked)
                 {
                     asked = true;
-                    plugin.Gardener.Start(inside.Home, indoors: true, now);
+                    plugin.Gardener.Start(over.Home, indoors: !over.Outside, now);
                     if (!plugin.Gardener.Working)
                     {
                         tour.Done(now);
@@ -169,9 +169,9 @@ internal sealed class GardenRounds(Plugin plugin)
         {
             tour.Began();
         }
-        else if (at.Outside && plugin.Gardener.ToDo(at.Home, indoors: true, now).Count > 0)
+        else if (RestOf(at.Home, at.Outside, now) is { } rest)
         {
-            tour.GoInside();
+            tour.GoOver(rest);
             asked = false;
         }
         else
@@ -179,6 +179,10 @@ internal sealed class GardenRounds(Plugin plugin)
             tour.Done(now);
         }
     }
+
+    // Where there's more to do than where the player stands: in the house, or in the yard.
+    private TourPhase? RestOf(Estate home, bool outside, DateTimeOffset now) =>
+        plugin.Gardener.ToDo(home, indoors: outside, now).Count == 0 ? null : outside ? TourPhase.Inside : TourPhase.Outside;
 
     private void Leave(DateTimeOffset now)
     {

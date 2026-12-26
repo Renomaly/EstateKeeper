@@ -179,18 +179,41 @@ public class GardenTodayTests
         var page = Read(fine).Page;
         Assert.Equal((TourPhase.Travels, first, second, 1), (tour.Phase, tour.Now, tour.Next, tour.Stop));
         tour.Began();
-        tour.Ended(TendEnd.Done, page, inside: false, Now);
+        tour.Ended(TendEnd.Done, page, rest: null, Now);
         Assert.Equal((TourPhase.GoesOn, Now + GardenTour.Rests), (tour.Phase, tour.GoesOnAt));
         Assert.Equal(second, tour.GoOn());
         Assert.Equal((TourPhase.Travels, null, 2), (tour.Phase, tour.Next, tour.Stop));
 
         // What's left is inside the house, where the player goes in; then it's over.
         tour.Began();
-        tour.Ended(TendEnd.Done, page, inside: true, Now);
+        tour.Ended(TendEnd.Done, page, rest: TourPhase.Inside, Now);
         Assert.Equal(TourPhase.Inside, tour.Phase);
         tour.Done(Now);
         Assert.Equal((TourPhase.Over, null), (tour.Phase, tour.Now));
         Assert.Null(tour.Again());
+    }
+
+    [Fact]
+    public void ARoundThatBeginsInTheHouseGoesOnInTheYard()
+    {
+        var home = Home("Amberdome");
+        Grow(Beds(home), ThavnairianOnion, 60, 46);
+        var page = Read(home).Page;
+        var tour = new GardenTour([home.Home.Id, Guid.NewGuid()]);
+        tour.Began();
+
+        // The crops out there are dying, and that's why it goes there and doesn't wait for a choice.
+        tour.Ended(TendEnd.Done, page, rest: TourPhase.Outside, Now);
+        Assert.Equal((TourPhase.Outside, home.Home.Id), (tour.Phase, tour.Now));
+        tour.Began();
+        Beds(home).ToList().ForEach(b => b.Water(Now));
+
+        // The player isn't sent back and forth between the two.
+        tour.Ended(TendEnd.Done, Read(home).Page, rest: TourPhase.Inside, Now);
+        Assert.Equal(TourPhase.GoesOn, tour.Phase);
+        tour.GoOn();
+        tour.Ended(TendEnd.Done, Read(home).Page, rest: TourPhase.Inside, Now);
+        Assert.Equal(TourPhase.Inside, tour.Phase);
     }
 
     [Fact]
@@ -201,13 +224,32 @@ public class GardenTodayTests
         var page = Read(home).Page;
         var tour = new GardenTour([home.Home.Id, Guid.NewGuid()]);
         tour.Began();
-        tour.Ended(TendEnd.Done, page, inside: false, Now);
+        tour.Ended(TendEnd.Done, page, rest: null, Now);
         Assert.Equal(TourPhase.Holds, tour.Phase);
         Assert.Equal(home.Home.Id, tour.Again());
 
         // The player took over: the round is theirs to start again.
-        tour.Ended(TendEnd.Moved, page, inside: false, Now);
+        tour.Ended(TendEnd.Moved, page, rest: null, Now);
         Assert.Equal(TourPhase.Over, tour.Phase);
+    }
+
+    [Fact]
+    public void TheGardenButtonTellsTheMostSevereThing()
+    {
+        var (dying, thirsty, ripe) = (Home("Amberdome"), Home("Frostlantern"), Home("Hanami House"));
+        Grow(Beds(dying).Take(2), ThavnairianOnion, 60, 46);
+        Grow(Beds(thirsty).Take(3), ThavnairianOnion, 40, 22);
+        Grow(Beds(ripe), KrakkaRoot, 900, 1);
+        GardenPage[] pages = [Read(ripe).Page, Read(thirsty).Page, Read(dying).Page];
+        Assert.Equal(new GardenBadge("2h", Tone.Lost), GardenBadge.Of(pages, Now));
+        Assert.Equal(new GardenBadge("3", Tone.Attention), GardenBadge.Of(pages[..2], Now));
+        Assert.Equal(new GardenBadge($"{Beds(ripe).Count()}", Tone.Good), GardenBadge.Of(pages[..1], Now));
+        Assert.Null(GardenBadge.Of([], Now));
+
+        Assert.Equal("Here first, then Frostlantern", GardenRound.HereFirst(["Frostlantern"])[0]);
+        Assert.Equal("Here first, then Hanami House and Frostlantern", GardenRound.HereFirst(["Hanami House", "Frostlantern"])[0]);
+        Assert.Equal(["Here first, then Hanami House and 2 more", "Here first, then 3 more"], GardenRound.HereFirst(["Hanami House", "Frostlantern", "Kai's apartment"]));
+        Assert.Empty(GardenRound.HereFirst([]));
     }
 
     [Fact]
@@ -237,7 +279,7 @@ public class GardenTodayTests
 
         var tour = new GardenTour([home.Home.Id, Guid.NewGuid()]);
         Assert.EndsWith(", stop 1 of 2", report.About("Amberdome", tour), StringComparison.Ordinal);
-        tour.Ended(TendEnd.Done, Read(home, now).Page, inside: false, now);
+        tour.Ended(TendEnd.Done, Read(home, now).Page, rest: null, now);
         Assert.EndsWith(", the round waits here", report.About("Amberdome", tour), StringComparison.Ordinal);
 
         // Watered by hand since, it's only partly what the player asked for.

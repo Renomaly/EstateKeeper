@@ -44,6 +44,36 @@ internal sealed partial class MainWindow
     /// <param name="only">The one garden the page is about, or null for all of them.</param>
     private bool DrawRoundNews(AllGardens all, float width, Estate? only = null)
     {
+        if (DrawRoundCard(all, width, only))
+        {
+            return true;
+        }
+
+        var (rounds, gardener) = (plugin.Rounds, plugin.Gardener);
+        if (!gardener.Possible)
+        {
+            return false;
+        }
+
+        if (rounds.Going)
+        {
+            DrawRoundUnderWay(all, rounds.Tour!, width);
+            return true;
+        }
+
+        if (gardener.Working && all.Homes.FirstOrDefault(h => h.Home.Id == gardener.Last!.Value.Home) is { } busy)
+        {
+            DrawRoundUnderWay(all, null, width, busy);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Draws the card about a round that broke off, or about how a garden went. Returns whether there was one.</summary>
+    /// <param name="only">The one garden it may be about, or null for all of them.</param>
+    private bool DrawRoundCard(AllGardens all, float width, Estate? only = null)
+    {
         var now = DateTimeOffset.UtcNow;
         var (rounds, gardener) = (plugin.Rounds, plugin.Gardener);
         if (!gardener.Possible)
@@ -59,21 +89,9 @@ internal sealed partial class MainWindow
 
         if (gardener.Last is { } last && !gardener.Working && last.Run != closedReport && (only is null || rounds.Going || last.Home == only.Id) && gardener.Broken(HomeOf(all, last.Home) ?? all.Homes[0].Home) is null
             && all.Homes.FirstOrDefault(h => h.Home.Id == last.Home) is { } done && gardener.At(done.Home, now) is { } run
-            && !(rounds.Tour is { Phase: TourPhase.Travels or TourPhase.Inside }) && run.Items.Any(i => i.Stand is TendStand.Done or TendStand.LeftAlone))
+            && !(rounds.Tour is { Phase: TourPhase.Travels or TourPhase.Inside or TourPhase.Outside }) && run.Items.Any(i => i.Stand is TendStand.Done or TendStand.LeftAlone))
         {
             DrawReport(all, done, run, width);
-            return true;
-        }
-
-        if (rounds.Going)
-        {
-            DrawRoundUnderWay(all, rounds.Tour!, width);
-            return true;
-        }
-
-        if (gardener.Working && all.Homes.FirstOrDefault(h => h.Home.Id == gardener.Last!.Value.Home) is { } busy)
-        {
-            DrawRoundUnderWay(all, null, width, busy);
             return true;
         }
 
@@ -104,7 +122,7 @@ internal sealed partial class MainWindow
             }
             else if (TendWayOf(home, now) is { } goes)
             {
-                PressTend(home, goes, TendQuestionHere);
+                PressTend(home, goes, TendQuestion);
             }
         }
 
@@ -381,7 +399,7 @@ internal sealed partial class MainWindow
 
         var clicked = Widgets.PrimaryButton($"{RoundWords(all, brief)}##round-start", new Vector2(width * scale, 0), FontAwesomeIcon.Seedling);
 #if TEST_COMMANDS
-        Qa.TestHook.Press("gardens.start", ref clicked);
+        Qa.TestHook.Press(quickDraws ? "garden-button.round" : "gardens.start", ref clicked);
 #endif
         if (clicked)
         {
@@ -391,7 +409,9 @@ internal sealed partial class MainWindow
 
     private static string RoundWords(AllGardens all, bool brief) => brief ? "Start" : all.Stops.Count == 1 ? $"Tend {HomeText.Name(all.Stops[0].Home)}" : "Start the round";
 
-    private void StartRound()
+    /// <summary>Starts the round, once what isn't settled yet is.</summary>
+    /// <param name="first">The home the player stands at, when it's to begin there.</param>
+    private void StartRound(Estate? first = null)
     {
         var stops = GardensNow().Stops;
         AskToTend([.. stops.Select(s => s.Home)], () =>
@@ -399,8 +419,8 @@ internal sealed partial class MainWindow
             // The player may have left a garden out just now.
             (allGardens, closedReport) = (null, plugin.Gardener.Last?.Run);
             tendWays.Clear();
-            plugin.Rounds.Start([.. GardensNow().Stops.Select(s => s.Home.Id)], DateTimeOffset.UtcNow);
-        }, TendQuestionHere);
+            plugin.Rounds.Start([.. GardensNow().Stops.OrderBy(s => s.Home != first).Select(s => s.Home.Id)], DateTimeOffset.UtcNow);
+        }, TendQuestion);
     }
 
     /// <summary>Where the round is, with Stop and Pause.</summary>
@@ -421,9 +441,7 @@ internal sealed partial class MainWindow
         var work = TendingAt(here.Home, here.Page, now);
         var lost = tour is { Phase: TourPhase.Travels } && plugin.Rounds.Lost;
         var room = width - (2 * Pad);
-        var note = lost ? $"The way there broke off. Go to {HomeText.Name(here.Home)} yourself, and it goes on once you're there."
-            : tour?.Phase == TourPhase.Inside ? "The flowerpots are inside. Go into the house, and it goes on there."
-            : work is not null ? "Move your character to take over." : "It goes on once you're there.";
+        var note = work is not null ? "Move your character to take over." : tour is not null ? TourNote(all, tour) : string.Empty;
         var lines = pen.Wrap(fonts.Note, note, room);
         const float Bar = 7;
         var tall = Pad + 26.4f + 12 + (shown.Count * Row) + (work is null ? 0 : Bar + 10) + 36 + 9 + (lines.Count * 18.9f) + Pad - 2;
@@ -442,7 +460,8 @@ internal sealed partial class MainWindow
                 : !current ? all.Stops.FirstOrDefault(s => s.Home == home)?.Jobs ?? string.Empty
                 : lost ? "Not there yet"
                 : work is { } busy ? $"{busy.Page.Title}, {busy.Run.Number} of {busy.Run.Items.Count}"
-                : tour?.Phase == TourPhase.Inside ? "Waits for you to go inside" : $"On the way{LifestreamTravel.How}";
+                : tour?.Phase == TourPhase.Inside ? "Waits for you to go inside"
+                : tour?.Phase == TourPhase.Outside ? "Waits for you to go outside" : $"On the way{LifestreamTravel.How}";
             pen.Write(fonts.Strong, x, y, 21, past ? Theme.Muted : Theme.Text, pen.Fit(fonts.Strong, HomeText.Name(home), width - Pad - x));
             pen.Write(current ? fonts.NoteStrong : fonts.Note, x, y + 21, 18.9f, current ? lost ? Theme.Attention : Theme.Accent : Theme.Muted, pen.Fit(fonts.Note, says, width - Pad - x));
             y += Row;
@@ -477,6 +496,13 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(pen.At(0, 0));
         ImGui.Dummy(new Vector2(width, tall) * scale);
     }
+
+    // What a round that isn't at work waits for.
+    private string TourNote(AllGardens all, GardenTour tour) =>
+        tour.Phase == TourPhase.Travels && plugin.Rounds.Lost && HomeOf(all, tour.Now!.Value) is { } to ? $"The way there broke off. Go to {HomeText.Name(to)} yourself, and it goes on once you're there."
+        : tour.Phase == TourPhase.Inside ? "The flowerpots are inside. Go into the house, and it goes on there."
+        : tour.Phase == TourPhase.Outside ? "The rest is in the yard. Go outside, and it goes on there."
+        : "It goes on once you're there.";
 
     // End the round, and Pause while it's at work.
     private void DrawTourControls(Lettering pen, float x, float y, float width, TendRun? run)

@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
 
         using var theme = Theme.Push();
         List<Core.Estates.DirectoryHouse> shown = [];
-        DrawFloating(button, FloatingStart(), null, DrawDirectoryButtonMenu, QuickDirectorySize, Theme.Surface, () => DrawQuickDirectoryBody(shown, ImGuiHelpers.GlobalScale));
+        DrawFloating(button, FloatingStart(), null, null, DrawDirectoryButtonMenu, QuickDirectorySize, panel: true, null, () => DrawQuickDirectoryBody(shown, ImGuiHelpers.GlobalScale));
 
         Vector2 QuickDirectorySize()
         {
@@ -60,6 +60,11 @@ internal sealed partial class MainWindow
     private void DrawDirectoryButtonMenu()
     {
         var button = DirectoryFloating;
+        if (ImGui.MenuItem("Lock position", string.Empty, button.Locked()))
+        {
+            LockFloating(button);
+        }
+
         if (ImGui.MenuItem("Open full Address Book"))
         {
             button.Open = false;

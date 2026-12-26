@@ -182,41 +182,6 @@ public sealed class GardenPage
     /// <summary>Gets a bed's name in its patch, such as "Bed 3" or "Pot 1".</summary>
     public string NameOf(BedSpot spot) => !spot.Pot ? $"Bed {spot.Bed.Number}" : pots == 1 ? "Flowerpot" : $"Pot {spot.Planter.Number}";
 
-    /// <summary>Gets what comes next for a bed, such as "Wilts at 8:10 PM" or "Ready Tue, 8 PM". Its short words are the time alone.</summary>
-    /// <param name="spot">The bed.</param>
-    public StatusText NoteOf(BedSpot spot)
-    {
-        var bed = spot.Reading;
-        switch (bed.State)
-        {
-            case BedState.Unknown:
-                return new("Not seen yet", Tone.Plain, Short: "?");
-            case BedState.Empty:
-                return new("Empty", Tone.Plain);
-            case BedState.Ready:
-                return new("Ready now", Tone.Good, Short: "Ready");
-            case BedState.Dead:
-                return new(DeadOf(bed), Tone.Lost, Short: bed.Seen ? "Dead" : "Dead?");
-            case BedState.Wilting:
-                return bed.DiesAt is { } dies && dies > clock.Now ? new($"Dies {Tile(clock.Due(dies))}", Tone.Lost, Short: clock.Brief(clock.Due(dies), comma: false)) : new("Wilting", Tone.Lost);
-        }
-
-        var tone = bed.State == BedState.WaterSoon ? Tone.Attention : Tone.Plain;
-        if (bed.WaterBy is { } by)
-        {
-            var due = clock.Due(by);
-            return new(bed.WiltsAt is null ? $"Water by {clock.Shortest(due)}" : $"Wilts {Tile(due)}", tone, Short: clock.Brief(due, comma: false));
-        }
-
-        if (bed.ReadyAt is not { } ready)
-        {
-            return new("Growing", tone);
-        }
-
-        var ripe = clock.Ripe(ready);
-        return new($"Ready {(bed.ReadyByThen ? $"by {clock.Brief(ripe)}" : Tile(ripe))}", tone, Short: clock.Brief(ripe, comma: false));
-    }
-
     /// <summary>
     /// Gets what stands on a bed's tile, as short as it can be: how long is left when it's to be watered, and otherwise the
     /// day it needs the player next.
@@ -353,45 +318,6 @@ public sealed class GardenPage
         return whole.TotalHours <= 48 || left.TotalHours < 24
             ? $"{HeaderWords.Counted(Math.Max(1, (int)Math.Ceiling(left.TotalHours)), "hour")} left"
             : $"{(int)Math.Ceiling(left.TotalDays)} of {(int)Math.Ceiling(whole.TotalDays)} days left";
-    }
-
-    /// <summary>Gets what stands in the middle of a patch, such as "7 of 8 planted".</summary>
-    /// <param name="planter">The patch.</param>
-    /// <param name="among">Whether there are more patches, so that it says what this one needs.</param>
-    public StatusText AboutPatch(Planter planter, bool among)
-    {
-        ArgumentNullException.ThrowIfNull(planter);
-        var beds = Spots.Where(s => s.Planter == planter).Select(s => s.Reading.State).ToList();
-        int Count(params ReadOnlySpan<BedState> states)
-        {
-            var count = 0;
-            foreach (var state in beds)
-            {
-                count += states.Contains(state) ? 1 : 0;
-            }
-
-            return count;
-        }
-
-        var (unknown, planted) = (Count(BedState.Unknown), beds.Count - Count(BedState.Unknown, BedState.Empty));
-        if (unknown > 0)
-        {
-            return new($"{beds.Count - unknown} of {beds.Count} seen", Tone.Plain);
-        }
-
-        if (among && Count(BedState.WaterSoon, BedState.Wilting) is > 0 and var water)
-        {
-            return new($"{water} to water", Tone.Attention);
-        }
-
-        if (among && Count(BedState.Ready) is > 0 and var ready)
-        {
-            return new($"{ready} ready", Tone.Good);
-        }
-
-        return planted == 0
-            ? new("Nothing planted", Tone.Plain, Short: "Empty")
-            : new(planted == beds.Count ? "All planted" : $"{planted} of {beds.Count} planted", Tone.Plain, Short: planted == beds.Count ? null : $"{planted} of {beds.Count}");
     }
 
     /// <summary>Gets a kind's name with a capital, such as "Deluxe patch".</summary>

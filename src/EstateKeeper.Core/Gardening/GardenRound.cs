@@ -75,6 +75,15 @@ public static class GardenRound
             : Promise(water, harvest, plant);
     }
 
+    /// <summary>Says where a round goes that begins where the player stands, such as "Here first, then Hanami House", the longest way first.</summary>
+    /// <param name="others">The other homes, in the order they're visited.</param>
+    public static IReadOnlyList<string> HereFirst(IReadOnlyList<string> others)
+    {
+        ArgumentNullException.ThrowIfNull(others);
+        var named = others.Count switch { 0 => null, 1 => others[0], 2 => $"{others[0]} and {others[1]}", _ => $"{others[0]} and {others.Count - 1} more" };
+        return named is null ? [] : [$"Here first, then {named}", $"Here first, then {others.Count} more"];
+    }
+
     /// <summary>Says the same from the numbers alone.</summary>
     /// <param name="water">How many crops to water.</param>
     /// <param name="harvest">How many to harvest.</param>

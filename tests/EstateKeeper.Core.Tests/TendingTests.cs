@@ -187,7 +187,6 @@ public class TendingTests
         page = new TendPage(run, Page(garden), _ => 6);
         Assert.Equal("Planting bed 5", page.Title);
         Assert.Equal(["Bed 5 now", "Bed 7 "], page.Groups[1].Rows.Select(r => $"{r.Name} {r.Word}"));
-        Assert.Equal("Planting now", TendPage.NoteOf(page.RowOf(Page(garden).Spots[4])!));
         Finish(run);
         var result = new TendPage(run, Page(garden)).Result!;
         Assert.Equal(["Harvested bed 5: Krakka Root", "Planted beds 5 and 7: Krakka Root"], result.Jobs.Select(j => $"{j.Title}: {j.About}"));
@@ -288,8 +287,7 @@ public class TendingTests
         Assert.Equal(["Bed 8 watered", "Bed 3 now", "Bed 4 ", "Bed 6 "], page.Groups[0].Rows.Select(r => $"{r.Name} {r.Word}"));
         Assert.Equal("Thavnairian Onion", page.Groups[0].Rows[0].Crop);
         var spots = Page(garden).Spots;
-        Assert.Equal("Just watered", TendPage.NoteOf(page.RowOf(spots[7])!));
-        Assert.Equal("Watering now", TendPage.NoteOf(page.RowOf(spots[2])!));
+        Assert.Equal((TendStand.Done, TendStand.Now), (page.RowOf(spots[7])!.Stand, page.RowOf(spots[2])!.Stand));
         Assert.Null(page.RowOf(spots[3]));
         Assert.Null(page.Result);
     }

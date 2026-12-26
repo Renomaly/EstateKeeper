@@ -240,11 +240,12 @@ internal sealed partial class MainWindow
         : [$"{whose} · {page.Updated.Words}", page.Updated.Words, page.Updated.Short, page.Updated.When];
 
     /// <summary>A garden's patches as they lie in the yard, its flowerpots and what's reserved for a plan. Returns where it ends.</summary>
-    private float DrawGardenBlock(AllGardens all, HomeGarden garden, GardenDate day, Lettering pen, float x, float y, float width, float bed)
+    /// <param name="onlyPots">Whether only the flowerpots are drawn, or only the patches. Null draws both.</param>
+    private float DrawGardenBlock(AllGardens all, HomeGarden garden, GardenDate day, Lettering pen, float x, float y, float width, float bed, bool? onlyPots = null)
     {
         var (home, page) = garden;
-        var pots = page.Spots.Where(s => s.Pot).ToList();
-        var patches = page.Garden.Planters.Where(p => p.Kind != PlanterKind.Flowerpot).ToList();
+        var pots = page.Spots.Where(s => s.Pot && onlyPots != false).ToList();
+        var patches = page.Garden.Planters.Where(p => p.Kind != PlanterKind.Flowerpot && onlyPots != true).ToList();
         var visit = day.Day > 0 ? day.Visits.First(v => v.Home == home) : null;
         foreach (var patch in patches)
         {
@@ -312,7 +313,7 @@ internal sealed partial class MainWindow
             var top = pen.At(x, foot - PlanWords - (PlanInset / 2));
             if (PlanClicked(use, top, max, out var hovered))
             {
-                OpenPlan(use);
+                GoTo(() => OpenPlan(use));
             }
 
             if (hovered)
@@ -399,7 +400,7 @@ internal sealed partial class MainWindow
         var many = page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) > 1 && !spot.Pot;
         var name = $"{page.NameOf(spot)}{(many ? $", patch {spot.Planter.Number}" : string.Empty)}";
 #if TEST_COMMANDS
-        Qa.TestHook.Press($"gardens.{HomeText.Name(home)}, {name}", ref clicked, tile.Words);
+        Qa.TestHook.Press($"{(quickDraws ? "garden-button" : "gardens")}.{HomeText.Name(home)}, {name}", ref clicked, tile.Words);
 #endif
         var hovered = ImGui.IsItemHovered();
         var dying = day is null && !tile.Busy && spot.Reading.State == BedState.Wilting && tile.Tone == Tone.Lost;
@@ -471,7 +472,7 @@ internal sealed partial class MainWindow
 
         if (clicked)
         {
-            OpenGarden(home, [spot]);
+            GoTo(() => OpenGarden(home, [spot]));
         }
     }
 
@@ -535,7 +536,7 @@ internal sealed partial class MainWindow
         DrawPlanWords(all, use, pen, x + Inset, y + 10, width - (2 * Inset));
         if (clicked)
         {
-            OpenPlan(use);
+            GoTo(() => OpenPlan(use));
         }
     }
 

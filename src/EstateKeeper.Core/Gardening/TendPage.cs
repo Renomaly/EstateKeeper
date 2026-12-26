@@ -141,18 +141,6 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
             .LastOrDefault();
     }
 
-    /// <summary>Says what's being done to a bed, such as "Watering now", or what just was, such as "Just watered".</summary>
-    public static string NoteOf(TendRow row)
-    {
-        ArgumentNullException.ThrowIfNull(row);
-        return row.Stand switch
-        {
-            TendStand.Now => $"{Doing(row.Step.Job)} now",
-            TendStand.LeftAlone => "Left alone",
-            _ => $"Just {Did(row.Step.Job)}",
-        };
-    }
-
     private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", TendJob.Look => "Looking at", _ => "Fertilising" };
 
     private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", TendJob.Look => "Look at", _ => "Fertilise" };

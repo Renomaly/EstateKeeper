@@ -111,31 +111,99 @@ internal sealed partial class MainWindow
         var step = (FloatingSide + FloatingGap) * scale;
         var start = beside with { X = beside.X - step >= ImGui.GetMainViewport().WorkPos.X ? beside.X - step : beside.X + step };
 
+        // A garden that was just seen for the first time is among them at once.
+        if (here is { } seen && GardensNow().Homes.All(h => h.Home != seen.Home))
+        {
+            allGardens = null;
+        }
+
         var all = GardensNow();
-        var (water, ready) = here is { Page.Counts: var counts } ? (counts.ToWater, counts.Ready) : (all.ToWater, all.Ready);
-        (string, Vector4)? badge = water > 0 ? (Figure(water), Theme.Attention) : ready > 0 ? (Figure(ready), Theme.Good) : null;
-        DrawFloating(button, start, badge, DrawGardenButtonMenu, () => new Vector2(366 * scale, QuickGardenHeight(here is not null)), Theme.Background, () => DrawQuickGarden(here, all));
+        if (all.Homes.Count == 0)
+        {
+            button.Open = false;
+            return;
+        }
+
+        var done = WorkDone();
+        FloatingBadge? badge = done is null && GardenBadge.Of(here is { } mine ? [mine.Page] : all.Homes.Select(h => h.Page), now) is var (words, tone)
+            ? tone == Tone.Lost ? new(words, Theme.StopFill, Theme.Text) : new(words, Theme.Of(tone), Theme.OnAccent) : null;
+
+        // The button is as blue as the Address Book's. Its window has the home's colours, or those of the Gardening pages.
+        var colours = plugin.Configuration.ColoursFollowHome ? Palette.For(here?.Home.District ?? GardensDistrict) : null;
+        DrawFloating(button, start, badge, done, DrawGardenButtonMenu, () => new Vector2(366 * scale, QuickGardenHeight()), panel: false, colours, () =>
+        {
+            quickDraws = true;
+            try
+            {
+                DrawQuickGarden(here, all);
+            }
+            finally
+            {
+                quickDraws = false;
+            }
+        });
+    }
+
+    // How much of the work that goes on is done, all gardens of a round together, or null.
+    private float? WorkDone()
+    {
+        var part = plugin.Gardener is { Working: true, Last: { } last } ? last.Run.Items.Count(i => i.Stand is TendStand.Done or TendStand.LeftAlone) / (float)Math.Max(1, last.Run.Items.Count) : (float?)null;
+        return plugin.Rounds.Going && plugin.Rounds.Tour is { } tour ? (tour.Stop - 1 + (part ?? 0)) / tour.Homes.Count : part;
     }
 
     private void DrawGardenButtonMenu()
     {
-        if (ImGui.MenuItem("Open All gardens"))
+        var button = GardenFloating;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), default);
+        var wide = (GardenButtonChoices.Max(c => pen.Width(plugin.Fonts.Strong, c.Words)) + MenuIndent + 6) * ImGuiHelpers.GlobalScale;
+        if (MenuRow(OpenGardening, FontAwesomeIcon.Seedling, wide))
         {
             LeaveQuickGarden(() => OpenPage(MainTab.Gardens));
+        }
+
+        if (MenuRow(button.Locked() ? "Unlock position" : "Lock position", button.Locked() ? FontAwesomeIcon.LockOpen : FontAwesomeIcon.Lock, wide))
+        {
+            LockFloating(button);
         }
 
         Widgets.Divider();
         foreach (var (choice, words) in GardenButtonChoices)
         {
-            if (ImGui.MenuItem(words, string.Empty, plugin.Configuration.GardenButton == choice))
+            var chosen = plugin.Configuration.GardenButton == choice;
+            if (!MenuRow(words, chosen ? FontAwesomeIcon.Check : null, wide, chosen) || chosen)
             {
-                ChooseGardenButton(choice);
-                if (choice == GardenButtonShown.Never)
-                {
-                    Plugin.ChatGui.Print("The garden button is hidden. Turn it back on in Settings, Gardening.", "EstateKeeper");
-                }
+                continue;
+            }
+
+            ChooseGardenButton(choice);
+            if (choice == GardenButtonShown.Never)
+            {
+                Plugin.ChatGui.Print("The garden button is hidden. Turn it back on in Settings, Gardening.", "EstateKeeper");
             }
         }
+    }
+
+    private const float MenuIndent = 28;
+
+    /// <summary>One line of the button's menu: a sign or a tick, and what it does. Returns whether it was clicked.</summary>
+    /// <param name="wide">How wide the menu is, in pixels.</param>
+    /// <param name="chosen">Whether it's the choice that stands.</param>
+    private bool MenuRow(string words, FontAwesomeIcon? sign, float wide, bool chosen = false)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var tall = ImGui.GetTextLineHeight() / scale;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var clicked = ImGui.Selectable($"##{words}", false, ImGuiSelectableFlags.None, new Vector2(wide, tall * scale));
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"garden-button.menu.{words}", ref clicked, chosen);
+#endif
+        if (sign is { } icon)
+        {
+            pen.Icon(icon, 9, tall / 2, 13, chosen ? Theme.Accent : Theme.Muted);
+        }
+
+        pen.Write(chosen ? plugin.Fonts.Strong : plugin.Fonts.Body, MenuIndent, 0, tall, Theme.Text, words);
+        return clicked;
     }
 
     private void ChooseGardenButton(GardenButtonShown choice)
@@ -152,14 +220,33 @@ internal sealed partial class MainWindow
         open();
     }
 
-    // The window's last line, and the line under a home's name.
-    private const float QuickFoot = 42, QuickAddress = 19;
+    // Whether the button's window is what's being drawn. What it shares with the pages opens EstateKeeper from there, and
+    // asks its questions there.
+    private bool quickDraws;
 
-    private float QuickGardenHeight(bool home)
+    private void GoTo(Action open)
     {
-        var style = ImGui.GetStyle();
+        if (quickDraws)
+        {
+            LeaveQuickGarden(open);
+        }
+        else
+        {
+            open();
+        }
+    }
+
+    private string TendQuestion => quickDraws ? TendQuestionQuick : TendQuestionHere;
+
+    private const string OpenGardening = "Open Gardening";
+
+    // The window's last line, the line under its name, and a bed.
+    private const float QuickFoot = 42, QuickAbout = 19, QuickBed = 72;
+
+    private float QuickGardenHeight()
+    {
         var scale = ImGuiHelpers.GlobalScale;
-        return (11 * scale) + ImGui.GetFrameHeight() + style.ItemSpacing.Y + (((home ? QuickAddress : 0) + QuickAddress + 8 + QuickFoot) * scale) + Math.Max(60 * scale, quickGardenTall);
+        return (22 * scale) + ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.Y + ((QuickAbout + QuickFoot) * scale) + Math.Max(60 * scale, quickGardenTall);
     }
 
     private void DrawQuickGarden((Estate Home, GardenPage Page, bool Outside)? here, AllGardens all)
@@ -167,159 +254,343 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var now = DateTimeOffset.UtcNow;
+        var tour = plugin.Rounds.Going ? plugin.Rounds.Tour : null;
         var tending = here is { } mine ? TendingAt(mine.Home, mine.Page, now) : null;
-        var name = here is { } there ? HomeText.Card(there.Home, HouseSize(there.Home)).Name : "Your gardens";
-        DrawFloatingHead(GardenFloating, tending?.Page.Title ?? name);
+        var name = here is { } there ? HomeText.Card(there.Home, HouseSize(there.Home)).Name : string.Empty;
+        DrawFloatingHead(GardenFloating, tending?.Page.Title ?? (here is not null ? name : GardenRound.Title(all.Homes[0].Page.Clock)));
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var width = ImGui.GetContentRegionAvail().X / scale;
         var foot = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (QuickFoot * scale);
-        var about = tending is { } work ? work.Page.LineAt(name)
+        var stop = tour is null ? string.Empty : $"Stop {tour.Stop} of {tour.Homes.Count}";
+        var about = tending is { } work ? tour is null ? work.Page.LineAt(name) : $"{stop} · {name}"
             : here is { Home: var at } ? at.Nickname is { Length: > 0 } ? HomeText.Address(at) : HomeText.About(at, HouseSize(at), NameOf)
-            : all.Homes.Count > 1 ? $"{HeaderWords.Capital(HeaderWords.Spelled(all.Homes.Count))} homes, the most urgent first"
-            : string.Empty;
-        pen.Write(fonts.Note, 0, -4, QuickAddress, Theme.Muted, pen.Fit(fonts.Note, about, width));
-        ImGui.SetCursorScreenPos(pen.At(0, about.Length > 0 ? QuickAddress + 2 : 0));
+            : tour is not null ? stop
+            : all.Stops.Count == 0 ? $"Nothing to do {all.Homes[0].Page.Clock.Today}"
+            : $"{all.Stops.Count} of {HeaderWords.Counted(all.Homes.Count, "garden")} to tend";
+        pen.Write(fonts.Note, 0, -4, QuickAbout, Theme.Muted, pen.Fit(fonts.Note, about, width));
+        ImGui.SetCursorScreenPos(pen.At(0, about.Length > 0 ? QuickAbout + 3 : 0));
         DrawScroll("##quick-garden", foot, () =>
         {
             var from = ImGui.GetCursorScreenPos().Y;
+            var room = ImGui.GetContentRegionAvail().X / scale;
             if (here is { } at)
             {
-                DrawQuickBeds(at.Home, at.Page, at.Outside, width);
-                DrawQuickTend(at.Home, tending, width, now);
+                // How it went, or what broke off, is the news and stands over the beds.
+                var card = tending is null && DrawRoundCard(all, room, only: at.Home);
+                if (card)
+                {
+                    ImGui.Dummy(new Vector2(0, 10 * scale));
+                }
+
+                DrawQuickBeds(all, at.Home, at.Page, at.Outside, room);
+                if (tending is { } busy)
+                {
+                    DrawQuickWork(busy.Run, busy.Page, room);
+                }
+                else if (!card)
+                {
+                    DrawQuickStart(all, at.Home, at.Page, at.Outside, tour, room, now);
+                }
             }
             else
             {
-                DrawQuickHomes(all, width);
+                DrawQuickRound(all, tour, room);
             }
 
+            ImGui.Dummy(new Vector2(0, 8 * scale));
             quickGardenTall = ImGui.GetCursorScreenPos().Y - from;
         });
         DrawTendQuestion(TendQuestionQuick);
-        DrawQuickGardenFoot(here, all, new Lettering(ImGui.GetWindowDrawList(), new Vector2(pen.At(0, 0).X, foot)), width);
+        DrawQuickGardenFoot(here, all, tour, new Lettering(ImGui.GetWindowDrawList(), new Vector2(pen.At(0, 0).X, foot)), width);
     }
 
-    /// <summary>The beds of the home the player stands at: the patches in its yard, or the flowerpots inside.</summary>
-    private void DrawQuickBeds(Estate home, GardenPage page, bool outside, float width)
+    // A few quiet words over the window's width.
+    private void DrawQuickLines(string words, float width, float under = 10)
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        var pots = page.Spots.Any(s => s.Pot);
-        PlanterKind? only = pots && page.Spots.Any(s => !s.Pot) ? outside ? PlanterKind.Deluxe : PlanterKind.Flowerpot : null;
-        if (page.Learning)
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var y = 0f;
+        foreach (var line in pen.Wrap(plugin.Fonts.Note, words, width))
         {
-            var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-            var y = 0f;
-            foreach (var line in pen.Wrap(plugin.Fonts.Note, "Click each one once: the game only tells what grows there when you do.", width))
-            {
-                pen.Write(plugin.Fonts.Note, 0, y, 18.9f, Theme.Text, line);
-                y += 18.9f;
-            }
-
-            ImGui.SetCursorScreenPos(pen.At(0, y + 8));
+            pen.Write(plugin.Fonts.Note, 0, y, 18.9f, Theme.Muted, line);
+            y += 18.9f;
         }
 
-        DrawPlanters(home, page, width, only, quick: true);
-        ImGui.Dummy(new Vector2(0, 5 * scale));
+        ImGui.SetCursorScreenPos(pen.At(0, 0));
+        ImGui.Dummy(new Vector2(width, y + under) * ImGuiHelpers.GlobalScale);
     }
 
-    /// <summary>Every home with a garden, the one that needs the player first at the top.</summary>
-    private void DrawQuickHomes(AllGardens all, float width)
+    /// <summary>The beds of the home the player stands at, as on Today: the patches in its yard, or the flowerpots inside.</summary>
+    private void DrawQuickBeds(AllGardens all, Estate home, GardenPage page, bool outside, float width)
     {
-        const float Tall = 58, Disc = 36;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        if (all.Homes.Count == 0)
+        if (page.Learning)
         {
-            var none = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-            var y = 0f;
-            foreach (var line in none.Wrap(fonts.Note, "No garden seen yet. Stand in the yard of a home with a garden patch, or go inside one with a flowerpot.", width))
-            {
-                none.Write(fonts.Note, 0, y, 18.9f, Theme.Muted, line);
-                y += 18.9f;
-            }
+            DrawQuickLines("Click each bed once, so that EstateKeeper knows what grows there.", width, under: 8);
+        }
 
-            ImGui.SetCursorScreenPos(none.At(0, y + 10));
+        bool? pots = page.Spots.Any(s => s.Pot) && page.Spots.Any(s => !s.Pot) ? !outside : null;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var tall = DrawGardenBlock(all, new HomeGarden(home, page), all.Week[0], pen, 0, 0, width, QuickBed, pots);
+        ImGui.SetCursorScreenPos(pen.At(0, 0));
+        ImGui.Dummy(new Vector2(width, tall + 12) * ImGuiHelpers.GlobalScale);
+    }
+
+    /// <summary>How far it is with the beds over it, with Stop and Pause.</summary>
+    private void DrawQuickWork(TendRun run, TendPage page, float width)
+    {
+        const float Bar = 7, Tall = 30;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        using var low = new Widgets.Buttons(Tall);
+        DrawStepsBar(pen, TendParts(page), width, Bar);
+        var end = DrawTendControls(run, pen, width, Bar + 12, "quick");
+        pen.Write(plugin.Fonts.Note, 0, Bar + 12, Tall, Theme.Muted, pen.Fit(plugin.Fonts.Note, page.Short, end - 12));
+        ImGui.SetCursorScreenPos(pen.At(0, 0));
+        ImGui.Dummy(new Vector2(width, Bar + 12 + Tall) * ImGuiHelpers.GlobalScale);
+    }
+
+    /// <summary>What can be started at a home: the round, which begins here, or this garden alone.</summary>
+    private void DrawQuickStart(AllGardens all, Estate home, GardenPage page, bool outside, GardenTour? tour, float width, DateTimeOffset now)
+    {
+        if (tour is not null)
+        {
+            DrawQuickTour(all, tour, width);
             return;
         }
 
-        using var low = new Widgets.Buttons(28);
-        var first = true;
-        foreach (var (home, page) in all.Homes)
+        if (!plugin.Gardener.On)
         {
-            var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-            var trip = Trip.For(home);
-            var way = trip is null ? null : TendWayOf(home, DateTimeOffset.UtcNow);
-            var words = way?.Words ?? "Travel";
-            var end = trip is null ? width : width - (Widgets.TravelButtonWidth(TravelIcon, words) / scale) - 10;
-            var (min, max) = (pen.At(0, 0), pen.At(end, Tall));
-            var clicked = ImGui.InvisibleButton($"##quick-garden-{home.Id}", max - min);
-#if TEST_COMMANDS
-            Qa.TestHook.Press($"garden-button.{HomeText.Name(home)}", ref clicked);
-#endif
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.LightRow(min, max);
-            }
-
-            Widgets.Outline(min, max, 6 * scale);
-            Widgets.Rule(min, width * scale);
-            Widgets.Disc(home.District, pen.At(0, (Tall - Disc) / 2), Disc * scale);
-            const float X = Disc + 11, Line = 20;
-            var top = (Tall - (2 * Line)) / 2;
-            var room = end - X - 4;
-            var say = page.Call;
-            pen.Write(fonts.Strong, X, top, Line, Theme.Text, pen.Fit(fonts.Strong, HomeText.Shorter(home, HomeText.Card(home, HouseSize(home)).Name), room));
-            pen.Write(fonts.Note, X, top + Line, Line, Theme.Quiet(say.Tone), pen.Fit(fonts.Note, say.Ways, room));
-            if (trip is not null)
-            {
-                ImGui.SetCursorScreenPos(pen.At(end + 10, (Tall - 28) / 2));
-                DrawTravel(trip.Place, $"##quick-garden-travel-{home.Id}", first && say.Tone != Tone.Plain ? TravelLook.Filled : TravelLook.Plain, words: words, instead: way is null ? null : () => PressTend(home, way, TendQuestionQuick));
-            }
-
-            if (clicked)
-            {
-                LeaveQuickGarden(() => OpenGarden(home));
-            }
-
-            first = false;
-            ImGui.SetCursorScreenPos(pen.At(0, Tall));
+            return;
         }
 
-        ImGui.Dummy(new Vector2(0, 8 * scale));
+        var way = TendWayOf(home, now);
+        var others = all.Stops.Where(s => s.Home != home).Select(s => HomeText.Name(s.Home)).ToList();
+        var joins = all.Stops.Count > others.Count;
+        if (way is null && others.Count == 0)
+        {
+            DrawQuickLines(!joins ? NothingToDo(all) : outside ? "The rest is inside the house." : "The rest is in the yard.", width, under: 0);
+            return;
+        }
+
+        const float Tall = 36, Gap = 9;
+        var scale = ImGuiHelpers.GlobalScale;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        using (new Widgets.Buttons(Tall))
+        {
+            const string Round = "Start the round";
+            var round = others.Count > 0 && (joins || way is null);
+            ImGui.SetCursorScreenPos(pen.At(0, 0));
+            var wide = Widgets.IconTextButtonWidth(FontAwesomeIcon.Seedling, round ? Round : TendPage.Press);
+            if (round ? Pressed(Widgets.PrimaryButton($"{Round}##quick-round", icon: FontAwesomeIcon.Seedling), "round") : Pressed(Widgets.PrimaryButton($"{TendPage.Press}##quick-tend", icon: FontAwesomeIcon.Seedling), "tend"))
+            {
+                Begin(round);
+            }
+
+            if (others.Count > 0 && way is not null)
+            {
+                ImGui.SetCursorScreenPos(pen.At((wide / scale) + Gap, 0));
+                if (round ? Pressed(Widgets.Button("Only here##quick-tend"), "tend") : Pressed(Widgets.Button($"{Round}##quick-round"), "round"))
+                {
+                    Begin(!round);
+                }
+            }
+        }
+
+        var says = others.Count > 0 && joins ? GardenRound.HereFirst(others)
+            : way is null ? [$"Nothing to do here. {others[0]} is next."]
+            : others.Count > 0 ? [$"This garden isn't part of {page.Clock.Today}'s round", "Not part of the round"]
+            : [GardenRound.Say(page, way.Steps)];
+        pen.Write(plugin.Fonts.Note, 0, Tall + 8, 18.9f, Theme.Muted, pen.Fit(plugin.Fonts.Note, [.. says], width));
+        ImGui.SetCursorScreenPos(pen.At(0, 0));
+        ImGui.Dummy(new Vector2(width, Tall + 8 + 18.9f) * scale);
+
+        void Begin(bool round)
+        {
+            if (round)
+            {
+                StartRound(home);
+            }
+            else if (way is not null)
+            {
+                PressTend(home, way, TendQuestionQuick);
+            }
+        }
+
+        static bool Pressed(bool clicked, string mark)
+        {
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"garden-button.{mark}", ref clicked);
+#endif
+            return clicked;
+        }
     }
 
-    /// <summary>The window's last line: what else there is to do, here and at the other homes, and the way to all gardens.</summary>
-    private void DrawQuickGardenFoot((Estate Home, GardenPage Page, bool Outside)? here, AllGardens all, Lettering pen, float width)
+    /// <summary>What a round that goes on waits for, and the button that ends it.</summary>
+    private void DrawQuickTour(AllGardens all, GardenTour tour, float width)
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        Widgets.Rule(pen.At(0, 0), width * scale);
-        if (here is { Page: var page, Outside: var outside })
+        DrawQuickLines(TourNote(all, tour), width);
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        using (new Widgets.Buttons(36))
         {
-            // The beds that aren't among those above: the flowerpots while the player is outside, else the patches.
-            var others = page.Spots.Any(s => s.Pot) && page.Spots.Any(s => !s.Pot) ? page.Spots.Where(s => s.Pot == outside).ToList() : [];
-            var part = outside ? "inside" : "in the yard";
-            (int Count, string Words, Vector4 Ink)[] calls =
-            [
-                (others.Count(s => s.Reading.ToWater), $"to water {part}", Theme.Attention),
-                (all.ToWater - page.Counts.ToWater, "more to water elsewhere", Theme.Attention),
-                (others.Count(s => s.Reading.State == BedState.Ready), $"ready {part}", Theme.Good),
-                (all.Ready - page.Counts.Ready, "more ready elsewhere", Theme.Good),
-            ];
-            if (calls.FirstOrDefault(c => c.Count > 0) is { Count: > 0 } call)
-            {
-                pen.Write(plugin.Fonts.Note, 0, 0, QuickFoot, call.Ink, $"{Figure(call.Count)} {call.Words}");
-            }
+            DrawTourControls(pen, 0, 0, width, null);
         }
 
-        var link = Places.Name(MainTab.Gardens);
-        ImGui.SetCursorScreenPos(pen.At(width - (Widgets.LinkWidth(link) / scale), (QuickFoot - 21) / 2));
-        var clicked = Widgets.LinkText(link);
+        ImGui.SetCursorScreenPos(pen.At(0, 0));
+        ImGui.Dummy(new Vector2(width, 36) * ImGuiHelpers.GlobalScale);
+    }
+
+    /// <summary>The round away from the gardens: its stops, the gardens that need nothing, and the button that starts it.</summary>
+    private void DrawQuickRound(AllGardens all, GardenTour? tour, float width)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var card = DrawRoundCard(all, width);
+        if (card)
+        {
+            ImGui.Dummy(new Vector2(0, 8 * scale));
+        }
+
+        if (tour is not null)
+        {
+            for (var i = 0; i < tour.Homes.Count; i++)
+            {
+                if (HomeOf(all, tour.Homes[i]) is { } home)
+                {
+                    var (past, current) = (i < tour.Stop - 1, i == tour.Stop - 1);
+                    var stop = all.Stops.FirstOrDefault(s => s.Home == home);
+                    DrawQuickRow(home, past ? string.Empty : stop?.Jobs ?? string.Empty, past ? new("Tended", Tone.Good) : !current ? null
+                        : plugin.Rounds.Lost ? new("Not there yet", Tone.Attention) : tour.Phase == TourPhase.Travels ? new("On the way", Tone.Pick) : null, width);
+                }
+            }
+
+            if (!card)
+            {
+                DrawQuickTour(all, tour, width);
+            }
+
+            return;
+        }
+
+        foreach (var stop in all.Stops)
+        {
+            DrawQuickRow(stop.Home, stop.Jobs, stop.When, width);
+        }
+
+        foreach (var (home, page) in all.Homes.Where(h => all.Stops.All(s => s.Home != h.Home)))
+        {
+            DrawQuickRow(home, page.Call.Words, all.Skipped.Any(s => s.Home == home) ? new($"Skipped {page.Clock.Today}", Tone.Plain) : null, width);
+        }
+
+        if (!card && all.Stops.Count > 0 && (plugin.Gardener.On || Trip.For(all.Stops[0].Home) is not null))
+        {
+            ImGui.Dummy(new Vector2(0, 4 * scale));
+            using var high = new Widgets.Buttons(36);
+            DrawStartRound(all, width);
+        }
+    }
+
+    /// <summary>A home's garden in the round. A click opens it.</summary>
+    /// <param name="about">What there is to do.</param>
+    /// <param name="when">Why now, or how far the round is with it.</param>
+    private void DrawQuickRow(Estate home, string about, StatusText? when, float width)
+    {
+        const float Tall = 58, Line = 20, X = 54 + 11;
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var (min, max) = (pen.At(0, 0), pen.At(width, Tall));
+        var clicked = ImGui.InvisibleButton($"##quick-garden-{home.Id}", max - min);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"garden-button.{HomeText.Name(home)}", ref clicked, about);
+#endif
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.LightRow(min, max);
+        }
+
+        Widgets.Outline(min, max, 6 * scale);
+        Widgets.Rule(min, width * scale);
+        DrawHomePicture(home, pen.At(0, (Tall - 35) / 2), new Vector2(54, 35));
+        var top = (Tall - ((about.Length > 0 ? 2 : 1) * Line)) / 2;
+        var end = when is { } says ? pen.Right(says.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong, width, top, Line, Theme.Quiet(says.Tone), says.Words) - 10 : width;
+        pen.Write(fonts.Strong, X, top, Line, Theme.Text, pen.Fit(fonts.Strong, HomeText.Shorter(home, HomeText.Card(home, HouseSize(home)).Name), end - X));
+        pen.Write(fonts.Note, X, top + Line, Line, Theme.Muted, pen.Fit(fonts.Note, about, width - X));
+        if (clicked)
+        {
+            LeaveQuickGarden(() => OpenGarden(home));
+        }
+
+        ImGui.SetCursorScreenPos(pen.At(0, Tall));
+    }
+
+    /// <summary>The window's last line: where the round goes next, what else there is here, or how far the plan is, and the way to Gardening.</summary>
+    private void DrawQuickGardenFoot((Estate Home, GardenPage Page, bool Outside)? here, AllGardens all, GardenTour? tour, Lettering pen, float width)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var note = plugin.Fonts.Note;
+        Widgets.Rule(pen.At(0, 0), width * scale);
+        var room = width - (Widgets.LinkWidth(OpenGardening) / scale) - 14;
+        if (tour?.Next is { } next && HomeOf(all, next) is { } then)
+        {
+            pen.Write(note, 0, 0, QuickFoot, Theme.Muted, pen.Fit(note, $"Next: {HomeText.Name(then)}", room));
+        }
+        else if (here is { } at && Others(at.Page, at.Outside) is { } others)
+        {
+            pen.Write(note, 0, 0, QuickFoot, Theme.Of(others.Tone), pen.Fit(note, others.Words, room));
+        }
+        else if (here is not { } mine || !mine.Page.Garden.Planters.Any(p => all.Keeps(mine.Home, p) is not null))
+        {
+            // Beds that are reserved for a plan say how far it is themselves.
+            DrawQuickPlan(all, pen, room);
+        }
+
+        ImGui.SetCursorScreenPos(pen.At(width - (Widgets.LinkWidth(OpenGardening) / scale), (QuickFoot - 21) / 2));
+        var clicked = Widgets.LinkText(OpenGardening);
 #if TEST_COMMANDS
         Qa.TestHook.Press("garden-button.all", ref clicked);
 #endif
         if (clicked)
         {
             LeaveQuickGarden(() => OpenPage(MainTab.Gardens));
+        }
+
+        // The beds that aren't among those above: the flowerpots while the player is outside, else the patches.
+        static StatusText? Others(GardenPage page, bool outside)
+        {
+            if (!page.Spots.Any(s => s.Pot) || page.Spots.All(s => s.Pot))
+            {
+                return null;
+            }
+
+            var spots = page.Spots.Where(s => s.Pot == outside).ToList();
+            var (water, ready, part) = (spots.Count(s => s.Reading.ToWater), spots.Count(s => s.Reading.State == BedState.Ready), outside ? "inside" : "in the yard");
+            return water > 0 ? new($"{Figure(water)} to water {part}", Tone.Attention) : ready > 0 ? new($"{Figure(ready)} ready {part}", Tone.Good) : null;
+        }
+    }
+
+    // How far the player's plan is. A click opens it.
+    private void DrawQuickPlan(AllGardens all, Lettering pen, float room)
+    {
+        if (all.Plans.Plans.FirstOrDefault(p => !p.Progress.Done) is not { Use: { } use } plan)
+        {
+            return;
+        }
+
+        var note = plugin.Fonts.Note;
+        var words = pen.Fit(note, $"Plan: {PlanStands(use, plan.Progress, all.Homes[0].Page.Clock)}", room);
+        ImGui.SetCursorScreenPos(pen.At(0, 6));
+        var clicked = ImGui.InvisibleButton("##quick-plan", new Vector2(pen.Width(note, words), QuickFoot - 12) * ImGuiHelpers.GlobalScale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("garden-button.plan", ref clicked);
+#endif
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 4 * ImGuiHelpers.GlobalScale);
+        pen.Write(note, 0, 0, QuickFoot, ImGui.IsItemHovered() ? Theme.Plain : Theme.Pending, words);
+        if (clicked)
+        {
+            LeaveQuickGarden(() => OpenPlan(use));
         }
     }
 }

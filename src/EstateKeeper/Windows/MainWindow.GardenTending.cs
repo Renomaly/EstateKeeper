@@ -395,44 +395,6 @@ internal sealed partial class MainWindow
         _ => (FontAwesomeIcon.Check, Theme.Good),
     };
 
-    /// <summary>The button under the beds in the garden button's window, or how far it is.</summary>
-    private void DrawQuickTend(Estate home, (TendRun Run, TendPage Page)? tending, float width, DateTimeOffset now)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos() + new Vector2(0, 5 * scale));
-        float tall;
-        if (tending is { } work)
-        {
-            using var low = new Widgets.Buttons(28);
-            DrawStepsBar(pen, TendParts(work.Page), width, 7);
-            var end = DrawTendControls(work.Run, pen, width, 7 + 11, "quick");
-            pen.Write(fonts.Note, 0, 7 + 11, 28, Theme.Muted, pen.Fit(fonts.Note, work.Page.Short, end - 12));
-            tall = 7 + 11 + 28;
-        }
-        else if (TendWayOf(home, now) is { } way)
-        {
-            tall = 36;
-            var end = width - (TendButtonWidth(way) / scale);
-            ImGui.SetCursorScreenPos(pen.At(end, 0));
-            DrawTendButton(home, way, "##tend-quick", TendQuestionQuick);
-            var lines = pen.Wrap(fonts.Note, TendPlan.Promise(way.Steps), end - 12);
-            var y = (tall - (lines.Count * 18.9f)) / 2;
-            foreach (var line in lines)
-            {
-                pen.Write(fonts.Note, 0, y, 18.9f, Theme.Muted, line);
-                y += 18.9f;
-            }
-        }
-        else
-        {
-            return;
-        }
-
-        ImGui.SetCursorScreenPos(pen.At(0, 0));
-        ImGui.Dummy(new Vector2(width, tall + 6) * scale);
-    }
-
     // The question in EstateKeeper's window, and the one in the garden button's.
     private const string TendQuestionHere = "tend-the-garden", TendQuestionQuick = "tend-the-garden-quick";
 }

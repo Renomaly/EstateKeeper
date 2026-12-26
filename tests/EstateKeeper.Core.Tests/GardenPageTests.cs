@@ -121,23 +121,15 @@ public class GardenPageTests
         var page = Page(Amberdome());
         Assert.Equal(
             [
-                ("Ready Tue, 8 PM", "Tue 8 PM", Tone.Plain),
-                ("Wilts at 8:05 PM", "8:05 PM", Tone.Attention),
-                ("Ready now", "Ready", Tone.Good),
-                ("Empty", "Empty", Tone.Plain),
-                ("Dies at 9:50 PM", "9:50 PM", Tone.Lost),
-                ("Ready Tue, 10 AM", "Tue 10 AM", Tone.Plain),
+                ("Tue", Tone.Plain),
+                ("45m", Tone.Attention),
+                ("Ready", Tone.Good),
+                ("Empty", Tone.Plain),
+                ("2h", Tone.Lost),
+                ("Tue", Tone.Plain),
             ],
-            new[] { 0, 2, 4, 6, 7, 8 }.Select(i => page.NoteOf(page.Spots[i])).Select(n => (n.Words, n.Brief, n.Tone)));
+            new[] { 0, 2, 4, 6, 7, 8 }.Select(i => page.TileOf(page.Spots[i])).Select(n => (n.Words, n.Tone)));
         Assert.Equal(("Bed 8", "Pot 2"), (page.NameOf(page.Spots[7]), page.NameOf(page.Spots[9])));
-
-        // More than a week away it's the day alone, and a crop nobody saw planted has the latest day.
-        var garden = Planted(PlanterKind.Round, ThavnairianOnion, 1, 1);
-        garden.Planters[0].Beds[1] = new Bed { Number = 2 };
-        garden.Planters[0].Beds[1].See(BedLook.Well, Crops.Find(CurielRoot), Now);
-        var other = Page(garden);
-        Assert.Equal("Wilts Tue, 6 PM", other.NoteOf(other.Spots[0]).Words);
-        Assert.Equal("Water by Tue", other.NoteOf(other.Spots[1]).Words);
     }
 
     [Fact]
@@ -171,9 +163,9 @@ public class GardenPageTests
         // One that should have died may have been watered by someone else, until the game shows that it's dead.
         onion.See(BedLook.Well, Crops.Find(ThavnairianOnion), Ago(60));
         var lost = Page(garden);
-        Assert.Equal(("May be dead", "Dead?"), (lost.NoteOf(lost.Spots[7]).Words, lost.NoteOf(lost.Spots[7]).Short));
+        Assert.Equal("Dead?", lost.TileOf(lost.Spots[7]).Words);
         onion.See(BedLook.Dead, null, Ago(1));
-        Assert.Equal("Dead", Page(garden) is var dead ? dead.NoteOf(dead.Spots[7]).Words : null);
+        Assert.Equal("Dead", Page(garden) is var dead ? dead.TileOf(dead.Spots[7]).Words : null);
         Assert.Equal("15 hours left", page.LeftOf(page.Spots[8]));
         Assert.Equal(string.Empty, page.LeftOf(page.Spots[6]));
     }
@@ -232,17 +224,6 @@ public class GardenPageTests
         Assert.Equal("Nothing due now, 4 crops growing", Words([Page(Planted(PlanterKind.Round, KrakkaRoot, 1, 1))]).Line);
 
         (string Line, string Short) Words(GardenPage[] pages) => GardenPage.Heading(pages) is var words ? (words.Line, words.Short) : default;
-    }
-
-    [Fact]
-    public void ThePatchInTheMiddleSaysHowItIs()
-    {
-        var garden = Amberdome();
-        var page = Page(garden);
-        Assert.Equal("7 of 8 planted", page.AboutPatch(garden.Planters[0], among: false).Words);
-        Assert.Equal(("4 to water", Tone.Attention), page.AboutPatch(garden.Planters[0], among: true).Say());
-        garden.Planters[0].Beds[0].Look = BedLook.Unseen;
-        Assert.Equal("7 of 8 seen", Page(garden).AboutPatch(garden.Planters[0], among: true).Words);
     }
 
     // Half past in Adelaide: the hours there are full when UTC's aren't.
