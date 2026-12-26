@@ -92,11 +92,14 @@ public sealed class HarvestLog
         // Others' numbers count like this many crosses of the player's own.
         const double Known = 14;
         var even = CrossOutlook.Even(soil);
-        return (pair, gives) =>
-        {
-            var mine = Crosses.Where(c => c.One == Math.Min(pair.One, pair.Other) && c.Other == Math.Max(pair.One, pair.Other) && c.Soil == soil.Item).ToList();
-            return ((Known * even(pair, gives)) + mine.Sum(c => c.Gave.GetValueOrDefault(gives))) / (Known + mine.Sum(c => c.Tried));
-        };
+
+        // Read now: a harvest may add to them while a plan is worked out beside the game.
+        var own = Crosses.Where(c => c.Soil == soil.Item).GroupBy(c => (c.One, c.Other)).ToDictionary(
+            c => c.Key,
+            c => (Tried: c.Sum(t => t.Tried), Gave: c.SelectMany(t => t.Gave).GroupBy(g => g.Key).ToDictionary(g => g.Key, g => g.Sum(t => t.Value))));
+        return (pair, gives) => own.TryGetValue((Math.Min(pair.One, pair.Other), Math.Max(pair.One, pair.Other)), out var mine)
+            ? ((Known * even(pair, gives)) + mine.Gave.GetValueOrDefault(gives)) / (Known + mine.Tried)
+            : even(pair, gives);
     }
 
     private static void Count(Dictionary<int, int> counts, int what, int more) => counts[what] = counts.GetValueOrDefault(what) + more;

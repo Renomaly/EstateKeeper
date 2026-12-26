@@ -2,23 +2,33 @@ using EstateKeeper.Core.Estates;
 
 namespace EstateKeeper.Core.Gardening;
 
-/// <summary>A crossbreeding plan the player uses: Tend the garden plants each of its patches when its turn comes. Saved.</summary>
+/// <summary>
+/// A plan the player uses to grow crossbred seeds, or the crops from them. Which two crops are crossed for each seed on the
+/// way stays the same. What's planted next is worked out again after every harvest (<see cref="CrossCourse"/>), and Tend the
+/// garden plants it. Saved.
+/// </summary>
 public sealed class CrossUse
 {
-    /// <summary>Gets or sets the crop whose seeds are wanted.</summary>
+    /// <summary>Gets or sets the crop that's wanted.</summary>
     public int Target { get; set; }
 
-    /// <summary>Gets or sets how many seeds are wanted.</summary>
+    /// <summary>Gets or sets how many are wanted.</summary>
     public int Wanted { get; set; }
 
-    /// <summary>Gets or sets what the plan was made to be best at.</summary>
-    public CrossGoal Goal { get; set; }
+    /// <summary>Gets or sets a value indicating whether the crops themselves are wanted, and not only their seeds.</summary>
+    public bool Crops { get; set; }
+
+    /// <summary>Gets or sets which way the player chose.</summary>
+    public CrossWayKind Way { get; set; }
 
     /// <summary>Gets or sets when the player started to use it.</summary>
     public DateTimeOffset StartedAt { get; set; }
 
-    /// <summary>Gets or sets how many steps one round has.</summary>
-    public int StepsInRound { get; set; } = 1;
+    /// <summary>Gets or sets which two crops are crossed for each crop on the way. The seeds of all others are bought or gathered.</summary>
+    public Dictionary<int, CrossPair> Route { get; set; } = [];
+
+    /// <summary>Gets or sets how many of its seeds and soils the player had when it started. Those don't count towards what they spend.</summary>
+    public Dictionary<uint, int> Had { get; set; } = [];
 
     /// <summary>Gets or sets a value indicating whether the player paused it: its crops are still watered and harvested, and nothing new is planted.</summary>
     public bool Paused { get; set; }
@@ -26,50 +36,38 @@ public sealed class CrossUse
     /// <summary>Gets or sets a value indicating whether its beds stay empty while it's paused. Otherwise the player's other plans use them until it goes on.</summary>
     public bool KeepsBeds { get; set; }
 
-    /// <summary>Gets or sets what it may do by itself, or null for a plan that always stays as it was made.</summary>
+    /// <summary>Gets or sets what it may do by itself.</summary>
     public CrossLimits? Limits { get; set; }
 
     /// <summary>Gets or sets a change that waits for the player's OK, or null. Until then its crops are watered and harvested, and nothing new is planted.</summary>
-    public CrossChange? Asks { get; set; }
+    public CrossAsked? Asks { get; set; }
 
-    /// <summary>Gets or sets every patch of every round, in order.</summary>
+    /// <summary>Gets or sets what the last harvest changed, or null.</summary>
+    public CrossNews? News { get; set; }
+
+    /// <summary>Gets or sets when it was likely to be done at the earliest and at the latest, as it was last worked out.</summary>
+    public DateTimeOffset? Early { get; set; }
+
+    /// <summary>Gets or sets the latest of the two.</summary>
+    public DateTimeOffset? Late { get; set; }
+
+    /// <summary>Gets or sets how many of the wanted crops have been harvested, when it's the crops the player wants.</summary>
+    public int Grown { get; set; }
+
+    /// <summary>Gets or sets when the player had what they wanted, or null until then.</summary>
+    public DateTimeOffset? DoneAt { get; set; }
+
+    /// <summary>Gets or sets every patch it planted, in order, and then what it's likely to plant next.</summary>
     public List<CrossPlanting> Plantings { get; set; } = [];
 
-    /// <summary>Uses a plan, or returns null when it needs a patch the player doesn't have.</summary>
-    /// <param name="plan">The plan.</param>
-    /// <param name="goal">What it was made to be best at.</param>
-    /// <param name="now">The time now.</param>
-    public static CrossUse? Of(CrossPlan plan, CrossGoal goal, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(plan);
-        if (plan.Steps.Any(s => s.Beds.Any(b => b.Patch.Home is null)))
-        {
-            return null;
-        }
-
-        var steps = plan.Steps.Count;
-        return new()
-        {
-            Target = plan.Target.Id,
-            Wanted = plan.Wanted,
-            Goal = goal,
-            StartedAt = now,
-            StepsInRound = steps,
-            Plantings =
-            [
-                .. from round in Enumerable.Range(0, plan.Rounds)
-                   from step in Enumerable.Range(0, steps)
-                   from bed in plan.Steps[step].Beds
-                   select new CrossPlanting { Step = (round * steps) + step + 1, Home = bed.Patch.Home!.Id, Patch = bed.Patch.Number, One = bed.Pair.One, Other = bed.Pair.Other, Gives = bed.Gives.Id },
-            ],
-        };
-    }
+    /// <summary>Gets what it's for.</summary>
+    internal CrossAim Aim => new(Target, Wanted, Crops);
 }
 
-/// <summary>One patch of a plan in use, planted once with two crops by turns. Saved.</summary>
+/// <summary>One patch of a plan in use, planted once with two crops by turns, or with the wanted crop itself. Saved.</summary>
 public sealed class CrossPlanting
 {
-    /// <summary>Gets or sets its step, from 1 and counted on through the rounds. A step starts once the one before it is harvested.</summary>
+    /// <summary>Gets or sets its step, from 1. Patches that are planted one beside the other share it.</summary>
     public int Step { get; set; }
 
     /// <summary>Gets or sets the home the patch is at.</summary>
@@ -81,11 +79,23 @@ public sealed class CrossPlanting
     /// <summary>Gets or sets the crop of the first bed and every second one after it.</summary>
     public int One { get; set; }
 
-    /// <summary>Gets or sets the crop of the beds between them.</summary>
+    /// <summary>Gets or sets the crop of the beds between them, or the same one when the wanted crop itself grows there.</summary>
     public int Other { get; set; }
 
-    /// <summary>Gets or sets the crop whose seeds the plan wants from it.</summary>
+    /// <summary>Gets or sets the crop the plan wants from it.</summary>
     public int Gives { get; set; }
+
+    /// <summary>Gets or sets how many of its beds are planted, from the first one on, or 0 for all of them.</summary>
+    public int Beds { get; set; }
+
+    /// <summary>Gets or sets when it's to be planted. Until then the patch waits for something: other crops in it, or the seeds of another harvest.</summary>
+    public DateTimeOffset From { get; set; }
+
+    /// <summary>Gets or sets when it's likely to be harvested.</summary>
+    public DateTimeOffset To { get; set; }
+
+    /// <summary>Gets or sets how many of what the plan wants it's likely to give.</summary>
+    public double Likely { get; set; }
 
     /// <summary>Gets or sets when its first bed was planted, or null while it hasn't been.</summary>
     public DateTimeOffset? PlantedAt { get; set; }
@@ -93,9 +103,28 @@ public sealed class CrossPlanting
     /// <summary>Gets or sets when nothing of it was left in the patch, or null until then.</summary>
     public DateTimeOffset? HarvestedAt { get; set; }
 
-    /// <summary>Gets the crop of a bed.</summary>
+    /// <summary>Gets or sets how many of what the plan wants it gave, or null when nobody saw that.</summary>
+    public int? Got { get; set; }
+
+    /// <summary>Gets a value indicating whether the wanted crop itself grows there, and nothing is crossed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Grows => One == Other;
+
+    /// <summary>Gets the crop of a bed, or null for one it leaves empty.</summary>
     /// <param name="bed">The bed's number, from 1.</param>
-    public int CropOf(int bed) => bed % 2 == 1 ? One : Other;
+    public Crop? CropOf(int bed) => Beds > 0 && bed > Beds ? null : Gardening.Crops.Find(bed % 2 == 1 ? One : Other);
+
+    /// <summary>Gets the soil of a bed. The first one has nothing beside it yet to cross with, and gets the plain one. For the others any crossing soil will do.</summary>
+    /// <param name="bed">The bed's number, from 1.</param>
+    public uint SoilOf(int bed) => bed == 1 || Grows ? Soils.Potting : Soils.Best.Item;
+
+    /// <summary>Gets how many beds of a patch it plants.</summary>
+    /// <param name="kind">The patch's kind.</param>
+    public int BedsOf(PlanterKind kind) => Beds > 0 ? Math.Min(Beds, Garden.BedsIn(kind)) : Garden.BedsIn(kind);
+
+    /// <summary>Gets how many of what the plan wants a patch gives at most. The first bed has no neighbour yet, so it's never crossed.</summary>
+    /// <param name="kind">The patch's kind.</param>
+    public int UpTo(PlanterKind kind) => BedsOf(kind) - (Grows ? 0 : 1);
 }
 
 /// <summary>What a plan has Tend the garden do in one garden.</summary>
@@ -120,20 +149,23 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     // One bed alone can't be crossed.
     private const int LeastBeds = 2;
 
-    /// <summary>Gets a value indicating whether every patch has been planted and harvested.</summary>
-    public bool Done => use.Plantings.All(p => Over(p));
+    /// <summary>Gets a value indicating whether the player has what they wanted.</summary>
+    public bool Done => use.DoneAt is not null;
 
-    /// <summary>Gets the step it's at, or the last one when it's done.</summary>
-    public int Step => use.Plantings.FirstOrDefault(p => !Over(p))?.Step ?? Steps;
+    /// <summary>Gets the plantings that are in the ground, the one that's ready first in front.</summary>
+    public IReadOnlyList<CrossPlanting> Growing => [.. use.Plantings.Where(p => p.PlantedAt is not null && !Over(p)).OrderBy(ReadyAt)];
 
-    /// <summary>Gets how many steps it has, with all rounds.</summary>
-    public int Steps => use.Plantings.Count == 0 ? 1 : use.Plantings.Max(p => p.Step);
+    /// <summary>Gets the plantings that come next, in order.</summary>
+    public IReadOnlyList<CrossPlanting> Later => [.. use.Plantings.Where(p => p.PlantedAt is null)];
 
-    /// <summary>Gets the home of the first patch that's still to be planted in that step, or null when all of it grows.</summary>
-    public Estate? Next => use.Plantings.FirstOrDefault(p => p.Step == Step && p.PlantedAt is null) is { } next ? Home(next) : null;
+    /// <summary>Gets the step it's at: the one that grows, else the next one, or the last one when it's done.</summary>
+    public int Step => (Growing.OrderByDescending(p => p.Step).FirstOrDefault() ?? Later.FirstOrDefault() ?? use.Plantings.LastOrDefault())?.Step ?? 1;
 
-    /// <summary>Gets when the last crop of that step is ready, as far as it's planted.</summary>
-    public DateTimeOffset? GrowsUntil => use.Plantings.Where(p => p.Step == Step && p.PlantedAt is not null).SelectMany(p => PlanterOf(p)?.Beds ?? []).Max(b => b.ReadyAt);
+    /// <summary>Gets how many steps it's likely to have. Growing the wanted crops themselves comes after them.</summary>
+    public int Steps => Math.Max(1, use.Plantings.Where(p => !p.Grows).Select(p => p.Step).DefaultIfEmpty(use.Plantings.Count == 0 ? 1 : use.Plantings.Max(p => p.Step)).Max());
+
+    /// <summary>Gets the first patch that can be planted now, or null when all of them have to wait for a harvest.</summary>
+    public CrossPlanting? Next => Later.FirstOrDefault(p => Turn(p.Home, p.Patch) == p);
 
     /// <summary>Gets the patches it isn't done with yet, and whether something of it grows there.</summary>
     public IReadOnlyList<(Guid Home, int Patch, bool Grows)> Patches =>
@@ -163,11 +195,11 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
             Dictionary<uint, int> takes = [];
             foreach (var (planting, bed) in from planting in use.Plantings where !Over(planting) let planter = PlanterOf(planting) where planter is not null from bed in planter.Beds where Open(planting, bed) select (planting, bed))
             {
-                Add(Crops.Find(planting.CropOf(bed.Number))!.Seed, 1);
-                Add(bed.Number == 1 ? Soils.Potting : Soils.Best.Item, 1);
+                Add(planting.CropOf(bed.Number)!.Seed, 1);
+                Add(planting.SoilOf(bed.Number), 1);
             }
 
-            if (!Done && Crops.Find(use.Target) is { } target)
+            if (!Done && !use.Crops && Crops.Find(use.Target) is { } target)
             {
                 Add(target.Seed, use.Wanted);
             }
@@ -178,53 +210,94 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         }
     }
 
+    /// <summary>Gets what it plants next in each of its patches, for the week ahead. What a harvest gives can still change that.</summary>
+    public IReadOnlyList<PlannedPatch> Ahead => use.Paused || use.Asks is not null || Done ? [] :
+    [
+        .. from planting in Later.DistinctBy(p => (p.Home, p.Patch))
+           select new PlannedPatch(planting.Home, planting.Patch, planting.From > now ? planting.From : now, planting.Step, planting.CropOf, planting.SoilOf),
+    ];
+
     /// <summary>
-    /// Gets what it plants next, for the week ahead: what's left of the step it's at, or the one after it once all of that
-    /// grows. What a harvest gives can change the ones after that.
+    /// Gets how much later than expected it goes on, because something is ripe or could be planted and the player hasn't been
+    /// there yet. Its dates move by that.
     /// </summary>
-    public IReadOnlyList<PlannedPatch> Ahead
+    public TimeSpan Behind
     {
         get
         {
-            if (use.Paused || use.Asks is not null || Done)
-            {
-                return [];
-            }
-
-            var begun = use.Plantings.Where(p => p.Step == Step).All(p => p.PlantedAt is not null);
-            var start = begun ? GrowsUntil is { } until && until > now ? until : now : now;
-            return
-            [
-                .. from planting in use.Plantings
-                   where planting.PlantedAt is null && planting.Step == (begun ? Step + 1 : Step)
-                   let ready = PlanterOf(planting)?.Beds.Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Max(b => b.ReadyAt)
-                   select new PlannedPatch(planting.Home, planting.Patch, ready > start ? ready.Value : start, planting.Step, b => Crops.Find(planting.CropOf(b)), b => b == 1 ? Soils.Potting : Soils.Best.Item),
-            ];
+            var due = Growing.Select(p => ReadyAt(p) + CrossOutlook.Waits).Append(Next?.From).OfType<DateTimeOffset>().DefaultIfEmpty(now).Min();
+            return use.Paused || Done || due >= now ? TimeSpan.Zero : now - due;
         }
     }
 
-    /// <summary>Notes which patches have been planted and harvested. Returns whether there was something new.</summary>
-    /// <param name="mine">Whether a patch is this plan's now, when there are more plans, or null.</param>
-    public bool Observe(Func<Guid, int, bool>? mine = null)
+    /// <summary>Gets when the last crop of a planting is ready, or null when nobody knows.</summary>
+    /// <param name="planting">The planting, in the ground.</param>
+    public DateTimeOffset? ReadyAt(CrossPlanting planting)
     {
-        // First what's over: the next step may grow the same crops there.
-        var found = false;
+        ArgumentNullException.ThrowIfNull(planting);
+        return Standing(planting).Max(b => b.ReadyAt);
+    }
+
+    /// <summary>Gets the beds of a planting that haven't been harvested yet.</summary>
+    /// <param name="planting">The planting, in the ground.</param>
+    public IReadOnlyList<Bed> Standing(CrossPlanting planting)
+    {
+        ArgumentNullException.ThrowIfNull(planting);
+        return planting.PlantedAt is { } planted && planting.HarvestedAt is null ? PlanterOf(planting)?.Beds.FindAll(b => b.Look != BedLook.Empty && b.PlantedAt >= planted) ?? [] : [];
+    }
+
+    /// <summary>Gets the beds of a planting that was begun and still lacks seeds or soils for them.</summary>
+    /// <param name="planting">The planting, in the ground.</param>
+    public IReadOnlyList<Bed> Bare(CrossPlanting planting)
+    {
+        ArgumentNullException.ThrowIfNull(planting);
+        return planting.PlantedAt is not null && !Over(planting) ? PlanterOf(planting)?.Beds.FindAll(b => Open(planting, b)) ?? [] : [];
+    }
+
+    /// <summary>Gets the home a planting is at, or null when it's gone.</summary>
+    /// <param name="planting">The planting.</param>
+    public Estate? HomeOf(CrossPlanting planting)
+    {
+        ArgumentNullException.ThrowIfNull(planting);
+        return homes.FirstOrDefault(h => h.Id == planting.Home);
+    }
+
+    /// <summary>Gets the patch a planting is in, or null when it's gone.</summary>
+    /// <param name="planting">The planting.</param>
+    public Planter? PlanterOf(CrossPlanting planting) => HomeOf(planting)?.Garden?.Planters.Find(p => p.Kind != PlanterKind.Flowerpot && p.Number == planting.Patch);
+
+    /// <summary>Notes which patches have been planted and harvested.</summary>
+    /// <param name="mine">Whether a patch is this plan's now, when there are more plans, or null.</param>
+    /// <param name="log">What the player's harvests gave, or null.</param>
+    /// <returns>Whether there was something new, and what was harvested.</returns>
+    public (bool New, IReadOnlyList<CrossPlanting> Harvested) Observe(Func<Guid, int, bool>? mine = null, HarvestLog? log = null)
+    {
+        // First what's over: the next one may grow the same crops there.
+        List<CrossPlanting> harvested = [];
         foreach (var planting in use.Plantings.Where(p => p.HarvestedAt is null && Over(p)))
         {
             planting.HarvestedAt = now;
-            found = true;
+            var gave = log?.Latest.Find(h => !h.Pot && h.Home == planting.Home && h.Patch == planting.Patch && h.At >= planting.PlantedAt);
+            planting.Got = gave is null ? null : (planting.Grows ? gave.Crops : gave.Seeds).GetValueOrDefault(planting.Gives);
+            if (planting.Grows)
+            {
+                use.Grown += planting.Got ?? (PlanterOf(planting) is { } planter ? planting.UpTo(planter.Kind) : 0);
+            }
+
+            harvested.Add(planting);
         }
 
-        foreach (var planting in use.Plantings.Where(p => p.PlantedAt is null).DistinctBy(p => (p.Home, p.Patch)).Where(p => mine?.Invoke(p.Home, p.Patch) != false).ToList())
+        var found = harvested.Count > 0;
+        foreach (var planting in Later.DistinctBy(p => (p.Home, p.Patch)).Where(p => mine?.Invoke(p.Home, p.Patch) != false))
         {
-            if (Turn(planting.Home, planting.Patch) != planting || PlanterOf(planting) is not { } planter)
+            if (Turn(planting.Home, planting.Patch, begins: true) != planting || PlanterOf(planting) is not { } planter)
             {
                 continue;
             }
 
             // Crops of an earlier time, or others than the plan's, are none of it.
             var grown = planter.Beds.Where(b => b.Look != BedLook.Empty).ToList();
-            var planted = grown.Where(b => b.Crop == planting.CropOf(b.Number) && b.PlantedAt >= use.StartedAt).ToList();
+            var planted = grown.Where(b => planting.CropOf(b.Number) is { } crop && b.Crop == crop.Id && b.PlantedAt >= use.StartedAt).ToList();
             if (planted.Count > 0 && planted.Count == grown.Count)
             {
                 planting.PlantedAt = planted.Min(b => b.PlantedAt);
@@ -232,17 +305,16 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
             }
         }
 
-        return found;
+        return (found, harvested);
     }
 
     /// <summary>Gets what there is to plant in a garden.</summary>
     /// <param name="home">The home.</param>
     /// <param name="harvests">Whether crops that are ready are harvested before that.</param>
     /// <param name="held">How many of an item are in the player's bags.</param>
-    /// <param name="away">When the player is away from the garden, or null. Crops that would die until they're back wait for them.</param>
     /// <param name="holds">Whether nothing may be used in a bed, because a round broke off there (<see cref="RoundCheck.Holds"/>), or null.</param>
     /// <param name="mine">Whether a patch is this plan's now, when there are more plans, or null.</param>
-    public CrossTending In(Estate home, bool harvests, Func<uint, int> held, GardenBreak? away = null, Func<Bed, bool>? holds = null, Func<Guid, int, bool>? mine = null)
+    public CrossTending In(Estate home, bool harvests, Func<uint, int> held, Func<Bed, bool>? holds = null, Func<Guid, int, bool>? mine = null)
     {
         ArgumentNullException.ThrowIfNull(home);
         ArgumentNullException.ThrowIfNull(held);
@@ -268,29 +340,23 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
                 continue;
             }
 
-            // Both crops have to live, because they cross with each other.
-            if (away is not null && !(away.Keeps(Crops.Find(planting.One)!, now) && away.Keeps(Crops.Find(planting.Other)!, now)))
-            {
-                continue;
-            }
-
             List<TendStep> beds = [];
             foreach (var bed in planter.Beds.Where(b => holds?.Invoke(b) != true && Open(planting, b)))
             {
                 // Every bed after the first has a crop beside it to cross with. Without the next seed the ones after it wait too.
-                var crop = Crops.Find(planting.CropOf(bed.Number))!;
-                uint[] soils = [.. bed.Number == 1 ? [Soils.Potting] : Array.Empty<uint>(), .. Soils.ForCrossing.Select(s => s.Item)];
+                var crop = planting.CropOf(bed.Number)!;
+                uint[] soils = [.. planting.SoilOf(bed.Number) == Soils.Potting ? [Soils.Potting] : Array.Empty<uint>(), .. Soils.ForCrossing.Select(s => s.Item)];
                 var soil = Array.Find(soils, s => Left(s) > 0);
                 if (Left(crop.Seed) <= 0 || soil == 0)
                 {
-                    lacks = lacks != 0 ? lacks : Left(crop.Seed) <= 0 ? crop.Seed : Soils.Best.Item;
+                    lacks = lacks != 0 ? lacks : Left(crop.Seed) > 0 ? soils[0] : Comes(crop) ? 0 : crop.Seed;
                     break;
                 }
 
                 beds.Add(new(planter, bed, TendJob.Plant, crop, soil));
             }
 
-            if (begun is not null || beds.Count >= LeastBeds)
+            if (begun is not null || planting.Grows || beds.Count >= LeastBeds)
             {
                 steps.AddRange(beds);
             }
@@ -301,74 +367,21 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         return new(patches, steps, lacks);
     }
 
-    /// <summary>Gets the plan as it stands: the steps of the round it's in, and what they still take.</summary>
-    /// <param name="table">What crosses give.</param>
-    /// <param name="seed">How the player can come by a crop's seeds.</param>
-    /// <param name="soil">How the player can come by a soil item.</param>
-    /// <returns>Null when one of its patches is gone.</returns>
-    public CrossPlan? Plan(CrossTable table, Func<int, SeedOffer> seed, Func<uint, SeedOffer> soil)
+    // Seeds that a harvest is about to give don't have to be bought.
+    private bool Comes(Crop crop) => Growing.Any(p => !p.Grows && p.Gives == crop.Id);
+
+    // The planting a patch is at: the one that grows there, or the next one once it's time for it. What's ready at that home
+    // can count as harvested, and what the player plants early counts too.
+    private CrossPlanting? Turn(Guid home, int patch, bool harvests = false, bool begins = false)
     {
-        ArgumentNullException.ThrowIfNull(table);
-        ArgumentNullException.ThrowIfNull(seed);
-        ArgumentNullException.ThrowIfNull(soil);
-        var length = Math.Max(1, use.StepsInRound);
-        var round = (Step - 1) / length;
-        var mine = use.Plantings.Where(p => (p.Step - 1) / length == round).ToList();
-        if (mine.Count == 0 || Crops.Find(use.Target) is not { } target || mine.Any(p => PlanterOf(p) is null))
-        {
-            return null;
-        }
-
-        List<CrossStep> steps = [];
-        var start = now;
-        foreach (var step in mine.GroupBy(p => p.Step).OrderBy(g => g.Key))
-        {
-            var beds = step.Select(p => new CrossBed(PairOf(p), Crops.Find(p.Gives)!, new(Home(p), PlanterOf(p)!.Kind, p.Patch))).ToList();
-            var planted = step.Where(p => p.PlantedAt is not null).ToList();
-            var free = step.Where(p => p.PlantedAt is null).SelectMany(p => PlanterOf(p)!.Beds).Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Max(b => b.ReadyAt);
-            var from = planted.Count > 0 ? planted.Min(p => p.PlantedAt)!.Value : free > start ? free.Value : start;
-            var to = from + beds.Max(b => b.Grows);
-            steps.Add(new(from, to, beds));
-            start = to > now ? to : now;
-        }
-
-        var perRound = steps[^1].Beds.Where(b => b.Gives.Id == use.Target).Sum(b => b.Patch.UpTo);
-        var rounds = ((Steps - 1) / length) + 1 - round;
-        var ready = start + ((rounds - 1) * TimeSpan.FromTicks(steps.Sum(s => (s.To - s.From).Ticks)));
-
-        // What's in the ground already needs no seeds any more, and what a step gives doesn't have to be bought for the next.
-        var given = mine.Select(p => p.Gives).ToHashSet();
-        var open = mine.Where(p => p.PlantedAt is null).Select(p => (Planting: p, Beds: PlanterOf(p)!.Beds.Count)).ToList();
-        CrossNeed[] needs = open.Count == 0 ? [] :
-        [
-            .. open.SelectMany(o => new[] { o.Planting.One, o.Planting.Other }.Select(c => (Crop: c, Need: o.Beds / 2)))
-                .Where(s => !given.Contains(s.Crop))
-                .GroupBy(s => s.Crop)
-                .Select(g => new CrossNeed(Crops.Find(g.Key), Crops.Find(g.Key)!.Seed, g.Sum(s => s.Need), seed(g.Key))),
-            new(null, Soils.Best.Item, open.Sum(o => o.Beds - 1), soil(Soils.Best.Item)),
-            new(null, Soils.Potting, open.Count, soil(Soils.Potting)),
-        ];
-        return new(target, use.Wanted, steps, rounds, perRound, ready, needs);
-
-        CrossPair PairOf(CrossPlanting p) =>
-            table.For(p.Gives).FirstOrDefault(t => (t.One, t.Other) == (Math.Min(p.One, p.Other), Math.Max(p.One, p.Other))) is { } known
-                ? known with { One = p.One, Other = p.Other }
-                : new(p.One, p.Other, [p.Gives]);
-    }
-
-    /// <summary>Gets the planting a patch is at: the one that grows there, or the next one once its step has come.</summary>
-    /// <param name="home">The home.</param>
-    /// <param name="patch">The patch's number.</param>
-    /// <param name="harvests">Whether what's ready at that home counts as harvested.</param>
-    private CrossPlanting? Turn(Guid home, int patch, bool harvests = false)
-    {
-        var harvested = harvests ? home : (Guid?)null;
-        var next = use.Plantings.Find(p => p.Home == home && p.Patch == patch && !Over(p, harvested));
-        return next is null || next.PlantedAt is not null || use.Plantings.Where(p => p.Step < next.Step).All(p => Over(p, harvested)) ? next : null;
+        var there = use.Plantings.Where(p => p.Home == home && p.Patch == patch).ToList();
+        var next = there.Find(p => !Over(p, harvests ? home : null));
+        return next is null || next.PlantedAt is not null || next.From <= now || begins || (harvests && there.Exists(p => !Over(p) && Over(p, home))) ? next : null;
     }
 
     // A planting that was begun goes on with the beds that haven't been planted since.
-    private static bool Open(CrossPlanting planting, Bed bed) => planting.PlantedAt is not { } begun || (bed.Look == BedLook.Empty && bed.EmptySince < begun);
+    private static bool Open(CrossPlanting planting, Bed bed) =>
+        planting.CropOf(bed.Number) is not null && (planting.PlantedAt is not { } begun || (bed.Look == BedLook.Empty && bed.EmptySince < begun));
 
     // It has been planted, and nothing of it is left in the patch.
     private bool Over(CrossPlanting planting, Guid? harvested = null)
@@ -383,8 +396,4 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     }
 
     private bool Ready(Bed bed) => BedReading.Of(bed, now).State == BedState.Ready;
-
-    private Estate? Home(CrossPlanting planting) => homes.FirstOrDefault(h => h.Id == planting.Home);
-
-    private Planter? PlanterOf(CrossPlanting planting) => Home(planting)?.Garden?.Planters.Find(p => p.Kind != PlanterKind.Flowerpot && p.Number == planting.Patch);
 }

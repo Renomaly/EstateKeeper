@@ -813,6 +813,12 @@ internal sealed partial class MainWindow
 #if TEST_COMMANDS
             Qa.TestHook.Press($"tabs.{name}", ref clicked, open);
 #endif
+            if (clicked && at == MainTab.GardenPlans)
+            {
+                // Its name goes back from one plan to all of them.
+                openPlan = null;
+            }
+
             if (clicked && at != page)
             {
                 OpenPage(at);
@@ -908,6 +914,12 @@ internal sealed partial class MainWindow
 #if TEST_COMMANDS
             Qa.TestHook.Press($"tabs.{name}", ref clicked, open);
 #endif
+            if (clicked && at == MainTab.GardenPlans)
+            {
+                // Its name goes back from one plan to all of them.
+                openPlan = null;
+            }
+
             if (clicked && at != page)
             {
                 OpenPage(at);

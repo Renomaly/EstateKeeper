@@ -41,7 +41,6 @@ public class CrossSharesTests
         Target = target,
         Wanted = wanted,
         StartedAt = Now.AddHours(-1),
-        StepsInRound = steps.Length,
         Plantings = [.. steps.Select(s => new CrossPlanting { Step = s.Step, Home = s.Home.Id, One = s.One, Other = s.Other, Gives = target })],
     };
 
@@ -102,6 +101,38 @@ public class CrossSharesTests
     }
 
     [Fact]
+    public void SaysWhatAnotherOrderChanges()
+    {
+        CropNames names = new(c => c.Id == Onion ? "Thavnairian Onion" : "Glazenut", c => c.Id == Onion ? "Thavnairian Onions" : "Glazenuts", c => $"{c.Id} seeds");
+        GardenClock clock = new(Now, TimeZoneInfo.CreateCustomTimeZone("Sydney", TimeSpan.FromHours(11), "Sydney", "Sydney"));
+        (onions.Crops, glazenuts.Crops) = (true, true);
+        CrossPatch deluxe = new(amberdome, PlanterKind.Deluxe), round = new(hanami, PlanterKind.Round);
+        CrossDates Dates(int early, int late, params (CrossPatch Patch, int From)[] growths) =>
+            new([.. growths.Select(g => new CrossGrowth(g.Patch, null, Onion, 4, Now.AddDays(g.From), Now.AddDays(g.From + 5), 4))], Now.AddDays(early), Now.AddDays((early + late) / 2), Now.AddDays(late));
+        var (first, second) = (Dates(23, 34, (deluxe, 0), (deluxe, 6)), Dates(44, 55, (round, 0), (deluxe, 23)));
+        var (later, sooner) = (Dates(34, 45, (deluxe, 12)), Dates(30, 41, (round, 0), (deluxe, 1)));
+
+        // The glazenuts go first: two more Kukuru Beans, soil and Amberdome are theirs then.
+        var items = CrossOrder.Items(glazenuts, Shares(onions, glazenuts), Shares(glazenuts, onions));
+        Assert.Contains((Seed(Kukuru), 1), items);
+        Assert.DoesNotContain(items, i => i.Item == Seed(Apricot));
+        var patches = CrossOrder.Patches(glazenuts, [(onions, first), (glazenuts, second)], [(glazenuts, sooner), (onions, later)]);
+        Assert.Equal([(deluxe, Now.AddDays(1))], patches);
+        Assert.Equal("1 Royal Kukuru Seeds and Amberdome from Fri 22 Jan", CrossOrder.Gets([(Seed(Kukuru), 1)], patches, _ => "Royal Kukuru Seeds", clock));
+        Assert.Equal([("14 days sooner", Core.Look.Tone.Good), ("11 days later", Core.Look.Tone.Attention), ("Same date", Core.Look.Tone.Plain), (string.Empty, Core.Look.Tone.Plain)], new[] { CrossOrder.Later(second, sooner), CrossOrder.Later(first, later), CrossOrder.Later(first, first), CrossOrder.Later(first, null) }.Select(CrossOrder.Shift));
+
+        // A new plan can go after the others, before them, or where none of them is.
+        Assert.Equal(["After Thavnairian Onions", "Before Thavnairian Onions", "Only in Hanami House"], Enum.GetValues<CrossPlace>().Select(p => CrossOrder.NameOf(p, [onions], [hanami], names)));
+        Assert.Equal("After the other plans", CrossOrder.NameOf(CrossPlace.After, [onions, glazenuts], [], names));
+        Assert.Equal("Starts now · Ready 6 to 17 Mar", CrossOrder.About(CrossPlace.After, second, [], names, clock));
+        Assert.Equal("Starts now · Ready 20 Feb to 3 Mar · Thavnairian Onions 11 days later", CrossOrder.About(CrossPlace.Before, sooner, [(onions, 11)], names, clock));
+        Assert.Equal("Starts 2 Feb · Ready 24 Feb to 7 Mar · Delays no other plan", CrossOrder.About(CrossPlace.Before, later, [(onions, 0)], names, clock));
+        Assert.Equal("Starts 2 Feb · Ready 24 Feb to 7 Mar · Other plans up to 11 days later", CrossOrder.About(CrossPlace.Before, later, [(onions, 1), (glazenuts, 11)], names, clock));
+        Assert.Equal("Shares no beds · Ready 6 to 17 Mar", CrossOrder.About(CrossPlace.Apart, second, [], names, clock));
+        Assert.Equal("Not possible with these patches", CrossOrder.About(CrossPlace.Apart, null, [], names, clock));
+    }
+
+    [Fact]
     public void WhatGrowsIsNeverClearedForAnotherOrder()
     {
         foreach (var step in Shares(onions, glazenuts).In(amberdome, harvests: true).Steps)
@@ -110,7 +141,7 @@ public class CrossSharesTests
             step.Bed.Plant(step.Crop, step.Soil, Now);
         }
 
-        Assert.True(Shares(onions, glazenuts).Observe());
+        Assert.True(Shares(onions, glazenuts).Observe().New);
         Assert.Equal(Now, onions.Plantings[0].PlantedAt);
         glazenuts.Plantings.RemoveAt(0);
         var other = Shares(glazenuts, onions);
@@ -127,10 +158,10 @@ public class CrossSharesTests
     {
         var more = Use(Onion, 7, (1, amberdome, Mimett, Kukuru));
         amberdome.Garden!.Planters[0].Beds.ForEach(b => b.Plant(Crops.Find(b.Number % 2 == 1 ? Mimett : Kukuru)!, 0, Now));
-        Assert.True(Shares(onions, more).Observe());
+        Assert.True(Shares(onions, more).Observe().New);
         Assert.NotNull(onions.Plantings[0].PlantedAt);
         Assert.Null(more.Plantings[0].PlantedAt);
-        Assert.False(Shares(onions, more).Observe());
+        Assert.False(Shares(onions, more).Observe().New);
     }
 
     [Fact]
@@ -173,7 +204,7 @@ public class CrossSharesTests
         Assert.Equal(7, none.Free(Seed(Apricot)));
         Assert.Same(CrossTending.None, none.In(amberdome, true));
         Assert.Empty(none.Queue(amberdome.Id, 1));
-        Assert.False(none.Observe());
+        Assert.False(none.Observe().New);
     }
 
     [Fact]
@@ -199,6 +230,23 @@ public class CrossSharesTests
     }
 
     [Fact]
+    public void APausedPlanKeepsItsSeedsAndItsBedsOnlyWhenAsked()
+    {
+        CrossPatch[] patches = [new(amberdome, PlanterKind.Deluxe)];
+        CrossTurn Turn(int wanted) => new(new(new(Onion, wanted, Crops: true), new Dictionary<int, CrossPair> { [Onion] = new(Mimett, Kukuru, [Onion]) }, patches, CrossOutlook.Even(Soils.Best)), []);
+        CrossTurn waits = Turn(8) with { Rests = new(new Dictionary<int, int> { [Onion] = 8 }, []) };
+
+        // Its eight onion seeds aren't touched, so the other one crosses its own in the bed that's free.
+        var dates = CrossQueue.Dates([waits, Turn(4)], Now, c => c == Onion ? 8 : 0);
+        Assert.Null(dates[0]);
+        Assert.NotNull(dates[1]!.Growths[0].Pair);
+        Assert.Equal(Now, dates[1]!.Growths[0].From);
+
+        // With its beds kept too, there's nowhere left to grow.
+        Assert.Null(CrossQueue.Dates([waits with { Rests = waits.Rests with { Patches = patches } }, Turn(4)], Now, _ => 0)[1]);
+    }
+
+    [Fact]
     public void SeedsTheFirstPlanUsesArentCountedTwice()
     {
         CrossPatch[] patches = [new(amberdome, PlanterKind.Deluxe), new(hanami, PlanterKind.Round)];
@@ -214,7 +262,7 @@ public class CrossSharesTests
     public void SmallChangesGoAheadAndLargeOnesAsk()
     {
         // 190,000 gil expected, Krakka Root Seeds at 3,480 the dearest, done by 24 February.
-        CrossChange plan = new() { Gil = 190_000, Dearest = 3_480, Homes = [amberdome.Id, amberdome.Id], DoneBy = new(2027, 2, 24, 12, 0, 0, TimeSpan.FromHours(11)) };
+        CrossAsked plan = new() { Gil = 190_000, Dearest = 3_480, Homes = [amberdome.Id, amberdome.Id], DoneBy = new(2027, 2, 24, 12, 0, 0, TimeSpan.FromHours(11)) };
         var limits = CrossLimits.For(plan);
         Assert.Equal((210_000, 5_000), (limits.Gil, limits.Each));
         Assert.Equal([amberdome.Id], limits.Homes);
@@ -224,7 +272,7 @@ public class CrossSharesTests
         Assert.Equal([CrossAsk.Gil], limits.Beyond(With(c => c.Gil = 210_001)));
         Assert.Equal([CrossAsk.Dear], limits.Beyond(With(c => c.Dearest = 6_000)));
         Assert.Equal([CrossAsk.Home], limits.Beyond(With(c => c.Homes = [amberdome.Id, hanami.Id])));
-        Assert.Equal([CrossAsk.Plan], limits.Beyond(With(c => c.TakesFromPlans = true)));
+        Assert.Equal([CrossAsk.Plan], limits.Beyond(With(c => c.Takes = [new() { Item = Seed(Kukuru), Count = 4, From = Glazenut }])));
         Assert.Equal([CrossAsk.Date], limits.Beyond(With(c => c.DoneBy = plan.DoneBy.AddDays(8))));
 
         // A little more each time adds up, because it's held against what was allowed.
@@ -232,9 +280,9 @@ public class CrossSharesTests
         Assert.True(CrossLimits.Try(onions, With(c => c.DoneBy = plan.DoneBy.AddDays(4))));
         Assert.False(CrossLimits.Try(onions, With(c => c.DoneBy = plan.DoneBy.AddDays(8))));
 
-        CrossChange With(Action<CrossChange> change)
+        CrossAsked With(Action<CrossAsked> change)
         {
-            CrossChange next = new() { Gil = plan.Gil, Dearest = plan.Dearest, Homes = plan.Homes, DoneBy = plan.DoneBy };
+            CrossAsked next = new() { Gil = plan.Gil, Dearest = plan.Dearest, Homes = plan.Homes, DoneBy = plan.DoneBy };
             change(next);
             return next;
         }
@@ -244,7 +292,7 @@ public class CrossSharesTests
     public void APlanThatAsksPlantsNothingUntilThePlayerAgrees()
     {
         onions.Limits = new() { Gil = 100, Each = 50, Homes = [amberdome.Id], DoneBy = Now.AddDays(9) };
-        CrossChange change = new() { Gil = 150, Dearest = 20, Homes = [amberdome.Id, hanami.Id], DoneBy = Now.AddDays(5) };
+        CrossAsked change = new() { Gil = 150, Dearest = 20, Homes = [amberdome.Id, hanami.Id], DoneBy = Now.AddDays(5) };
         Assert.False(CrossLimits.Try(onions, change));
         var waits = Shares(onions, glazenuts);
         Assert.Empty(waits.In(amberdome, harvests: true).Steps);

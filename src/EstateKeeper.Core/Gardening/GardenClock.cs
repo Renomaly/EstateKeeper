@@ -92,6 +92,15 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         return day == 0 ? $"{char.ToUpperInvariant(Today[0])}{Today[1..]}" : date.ToString(date.Day == 1 ? "ddd d MMM" : "ddd d", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Says another day over a calendar, such as "Sat 13", and "Sat 6 Feb" when its month hasn't been said yet.</summary>
+    /// <param name="day">How many days from today it is.</param>
+    /// <param name="said">The month of the day before it there, or 0.</param>
+    public string DayOver(int day, int said) => Local(now).Date.AddDays(day) is var date && date.Month != said ? date.ToString("ddd d MMM", CultureInfo.InvariantCulture) : date.ToString("ddd d", CultureInfo.InvariantCulture);
+
+    /// <summary>Gets the month of a day.</summary>
+    /// <param name="day">How many days from today it is.</param>
+    public int Month(int day) => Local(now).Date.AddDays(day).Month;
+
     /// <summary>Says a day in full, such as "Friday 1 January".</summary>
     /// <param name="day">How many days from today it is.</param>
     public string FullDay(int day) => Local(now).Date.AddDays(day).ToString("dddd d MMMM", CultureInfo.InvariantCulture);
@@ -102,6 +111,16 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         var (first, last) = (Local(from), Local(to));
         return first.Date == last.Date ? Date(from)
             : $"{first.ToString((first.Year, first.Month) == (last.Year, last.Month) ? "ddd d" : "ddd d MMM", CultureInfo.InvariantCulture)} to {Date(to)}";
+    }
+
+    /// <summary>Says a likely time, such as "13 to 24 Feb" or "28 Mar to 12 Apr", and a single day in full: "Tue 12 Jan".</summary>
+    /// <param name="early">The first day.</param>
+    /// <param name="late">The last day.</param>
+    public string Between(DateTimeOffset early, DateTimeOffset late)
+    {
+        var (first, last) = (Local(early), Local(late));
+        return first.Date == last.Date ? Date(early)
+            : $"{first.ToString((first.Year, first.Month) == (last.Year, last.Month) ? "%d" : "d MMM", CultureInfo.InvariantCulture)} to {last.ToString("d MMM", CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>Says a time of the day, such as "8:10 PM" or "9 AM".</summary>

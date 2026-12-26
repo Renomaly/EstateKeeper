@@ -122,6 +122,8 @@ public class HarvestLogTests
         Assert.Equal("Water, Harvest, Plant, Fertilize", Jobs(false, all));
         bed.Rule = TendRule.WaterAndFertilize;
         Assert.Equal("Water, Fertilize", Jobs(false, water));
+        bed.Rule = TendRule.HarvestOnly;
+        Assert.Equal("Harvest", Jobs(false, all));
         bed.Rule = null;
         garden.Rule = TendRule.LeaveAlone;
         Assert.Equal(string.Empty, Jobs(false, all));

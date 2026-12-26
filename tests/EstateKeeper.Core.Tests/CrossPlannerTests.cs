@@ -56,51 +56,6 @@ public class CrossPlannerTests
         Assert.Equal(21, plan.ToGet);
     }
 
-    private static CrossPage Page(CrossPlan plan) => new(plan, new GardenClock(Now, Zone), c => $"{Name(c)} Seeds", Name);
-
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("Sydney", TimeSpan.FromHours(11), "Sydney", "Sydney");
-
-    private static string Name(Crop crop) => crop.Id switch { Krakka => "Krakka Root", Cabbage => "Midland Cabbage", Onion => "Thavnairian Onion", Kukuru => "Royal Kukuru", _ => $"Crop {crop.Id}" };
-
-    [Fact]
-    public void SaysItAsInTheMockUp()
-    {
-        CrossPatch late = Deluxe with { FreeAt = Now.AddDays(5) };
-        CrossPatch[] patches = [late, Oblong, Round];
-        var plan = CrossPlanner.Plan(Table, Ask(Onion, 10, patches) with { Where = new Dictionary<int, CrossPatch> { [Mimett] = late, [Kukuru] = Oblong, [Onion] = late } })!;
-        var page = Page(plan);
-        Assert.Equal(("Crossbreeding", "Ten Thavnairian Onion seeds, ready around Sun 24 Jan", "Ten seeds by Sun 24 Jan"), (page.Heading.Title, page.Heading.Line, page.Heading.Short));
-        Assert.Equal(["Sat 2 to Thu 7 Jan", "Thu 7 to Wed 13 Jan"], plan.Steps.Select(page.Dates));
-        Assert.Equal("Then both steps once more, because one round gives 7 seeds at most", page.Again);
-        Assert.Equal("Then once more, for all ten", page.AgainBriefly);
-        Assert.Equal(("For the first round", "21 to get"), (page.NeedsTitle, page.ToGet));
-        Assert.Equal("Starts when the last bed in Amberdome is harvested.", page.Starts);
-
-        var bed = plan.Steps[0].Beds.Single(b => b.Gives.Id == Mimett);
-        Assert.Equal(("Midland Cabbage and Krakka Root", "up to 7 seeds", "up to 7"), (page.Pair(bed), CrossPage.UpTo(bed), CrossPage.UpTo(bed, brief: true)));
-        Assert.Equal(["Amberdome", "Frostlantern, patch 1", "Frostlantern, patch 2", "A deluxe patch"], new[] { late, Oblong, Round, new(null, PlanterKind.Deluxe) }.Select(p => CrossPage.Place(p, patches)));
-        Assert.Equal([("Each cross takes", "89 times in 100"), ("It can also give", "Midland Cabbage Seeds"), ("Water", "every 24 hours")], page.About(bed, Soils.Best));
-        Assert.Equal(["1 first", "2", "8 last"], new[] { 1, 2, 8 }.Select(n => CrossPage.Turn(n, 8)));
-    }
-
-    [Fact]
-    public void SaysWhenOnceIsEnough()
-    {
-        soils[Soils.Best.Item] = soils[Soils.Potting] = new(99);
-        seeds[Apple] = seeds[Fig] = new(9);
-        var plan = CrossPlanner.Plan(Table, Ask(Kukuru, 1, new CrossPatch(null, PlanterKind.Oblong)))!;
-        var page = Page(plan);
-        Assert.Equal("One Royal Kukuru seed, ready around Sat 2 Jan", page.Heading.Line);
-        Assert.Equal((null, null, "What it takes", "you have it all"), (page.Again, page.AgainBriefly, page.NeedsTitle, page.ToGet));
-        Assert.Equal("Step 1 can start now in an oblong patch.", page.Starts);
-        Assert.Equal("nothing else", page.About(plan.Steps[0].Beds[0], Soils.Best)[1].Words);
-
-        Assert.Equal("Then twice more, because one round gives 5 seeds at most", Page(CrossPlanner.Plan(Table, Ask(Kukuru, 13, Oblong))!).Again);
-        Assert.Equal("Then all three steps three more times, because one round gives 7 seeds at most", Page(CrossPlanner.Plan(Table, Ask(Onion, 28, Deluxe))!).Again);
-        Assert.Equal("Wed 30 Dec to Mon 4 Jan", new GardenClock(Now, Zone).Dates(Now.AddDays(2), Now.AddDays(7)));
-        Assert.Equal("Mon 28 Dec", new GardenClock(Now, Zone).Dates(Now, Now.AddHours(2)));
-    }
-
     [Fact]
     public void KnowsWhenAPatchIsFree()
     {

@@ -8,13 +8,19 @@ internal sealed class CropBook
 {
     private readonly Dictionary<int, (string Name, uint Icon)> known = [];
     private readonly Dictionary<uint, (string Name, uint Icon)> items = [];
+    private readonly Dictionary<int, string> many = [];
     private HashSet<uint>? gathered;
+    private Dictionary<uint, string>? areas;
+    private CropNames? names;
 
     /// <summary>Gets every seed and soil that crossing them takes: those are remembered in bags and at retainers.</summary>
     public static IReadOnlySet<uint> Supplies { get; } = Crops.All.Where(c => !c.PotOnly).Select(c => c.Seed).Concat(Soils.ForCrossing.Select(s => s.Item)).Append(Soils.Potting).ToHashSet();
 
     /// <summary>Gets which crops give which when crossed. Empty until there's a list EstateKeeper may use.</summary>
     public CrossTable Crosses { get; private set; } = CrossTable.Empty;
+
+    /// <summary>Gets what the game calls its crops: one of them, more of them, and their seeds.</summary>
+    public CropNames Names => names ??= new(Name, Many, c => Name(c.Seed));
 
     /// <summary>Gets what the game calls a crop.</summary>
     public string Name(Crop crop) => Of(crop).Name;
@@ -33,6 +39,40 @@ internal sealed class CropBook
     {
         gathered ??= [.. Plugin.DataManager.GetExcelSheet<GatheringItem>().Select(g => g.Item.RowId).Where(Supplies.Contains)];
         return gathered.Contains(item);
+    }
+
+    /// <summary>Gets the area a seed or a soil is gathered in, such as "North Shroud", or null when the game's tables don't say.</summary>
+    public string? GatheredAt(uint item)
+    {
+        if (areas is null)
+        {
+            areas = [];
+            var points = Plugin.DataManager.GetSubrowExcelSheet<GatheringItemPoint>();
+            foreach (var row in Plugin.DataManager.GetExcelSheet<GatheringItem>().Where(g => Supplies.Contains(g.Item.RowId)))
+            {
+                var area = points.TryGetRow(row.RowId, out var at)
+                    ? at.Select(p => p.GatheringPoint.ValueNullable?.TerritoryType.ValueNullable?.PlaceName.ValueNullable?.Name.ToString()).FirstOrDefault(n => n is { Length: > 0 })
+                    : null;
+                if (area is not null)
+                {
+                    areas.TryAdd(row.Item.RowId, area);
+                }
+            }
+        }
+
+        return areas.GetValueOrDefault(item);
+    }
+
+    // The game writes them in small letters in the middle of a sentence. In a title they look like the name itself.
+    private string Many(Crop crop)
+    {
+        if (!many.TryGetValue(crop.Id, out var found))
+        {
+            var says = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(crop.Item)?.Plural.ToString() ?? string.Empty;
+            many[crop.Id] = found = CropNames.Titled(says, Name(crop));
+        }
+
+        return found;
     }
 
     private (string Name, uint Icon) Of(Crop crop)

@@ -125,7 +125,7 @@ public static class Places
         MainTab.Owned => "Everything you own",
         MainTab.Gardens => "Today",
         MainTab.GardenPlans => "Plans",
-        MainTab.GrowNew => "Grow something new",
+        MainTab.GrowNew => "Create growing plan",
         _ => page.ToString(),
     };
 

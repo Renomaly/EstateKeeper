@@ -34,9 +34,6 @@ public sealed class EstateData
     /// <summary>Gets or sets the rounds through gardens that are going on or broke off, one for each home; null until there is one.</summary>
     public List<Gardening.Round>? Rounds { get; set; }
 
-    /// <summary>Gets or sets when the player is away from their gardens, or null.</summary>
-    public Gardening.Holiday? Holiday { get; set; }
-
     /// <summary>Gets or sets the plots the player picked for their characters to enter for, in the lottery that's on or the next; null until there are any.</summary>
     public List<PlotChoice>? PlotChoices { get; set; }
 

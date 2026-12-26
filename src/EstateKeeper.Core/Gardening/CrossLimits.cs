@@ -1,7 +1,7 @@
 namespace EstateKeeper.Core.Gardening;
 
-/// <summary>What a plan would do after it was worked out again. Saved while it waits for the player's OK.</summary>
-public sealed class CrossChange
+/// <summary>What a plan would do after it was worked out again. Saved as part of a <see cref="CrossAsked"/>.</summary>
+public class CrossChange
 {
     /// <summary>Gets or sets what it would cost in all: what has been spent for it and what it still takes.</summary>
     public long Gil { get; set; }
@@ -12,11 +12,34 @@ public sealed class CrossChange
     /// <summary>Gets or sets the homes it would grow in.</summary>
     public List<Guid> Homes { get; set; } = [];
 
+    /// <summary>Gets or sets when it would likely be done at the earliest.</summary>
+    public DateTimeOffset Early { get; set; }
+
     /// <summary>Gets or sets when it would likely be done at the latest.</summary>
     public DateTimeOffset DoneBy { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether it would take something that's kept for another plan.</summary>
-    public bool TakesFromPlans { get; set; }
+    /// <summary>Gets or sets what it would take that's kept for another plan.</summary>
+    public List<CrossTake> Takes { get; set; } = [];
+}
+
+/// <summary>A change that's put to the player when it goes beyond what they allowed. Saved while it waits for their OK.</summary>
+public sealed class CrossAsked : CrossChange
+{
+    /// <summary>Gets or sets the same without another garden, which takes longer, or null when it grows in its own gardens alone.</summary>
+    public CrossChange? Slower { get; set; }
+}
+
+/// <summary>Something a plan would take from another one. Saved.</summary>
+public sealed class CrossTake
+{
+    /// <summary>Gets or sets the seed or soil.</summary>
+    public uint Item { get; set; }
+
+    /// <summary>Gets or sets how many of them.</summary>
+    public int Count { get; set; }
+
+    /// <summary>Gets or sets the crop the other plan is for.</summary>
+    public int From { get; set; }
 }
 
 /// <summary>Why a plan needs the player's OK.</summary>
@@ -79,7 +102,7 @@ public sealed class CrossLimits
             (CrossAsk.Gil, change.Gil > Gil),
             (CrossAsk.Dear, change.Dearest > Each),
             (CrossAsk.Home, change.Homes.Exists(h => !Homes.Contains(h))),
-            (CrossAsk.Plan, change.TakesFromPlans),
+            (CrossAsk.Plan, change.Takes.Count > 0),
             (CrossAsk.Date, change.DoneBy > DoneBy),
         ];
         return [.. all.Where(a => a.Is).Select(a => a.Why)];
@@ -89,7 +112,7 @@ public sealed class CrossLimits
     /// <param name="use">The plan.</param>
     /// <param name="change">The plan as it would be now.</param>
     /// <returns>Whether it may go on.</returns>
-    public static bool Try(CrossUse use, CrossChange change)
+    public static bool Try(CrossUse use, CrossAsked change)
     {
         ArgumentNullException.ThrowIfNull(use);
         ArgumentNullException.ThrowIfNull(change);
@@ -97,16 +120,30 @@ public sealed class CrossLimits
         return use.Asks is null;
     }
 
-    /// <summary>The player agrees to the change that waits. Only what it goes beyond is raised, and no further than it needs.</summary>
+    /// <summary>The player changed the limits: a change that's within them now needn't wait any longer.</summary>
     /// <param name="use">The plan.</param>
-    public static void Allow(CrossUse use)
+    public static void Recheck(CrossUse use)
     {
         ArgumentNullException.ThrowIfNull(use);
-        if (use is { Limits: { } limits, Asks: { } change })
+        if (use is { Limits: { } limits, Asks: { } change } && (limits.Beyond(change).Count == 0 || (change.Slower is { } slower && limits.Beyond(slower).Count == 0)))
         {
+            use.Asks = null;
+        }
+    }
+
+    /// <summary>The player agrees to the change that waits. Only what it goes beyond is raised, and no further than it needs.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="slower">Whether they'd rather have it slower and in its own gardens.</param>
+    /// <param name="behind">How much later than expected it goes on, because it has waited for the answer.</param>
+    public static void Allow(CrossUse use, bool slower = false, TimeSpan behind = default)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        if (use is { Limits: { } limits, Asks: { } asked })
+        {
+            var change = slower && asked.Slower is { } without ? without : asked;
             (limits.Gil, limits.Each) = (Math.Max(limits.Gil, change.Gil), Math.Max(limits.Each, change.Dearest));
             limits.Homes = [.. limits.Homes.Union(change.Homes)];
-            limits.DoneBy = change.DoneBy > limits.DoneBy ? change.DoneBy : limits.DoneBy;
+            limits.DoneBy = change.DoneBy + behind > limits.DoneBy ? change.DoneBy + behind : limits.DoneBy;
         }
 
         use.Asks = null;

@@ -3,18 +3,20 @@
 using System.Text.Json;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Storage;
 
 namespace EstateKeeper.Qa;
 
 /// <summary>
 /// Puts made-up gardens on the QA store's homes: a real one takes days to grow. The first call sets the homes' own gardens
-/// aside, and <see cref="PutBack"/> brings them back. Nothing is planted, watered or harvested in the game.
+/// aside, with the growing plans, the harvests and the rounds, and <see cref="PutBack"/> brings them back. Nothing is planted, watered or harvested in the game.
 /// </summary>
-internal sealed class QaGarden(EstateBook estates)
+internal sealed class QaGarden(EstateData data, EstateBook estates)
 {
     private const int CurielRoot = 44, MimettGourd = 46, KrakkaRoot = 49, ThavnairianOnion = 50, Glazenut = 42, RoyalKukuru = 36, Apricot = 37, Almond = 30, Tulip = 86, Viola = 79;
 
     private Dictionary<Guid, string?>? setAside;
+    private (List<CrossUse>? Plans, HarvestLog? Harvests, List<Round>? Rounds) others;
 
     /// <summary>Gets a value indicating whether the gardens are a test's.</summary>
     public bool Pretends => setAside is not null;
@@ -52,7 +54,13 @@ internal sealed class QaGarden(EstateBook estates)
             return "no home is known yet";
         }
 
-        setAside ??= homes.ToDictionary(h => h.Id, h => h.Garden is null ? null : JsonSerializer.Serialize(h.Garden));
+        if (setAside is null)
+        {
+            setAside = homes.ToDictionary(h => h.Id, h => h.Garden is null ? null : JsonSerializer.Serialize(h.Garden));
+            others = (data.Crossbreeding, data.Harvests, data.Rounds);
+        }
+
+        (data.Crossbreeding, data.Harvests, data.Rounds) = (null, null, null);
         homes.ForEach(h => h.Garden = null);
         Hands.FillBags();
         if (which == "none")
@@ -160,6 +168,8 @@ internal sealed class QaGarden(EstateBook estates)
         }
 
         setAside = null;
+        (data.Crossbreeding, data.Harvests, data.Rounds) = others;
+        others = default;
         foreach (var home in Homes)
         {
             home.Garden = before.GetValueOrDefault(home.Id) is { } own ? JsonSerializer.Deserialize<Garden>(own) : null;

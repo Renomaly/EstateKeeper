@@ -512,7 +512,7 @@ internal sealed partial class MainWindow
 
         if (plan.Use is { } use && plan.Beds.Contains(spot.Bed.Number))
         {
-            lines.Add($"Reserved for plan: {CrossPage.TitleOf(use, plugin.Crops.Name)}");
+            lines.Add($"Reserved for plan: {CrossPage.TitleOf(use, plugin.Crops.Names)}");
         }
 
         return string.Join('\n', lines);
@@ -565,7 +565,7 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         pen.Icon(FontAwesomeIcon.Lock, x + 5, y + 10, 11, Theme.Pending);
         pen.Write(fonts.NoteStrong, x + 17, y, 18.9f, Theme.Pending, pen.Fit(fonts.NoteStrong, ["Reserved for plan", "Reserved"], room - 17));
-        pen.Write(fonts.Strong, x, y + 20, 21, Theme.Text, pen.Fit(fonts.Strong, CrossPage.TitleOf(use, plugin.Crops.Name), room));
+        pen.Write(fonts.Strong, x, y + 20, 21, Theme.Text, pen.Fit(fonts.Strong, CrossPage.TitleOf(use, plugin.Crops.Names), room));
         if (all.Plans.Plans.FirstOrDefault(p => p.Use == use).Progress is { } progress)
         {
             pen.Write(fonts.Note, x, y + 42, 18.9f, Theme.Muted, pen.Fit(fonts.Note, PlanStands(use, progress, all.Homes[0].Page.Clock), room));
@@ -573,5 +573,5 @@ internal sealed partial class MainWindow
     }
 
     private static string PlanStands(CrossUse use, CrossProgress progress, GardenClock clock) =>
-        use.Paused ? $"Paused · {HeaderWords.Capital(CrossPage.StepOf(progress))}" : CrossPage.Now(progress, clock);
+        CrossPage.Now(use, progress, clock);
 }

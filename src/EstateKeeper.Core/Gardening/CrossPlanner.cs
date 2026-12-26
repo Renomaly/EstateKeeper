@@ -19,8 +19,12 @@ public enum CrossGoal
 /// <param name="Owned">How many they have.</param>
 /// <param name="Price">What one costs on the market board, or null when none is known to be for sale.</param>
 /// <param name="Findable">Whether it can be gathered, or bought from a merchant.</param>
-public sealed record SeedOffer(int Owned = 0, long? Price = null, bool Findable = false)
+/// <param name="Gathered">Whether it can be gathered, which costs nothing.</param>
+public sealed record SeedOffer(int Owned = 0, long? Price = null, bool Findable = false, bool Gathered = false)
 {
+    /// <summary>Gets what it costs to get one, or null when nobody knows.</summary>
+    public long? Costs => Gathered ? 0 : Price;
+
     /// <summary>Gets whether more can be had than the player has.</summary>
     public bool CanGet => Findable || Price is not null;
 }

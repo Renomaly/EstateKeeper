@@ -46,7 +46,7 @@ public enum MainTab
     /// <summary>Plans: what the player grows step by step, and which patch is kept for what.</summary>
     GardenPlans,
 
-    /// <summary>Grow something new: what the player wants, and the ways to get there.</summary>
+    /// <summary>Create growing plan: what the player wants, and the ways to get there.</summary>
     GrowNew,
 
     /// <summary>One home's garden.</summary>

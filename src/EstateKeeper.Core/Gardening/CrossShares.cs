@@ -108,25 +108,29 @@ public sealed class CrossShares
     /// <summary>Gets what there is to plant in a garden for all plans.</summary>
     /// <param name="home">The home.</param>
     /// <param name="harvests">Whether crops that are ready are harvested before that.</param>
-    /// <param name="away">When the player is away from the garden, or null.</param>
     /// <param name="holds">Whether nothing may be used in a bed, because a round broke off there, or null.</param>
-    public CrossTending In(Estate home, bool harvests, GardenBreak? away = null, Func<Bed, bool>? holds = null)
+    public CrossTending In(Estate home, bool harvests, Func<Bed, bool>? holds = null)
     {
         ArgumentNullException.ThrowIfNull(home);
-        var parts = plans.Select(p => p.Progress.In(home, harvests, i => p.Kept.GetValueOrDefault(i), away, holds, (at, patch) => Mine(p.Use, at, patch))).ToList();
+        var parts = plans.Select(p => p.Progress.In(home, harvests, i => p.Kept.GetValueOrDefault(i), holds, (at, patch) => Mine(p.Use, at, patch))).ToList();
         return parts.Count == 0 ? CrossTending.None : new(parts.SelectMany(p => p.Patches).ToHashSet(), [.. parts.SelectMany(p => p.Steps)], parts.Select(p => p.Lacks).FirstOrDefault(l => l != 0));
     }
 
-    /// <summary>Notes for all plans which patches have been planted and harvested. Returns whether there was something new.</summary>
-    public bool Observe()
+    /// <summary>Notes for all plans which patches have been planted and harvested.</summary>
+    /// <param name="log">What the player's harvests gave, or null.</param>
+    /// <returns>Whether there was something new, and what was harvested for which plan.</returns>
+    public (bool New, IReadOnlyList<(CrossUse Use, CrossPlanting Planting)> Harvested) Observe(HarvestLog? log = null)
     {
         var found = false;
+        List<(CrossUse, CrossPlanting)> harvested = [];
         foreach (var plan in plans)
         {
-            found |= plan.Progress.Observe((home, patch) => Mine(plan.Use, home, patch));
+            var (news, over) = plan.Progress.Observe((home, patch) => Mine(plan.Use, home, patch), log);
+            found |= news;
+            harvested.AddRange(over.Select(p => (plan.Use, p)));
         }
 
-        return found;
+        return (found, harvested);
     }
 
     private bool Mine(CrossUse use, Guid home, int patch) => Queue(home, patch) is [var first, ..] && first == use;
@@ -136,7 +140,19 @@ public sealed class CrossShares
 /// <param name="Plan">The plan.</param>
 /// <param name="Growing">What it has planted.</param>
 /// <param name="Grown">How many of the wanted crops have been harvested, when it's the crops the player wants.</param>
-public sealed record CrossTurn(CrossOutlook Plan, IReadOnlyList<CrossGrowth> Growing, int Grown = 0);
+public sealed record CrossTurn(CrossOutlook Plan, IReadOnlyList<CrossGrowth> Growing, int Grown = 0)
+{
+    /// <summary>Gets a value indicating whether to try out how far luck moves its end. That takes a while.</summary>
+    public bool Luck { get; init; } = true;
+
+    /// <summary>Gets what's kept for it while it's paused, or null while it goes on.</summary>
+    public CrossRest? Rests { get; init; }
+}
+
+/// <summary>What's kept for a paused plan.</summary>
+/// <param name="Seeds">How many seeds of each crop.</param>
+/// <param name="Patches">The patches that stay empty for it.</param>
+public sealed record CrossRest(IReadOnlyDictionary<int, int> Seeds, IReadOnlyList<CrossPatch> Patches);
 
 /// <summary>Works out how several plans go one beside the other: who has which patch when, and what another order would change.</summary>
 public static class CrossQueue
@@ -145,9 +161,8 @@ public static class CrossQueue
     /// <param name="order">The plans, the one that goes first in front.</param>
     /// <param name="now">The time now.</param>
     /// <param name="seeds">How many seeds of a crop the player has.</param>
-    /// <param name="holiday">When the player is away, or null.</param>
-    /// <returns>The dates in the same order, with null for a plan that can't get there.</returns>
-    public static IReadOnlyList<CrossDates?> Dates(IReadOnlyList<CrossTurn> order, DateTimeOffset now, Func<int, int> seeds, Holiday? holiday = null)
+    /// <returns>The dates in the same order, with null for a plan that can't get there or is paused.</returns>
+    public static IReadOnlyList<CrossDates?> Dates(IReadOnlyList<CrossTurn> order, DateTimeOffset now, Func<int, int> seeds)
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(seeds);
@@ -156,16 +171,30 @@ public static class CrossQueue
         Dictionary<int, int> used = [];
         foreach (var turn in order)
         {
+            if (turn.Rests is { } rests)
+            {
+                // Nobody knows when it goes on.
+                all.Add(null);
+                before.AddRange(rests.Patches.Select(p => new CrossGrowth(p, null, 0, p.Beds, now, DateTimeOffset.MaxValue, 0)));
+                Use(rests.Seeds);
+                continue;
+            }
+
             var growing = order.Where(o => !ReferenceEquals(o, turn)).SelectMany(o => o.Growing);
-            var dates = turn.Plan.After([.. before, .. growing]).Dates(new(now, c => Math.Max(0, seeds(c) - used.GetValueOrDefault(c)), turn.Growing, turn.Grown, holiday));
+            var dates = turn.Plan.After([.. before, .. growing]).Dates(new(now, c => Math.Max(0, seeds(c) - used.GetValueOrDefault(c)), turn.Growing, turn.Grown), turn.Luck);
             all.Add(dates);
             before.AddRange(dates?.Growths ?? []);
-            foreach (var (crop, count) in turn.Plan.Uses(dates?.Growths ?? []))
+            Use(turn.Plan.Uses(dates?.Growths ?? []));
+        }
+
+        return all;
+
+        void Use(IReadOnlyDictionary<int, int> seedsOf)
+        {
+            foreach (var (crop, count) in seedsOf)
             {
                 used[crop] = used.GetValueOrDefault(crop) + count;
             }
         }
-
-        return all;
     }
 }

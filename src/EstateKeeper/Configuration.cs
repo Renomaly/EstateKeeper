@@ -632,14 +632,14 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how the Watchlist is sorted.</summary>
     public Core.Watchlist.WatchlistSort WatchlistSort { get; set; }
 
-    /// <summary>Gets or sets the crop whose seeds the crossbreeding page plans: its row in the game's GardeningSeed sheet.</summary>
+    /// <summary>Gets or sets the crop the player chose last under Create growing plan: its row in the game's GardeningSeed sheet.</summary>
     public int CrossTarget { get; set; } = 50;
 
-    /// <summary>Gets or sets how many of its seeds are wanted.</summary>
-    public int CrossWanted { get; set; } = 7;
+    /// <summary>Gets or sets how many of it are wanted.</summary>
+    public int CrossWanted { get; set; } = 10;
 
-    /// <summary>Gets or sets what a crossbreeding plan should be best at.</summary>
-    public Core.Gardening.CrossGoal CrossGoal { get; set; }
+    /// <summary>Gets or sets a value indicating whether only its seeds are wanted, and not the crops.</summary>
+    public bool CrossSeedsOnly { get; set; }
 
     /// <summary>Gets or sets which watched world the Plots page shows, when more than one is watched (null: the first).</summary>
     public string? PlotsWorld { get; set; }

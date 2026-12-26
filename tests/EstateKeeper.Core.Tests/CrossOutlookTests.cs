@@ -145,6 +145,20 @@ public class CrossOutlookTests
     }
 
     [Fact]
+    public void CropsCanAlsoGrowFromBoughtSeeds()
+    {
+        CrossOutlook outlook = new(new(Onion, 10, Crops: true), new Dictionary<int, CrossPair>(), [Deluxe, Oblong], CrossOutlook.Even(Soils.Best));
+        var dates = outlook.Dates(Stand())!;
+        Assert.Equal(["Amberdome 8 of crop 50 until 10.5", "Frostlantern 2 of crop 50 until 10.5"], dates.Growths.Select(Say));
+        Assert.Equal([(Crops.Find(Onion)!.Seed, 10), (Soils.Potting, 10)], outlook.Needs(dates.Growths, _ => new(), _ => new(), Soils.Best).Select(n => (n.Item, n.Need)));
+
+        // Without trying out the luck the plantings are the same, and there's one date.
+        var plain = Outlook(10, false, Deluxe, Oblong).Dates(Stand(), luck: false)!;
+        Assert.Equal(Outlook(10, false, Deluxe, Oblong).Dates(Stand())!.Growths.Select(Say), plain.Growths.Select(Say));
+        Assert.Equal((plain.Early, plain.Growths.Max(g => g.To)), (plain.Late, plain.Late));
+    }
+
+    [Fact]
     public void TheRouteAlsoCrossesWhatIsInTheBags()
     {
         CrossRequest request = new(Onion, 10, CrossGoal.FewestDays, [Deluxe, Oblong], c => c is Mimett ? new(50) : c is Kukuru or Onion ? new() : new(0, 10, true), _ => new(0, 10, true), Now);

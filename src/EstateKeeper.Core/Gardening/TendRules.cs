@@ -90,4 +90,12 @@ public static class TendRules
         ArgumentNullException.ThrowIfNull(home);
         return home.Garden is { Rule: null } && (home.Shared || home.Kind == EstateKind.FreeCompanyHouse);
     }
+
+    /// <summary>Gets whether a plan may grow at a home: a garden follows Settings, and has everything done there, as long as the player says nothing else.</summary>
+    /// <param name="home">The home.</param>
+    public static bool Plants(Estate home)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+        return home.Garden is { Rule: null or TendRule.Everything } && !Asks(home);
+    }
 }

@@ -101,7 +101,8 @@ public sealed class Plugin : IDisposable
         Gardener.Ended += TellOfGardening;
         Rounds = new GardenRounds(this);
         Gardener.Ended += Rounds.Ended;
-        Gardener.CrossDone += crop => ChatGui.Print($"Your crossbreeding plan for {Crops.Name(crop.Seed)} is done.", "EstateKeeper");
+        CrossPlans = new CrossPlans(this);
+        CrossPlans.Done += use => ChatGui.Print($"Your plan is done: {Core.Gardening.CrossPage.TitleOf(use, Crops.Names)}.", "EstateKeeper");
         if (settingsNotice is not null)
         {
             Store.SaveHealth.Tell(settingsNotice);
@@ -193,7 +194,7 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += DrawQaMode;
         Qa.QaStage.Fonts = QaFonts;
         qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries, Store.Data.PlotChoices!);
-        qaGarden = new Qa.QaGarden(Store.Estates);
+        qaGarden = new Qa.QaGarden(Store.Data, Store.Estates);
         qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage, QaPretend);
 #endif
 #if DEV_BUILD
@@ -385,6 +386,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets the rounds through several gardens.</summary>
     internal GardenRounds Rounds { get; }
+
+    /// <summary>Gets the player's crossbreeding plans.</summary>
+    internal CrossPlans CrossPlans { get; }
 
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
@@ -1615,7 +1619,6 @@ public sealed class Plugin : IDisposable
         (Gardener.Hands, Gardener.Held) = (null, GardenTender.InBags);
         if (qaGarden.PutBack())
         {
-            Store.Data.Rounds = null;
             mainWindow.QaGardenChanged();
             Store.Save();
         }
@@ -1715,6 +1718,7 @@ public sealed class Plugin : IDisposable
 #endif
         new("garden", 1, now =>
         {
+            CrossPlans.Follow(now);
             if (Gardener.Possible)
             {
                 Gardener.Tick(GardenStanding, now);

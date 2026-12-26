@@ -43,7 +43,7 @@ public class PlacesTests
         var shown = Places.All.SelectMany(Places.Pages).ToList();
         Assert.Equal(shown.Count, shown.Distinct().Count());
         Assert.Equal([MainTab.Lottery, MainTab.Schedule, MainTab.GrowNew, MainTab.Garden], Enum.GetValues<MainTab>().Except(shown));
-        Assert.Equal(["Past lotteries", "All dates", "Grow something new"], new[] { MainTab.Lottery, MainTab.Schedule, MainTab.GrowNew }.Select(Places.Name));
+        Assert.Equal(["Past lotteries", "All dates", "Create growing plan"], new[] { MainTab.Lottery, MainTab.Schedule, MainTab.GrowNew }.Select(Places.Name));
         Assert.Equal((MainTab.Overview, MainTab.Overview, MainTab.GardenPlans, null), (Places.Behind(MainTab.Lottery), Places.Behind(MainTab.Schedule), Places.Behind(MainTab.GrowNew), Places.Behind(MainTab.Garden)));
         Assert.All(shown, page => Assert.Null(Places.Behind(page)));
         Assert.Equal([MainPlace.HouseHunt, MainPlace.HouseHunt, MainPlace.Gardening, MainPlace.Gardening], new[] { MainTab.Lottery, MainTab.Schedule, MainTab.GrowNew, MainTab.Garden }.Select(Places.Of));
@@ -106,7 +106,7 @@ public class PlacesTests
         Assert.Equal(MainTab.Gardens, Places.OpensOn(OpensAt.Gardening, recent));
         Assert.Equal([OpensAt.HouseHunt, OpensAt.Homes, OpensAt.Gardening, OpensAt.Shopping], Places.All.Select(Places.Opening));
 
-        // What the player was choosing in Grow something new is gone with the window, so it opens on the plans.
+        // What the player was choosing in Create growing plan is gone with the window, so it opens on the plans.
         Assert.Equal(MainTab.GardenPlans, Places.OpensOn(OpensAt.WhereILeftOff, ["GrowNew", "Plots"]));
 
         // Nothing remembered yet, or only pages this version doesn't have.
