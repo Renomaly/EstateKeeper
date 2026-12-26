@@ -124,6 +124,9 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
     /// <summary>Gets the login summary's phase line and rows, drawn under the title; null for other alerts.</summary>
     public SummaryCard? Summary { get; init; }
 
+    /// <summary>Gets the front door with the visitors in it, which takes the plain card's place, or null.</summary>
+    public VisitorScene? Scene { get; init; }
+
     /// <summary>Gets the card's width in unscaled pixels (wider for the login summary).</summary>
     public float Width { get; init; } = 380;
 
@@ -240,7 +243,7 @@ internal sealed class AlertToasts
             ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             var width = live.Toast.Width * scale;
             ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, viewport.WorkSize.Y));
-            var height = DrawOne(live, delta);
+            var height = live.Toast.Scene is { } scene ? DrawScene(live, scene, delta) : DrawOne(live, delta);
             y += (bottom ? -1 : 1) * (height + gap);
         }
     }
@@ -337,6 +340,49 @@ internal sealed class AlertToasts
 
         ImGui.End();
         return height;
+    }
+
+    /// <summary>The card about visitors: the home's front door, which stands out above its room, so the window itself is see-through.</summary>
+    private float DrawScene(Live live, VisitorScene scene, float delta)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing
+            | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBackground;
+
+        // No padding: ImGui cuts off what's drawn within half of it from the edge.
+        using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Vector2.Zero).Push(ImGuiStyleVar.WindowBorderSize, 0);
+        var size = new Vector2(VisitorCard.Wide, VisitorCard.Tall) * scale;
+        ImGui.SetNextWindowSizeConstraints(size, size);
+        ImGui.SetNextWindowSize(size);
+        if (ImGui.Begin($"##estatekeeper-alert-{live.Id}", flags))
+        {
+            var origin = ImGui.GetWindowPos();
+            var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
+            live.Elapsed += hovered ? 0 : delta;
+            new VisitorCard(scene, ImGui.GetWindowDrawList(), origin).Draw(live.Elapsed);
+            if (live.Elapsed >= FrontDoor.Seconds)
+            {
+                Close(live);
+            }
+
+            ImGui.SetCursorScreenPos(origin + (new Vector2(VisitorCard.Wide - 12, VisitorCard.RoomTop + 10) * scale) - new Vector2(ImGui.GetFrameHeight(), 0));
+            if (Widgets.IconButton($"##alert-close-{live.Id}", FontAwesomeIcon.Times))
+            {
+                Close(live);
+            }
+
+            if (hovered && !ImGui.IsAnyItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                {
+                    plugin.OpenAt(live.Toast.Target);
+                }
+            }
+        }
+
+        ImGui.End();
+        return size.Y;
     }
 
     /// <summary>The line along the card's foot that gets shorter until the card closes by itself.</summary>
