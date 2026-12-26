@@ -192,7 +192,7 @@ internal sealed partial class MainWindow
         {
             if (page.Spots.FirstOrDefault(s => PlaceOf(home, s) == place) is { } spot)
             {
-                (spot.Bed.Then, spot.Bed.ThenSoil) = (plantCrop, plantSoil);
+                spot.Bed.Choose(plantCrop, plantSoil);
             }
         }
         else

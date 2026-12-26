@@ -39,6 +39,14 @@ DalamudQA sends the command `{"op":"world","id":"…","text":"…"}` in backgrou
 | `shop` | | Loads the world's shops into the simulated shopping run again, after a scenario or `off` was loaded instead. `start` does it too, and from then on the shops, bags and gil follow the world by themselves. Automatic shopping counts as on while they're loaded. |
 | `player`, `neighbour` | `water 1.1.3`, `harvest 1.1.3`, `remove 1.1.3`, `plant 1.1.3 8182` | Someone does something EstateKeeper doesn't see, at a home, patch and bed. |
 | `hand` | nothing, or `1` | The player does all of today's tasks their supplies are there for, bed by bed as the plans' pages and planting guides say, and EstateKeeper sees it. With a number only at that home. For playing a plan with automatic gardening off. |
+| `correct` | `1.1.3 water`, `1.1.3 empty`, `1.1.3 soil 7767`, `1.1.3 crop 8182 2d`, `1.1.3 harvest 7 7750 1d`, `1.1.3 received 7 none` | The player sets a bed right on its page: what's there, or what came out. After the days of `crop` its soil can follow, and after those of `harvest` the seed that stands there now. The snapshot lists the player's records. |
+| `undo` | nothing, or `3` | Takes the player's last record back, or the third. What the game has shown since stays. |
+| `cross` | `1.1 7728 7750 7766`, `1.1 7728 7750 7766 once` | The player chooses a cross for the empty beds of a patch without a plan: which seed goes in, the seed it's for, and the soil. The crops beside them are planted again too, unless it's `once`. |
+| `early` | `1.1 replant`, `1.1 keep`, `1.1 harvest` | What happens to the crops there that are ready before their partners. |
+| `check` | `1` | The player wants that home's garden checked again: nothing is bought or planted for it until every bed has been seen. |
+| `store`, `back` | `1.1`, `1.1 unseen` | The player puts a patch into the outdoor storeroom, where its crops' time stands still, or places it again. EstateKeeper sees it, unless it's `unseen`. |
+| `forget` | `1.1` | The player says that a stored patch won't come back. |
+| `character` | `2`, `2 50000`, `0` | The player logs in with another character, who has their own bags, retainer and gil (the second number, the first time). `0` logs out. |
 | `hinder` | `moved`, `fight`, `left`, `silent`, `unseen` or nothing | Breaks the work off, stops the game answering, or loses the connection right after the next step was done. |
 | `room` | `0` | How many more kinds of items fit into the bags. |
 | `stand`, `look` | `1` | Puts the player at a home, or has EstateKeeper see all its beds. |

@@ -238,6 +238,12 @@ internal sealed partial class MainWindow
             y += KeptTall + GardenLayout.Gap;
         }
 
+        if (page.Garden.Stored.Count > 0)
+        {
+            pen.Write(fonts.Note, 0, y, StoredTall, Theme.Muted, pen.Fit(fonts.Note, [StoreNote.Line(home), StoreNote.Brief(home)], width));
+            y += StoredTall + GardenLayout.Gap;
+        }
+
         return y + 8;
     }
 

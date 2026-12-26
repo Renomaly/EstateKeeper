@@ -48,13 +48,14 @@ public sealed class CrossShares
         var all = uses.Select(u => (Use: u, Progress: new CrossProgress(u, homes, now))).Select(p => (p.Use, p.Progress, p.Progress.Takes)).ToList();
 
         // What a plan bought for itself stays with it, whichever goes first. Otherwise both would buy the same again.
-        int Bought(uint item) => all.Skip(plans.Count + 1).Sum(o => Math.Min(o.Takes.GetValueOrDefault(item), o.Progress.LeftOfTrips(item)));
+        int Bought(uint item) => all.Skip(plans.Count + 1).Where(o => !o.Use.Away).Sum(o => Math.Min(o.Takes.GetValueOrDefault(item), o.Progress.LeftOfTrips(item)));
         foreach (var (use, progress, most) in all)
         {
-            Dictionary<uint, int> needs = new(most), kept = [], buys = [];
+            // What another character has for its plan isn't in these bags.
+            Dictionary<uint, int> needs = use.Away ? [] : new(most), kept = [], buys = [];
 
             // What it buys although it also grows it: a few seeds to start with, and the last crops.
-            if (!progress.Done)
+            if (!progress.Done && !use.Away)
             {
                 // Until the last cross is harvested, nobody knows whether the last ones have to be bought at all.
                 var ((seeds, last), waits) = (progress.Buys(held, log), progress.Crossing);
@@ -106,6 +107,16 @@ public sealed class CrossShares
     /// <param name="use">The plan.</param>
     public IReadOnlyList<(uint Item, int Need, int Missing)> For(CrossUse use) => Gets([use]);
 
+    /// <summary>Gets the crops whose seeds a plan still needs: those it has to get, and those it's still to cross.</summary>
+    public IReadOnlySet<int> Needs =>
+        plans.Where(p => p.Use.DoneAt is null).SelectMany(p => p.Use.Plantings).Where(p => p is { PlantedAt: null, Grows: false }).Select(p => p.Gives)
+            .Concat(from item in ToGet
+                    where item.Missing > 0
+                    from crop in Crops.All
+                    where crop.Seed == item.Item
+                    select crop.Id)
+            .ToHashSet();
+
     /// <summary>Gets how many of an item are kept for a plan.</summary>
     public int Of(CrossUse use, uint item) => plans.Find(p => p.Use == use).Kept?.GetValueOrDefault(item) ?? 0;
 
@@ -124,14 +135,36 @@ public sealed class CrossShares
     {
         ArgumentNullException.ThrowIfNull(homes);
         var stay = kept.ToHashSet();
-        foreach (var bed in homes.SelectMany(h => h.Garden?.Planters ?? []).SelectMany(p => p.Beds))
+        foreach (var bed in homes.SelectMany(h => h.Garden is { } garden ? garden.Planters.Concat(garden.Stored) : []).SelectMany(p => p.Beds))
         {
-            bed.Stays = stay.Contains(bed);
+            bed.StaysForPlan = stay.Contains(bed);
         }
     }
 
     /// <summary>Gets how many of an item no plan needs.</summary>
     public int Free(uint item) => held(item) - plans.Sum(p => p.Kept.GetValueOrDefault(item));
+
+    /// <summary>Gets the plan that keeps a patch, or null when its beds are free for whatever the player wants.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="planter">The patch.</param>
+    public CrossUse? Keeps(Guid home, Planter planter)
+    {
+        ArgumentNullException.ThrowIfNull(planter);
+        return planter.Kind != PlanterKind.Flowerpot && Queue(home, planter.Number) is [var use, ..] && !(use.Paused && !use.KeepsBeds) ? use : null;
+    }
+
+    /// <summary>
+    /// Gets the plan of another character that a patch belongs to, or null. Nothing at all is done there while the player is
+    /// on this one: "Another character never touches a plan's beds or supplies" (specification approved by Renomaly, 2026-12-26).
+    /// </summary>
+    /// <param name="home">The home.</param>
+    /// <param name="planter">The patch.</param>
+    public CrossUse? Away(Guid home, Planter planter)
+    {
+        ArgumentNullException.ThrowIfNull(planter);
+        return planter.Kind != PlanterKind.Flowerpot && Queue(home, planter.Number) is [{ Away: true } use, ..]
+            && (Keeps(home, planter) == use || plans.Find(p => p.Use == use).Progress.Patches.Any(p => p.Grows && (p.Home, p.Patch) == (home, planter.Number))) ? use : null;
+    }
 
     /// <summary>Gets the plans a patch is kept for, the one that has it now in front.</summary>
     /// <param name="home">The home.</param>
@@ -165,7 +198,7 @@ public sealed class CrossShares
         return parts.Count == 0 ? CrossTending.None : new(
             parts.SelectMany(p => p.Tending.Patches).ToHashSet(),
             [.. parts.SelectMany(p => p.Tending.Steps), .. byHand ? plans.SelectMany(p => p.Progress.Swaps(home, i => p.Kept.GetValueOrDefault(i) + Math.Max(0, Free(i)))) : []],
-            parts.Select(p => p.Tending.Lacks).FirstOrDefault(l => l != 0));
+            parts.Select(p => p.Tending.Lacks).FirstOrDefault(l => l != 0)) { After = parts.SelectMany(p => p.Tending.After).ToHashSet() };
     }
 
     /// <summary>Gets what there is to plant in a garden for one plan, whether or not its seeds and soils are there.</summary>

@@ -28,7 +28,11 @@ public sealed record GardenCell(BedState State, int Count, string Name, string B
 /// <param name="Title">What to do, such as "Water beds 3, 4 and 6".</param>
 /// <param name="About">The crops in them.</param>
 /// <param name="When">When, such as "wilt at 8:10 PM".</param>
-public sealed record GardenJob(IReadOnlyList<BedSpot> Beds, string Title, string About, StatusText When);
+public sealed record GardenJob(IReadOnlyList<BedSpot> Beds, string Title, string About, StatusText When)
+{
+    /// <summary>Gets the crop to plant there, or null when it's something else.</summary>
+    public Crop? Plants { get; init; }
+}
 
 /// <summary>What there is to do in a garden today, tomorrow or later.</summary>
 /// <param name="Name">"Today", "Tonight", "Tomorrow" or "Later".</param>
@@ -119,7 +123,7 @@ public sealed class GardenPage
     public string HoldsBeside => GoalWords.Listed([.. Kinds().Select(k => k.Count == 1 ? Kind(k.Kind) : $"{k.Count} {Plural(k.Kind)}")]);
 
     /// <summary>Gets the same for a small window, such as "8 beds, 2 flowerpots".</summary>
-    public string HoldsBriefly => string.Join(", ", new[] { (Spots.Count - pots, "bed"), (pots, "flowerpot") }.Where(p => p.Item1 > 0).Select(p => HeaderWords.Counted(p.Item1, p.Item2)));
+    public string HoldsBriefly => string.Join(", ", new[] { (Kinds().Where(k => k.Kind != PlanterKind.Flowerpot).Sum(k => k.Count * Garden.BedsIn(k.Kind)), "bed"), (pots, "flowerpot") }.Where(p => p.Item1 > 0).Select(p => HeaderWords.Counted(p.Item1, p.Item2)));
 
     /// <summary>Gets the line on the home's card: the most urgent thing about its garden.</summary>
     public (BedState State, StatusText Text) Line
@@ -143,6 +147,11 @@ public sealed class GardenPage
             {
                 var crops = HeaderWords.Counted(Counts.Dead, Spots.Any(s => s.Reading is { State: BedState.Dead, Seen: true }) ? "dead crop" : "crop");
                 return (BedState.Dead, new StatusText(Spots.Any(s => s.Reading is { State: BedState.Dead, Seen: true }) ? crops : $"{crops} may be dead", Tone.Lost, Short: crops));
+            }
+
+            if (Spots.Count == 0)
+            {
+                return (BedState.Empty, new StatusText(Garden.Stored.Count > 0 ? "In the storeroom" : "Nothing planted", Tone.Plain));
             }
 
             if (next.Count == 0 && Spots.Count(s => s.Reading.State == BedState.Stays) is > 0 and var kept)
@@ -251,7 +260,12 @@ public sealed class GardenPage
     {
         get
         {
-            var at = Spots.Max(s => new[] { s.Bed.LookedAt, s.Bed.WateredAt, s.Bed.PlantedAt, s.Bed.EmptySince }.Max());
+            if (Spots.Count == 0 && Garden.Stored.Count > 0)
+            {
+                return ("In the storeroom", "In the storeroom", "Stored");
+            }
+
+            var at = Spots.Max(s => new[] { Really(s, s.Bed.LookedAt), Really(s, s.Bed.WateredAt), Really(s, s.Bed.PlantedAt), s.Bed.EmptySince }.Max());
             if (at is not { } seen)
             {
                 return ("Not seen yet", "Not seen yet", "Not seen");
@@ -295,8 +309,8 @@ public sealed class GardenPage
         {
             Add("Ready", reading.State is BedState.Ready or BedState.Stays ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : $"about {clock.When(clock.Ripe(ready)).Replace("at ", string.Empty, StringComparison.Ordinal)}") : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain);
             var last = LastWatering.Of(bed);
-            facts.Add(new("Last watered", new(last.At is { } watered ? last.How == Certainty.Seen ? clock.Past(watered) : $"after {clock.Past(watered)}" : "not known", Tone.Plain), last.How));
-            Add("Planted", bed.PlantedAt is { } planted ? clock.Past(planted) : "not seen");
+            facts.Add(new("Last watered", new(Really(spot, last.At) is { } watered ? last.How == Certainty.Seen ? clock.Past(watered) : $"after {clock.Past(watered)}" : "not known", Tone.Plain), last.How));
+            Add("Planted", Really(spot, bed.PlantedAt) is { } planted ? clock.Past(planted) : "not seen");
             if (bed.Fertilized > 0)
             {
                 var sooner = bed is { PlantedAt: { } since, ReadyAt: { } end, Growing: { } crop } ? (int)Math.Round((since + crop.Grows - end).TotalHours) : 0;
@@ -307,7 +321,7 @@ public sealed class GardenPage
         // A click on the bed told no more than that it still did well.
         if (bed.LookedAt is { } seen && !(seen <= bed.WateredAt))
         {
-            Add("Last seen", clock.Past(seen));
+            Add("Last seen", clock.Past(spot.Planter.Really(seen)));
         }
 
         return facts;
@@ -316,8 +330,11 @@ public sealed class GardenPage
     /// <summary>Gets a bed's own row, with when it needs water and when it's ready.</summary>
     public GardenRow RowOf(BedSpot spot) => Row([spot], WaterText(spot), ReadyText(spot));
 
+    // Days in the storeroom don't count for a crop, but they do for the player.
+    private static DateTimeOffset? Really(BedSpot spot, DateTimeOffset? at) => at is { } time ? spot.Planter.Really(time) : null;
+
     /// <summary>Gets when a bed was last watered, if EstateKeeper saw that.</summary>
-    public string LastWatered(BedSpot spot) => LastWatering.Of(spot.Bed) is { How: Certainty.Seen, At: { } at } ? clock.Past(at) : "not seen";
+    public string LastWatered(BedSpot spot) => LastWatering.Of(spot.Bed) is { How: Certainty.Seen, At: { } at } ? clock.Past(spot.Planter.Really(at)) : "not seen";
 
     /// <summary>Gets how much of the crop's time is left, such as "2 of 10 days left", or nothing when that isn't known.</summary>
     public string LeftOf(BedSpot spot)
@@ -384,8 +401,9 @@ public sealed class GardenPage
         };
     }
 
+    // Patches in the storeroom only count when nothing else is there.
     private IEnumerable<(PlanterKind Kind, int Count)> Kinds() =>
-        new[] { PlanterKind.Deluxe, PlanterKind.Oblong, PlanterKind.Round, PlanterKind.Flowerpot }.Select(k => (k, Garden.Planters.Count(p => p.Kind == k))).Where(k => k.Item2 > 0);
+        new[] { PlanterKind.Deluxe, PlanterKind.Oblong, PlanterKind.Round, PlanterKind.Flowerpot }.Select(k => (k, (Garden.Planters.Count > 0 ? Garden.Planters : Garden.Stored).Count(p => p.Kind == k))).Where(k => k.Item2 > 0);
 
     private static string Kind(PlanterKind kind) => kind switch
     {

@@ -259,7 +259,7 @@ internal sealed partial class MainWindow
         DrawChoreMenu(home);
     }
 
-    private static bool HasGarden(Estate home) => home.Garden is { Planters.Count: > 0 };
+    private static bool HasGarden(Estate home) => home.Garden is { Any: true };
 
     private void TickChore(Chore chore, bool done, DateTimeOffset now)
     {

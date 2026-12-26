@@ -409,7 +409,7 @@ public sealed class Plugin : IDisposable
 #endif
 
     /// <summary>Gets a value indicating whether Gardening shows. It's there without a garden too, and says what's needed first.</summary>
-    internal bool ShowsGardening => SeesGardens || Store.Estates.All.Concat(Store.Estates.Shared).Any(h => h.Garden is { Planters.Count: > 0 });
+    internal bool ShowsGardening => SeesGardens || Store.Estates.All.Concat(Store.Estates.Shared).Any(h => h.Garden is { Any: true });
 
     /// <summary>Gets the main window's places that show, in their order.</summary>
     internal IEnumerable<Core.Dashboard.MainPlace> PlacesShown => Core.Dashboard.Places.All.Where(p => p != Core.Dashboard.MainPlace.Gardening || ShowsGardening);

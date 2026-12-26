@@ -19,17 +19,12 @@ namespace EstateKeeper.Windows;
 internal sealed partial class MainWindow
 {
     private const string BedMenu = "##garden-bed-menu";
-    private const string BedChange = "##garden-bed-change";
     private const string BedsPlanted = "##garden-beds-planted";
 
     // How long ago something was planted: a number of hours or of days, or nobody knows.
     private static readonly string[] PlantedUnits = ["hours ago", "days ago", "not known"];
 
-    // The bed being set right, and what's chosen for it.
-    private BedPlace? changingBed;
-    private bool changeAsked;
-    private int changeCrop;
-    private string changeSearch = string.Empty;
+    // How long ago the player says it was.
     private int plantedNumber = 1;
     private int plantedUnit = 1;
     private bool plantedTouched;
@@ -105,6 +100,9 @@ internal sealed partial class MainWindow
                     Certainty.Estimated => ((FontAwesomeIcon?)null, Theme.Estimate, "~ estimated"),
                     _ => (null, Theme.Muted, "unknown"),
                 };
+
+                // Where the words don't fit beside each other, the sign says it alone.
+                sure = sign is null || Label + pen.Width(face, fact.Text.Words) + 24 + pen.Width(fonts.NoteStrong, sure) <= width ? sure : string.Empty;
                 end = pen.Right(fonts.NoteStrong, width, y, Row, ink, sure);
                 if (sign is { } mark)
                 {
@@ -142,8 +140,6 @@ internal sealed partial class MainWindow
         Widgets.Rule(pen.At(0, y), width * scale);
         y += 12;
         using var low = new Widgets.Buttons(28);
-        var change = none ? "Set what grows here" : "Change";
-        var room = width - (Widgets.LinkWidth(change) / scale) - 12;
         var along = 0f;
         if (BedJobOf(spot) is var (job, does, icon) && plugin.Gardener is { On: true, Working: false })
         {
@@ -173,7 +169,7 @@ internal sealed partial class MainWindow
         if (WateringOf(page).Contains(spot))
         {
             const string Watered = "Mark as watered";
-            if (along + (Widgets.IconTextButtonWidth(FontAwesomeIcon.Tint, Watered) / scale) > room)
+            if (along + (Widgets.IconTextButtonWidth(FontAwesomeIcon.Tint, Watered) / scale) > width)
             {
                 (along, y) = (0, y + 36);
             }
@@ -183,28 +179,21 @@ internal sealed partial class MainWindow
 #if TEST_COMMANDS
             Qa.TestHook.Press("garden.watered", ref watered);
 #endif
+            along = width;
             if (watered)
             {
-                MarkWatered(page, [spot]);
+                MarkWatered(home, page, [spot]);
             }
         }
 
-        ImGui.SetCursorScreenPos(pen.At(width - (Widgets.LinkWidth(change) / scale), y + 3.5f));
-        var asked = Widgets.LinkText(change);
-#if TEST_COMMANDS
-        Qa.TestHook.Press("garden.change-bed", ref asked);
-#endif
-        if (asked)
-        {
-            StartChange(home, spot);
-        }
-
-        y += 28;
+        y += along > 0 ? 28 + 18 : 4;
         if (plugin.Gardener.On)
         {
-            y = DrawBedCare(page, spot, pen, y + 18, width);
+            y = DrawBedCare(page, spot, pen, y, width) + 18;
         }
 
+        y = DrawBedCorrections(home, page, spot, pen, y, width);
+        y = DrawBedRecords(home, spot, pen, y, width, page.Clock);
         ImGui.SetCursorScreenPos(pen.At(0, 0));
         ImGui.Dummy(new Vector2(width, y + 2) * scale);
         if (close)
@@ -322,19 +311,10 @@ internal sealed partial class MainWindow
 
         void Choose(int? crop)
         {
-            spot.Bed.Then = crop;
+            spot.Bed.Choose(crop, spot.Bed.ThenSoil);
             tendWays.Clear();
             GardenChanged();
         }
-    }
-
-    private void StartChange(Estate home, BedSpot spot)
-    {
-        (changingBed, changeAsked) = (PlaceOf(home, spot), true);
-        (changeCrop, changeSearch, plantedTouched) = (spot.Bed.Crop, string.Empty, false);
-        (plantedNumber, plantedUnit) = spot.Bed.PlantedAt is not { } planted ? (1, 2)
-            : plugin.GardenTime.Now - planted is var ago && ago.TotalHours < 48 ? (Math.Max(0, (int)Math.Round(ago.TotalHours)), 0)
-            : ((int)Math.Round(ago.TotalDays), 1);
     }
 
     /// <summary>The small windows of the garden's page: an open bed where it has no place on the page, and setting beds right.</summary>
@@ -364,7 +344,7 @@ internal sealed partial class MainWindow
             if (menu && OpenBed(home, page) is { } open)
             {
                 DrawBedAbout(home, page, open, Math.Min(340, (ImGui.GetMainViewport().Size.X / scale) - 60));
-                if (changeAsked || openBed is null || Question.AnyOpen)
+                if (openBed is null || Question.AnyOpen)
                 {
                     ImGui.CloseCurrentPopup();
                 }
@@ -375,97 +355,19 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (changeAsked)
-        {
-            changeAsked = false;
-            ImGui.OpenPopup(BedChange);
-        }
-
         DrawBedChange(home, page, now);
+        DrawHarvestQuestion(home, page, now);
         if (plantedAsked)
         {
             (plantedAsked, plantedNumber, plantedUnit) = (false, 1, 1);
             ImGui.OpenPopup(BedsPlanted);
         }
 
-        DrawBedsPlanted(page, now);
-    }
-
-    /// <summary>Sets a bed right: what grows in it and when it was planted, or that it's empty.</summary>
-    private void DrawBedChange(Estate home, GardenPage page, DateTimeOffset now)
-    {
-        const float Width = 280;
-        using var popup = Widgets.Popup(BedChange);
-        if (!popup || page.Spots.FirstOrDefault(s => PlaceOf(home, s) == changingBed) is not { } spot)
-        {
-            return;
-        }
-
-        var scale = ImGuiHelpers.GlobalScale;
-        ImGui.TextColored(Theme.Muted, $"What grows in {(spot.Pot ? page.Where([spot]) : page.NameOf(spot).ToLowerInvariant())}?");
-        ImGui.SetNextItemWidth(Width * scale);
-        var chosen = Crops.Find(changeCrop);
-        using (var list = Widgets.Combo("##bed-crop", chosen is null ? "Choose a crop" : plugin.Crops.Name(chosen), ImGuiComboFlags.HeightLarge))
-        {
-            if (list)
-            {
-                if (ImGui.IsWindowAppearing())
-                {
-                    ImGui.SetKeyboardFocusHere();
-                }
-
-                ImGui.SetNextItemWidth(-1);
-                ImGui.InputTextWithHint("##bed-crop-search", "Search crops", ref changeSearch, 40);
-                foreach (var crop in Crops.All.Where(c => spot.Pot || !c.PotOnly).OrderBy(c => spot.Pot && !c.PotOnly).ThenBy(plugin.Crops.Name, StringComparer.CurrentCultureIgnoreCase))
-                {
-                    var name = plugin.Crops.Name(crop);
-                    if (name.Contains(changeSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) && ImGui.Selectable($"{name}##crop-{crop.Id}", crop.Id == changeCrop))
-                    {
-                        changeCrop = crop.Id;
-                    }
-                }
-            }
-        }
-
-        DrawPlantedAgo();
-        ImGui.Dummy(new Vector2(0, 2 * scale));
-        bool save;
-        using (ImRaii.Disabled(chosen is null))
-        {
-            save = Widgets.PrimaryButton("Save");
-#if TEST_COMMANDS
-            Qa.TestHook.Press("garden.save-bed", ref save);
-#endif
-        }
-
-        if (save && chosen is not null)
-        {
-            var same = !plantedTouched && spot.Bed.Crop == chosen.Id;
-            spot.Bed.Tell(chosen, same ? spot.Bed.PlantedAt : PlantedAgo(now), now);
-            GardenChanged();
-            ImGui.CloseCurrentPopup();
-        }
-
-        if (spot.Reading.State == BedState.Empty)
-        {
-            return;
-        }
-
-        ImGui.SameLine();
-        var empty = Widgets.Button("It's empty");
-#if TEST_COMMANDS
-        Qa.TestHook.Press("garden.empty-bed", ref empty);
-#endif
-        if (empty)
-        {
-            spot.Bed.Clear(now);
-            GardenChanged();
-            ImGui.CloseCurrentPopup();
-        }
+        DrawBedsPlanted(home, page, now);
     }
 
     /// <summary>Says when all the crops were planted that EstateKeeper found growing.</summary>
-    private void DrawBedsPlanted(GardenPage page, DateTimeOffset now)
+    private void DrawBedsPlanted(Estate home, GardenPage page, DateTimeOffset now)
     {
         using var popup = Widgets.Popup(BedsPlanted);
         var beds = page.Spots.Where(s => s.Reading is { ReadyByThen: true, State: BedState.Growing or BedState.WaterSoon or BedState.Wilting } && s.Bed.Growing is not null).ToList();
@@ -486,12 +388,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        foreach (var spot in beds)
-        {
-            spot.Bed.Tell(spot.Bed.Growing!, PlantedAgo(now), now);
-        }
-
-        GardenChanged();
+        plugin.CrossPlans.Correct(c => c.Dated(home, [.. beds.Select(b => (b.Planter, b.Bed))], PlantedAgo(now) ?? now));
+        Corrected();
         ImGui.CloseCurrentPopup();
     }
 

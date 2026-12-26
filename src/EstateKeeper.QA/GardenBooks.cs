@@ -34,6 +34,15 @@ public enum WorldDeed
 
     /// <summary>Someone tried something the game doesn't do.</summary>
     Refused,
+
+    /// <summary>A patch went into the outdoor storeroom. The line names its first bed.</summary>
+    Stored,
+
+    /// <summary>A patch came back from there.</summary>
+    PutBack,
+
+    /// <summary>The player logged in with a character, or out.</summary>
+    LoggedIn,
 }
 
 /// <summary>A line in the pretend world's books.</summary>
@@ -107,9 +116,9 @@ public sealed class GardenBooks
         }
 
         // Every gil belongs to one purchase, and every purchase brought something.
-        if (world.GilAtFirst - Spent != world.Gil)
+        if (world.GilAtFirst - Spent != world.AllGil)
         {
-            wrong.Add($"{world.GilAtFirst} gil at first and {Spent} spent, and yet there are {world.Gil}");
+            wrong.Add($"{world.GilAtFirst} gil at first and {Spent} spent, and yet there are {world.AllGil}");
         }
 
         wrong.AddRange(lines.Where(l => (l.Deed == WorldDeed.Bought) != (l.Gil > 0) || (l.Deed == WorldDeed.Bought && l.Gave.Values.Sum() <= 0)).Select(l => $"gil without a purchase, or a purchase without gil: {l}"));

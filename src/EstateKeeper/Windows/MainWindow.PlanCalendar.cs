@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
 
             foreach (var span in CrossCalendar.Together(lane, TimeSpan.FromDays(Alone * days / (width - from)), whole: all))
             {
-                var (left, right) = (At(span.From) + 1.5f, At(span.To) - 1.5f);
+                var (left, right) = (At(span.From) + 1.5f, At(span.Until) - 1.5f);
                 if (right - left >= 3)
                 {
                     DrawPlanSpan(pen, span, lane, plans.IndexOf(span.Use), left, y, right - left, tall, clock, all);
@@ -209,7 +209,7 @@ internal sealed partial class MainWindow
         lines.Add(span.Kind switch
         {
             CrossSpanKind.Harvested => $"{clock.Dates(span.From, span.To)}",
-            CrossSpanKind.Grows when span.Plantings.Count == 1 => span.To <= clock.Now ? "Ready to harvest" : $"Ready {clock.When(clock.Ripe(span.To))}",
+            CrossSpanKind.Grows when span.Grows => span.To <= clock.Now ? "Ready to harvest" : $"Ready {clock.When(clock.Ripe(span.To))}",
             _ => $"About {clock.Dates(span.From, span.To)}",
         });
         return string.Join('\n', lines);

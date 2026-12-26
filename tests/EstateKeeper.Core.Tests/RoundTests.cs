@@ -282,7 +282,7 @@ public class RoundTests
                     bed.See(BedLook.Well, Crops.Find(crop), at.now);
                     break;
                 case TendJob.Look:
-                    bed.LookedAt = at.now;
+                    bed.LookedAt = bed.SeenAt = at.now;
                     break;
                 case TendJob.Harvest:
                     bed.Clear(at.now);

@@ -181,6 +181,7 @@ public partial class CrossWaysTests
     public void AFasterWayWinsOverOneThatsALittleCheaper()
     {
         Cheaply();
+        offers[Soils.ForCrossing[1].Item] = new(0, 300, true);
         var ways = Ways(TenOnions);
         var (best, cheapest) = (ways.Best!, ways[CrossWayKind.Cheapest]);
         Assert.Equal(CrossWayKind.Balanced, best.Kind);

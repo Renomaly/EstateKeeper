@@ -73,7 +73,7 @@ internal sealed class QaGardenHands(Func<DateTimeOffset> clock) : IGardenHands
                 step.Bed.Water(now);
                 break;
             case TendJob.Look:
-                step.Bed.LookedAt = now;
+                step.Bed.LookedAt = step.Bed.SeenAt = now;
                 break;
             case TendJob.Plant or TendJob.Lend when step.Crop is { } crop && step.Bed.Look == BedLook.Empty && Held(crop.Seed) > 0 && Held(step.Soil) > 0:
                 bags[crop.Seed]--;

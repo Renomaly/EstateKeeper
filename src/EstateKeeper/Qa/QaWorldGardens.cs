@@ -52,8 +52,25 @@ internal sealed class QaWorldGardens
     /// <param name="bed">Its bed.</param>
     public (Estate Home, WorldBed Bed) Of(Planter planter, Bed bed)
     {
-        var home = homes.Select((h, n) => (Home: h, At: n)).First(h => h.Home.Garden?.Planters.Contains(planter) == true);
+        var home = homes.Select((h, n) => (Home: h, At: n)).First(h => h.Home.Garden is { } garden && (garden.Planters.Contains(planter) || garden.Stored.Contains(planter)));
         return (home.Home, world.Homes[home.At].Patches[planter.Number - 1].Beds[bed.Number - 1]);
+    }
+
+    /// <summary>EstateKeeper sees which patches of a home stand in the yard, and which are in the storeroom.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="plans">EstateKeeper's plans.</param>
+    public void Count(Estate home, CrossPlans plans)
+    {
+        var patches = world.Homes[homes.Select((h, n) => (Home: h, At: n)).First(h => h.Home == home).At].Patches;
+        foreach (var planter in home.Garden!.Planters.Where(p => patches[p.Number - 1].StoredAt is not null).ToList())
+        {
+            plans.Store(home, planter);
+        }
+
+        foreach (var planter in home.Garden.Stored.Where(p => patches[p.Number - 1].StoredAt is null).ToList())
+        {
+            plans.PutBack(home, planter);
+        }
     }
 
     /// <summary>Shows EstateKeeper every bed of a home as it is, as if the player had looked at each.</summary>

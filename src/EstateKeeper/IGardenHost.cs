@@ -22,6 +22,9 @@ internal interface IGardenHost
     /// <summary>Gets the player's settings.</summary>
     Configuration Configuration { get; }
 
+    /// <summary>Gets the character the player is there with, or 0 while nobody is logged in.</summary>
+    ulong Character { get; }
+
     /// <summary>Gets the player's homes, and those shared with them.</summary>
     IReadOnlyCollection<Estate> Homes { get; }
 
@@ -143,6 +146,9 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
 
     /// <inheritdoc/>
     public Configuration Configuration => plugin.Configuration;
+
+    /// <inheritdoc/>
+    public ulong Character => Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
 
     /// <inheritdoc/>
     public IReadOnlyCollection<Estate> Homes => [.. plugin.Store.Estates.All, .. plugin.Store.Estates.Shared];

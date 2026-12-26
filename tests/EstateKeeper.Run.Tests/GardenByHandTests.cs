@@ -167,8 +167,8 @@ public sealed class GardenByHandTests(Xunit.Abstractions.ITestOutputHelper outpu
         var gone = trial.World.Beds.First(b => trial.World.LookAt(b) is WorldLook.Well or WorldLook.Wilting);
         trial.World.Remove(QaWorldPlayer.Who, gone);
         trial.Work.Gardener.TurnOn();
-        Assert.Equal(TendJob.Look, trial.Work.Gardener.ToDo(trial.Homes[0], null, trial.Time.Now)[0].Job);
         trial.Tick(12 * 3_600);
+        Assert.Equal(TendJob.Look, trial.Work.Gardener.ToDo(trial.Homes[0], null, trial.Time.Now)[0].Job);
         trial.Shop();
         trial.Tend();
         Assert.DoesNotContain(trial.World.Books.Lines, l => l.Who == QaWorldHands.Who && l.Deed == WorldDeed.Refused);
@@ -199,7 +199,10 @@ public sealed class GardenByHandTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.Equal(trial.Planted.Count, trial.Homes.SelectMany(h => h.Garden!.Planters).SelectMany(p => p.Beds).Count(b => b.Look == BedLook.Well));
         var tasks = trial.Player.Tasks(trial.Work).Where(t => !t.Task.Done).Select(t => t.Task).ToList();
         output.WriteLine(string.Join("\n", tasks.Select(t => $"{t.Title}, {t.Where}: {t.When.Words}")));
-        Assert.Equal(14 - trial.Planted.Count, tasks.Sum(t => t.Guide!.Beds.Count));
+
+        // A temporary seed that stands is still to be planted for good.
+        var lent = plan.Plantings.Where(p => p.PlantedAt is not null).Sum(p => p.Temporary.Count);
+        Assert.Equal(14 - trial.Planted.Count + lent, tasks.Sum(t => t.Guide!.Beds.Count));
 
         // And the player goes on themselves.
         trial.Play(() => plan.DoneAt is not null, visit: () => trial.VisitByHand());

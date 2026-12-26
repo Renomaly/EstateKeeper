@@ -113,7 +113,7 @@ internal sealed partial class MainWindow
     }
 
     // A plan's number is on its row, its column and its patches, always in the same colour.
-    private static Vector4 PlanInk(CrossUse use, int place) => use.Paused || use.DoneAt is not null ? Theme.Muted : place switch { 0 => Theme.Pending, 1 => Theme.Pale, _ => Theme.Plain };
+    private static Vector4 PlanInk(CrossUse use, int place) => use.Rests || use.DoneAt is not null ? Theme.Muted : place switch { 0 => Theme.Pending, 1 => Theme.Pale, _ => Theme.Plain };
 
     private void DrawPlanNumber(Lettering pen, float x, float middle, int place, Vector4 ink)
     {
@@ -234,7 +234,7 @@ internal sealed partial class MainWindow
                 openPlan = use;
             }
 
-            if (use.DoneAt is null)
+            if (use is { DoneAt: null, Away: false })
             {
                 ImGui.SetCursorScreenPos(pen.At(end + 10, middle - (Pause / 2)));
                 using var low = new Widgets.Buttons(Pause);
@@ -290,7 +290,7 @@ internal sealed partial class MainWindow
     private static string[] StandsAmong(CrossUse use, CrossProgress progress, GardenClock clock)
     {
         var stands = CrossPage.Now(use, progress, clock);
-        return use is { Paused: true, DoneAt: null } ? [$"{stands} · {(use.KeepsBeds ? "Beds stay empty" : "Beds free for other plans")}", stands] : [stands, stands.Split(" · ")[^1]];
+        return use is { Paused: true, DoneAt: null, Away: false } ? [$"{stands} · {(use.KeepsBeds ? "Beds stay empty" : "Beds free for other plans")}", stands] : [stands, stands.Split(" · ")[^1]];
     }
 
     // When it's likely done, or why nobody can say.

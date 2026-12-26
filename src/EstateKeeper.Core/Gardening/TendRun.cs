@@ -97,6 +97,9 @@ public sealed class TendRun
     /// <summary>How long a bed may take, with the walk to it, before the game counts as not answering.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
+    // A patch that's planted in halves takes the most: harvest and plant one half, then the other.
+    private const int Turns = 4;
+
     private readonly IGardenHands hands;
     private readonly List<TendItem> items;
     private readonly Func<IReadOnlyList<TendStep>?>? then;
@@ -114,7 +117,7 @@ public sealed class TendRun
         ArgumentNullException.ThrowIfNull(steps);
         this.hands = hands;
         this.then = then;
-        asks = then is null ? 0 : steps.Any(s => s.Job == TendJob.Look) ? 3 : 2;
+        asks = then is null ? 0 : steps.Any(s => s.Job == TendJob.Look) ? Turns + 1 : Turns;
         items = [.. steps.Select(s => new TendItem(s))];
     }
 

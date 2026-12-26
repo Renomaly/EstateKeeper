@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
@@ -55,12 +56,21 @@ internal sealed partial class MainWindow
             }
 
             DrawPlanHead(view, progress, clock, width);
-            DrawPlanNews(use, clock, width);
-            DrawPlanElsewhere(view, width, now);
-            Space(16);
-            if (use.DoneAt is not null)
+            if (use.Away)
             {
-                // What it grew is all there's left to show.
+                DrawPlanTheirs(use, width);
+            }
+            else
+            {
+                DrawPlanNews(use, clock, width);
+                DrawPlanElsewhere(view, width, now);
+                DrawPlanStored(use, progress, clock, width);
+            }
+
+            Space(16);
+            if (use.DoneAt is not null || use.Away)
+            {
+                // What it grew is all there's left to show, and another character's plan is only shown.
                 DrawPlanSchedule(use, progress, shares, clock, width);
                 Space(16);
                 return;
@@ -131,7 +141,7 @@ internal sealed partial class MainWindow
         Widgets.PiecePicture(target is null ? 0 : plugin.Crops.Icon(target), pen.At(0, 0), picture * scale);
         var from = picture + (small ? 15 : 17);
         var ink = stands.Tone == Tone.Plain ? Theme.Muted : Theme.Of(stands.Tone);
-        var sign = use.Paused && use.DoneAt is null ? FontAwesomeIcon.Pause : stands.Tone switch { Tone.Good => FontAwesomeIcon.Check, Tone.Attention => NeedsOk(use) ? FontAwesomeIcon.HandPaper : FontAwesomeIcon.Clock, _ => FontAwesomeIcon.Hourglass };
+        var sign = use is { Away: true, DoneAt: null } ? FontAwesomeIcon.User : use is { Paused: true, DoneAt: null } ? FontAwesomeIcon.Pause : stands.Tone switch { Tone.Good => FontAwesomeIcon.Check, Tone.Attention => NeedsOk(use) ? FontAwesomeIcon.HandPaper : FontAwesomeIcon.Clock, _ => FontAwesomeIcon.Hourglass };
         var end = width;
         float bar;
         if (small)
@@ -297,65 +307,94 @@ internal sealed partial class MainWindow
     /// <summary>Asks whether crops the player got in another way count towards the plan.</summary>
     private void DrawPlanElsewhere(PlanView view, float width, DateTimeOffset now)
     {
-        const float Pad = 13, Sign = 34, Between = 18;
         if (view.More == 0)
         {
             return;
         }
 
         Space(14);
+        var (title, text) = view.Says.Elsewhere(view.More);
+        DrawPlanNote(FontAwesomeIcon.Question, title, text, width,
+        [
+            (view.More == 1 ? "Count it" : "Count them", "plan.count", false, () => Count(m => view.Use.Counted += m)),
+            ("Don't count", "plan.leave", true, () => Count(m => view.Use.NotCounted += m)),
+        ]);
+
+        void Count(Action<int> add)
+        {
+            add(view.More);
+            plugin.CrossPlans.Changed(now);
+            GardenChanged();
+        }
+    }
+
+    /// <summary>A line on a plan's page that isn't urgent, with what can be done about it beside it, or under it where that's too narrow.</summary>
+    private void DrawPlanNote(FontAwesomeIcon icon, string title, string text, float width, IReadOnlyList<(string Words, string Mark, bool Quiet, Action Does)> answers)
+    {
+        const float Pad = 13, Sign = 34, Between = 18;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
         var pen = new Lettering(draw, ImGui.GetCursorScreenPos());
-        var use = view.Use;
-        var (title, text) = view.Says.Elsewhere(view.More);
-        (string Words, Action Does, string Mark)[] answers =
-        [
-            (view.More == 1 ? "Count it" : "Count them", () => use.Counted += view.More, "count"),
-            ("Don't count", () => use.NotCounted += view.More, "leave"),
-        ];
-        var links = answers.Sum(a => Widgets.LinkWidth(a.Words) / scale) + Between;
-        var beside = width - (2 * Pad) - Sign - links - 14 >= 420;
-        var lines = pen.Wrap(fonts.Note, text, width - (2 * Pad) - Sign - (beside ? links + 14 : 0));
-        var tall = (2 * Pad) - 4 + 21 + (lines.Count * 18.9f) + (beside ? 0 : 26);
+        var links = answers.Sum(a => Widgets.LinkWidth(a.Words) / scale) + ((answers.Count - 1) * Between);
+        var beside = answers.Count == 0 || width - (2 * Pad) - Sign - links - 14 >= 420;
+        var room = width - (2 * Pad) - Sign - (beside && answers.Count > 0 ? links + 14 : 0);
+        var names = pen.Wrap(fonts.Strong, title, room);
+        var lines = pen.Wrap(fonts.Note, text, room);
+        var tall = (2 * Pad) - 4 + (names.Count * 21) + (lines.Count * 18.9f) + (beside ? 0 : 26);
         draw.AddRectFilled(pen.At(0, 0), pen.At(width, tall), ImGui.GetColorU32(Theme.Surface), 14 * scale);
-        pen.Icon(FontAwesomeIcon.Question, Pad + 11, Pad + 9, 15, Theme.Pending);
-        pen.Write(fonts.Strong, Pad + Sign, Pad - 2, 21, Theme.Text, pen.Fit(fonts.Strong, title, width - (2 * Pad) - Sign - (beside ? links + 14 : 0)));
-        var y = Pad + 19;
+        pen.Icon(icon, Pad + 11, Pad + 9, 15, Theme.Pending);
+        var y = Pad - 2;
+        foreach (var line in names)
+        {
+            pen.Write(fonts.Strong, Pad + Sign, y, 21, Theme.Text, line);
+            y += 21;
+        }
+
         foreach (var line in lines)
         {
             pen.Write(fonts.Note, Pad + Sign, y, 18.9f, Theme.Muted, line);
             y += 18.9f;
         }
 
+        Action? press = null;
         using (Theme.OnPanel())
+        using (ImRaii.Disabled(plugin.Gardener.Working))
         {
             var x = beside ? width - Pad - links : Pad + Sign;
-            foreach (var (words, does, mark) in answers)
+            foreach (var (words, mark, quiet, does) in answers)
             {
                 ImGui.SetCursorScreenPos(pen.At(x, beside ? Pad - 2 : y + 4));
-                var clicked = Widgets.LinkText($"{words}##plan-{mark}", quiet: mark == "leave");
+                var clicked = Widgets.LinkText($"{words}##{mark}", quiet: quiet);
 #if TEST_COMMANDS
-                Qa.TestHook.Press($"plan.{mark}", ref clicked);
+                Qa.TestHook.Press(mark, ref clicked);
 #endif
-                if (clicked)
-                {
-                    does();
-                    plugin.CrossPlans.Changed(now);
-                    GardenChanged();
-                }
-
+                press = clicked ? does : press;
                 x += (Widgets.LinkWidth(words) / scale) + Between;
             }
         }
 
         ImGui.SetCursorScreenPos(pen.At(0, 0));
         ImGui.Dummy(new Vector2(width, tall) * scale);
+        press?.Invoke();
+    }
+
+    /// <summary>Says whose plan it is, and that nothing happens to it until they're back.</summary>
+    private void DrawPlanTheirs(CrossUse use, float width)
+    {
+        if (use.DoneAt is not null)
+        {
+            return;
+        }
+
+        Space(14);
+        var name = plugin.Store.Characters.Find(use.Character)?.Name;
+        var who = string.IsNullOrEmpty(name) ? null : name;
+        DrawPlanNote(FontAwesomeIcon.User, who is null ? "This plan belongs to another character" : $"This plan belongs to {who}", $"EstateKeeper leaves its beds and supplies alone until you log in with {who ?? "them"}. Its crops still need their water.", width, []);
     }
 
     // Whether it waits for the player before it goes on.
-    private static bool NeedsOk(CrossUse use) => use.Asks is not null || use.Fork is { Stops: true };
+    private static bool NeedsOk(CrossUse use) => !use.Away && (use.Asks is not null || use.Fork is { Stops: true });
 
     private string? NameOfHome(Guid id) => plugin.CrossPlans.Homes.FirstOrDefault(h => h.Id == id) is { } home ? HomeText.Name(home) : null;
 
@@ -374,7 +413,17 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         if (use.DoneAt is not null)
         {
-            DrawPlanFoot("plan", "This plan is completed, and its patches are free.", [new("remove", "Remove plan", () => StopPlan(use, now), Main: true)], tall, small);
+            DrawPlanFoot("plan", small ? string.Empty : "This plan is completed, and its patches are free.",
+            [
+                new("repeat", "Repeat plan", () => RepeatPlan(use, now), "Works out the same goal again with today's prices and supplies.", FontAwesomeIcon.Redo, Main: true),
+                new("remove", "Remove plan", () => StopPlan(use, now)),
+            ], tall, small);
+            return;
+        }
+
+        if (use.Away)
+        {
+            DrawPlanFoot("plan", string.Empty, [new("stop", "Stop plan", () => StopPlan(use, now), "Its crops stay in their beds.")], tall, small);
             return;
         }
 

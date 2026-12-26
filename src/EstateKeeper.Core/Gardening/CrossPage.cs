@@ -32,6 +32,9 @@ public sealed record CropNames(Func<Crop, string> One, Func<Crop, string> Many, 
 /// <summary>What Gardening's plans say (Renomaly approved the mock-ups, 2026-12-25).</summary>
 public static class CrossPage
 {
+    /// <summary>What is said of a plan that belongs to another of the player's characters.</summary>
+    public const string Theirs = "Another character's plan";
+
     // Days that make no difference to anyone.
     private const double Same = 1.5;
 
@@ -139,6 +142,11 @@ public static class CrossPage
         if (at.Done)
         {
             return $"Completed {clock.ShortDate(use.DoneAt!.Value)}";
+        }
+
+        if (use.Away)
+        {
+            return $"{HeaderWords.Capital(StepOf(at))} · {Theirs}";
         }
 
         if (use.Paused)

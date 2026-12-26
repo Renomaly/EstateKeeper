@@ -184,6 +184,9 @@ internal sealed partial class MainWindow
     private static IEnumerable<CrossUse> PlansUnder(AllGardens all, Estate home, IEnumerable<Planter> patches) =>
         patches.Select(p => PlanOf(all, home, p)).Where(p => !p.Says).Select(p => p.Use).OfType<CrossUse>().Distinct();
 
+    // The line about patches in the storeroom.
+    private const float StoredTall = 18.9f;
+
     // How tall a patch is with its plan's outline.
     private static float PatchTall(AllGardens all, Estate home, Planter patch, float bed) =>
         PatchTall(patch.Kind, bed) + (PlanOf(all, home, patch) is { Whole: true } plan ? (2 * PlanInset) + (plan.Says ? PlanWords : 0) : 0);
@@ -197,6 +200,7 @@ internal sealed partial class MainWindow
         var tall = patches.Sum(p => PatchTall(all, home, p, bed) + GardenLayout.Gap);
         tall += pots == 0 ? 0 : patches.Count == 0 ? ((pots + 1) / 2) * (bed + GardenLayout.Gap) : ((pots + 1) / 2) * (GardenPotTall + GardenLayout.Gap);
         tall += PlansUnder(all, home, patches).Count() * (KeptTall + GardenLayout.Gap);
+        tall += page.Garden.Stored.Count == 0 ? 0 : StoredTall + GardenLayout.Gap;
         return tall - GardenLayout.Gap;
     }
 
@@ -256,6 +260,13 @@ internal sealed partial class MainWindow
         {
             DrawKeptFor(all, use, pen, x, y, width);
             y += KeptTall + GardenLayout.Gap;
+        }
+
+        // Nothing is to be done with them there, so they only have their line.
+        if (page.Garden.Stored.Count > 0 && onlyPots != true)
+        {
+            pen.Write(plugin.Fonts.Note, x, y, StoredTall, Theme.Muted, pen.Fit(plugin.Fonts.Note, [StoreNote.Line(home), StoreNote.Brief(home)], width));
+            y += StoredTall + GardenLayout.Gap;
         }
 
         return y - GardenLayout.Gap;
@@ -570,7 +581,7 @@ internal sealed partial class MainWindow
         {
             var stands = CrossPage.Now(use, progress, all.Homes[0].Page.Clock);
             var asks = NeedsOk(use);
-            pen.Write(fonts.Note, x, y + 42, 18.9f, asks ? Theme.Attention : Theme.Muted, pen.Fit(fonts.Note, asks ? [stands, "Needs your OK"] : [stands], room));
+            pen.Write(fonts.Note, x, y + 42, 18.9f, asks ? Theme.Attention : Theme.Muted, pen.Fit(fonts.Note, asks ? [stands, "Needs your OK"] : use.Away ? [stands, CrossPage.Theirs] : [stands], room));
         }
     }
 }

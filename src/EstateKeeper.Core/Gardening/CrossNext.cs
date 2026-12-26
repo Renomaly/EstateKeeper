@@ -21,6 +21,9 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     // A change of beds or amounts has to be more than luck.
     private const double Better = 0.98;
 
+    // How many of the best are looked at more closely.
+    private const int Closer = 4;
+
     // Another way on has to be a good deal better, so it needn't be found to the last gil.
     private readonly CrossSearch search = new(asking) { Beginnings = 20, Rounds = [(60, 40), (10, 120), (2, CrossOutlook.Tries)] };
 
@@ -61,7 +64,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         }
 
         var first = own.Late is null;
-        if (harvested is null && own.Asks is null && !first && own.Fork is not { Stops: true } && DatesOf(strategy, 0) is { } quick)
+        if (harvested is null && (!own.Corrected || own.Halved) && own.Asks is null && !first && own.Fork is not { Stops: true } && DatesOf(strategy, 0) is { } quick)
         {
             // Seeds it would cross itself may be cheap today. Then they're bought, and that cross is left out ("Buy them and
             // drop the stage", specification approved by Renomaly, 2026-12-26). What waits for the rest of a harvest is
@@ -87,7 +90,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             var limits = LimitsFor(goes);
             if (limits.Beyond(goes).Count == 0)
             {
-                return before with { Plantings = same, Stays = StaysOf(quick.Growths), Costs = goes.Gil, Limits = limits };
+                return before with { Adopts = AdoptsOf(strategy, quick.Growths), Plantings = same, Stays = StaysOf(quick.Growths), Costs = goes.Gil, Limits = limits };
             }
 
             if (own.Halved)
@@ -110,6 +113,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         var found = before with
         {
             Strategy = WholeOf(strategy),
+            Adopts = AdoptsOf(strategy, dates.Growths),
             Plantings = plantings,
             Stays = StaysOf(dates.Growths),
             Early = dates.Early,
@@ -125,7 +129,8 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             return found with { Fork = ForkOf(strategy, change, null) };
         }
 
-        found = harvested is null ? found : found with { News = NewsOf(harvested, plantings, change.Gil) };
+        // What the player's own crops gave says nothing about the plan.
+        found = harvested is null or { UpTo: 0 } ? found : found with { News = NewsOf(harvested, plantings, change.Gil) };
         var beyond = found.Limits!.Beyond(change).Count > 0;
         var fork = ForkOf(strategy, change, harvested is null ? null : found.News, beyond);
         if (!beyond || fork is { Stops: true })
@@ -148,9 +153,10 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     private double Weighed(CrossRated way) => Plain(way.Spend, way.Days, way.Visits)
         + (own.Limits is { Known: true } limits && (way.Spend > limits.Gil - Spent || Now + TimeSpan.FromDays(way.Days) > limits.DoneBy) ? 1e9 : 0);
 
+    // The cheapest way is that of the plan as a whole, or a day would be worth less the closer it gets to its end.
     private double Plain(double spend, double days, double visits) => own.Way switch
     {
-        CrossWayKind.Cheapest => spend + (days * 0.01),
+        CrossWayKind.Cheapest => CrossWays.Cheap(Spent + spend, own.Went + days) - CrossWays.Cheap(Spent, own.Went),
         CrossWayKind.Fastest => days + (spend * 1e-9),
         _ => CrossWays.Score(spend, days, visits, own.DayWorth),
     };
@@ -166,13 +172,19 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             return search.Beside(strategy).Where(Same).Select(search.Rate).OfType<CrossRated>().MinBy(Weighed)?.Strategy ?? strategy;
         }
 
-        while (search.Beside(at.Strategy).Where(Same).Select(search.Rate).OfType<CrossRated>().MinBy(Weighed) is { } next && Weighed(next) < Weighed(at) - 1e-6)
+        List<CrossRated> seen = [];
+        for (CrossRated? next = at; next is not null;)
         {
             at = next;
+            var others = search.Beside(at.Strategy).Where(Same).Select(search.Rate).OfType<CrossRated>().OrderBy(Weighed).Take(Closer).ToList();
+            seen.AddRange(others);
+            next = others is [var best, ..] && Weighed(best) < Weighed(at) - 1e-6 ? best : null;
         }
 
+        // What's best on average can still be poor with bad luck, so the best few are played with luck.
         const int Tries = 120;
-        return at.Strategy != strategy && search.Tried(strategy, Tries) is { } was && search.Tried(at.Strategy, Tries) is { } then && Weighed(then) < Weighed(was) * Better ? at.Strategy : strategy;
+        return seen.Where(s => s.Strategy.Key != strategy.Key).OrderBy(Weighed).DistinctBy(s => s.Strategy.Key).Take(Closer).Select(s => search.Tried(s.Strategy, Tries)).OfType<CrossRated>().MinBy(Weighed) is { } then
+            && search.Tried(strategy, Tries) is { } was && Weighed(then) < Weighed(was) * Better ? then.Strategy : strategy;
     }
 
     // What the seeds cost that it crosses itself on the way to what's wanted.
@@ -201,6 +213,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         return before with
         {
             Strategy = WholeOf(other),
+            Adopts = AdoptsOf(other, dates.Growths),
             Plantings = plantings,
             Stays = StaysOf(dates.Growths),
             Early = dates.Early,
@@ -245,9 +258,12 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         return
         [
             .. from growth in growths
+               let at = steps.Next(growth)
                select new CrossPlanting
                {
-                   Step = steps.Next(growth.Patch.Home?.Id, growth.Patch.Number, growth.From),
+                   Step = at.Step,
+                   Half = at.Half,
+                   Pace = growth.Pace,
                    Home = growth.Patch.Home!.Id,
                    Patch = growth.Patch.Number,
                    Crop = growth.Crop,
@@ -262,6 +278,41 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
                    From = growth.From,
                    To = growth.To,
                    Likely = Math.Round(growth.Likely, 2),
+               },
+        ];
+    }
+
+    // The player's own crops in the ground that it plants something beside, before they're harvested.
+    private List<CrossPlanting> AdoptsOf(CrossStrategy strategy, IReadOnlyList<CrossGrowth> growths)
+    {
+        var (outlook, step) = (OutlookOf(strategy), Math.Max(1, own.Planted.Select(p => p.Step).DefaultIfEmpty(1).Max()));
+        return
+        [
+            .. from patch in outlook.Patches
+               let first = growths.FirstOrDefault(g => g.Patch == patch)
+               where first is not null && !own.Standing.Any(s => (s.Growth.Patch.Home?.Id, s.Growth.Patch.Number) == (patch.Home?.Id, patch.Number))
+               let there = outlook.Partners(patch, Now)
+               where there.Count > 0 && there.All(t => (t.Beds & first.Beds).None) && (first.From <= Now || there.Any(t => t.To > first.From))
+               from growth in there
+               select new CrossPlanting
+               {
+                   // Before the first planting of its step, so it's none of the plan's own halves.
+                   Step = step,
+                   Half = -1,
+                   Adopted = true,
+                   Pace = growth.Pace,
+                   Home = patch.Home!.Id,
+                   Patch = patch.Number,
+                   Crop = growth.Crop,
+                   Beside = growth.Beside,
+                   Gives = growth.Gives,
+                   Soil = patch.Standing.First(s => s.Crop == growth.Crop).Soil,
+                   Beds = [.. growth.Beds.Numbers],
+                   Alone = [.. growth.Beds.Numbers],
+                   Stays = growth.Stays,
+                   From = growth.From,
+                   To = growth.To,
+                   PlantedAt = growth.From,
                },
         ];
     }

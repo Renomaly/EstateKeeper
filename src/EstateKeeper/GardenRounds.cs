@@ -106,6 +106,17 @@ internal sealed class GardenRounds(GardenWork work)
         work.Gardener.Stop(now);
     }
 
+    /// <summary>The player left with this character, so it doesn't go on.</summary>
+    public void LeaveOff()
+    {
+        if (Tour?.Phase == TourPhase.Travels)
+        {
+            work.Host.StopTravel();
+        }
+
+        (Tour, Lost, FellShort, asked, shopping) = (null, false, false, false, false);
+    }
+
     /// <summary>Forgets a round that's over.</summary>
     public void Clear()
     {
@@ -206,7 +217,7 @@ internal sealed class GardenRounds(GardenWork work)
     }
 
     // Whether there's anything Shopping buys for the plans while the round goes on.
-    private bool MayShop => work.Host.Configuration.GardeningChoices().Plant && work.Plans.All.Any(work.Supplies.BuysFor);
+    private bool MayShop => work.Host.Configuration.GardeningChoices().Plant && work.Plans.All.Any(u => !u.Away && work.Supplies.BuysFor(u));
 
     // After the last garden: what the harvests made room for is bought and planted, or that's the end of it.
     private void Decide(GardenTour tour, DateTimeOffset now)

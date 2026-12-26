@@ -233,6 +233,28 @@ public partial class CrossUseTests
     }
 
     [Fact]
+    public void AnotherCharactersPlanIsOnlyShown()
+    {
+        CrossUse theirs = new() { Target = Onion, Wanted = 1, Asks = new(), Paused = true, Away = true };
+        CrossProgress progress = new(theirs, Homes, now);
+        GardenClock clock = new(now, Zone);
+        Assert.Equal(new("Another character's plan", Tone.Plain), new PlanToday(theirs, progress, Names, clock).Stands);
+        Assert.EndsWith(" · Another character's plan", CrossPage.Now(theirs, progress, clock), StringComparison.Ordinal);
+        theirs.DoneAt = now;
+        Assert.Equal("Completed", new PlanToday(theirs, progress, Names, clock).Stands.Words);
+    }
+
+    [Fact]
+    public void CropsThatNothingWasExpectedOfWerePartners()
+    {
+        CrossPlanting partner = new() { Crop = 65, Beside = 17, Adopted = true, Beds = [1, 3], Alone = [1, 3], PlantedAt = now.AddDays(-5), HarvestedAt = now, Got = 0 };
+        CrossSpan span = new(new(), CrossSpanKind.Harvested, [new([partner])], now.AddDays(-5), now);
+        Assert.Equal(["Partner crop", "Partner"], CrossCalendar.WordsOf(span, Names, new(now, Zone)));
+        (partner.Alone, partner.Got) = ([], 1);
+        Assert.Equal("1 of 2", CrossCalendar.WordsOf(span, Names, new(now, Zone))[0]);
+    }
+
+    [Fact]
     public void SaysHowThePlayerComesByWhatsMissing()
     {
         var today = new PlanToday(new() { Target = Onion, Wanted = 1 }, new(new() { Target = Onion, Wanted = 1 }, Homes, now), Names, new(now, Zone));

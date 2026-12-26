@@ -2,7 +2,8 @@ namespace EstateKeeper.Core.Gardening;
 
 /// <summary>
 /// Keeps valuable soil from being used up unasked: free beds only get soil worth more than the player's limit once they let it
-/// be used in that garden. A growing plan has limits of its own (<see cref="CrossLimits"/>).
+/// be used in that garden. A growing plan has limits of its own (<see cref="CrossLimits"/>), and for a cross the player chose the
+/// soil themselves, with its price beside it.
 /// </summary>
 /// <param name="Limit">What one soil may be worth, in gil.</param>
 /// <param name="Price">Gets what one of a soil item costs, or null when nobody knows.</param>
@@ -20,7 +21,7 @@ public sealed record SoilGuard(int Limit, Func<uint, long?> Price)
         return
         [
             .. steps
-                .Where(s => s.Job == TendJob.Plant && !(planned.Contains(s.Planter.Number) && !s.Pot) && garden.SoilsAllowed?.Contains(s.Soil) != true)
+                .Where(s => s.Job == TendJob.Plant && !Chosen(s, planned) && garden.SoilsAllowed?.Contains(s.Soil) != true)
                 .GroupBy(s => s.Soil)
                 .Select(g => (g.Key, g.Count(), Price(g.Key) ?? 0))
                 .Where(s => s.Item3 > Limit),
@@ -36,6 +37,10 @@ public sealed record SoilGuard(int Limit, Func<uint, long?> Price)
         ArgumentNullException.ThrowIfNull(steps);
         ArgumentNullException.ThrowIfNull(planned);
         var asks = Asks(garden, steps, planned).Select(a => a.Soil).ToHashSet();
-        return asks.Count == 0 ? steps : [.. steps.Where(s => s.Job != TendJob.Plant || !asks.Contains(s.Soil) || (planned.Contains(s.Planter.Number) && !s.Pot))];
+        return asks.Count == 0 ? steps : [.. steps.Where(s => s.Job != TendJob.Plant || !asks.Contains(s.Soil) || Chosen(s, planned))];
     }
+
+    // It's a plan's, or for a cross of the player's.
+    private static bool Chosen(TendStep step, IReadOnlySet<int> planned) =>
+        !step.Pot && (planned.Contains(step.Planter.Number) || (step.Bed.ThenGives > 0 && step.Bed.ThenSoil == step.Soil));
 }

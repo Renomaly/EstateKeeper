@@ -50,11 +50,35 @@ public sealed class CrossUse
     /// <summary>Gets or sets a value indicating whether its beds stay empty while it's paused. Otherwise the player's other plans use them until it goes on.</summary>
     public bool KeepsBeds { get; set; }
 
+    /// <summary>
+    /// Gets or sets the character who started it, or 0 while nobody knows. Its supplies are in that character's bags, so on
+    /// the player's other ones it's shown but not worked on (specification approved by Renomaly, 2026-12-26).
+    /// </summary>
+    public ulong Character { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player is there with another character, so that its beds and supplies are left alone.</summary>
+    [JsonIgnore]
+    public bool Away { get; set; }
+
+    /// <summary>Gets a value indicating whether nothing is planted for it now.</summary>
+    [JsonIgnore]
+    public bool Rests => Paused || Away;
+
     /// <summary>Gets or sets what it may do by itself, or null until it's known how the plan is likely to go.</summary>
     public CrossLimits? Limits { get; set; }
 
     /// <summary>Gets or sets a change that waits for the player's OK, or null. Until then its crops are watered and harvested, and nothing new is planted.</summary>
     public CrossAsked? Asks { get; set; }
+
+    /// <summary>Gets whether a crop in a bed is one that it planted, and hasn't been harvested as far as anyone knows, or was on the last visit.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="patch">The patch's number.</param>
+    /// <param name="bed">The bed's number.</param>
+    /// <param name="crop">The crop.</param>
+    public bool Grew(Guid home, int patch, int bed, int crop) => Plantings.LastOrDefault(p => p.PlantedAt is not null && p.IsIn(home, patch) && p.Beds.Contains(bed))?.Crop == crop;
+
+    /// <summary>Gets or sets a value indicating whether the player set something right in its beds or harvests, so that it's worked out again from there (<see cref="GardenCorrections"/>).</summary>
+    public bool Corrected { get; set; }
 
     /// <summary>Gets or sets the ways on from here that the player can choose from, or null when there's nothing to choose.</summary>
     public CrossFork? Fork { get; set; }
@@ -105,7 +129,8 @@ public sealed class CrossUse
     public static bool Cheaper(long then, long? now) => now is { } gil && gil * 3 < then * 2;
 
     /// <summary>Gets what it's for.</summary>
-    internal CrossAim Aim => new(Target, Wanted, Crops);
+    [JsonIgnore]
+    public CrossAim Aim => new(Target, Wanted, Crops);
 }
 
 /// <summary>One crop of a plan in some beds of a patch, planted on one visit. Saved.</summary>
@@ -144,6 +169,21 @@ public sealed class CrossPlanting
     /// <summary>Gets or sets a value indicating whether it stays in its beds when it's ripe, for the crops that are planted beside it.</summary>
     public bool Stays { get; set; }
 
+    /// <summary>
+    /// Gets or sets which planting of its patch it is in its step, from 0. A patch that's planted in halves has two of them:
+    /// the second half is harvested once the first one is planted again.
+    /// </summary>
+    public int Half { get; set; }
+
+    /// <summary>Gets or sets how its patch is planted again. Unless that's all at once, each of the two crops has a harvest of its own.</summary>
+    public CrossPace Pace { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether it grew there before the plan, which only crosses beside it. Its seeds and soil
+    /// were none of the plan's, and neither is what it gives.
+    /// </summary>
+    public bool Adopted { get; set; }
+
     /// <summary>Gets or sets a value indicating whether its seeds come from the plan's own crosses, and aren't bought or gathered.</summary>
     public bool Crossed { get; set; }
 
@@ -159,6 +199,9 @@ public sealed class CrossPlanting
     /// <summary>Gets or sets when the first bed of that visit was planted, or null while none has been.</summary>
     public DateTimeOffset? PlantedAt { get; set; }
 
+    /// <summary>Gets or sets when the first of its crops can have been planted, when the player corrected that, or null when it's the same.</summary>
+    public DateTimeOffset? Since { get; set; }
+
     /// <summary>Gets or sets when nothing of it was left in the patch, or null until then.</summary>
     public DateTimeOffset? HarvestedAt { get; set; }
 
@@ -167,6 +210,13 @@ public sealed class CrossPlanting
 
     /// <summary>Gets or sets how many of its beds could cross, as it was seen at the harvest.</summary>
     public int Tried { get; set; }
+
+    /// <summary>Gets or sets how many of its beds nobody saw harvested, when it's the wanted crop itself. They count with what they usually give.</summary>
+    public int Unseen { get; set; }
+
+    /// <summary>Gets how many of the wanted crops count towards the plan once it's harvested.</summary>
+    [JsonIgnore]
+    public int Counts => Grows && HarvestedAt is not null ? (Got ?? 0) + (Unseen * (Gardening.Crops.Find(Crop)?.YieldIn(Soil) ?? 1)) : 0;
 
     /// <summary>Gets a value indicating whether the wanted crop itself grows there, and nothing is crossed.</summary>
     [JsonIgnore]
@@ -271,10 +321,13 @@ public sealed record CrossSowing(IReadOnlyList<CrossPlanting> Parts)
             : CrossBeds.Order(kind, Set(p => p.Beds, one), Set(p => p.Beds, other), (Stand(one), Stand(other)), Set(First, one) | Set(First, other), Set(Passes, one) | Set(Passes, other));
     }
 
-    /// <summary>Puts plantings together that are planted on the same visit.</summary>
+    /// <summary>
+    /// Puts plantings together that are planted at the same time. Once they stand, two crops that are harvested and planted again
+    /// each by itself are told apart.
+    /// </summary>
     /// <param name="plantings">The plantings, in order.</param>
     internal static IReadOnlyList<CrossSowing> Of(IEnumerable<CrossPlanting> plantings) =>
-        [.. plantings.GroupBy(p => (p.Step, p.Home, p.Patch)).Select(g => new CrossSowing([.. g]))];
+        [.. plantings.GroupBy(p => (p.Step, p.Home, p.Patch, p.Half, Crop: p.PlantedAt is null || p.Pace == CrossPace.Whole ? 0 : p.Crop)).Select(g => new CrossSowing([.. g]))];
 
     private CrossPlanting? PartOf(int bed) => Parts.FirstOrDefault(p => p.Beds.Contains(bed));
 }

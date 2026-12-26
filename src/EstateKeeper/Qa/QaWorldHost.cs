@@ -42,6 +42,9 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
     public Configuration Configuration => configuration;
 
     /// <inheritdoc/>
+    public ulong Character => (ulong)world.Character;
+
+    /// <inheritdoc/>
     public IReadOnlyCollection<Estate> Homes => homes();
 
     /// <inheritdoc/>
@@ -137,7 +140,7 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
         private HashSet<uint> wanted = [];
 
         public BrowsePrice Of(uint itemId) => !wanted.Contains(itemId) ? new(false, null, null)
-            : new(true, world.Shops.TryGetValue(itemId, out var offer) && !offer.Merchant ? MarketRun.WithTax(offer.Each) : null, null);
+            : new(true, world.Shops.TryGetValue(itemId, out var offer) && !offer.Merchant ? MarketRun.WithTax(offer.Each) : null, null, null, offer?.SoldADay);
 
         public void Want(IReadOnlyList<uint> items) => wanted = [.. items];
     }

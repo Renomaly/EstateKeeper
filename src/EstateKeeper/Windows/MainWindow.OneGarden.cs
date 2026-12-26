@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Look;
@@ -102,8 +103,10 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(at);
         DrawTendQuestion(TendQuestionHere);
         DrawPlantFree(home, page, now);
+        DrawCrossQuestion(all, garden, now);
         DrawBedRules(home, page);
         DrawBedPopups(home, page, now);
+        DrawStoreQuestions(home, page);
         DrawUndo();
 
         void Column(string id, float x, float wide, Action draw)
@@ -161,8 +164,14 @@ internal sealed partial class MainWindow
             y = DrawGardenPots(garden, pots, null, pen, 0, y, width, patches.Count == 0 ? bed : null, shown);
         }
 
+        if (page.Spots.Count == 0)
+        {
+            // All it has waits in the storeroom.
+            DrawStoredPatches(home, page, width);
+            return;
+        }
+
         var beds = WateringOf(page);
-        const string All = "Mark all as watered";
         var words = $"{page.Updated.Words}. Click {(patches.Count == 0 ? "a flowerpot" : "a bed")} to {(plugin.Gardener.On ? "water, harvest or plant only that one" : "see more about it")}.";
         y += 5;
         foreach (var line in pen.Wrap(fonts.Note, words, width))
@@ -171,24 +180,62 @@ internal sealed partial class MainWindow
             y += 18.9f;
         }
 
+        const float Link = 24;
+        y += 6;
+        var checking = page.Garden.Checking;
+        if (beds.Count > 0)
+        {
+            if (Below(beds.Count == 1 ? "Mark it as watered" : "Mark all as watered", "For when you watered them yourself. EstateKeeper then counts from now.", "garden.watered-all"))
+            {
+                MarkWatered(home, page, beds);
+            }
+        }
+
+        if (checking)
+        {
+            // What the game shows replaces what was known, bed by bed.
+            var (left, every) = (page.Spots.Count(s => page.Garden.Checks(s.Bed)), page.Spots.Count);
+            var how = plugin.Gardener.On ? "The next round looks at each bed first, or you click them in the game." : "Click each bed in the game once.";
+            y += 4;
+            foreach (var line in pen.Wrap(fonts.Note, $"{how} {left} of {every} to go. Until then nothing is bought or planted here.", width))
+            {
+                pen.Write(fonts.Note, 0, y, 18.9f, Theme.Pending, line);
+                y += 18.9f;
+            }
+
+            y += 4;
+        }
+
+        if (page.Spots.Count > 0 && Below(checking ? "Stop checking" : "Check this garden again", checking ? "What was known about the other beds stays." : "For when something isn't right here. What the game shows then replaces what was known.", checking ? "garden.check-stop" : "garden.check"))
+        {
+            plugin.Gardener.Check(page.Garden, !checking);
+            Corrected();
+        }
+
+        if (patches.Count > 0 && Below("Store a patch", "In the outdoor storeroom its crops don't grow and need no water.", "garden.store"))
+        {
+            AskStore(home, patches[0]);
+        }
+
         ImGui.SetCursorScreenPos(pen.At(0, 0));
-        ImGui.Dummy(new Vector2(width, y + (beds.Count > 0 ? 6 + 24 : 0)) * scale);
-        if (beds.Count == 0)
+        ImGui.Dummy(new Vector2(width, y) * scale);
+        if (page.Garden.Stored.Count > 0)
         {
-            return;
+            Space(8);
+            DrawStoredPatches(home, page, width);
         }
 
-        ImGui.SetCursorScreenPos(pen.At(0, y + 6));
-        var clicked = Widgets.LinkText(beds.Count == 1 ? "Mark it as watered" : All, "For when you watered them yourself. EstateKeeper then counts from now.");
+        bool Below(string link, string tip, string mark)
+        {
+            using var off = ImRaii.Disabled(plugin.Gardener.Working);
+            ImGui.SetCursorScreenPos(pen.At(0, y));
+            var clicked = Widgets.LinkText(link, tip);
 #if TEST_COMMANDS
-        Qa.TestHook.Press("garden.watered-all", ref clicked);
+            Qa.TestHook.Press(mark, ref clicked);
 #endif
-        if (clicked)
-        {
-            MarkWatered(page, beds);
+            y += Link;
+            return clicked;
         }
-
-        ImGui.SetCursorScreenPos(pen.At(0, y + 6 + 24));
     }
 
     /// <summary>What there is to do here, the garden's own choices, and what it gave lately.</summary>
@@ -312,6 +359,11 @@ internal sealed partial class MainWindow
         var on = plugin.Gardener.On;
         var tasks = TasksAt(home, now);
         var (water, ready) = (page.Counts.ToWater, page.Counts.Ready);
+        if (tasks.Count == 0 && water + ready > 0 && home.Garden!.Planters.Exists(p => GardensNow().Plans.Away(home.Id, p) is not null))
+        {
+            return ("Nothing to do for this character", "Another character's plan grows here. EstateKeeper leaves it alone.");
+        }
+
         return tasks.Count > 0 && GardenRound.Say(page, tasks) is { Length: > 0 } mine
             ? (mine, !on ? "Each task is ticked off when you've done it." : page.Garden.Rule == TendRule.LeaveAlone ? "EstateKeeper leaves this garden to you." : "Automatic gardening leaves this to you.")
             : water + ready > 0 ? (GardenRound.Promise(water, ready, 0), string.Empty)

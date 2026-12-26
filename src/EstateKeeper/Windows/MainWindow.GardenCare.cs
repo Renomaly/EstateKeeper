@@ -61,9 +61,13 @@ internal sealed partial class MainWindow
         }
         else
         {
-            DrawGardenDays(page, width, page.Days);
+            // What the player plants themselves stands among what there is to do today.
+            var plants = OwnPlanting.Of(page, p => all.Keeps(home, p) is null, TasksAt(home, now), plugin.Gardener.Plans(now).Free, plugin.Crops.Name, plugin.Crops.Name);
+            DrawGardenDays(page, width, OwnPlanting.With(page, plants));
         }
 
+        DrawEarlyCrops(all, garden, width, now);
+        DrawCrossIdeas(all, garden, width, now);
         DrawPlansHere(all, garden, patches, width);
     }
 
@@ -190,7 +194,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var pen = CareHead("Beds with their own rule", width, ("Choose beds", "garden.choose-beds", () => (rulesAsked, ruleChosen) = (true, null)));
-        var beds = page.Spots.Where(s => s.Bed.Rule is not null || s.Bed.Then is not null).ToList();
+        var beds = page.Spots.Where(s => s.Bed.Rule is not null || s.Bed.Then is not null || s.Bed.Kept).ToList();
         var y = 0f;
         if (beds.Count == 0)
         {
@@ -235,7 +239,7 @@ internal sealed partial class MainWindow
 
     private string RuleOf(Bed bed)
     {
-        var then = bed.Then switch { null => null, 0 => "stays free after", _ => Crops.Find(bed.Then.Value) is { } crop ? $"replant with {plugin.Crops.Name(crop)}" : null };
+        var then = bed.Kept ? "kept for crossing" : bed.Then switch { null => null, 0 => "stays free after", _ => Crops.Find(bed.Then.Value) is { } crop ? $"{(bed.Look == BedLook.Empty ? "gets" : "replant with")} {plugin.Crops.Name(crop)}" : null };
         var rule = bed.Rule is { } own ? own == TendRule.LeaveAlone ? "excluded from automation" : $"{char.ToLowerInvariant(TendRules.NameOf(own)[0])}{TendRules.NameOf(own)[1..]}" : null;
         return string.Join(", ", new[] { rule, then }.OfType<string>());
     }
@@ -407,7 +411,10 @@ internal sealed partial class MainWindow
         var full = harvests.Select((h, i) => gave[i].Length == 0 ? $"Harvested {HeaderWords.Counted(h.Beds, "bed")}" : $"Harvested {gave[i]}").ToList();
 
         // Where one of them is too long for its row, all of them only say what came of it.
-        var brief = full.Exists(w => pen.Width(fonts.Body, w) > width - from);
+        // What the player recorded or corrected themselves says so.
+        const string Yours = "yours";
+        var ends = harvests.Select(h => h.Each.Exists(e => e.Yours) ? width - pen.Width(fonts.Note, Yours) - 8 : width).ToList();
+        var brief = full.Where((w, i) => pen.Width(fonts.Body, w) > ends[i] - from).Any();
         for (var i = 0; i < harvests.Count; i++)
         {
             if (i > 0)
@@ -417,11 +424,16 @@ internal sealed partial class MainWindow
 
             var words = brief && gave[i].Length > 0 ? gave[i] : full[i];
             pen.Write(fonts.Note, 0, i * Row, Row, Theme.Muted, whens[i]);
-            pen.Write(fonts.Body, from, i * Row, Row, Theme.Text, pen.Fit(fonts.Body, words, width - from));
+            pen.Write(fonts.Body, from, i * Row, Row, Theme.Text, pen.Fit(fonts.Body, words, ends[i] - from));
+            if (ends[i] < width)
+            {
+                pen.Right(fonts.Note, width, i * Row, Row, Theme.Muted, Yours);
+            }
+
             if (OnRow(pen.At(0, i * Row), pen.At(width, (i + 1) * Row)))
             {
                 var seeds = GoalWords.Listed([.. harvests[i].Seeds.Select(s => $"{s.Value} {(Crops.Find(s.Key) is { } crop ? plugin.Crops.Name(crop.Seed) : "seeds")}")]);
-                Widgets.Tooltip(seeds.Length == 0 ? full[i] : $"{full[i]}\nAnd {seeds}");
+                Widgets.Tooltip($"{full[i]}{(seeds.Length == 0 ? string.Empty : $"\nAnd {seeds}")}{(ends[i] < width ? "\nRecorded or corrected by you" : string.Empty)}");
             }
         }
 

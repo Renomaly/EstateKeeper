@@ -67,6 +67,9 @@ public sealed class Round
     /// <summary>Gets or sets the home it's at.</summary>
     public Guid Home { get; set; }
 
+    /// <summary>Gets or sets the character who tended the garden, or 0 while nobody knows. Its seeds and soils came out of their bags.</summary>
+    public ulong Character { get; set; }
+
     /// <summary>Gets or sets when it started.</summary>
     public DateTimeOffset StartedAt { get; set; }
 
@@ -126,6 +129,19 @@ public sealed class Round
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Gets whether nobody is sure what became of a bed, because the round broke off there. Until its own character looks at
+    /// it, nobody else plants there.
+    /// </summary>
+    /// <param name="planter">The patch or flowerpot.</param>
+    /// <param name="bed">The bed.</param>
+    public bool Unsure(Planter planter, Bed bed)
+    {
+        ArgumentNullException.ThrowIfNull(planter);
+        ArgumentNullException.ThrowIfNull(bed);
+        return Steps.Exists(s => s.Mark == RoundMark.Begun && Uses(s.Job) && Same(s, planter, bed));
     }
 
     /// <summary>Notes that a round that broke off goes on.</summary>
@@ -301,7 +317,7 @@ public sealed class RoundCheck
             step = plant;
         }
 
-        if (!(bed.LookedAt > (step.Mark == RoundMark.Waiting ? brokeAt : step.At)))
+        if (!(bed.SeenAt > (step.Mark == RoundMark.Waiting ? brokeAt : step.At)))
         {
             return new(planter, bed, step, RoundFate.Unseen);
         }

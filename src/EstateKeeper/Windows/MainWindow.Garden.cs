@@ -23,7 +23,7 @@ internal sealed partial class MainWindow
     /// <summary>Gets what there is to say about a home's garden, or null when it has none.</summary>
     private GardenPage? GardenOf(Estate home, DateTimeOffset now)
     {
-        if (home.Garden is not { Planters.Count: > 0 } garden)
+        if (home.Garden is not { Any: true } garden)
         {
             return null;
         }
@@ -54,6 +54,12 @@ internal sealed partial class MainWindow
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var tall = Theme.Display == DisplayOption.Compact ? 42f : 44f;
         var y = 0f;
+        if (days.Count == 0 && page.Days.Count == 0 && page.Spots.Count == 0 && page.Garden.Stored.Count > 0)
+        {
+            // What waits in the storeroom is said beside the beds already.
+            return;
+        }
+
         if (days.Count == 0 && page.Days.Count == 0)
         {
             y = DrawHomesNote(pen, 0, y, width, "Nothing grows here now. Plant something and EstateKeeper keeps its times.");
@@ -67,11 +73,11 @@ internal sealed partial class MainWindow
             foreach (var job in days[d].Jobs)
             {
                 Widgets.Rule(pen.At(0, y), width * scale);
-                Widgets.PiecePicture(IconOf(job.Beds[0]), pen.At(0, y + ((tall - Picture) / 2)), Picture * scale);
+                Widgets.PiecePicture(job.Plants is { } plants ? plugin.Crops.Icon(plants) : IconOf(job.Beds[0]), pen.At(0, y + ((tall - Picture) / 2)), Picture * scale);
                 var ink = Theme.Quiet(job.When.Tone);
                 var from = pen.Right(job.When.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong, width, y, tall, ink, job.When.Words) - 12;
                 var room = from - Indent;
-                var (title, about) = (pen.Fit(fonts.Strong, job.Title, room), pen.Fit(fonts.Note, job.About, room));
+                var (title, about) = (pen.Fit(fonts.Strong, job.Title, room), pen.Fit(fonts.Note, job.Plants is { } sown ? [job.About, plugin.Crops.Name(sown)] : [job.About], room));
                 pen.Write(fonts.Strong, Indent, y + ((tall - 37.5f) / 2), 19.5f, Theme.Text, title);
                 pen.Write(fonts.Note, Indent, y + ((tall - 37.5f) / 2) + 19.5f, 18, Theme.Muted, about);
                 if ((title != job.Title || about != job.About) && OnRow(pen.At(0, y), pen.At(from, y + tall)))
@@ -91,26 +97,12 @@ internal sealed partial class MainWindow
     private static List<BedSpot> WateringOf(GardenPage page) =>
         [.. page.Spots.Where(s => s.Reading is { State: BedState.Wilting } or { State: BedState.Growing or BedState.WaterSoon, WaterBy: not null } or { State: BedState.Dead, Seen: false })];
 
-    /// <summary>The player says that beds have been watered. It can be undone for a few seconds.</summary>
-    private void MarkWatered(GardenPage page, IReadOnlyList<BedSpot> beds)
+    /// <summary>The player says that beds have been watered.</summary>
+    private void MarkWatered(Estate home, GardenPage page, IReadOnlyList<BedSpot> beds)
     {
-        var before = beds.Select(b => (b.Bed, b.Bed.WateredAt, b.Bed.WiltingFrom, b.Bed.Look, b.Bed.LookedAt)).ToList();
-        foreach (var spot in beds)
-        {
-            spot.Bed.Water(plugin.GardenTime.Now);
-        }
-
-        GardenChanged();
-        var where = page.Where(beds);
-        OfferUndo($"{Capital(where)} {(beds.Count == 1 ? "is" : "are")} marked as watered.", () =>
-        {
-            foreach (var (bed, watered, wilting, look, seen) in before)
-            {
-                (bed.WateredAt, bed.WiltingFrom, bed.Look, bed.LookedAt) = (watered, wilting, look, seen);
-            }
-
-            GardenChanged();
-        });
+        var record = plugin.CrossPlans.Correct(c => c.Watered(home, [.. beds.Select(b => b.Bed)]));
+        Corrected();
+        OfferUndo($"{Capital(page.Where(beds))} {(beds.Count == 1 ? "is" : "are")} marked as watered.", record);
     }
 
     /// <summary>What a new garden asks for: the game only tells what grows in a bed once it's clicked.</summary>

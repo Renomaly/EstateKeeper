@@ -36,7 +36,7 @@ public enum WorldReply
 /// <param name="Each">What one costs. The market board takes a tax on top, as in the game.</param>
 /// <param name="Merchant">Whether a merchant sells it, and not other players.</param>
 /// <param name="Gathered">Whether botanists or miners can gather it as well.</param>
-public sealed record WorldOffer(long Each, bool Merchant = false, bool Gathered = false);
+public sealed record WorldOffer(long Each, bool Merchant = false, bool Gathered = false, double SoldADay = 20);
 
 /// <summary>What grows in a bed.</summary>
 internal sealed class WorldPlant(WorldCrop crop, uint soil, string planter, uint crossed, DateTimeOffset now)
@@ -52,7 +52,7 @@ internal sealed class WorldPlant(WorldCrop crop, uint soil, string planter, uint
     /// <summary>Gets the seed it gives beside its fruit, or 0. That's settled the moment it's planted.</summary>
     public uint Crossed => crossed;
 
-    public DateTimeOffset PlantedAt { get; } = now;
+    public DateTimeOffset PlantedAt { get; set; } = now;
 
     public DateTimeOffset WateredAt { get; set; } = now;
 
@@ -119,6 +119,12 @@ public sealed class WorldPatch
 
     /// <summary>Gets its beds, in the order of their numbers.</summary>
     public IReadOnlyList<WorldBed> Beds { get; }
+
+    /// <summary>Gets when it was put into the outdoor storeroom, or null while it stands in the yard. Its crops' time stands still there.</summary>
+    public DateTimeOffset? StoredAt { get; internal set; }
+
+    /// <inheritdoc/>
+    public override string ToString() => $"{Home.Name}, patch {Number}";
 }
 
 /// <summary>A home of the pretend world.</summary>
@@ -174,8 +180,11 @@ public sealed class GardenWorld
     public const string WasWithered = "it had withered";
 
     private readonly Func<DateTimeOffset> clock;
-    private readonly Dictionary<uint, int> bags = [];
-    private readonly Dictionary<uint, int> retainer = [];
+
+    // What each of the player's characters has: bags, retainer and gil.
+    private readonly Dictionary<int, (Dictionary<uint, int> Bags, Dictionary<uint, int> Retainer, long Gil)> others = [];
+    private Dictionary<uint, int> bags = [];
+    private Dictionary<uint, int> retainer = [];
 
     /// <summary>Initializes a new instance of the <see cref="GardenWorld"/> class.</summary>
     /// <param name="clock">The time.</param>
@@ -201,11 +210,17 @@ public sealed class GardenWorld
     /// <summary>Gets or sets how many more kinds of items there's room for in the player's bags.</summary>
     public int Room { get; set; } = 50;
 
-    /// <summary>Gets the player's gil.</summary>
+    /// <summary>Gets the character the player is there with, or 0 while nobody is logged in.</summary>
+    public int Character { get; private set; } = 1;
+
+    /// <summary>Gets their gil.</summary>
     public long Gil { get; private set; }
 
-    /// <summary>Gets the gil the player began with.</summary>
-    public long GilAtFirst { get; }
+    /// <summary>Gets the gil of all of the player's characters.</summary>
+    public long AllGil => Gil + others.Values.Sum(o => o.Gil);
+
+    /// <summary>Gets the gil they began with.</summary>
+    public long GilAtFirst { get; private set; }
 
     /// <summary>Gets the time.</summary>
     public DateTimeOffset Now => clock();
@@ -217,7 +232,7 @@ public sealed class GardenWorld
     public IReadOnlyDictionary<uint, int> Retainer => retainer;
 
     /// <summary>Gets all of the player's items, wherever they are.</summary>
-    public IReadOnlyDictionary<uint, int> Everything => bags.Concat(retainer).GroupBy(i => i.Key).ToDictionary(g => g.Key, g => g.Sum(i => i.Value));
+    public IReadOnlyDictionary<uint, int> Everything => others.Values.SelectMany(o => o.Bags.Concat(o.Retainer)).Concat(bags).Concat(retainer).GroupBy(i => i.Key).ToDictionary(g => g.Key, g => g.Sum(i => i.Value));
 
     /// <summary>Gets all beds.</summary>
     public IEnumerable<WorldBed> Beds => Homes.SelectMany(h => h.Patches).SelectMany(p => p.Beds);
@@ -227,7 +242,7 @@ public sealed class GardenWorld
 
     /// <summary>Gets when a bed changes next by itself, or null when none does.</summary>
     public DateTimeOffset? NextChange => (from bed in Beds
-                                          where bed.Plant is not null
+                                          where bed.Plant is not null && bed.Patch.StoredAt is null
                                           let plant = bed.Plant
                                           let dry = plant.Crop.Wilts is { } hours ? plant.WateredAt.AddHours(hours) : plant.RipeAt
                                           from at in plant.Crop.Wilts is null ? [plant.RipeAt] : new[] { plant.RipeAt, dry, dry.AddHours(GardenRules.HoursWilting) }
@@ -246,6 +261,31 @@ public sealed class GardenWorld
 
         Shops[8182] = new WorldOffer(3_480, Merchant: true);
         Shops[GardenRules.PottingSoil] = new WorldOffer(40, Merchant: true);
+    }
+
+    /// <summary>The player logs out, or in with one of their characters. Each has their own bags, retainer and gil.</summary>
+    /// <param name="character">Its number, or 0 for nobody.</param>
+    /// <param name="gil">What a character has who wasn't there before.</param>
+    public void LogIn(int character, long gil = 0)
+    {
+        if (character == Character)
+        {
+            return;
+        }
+
+        if (Character != 0)
+        {
+            others[Character] = (bags, retainer, Gil);
+        }
+
+        if (!others.Remove(character, out var own))
+        {
+            own = ([], [], character == 0 ? 0 : gil);
+            GilAtFirst += own.Gil;
+        }
+
+        (Character, bags, retainer, Gil) = (character, own.Bags, own.Retainer, own.Gil);
+        Write(string.Empty, WorldDeed.LoggedIn, null, note: character == 0 ? "nobody" : $"character {character}");
     }
 
     /// <summary>Gives the player something to begin with.</summary>
@@ -284,7 +324,7 @@ public sealed class GardenWorld
             return WorldLook.Empty;
         }
 
-        var look = plant.At(LastLook);
+        var look = plant.At(bed.Patch.StoredAt is { } stored && stored < LastLook ? stored : LastLook);
         if (look == WorldLook.Withered && !plant.Mourned)
         {
             plant.Mourned = true;
@@ -292,6 +332,44 @@ public sealed class GardenWorld
         }
 
         return look;
+    }
+
+    /// <summary>Someone puts a patch into the outdoor storeroom.</summary>
+    /// <param name="who">Who does.</param>
+    /// <param name="patch">The patch.</param>
+    public WorldReply Store(string who, WorldPatch patch)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        if (patch.StoredAt is not null)
+        {
+            return Refuse(who, patch.Beds[0], "it's in the storeroom already");
+        }
+
+        patch.StoredAt = Now;
+        Write(who, WorldDeed.Stored, patch.Beds[0]);
+        return WorldReply.Done;
+    }
+
+    /// <summary>Someone puts a stored patch back into the yard, with its crops as they were.</summary>
+    /// <param name="who">Who does.</param>
+    /// <param name="patch">The patch.</param>
+    public WorldReply PutBack(string who, WorldPatch patch)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        if (patch.StoredAt is not { } stored)
+        {
+            return Refuse(who, patch.Beds[0], "it stands in the yard");
+        }
+
+        var by = Now - stored;
+        foreach (var plant in patch.Beds.Select(b => b.Plant).OfType<WorldPlant>())
+        {
+            (plant.PlantedAt, plant.WateredAt, plant.RipeAt, plant.FertilizedAt) = (plant.PlantedAt + by, plant.WateredAt + by, plant.RipeAt + by, plant.FertilizedAt + by);
+        }
+
+        patch.StoredAt = null;
+        Write(who, WorldDeed.PutBack, patch.Beds[0]);
+        return WorldReply.Done;
     }
 
     /// <summary>Plants a seed.</summary>
@@ -303,6 +381,11 @@ public sealed class GardenWorld
     public WorldReply Plant(string who, WorldBed bed, uint seed, uint soil, bool fromBags = true)
     {
         ArgumentNullException.ThrowIfNull(bed);
+        if (bed.Patch.StoredAt is not null)
+        {
+            return Away(who, bed);
+        }
+
         if (LookAt(bed) != WorldLook.Empty)
         {
             return Refuse(who, bed, $"{bed.Plant!.Crop.Name} grows there already");
@@ -352,6 +435,11 @@ public sealed class GardenWorld
     public WorldReply Water(string who, WorldBed bed)
     {
         ArgumentNullException.ThrowIfNull(bed);
+        if (bed.Patch.StoredAt is not null)
+        {
+            return Away(who, bed);
+        }
+
         if (LookAt(bed) is WorldLook.Empty or WorldLook.Withered)
         {
             return Refuse(who, bed, "nothing there can be watered");
@@ -368,6 +456,11 @@ public sealed class GardenWorld
     public WorldReply Fertilize(string who, WorldBed bed)
     {
         ArgumentNullException.ThrowIfNull(bed);
+        if (bed.Patch.StoredAt is not null)
+        {
+            return Away(who, bed);
+        }
+
         if (LookAt(bed) is not (WorldLook.Well or WorldLook.Wilting) || Held(GardenRules.FishMeal) == 0 || Now - bed.Plant!.FertilizedAt < TimeSpan.FromHours(1))
         {
             return Refuse(who, bed, "it can't be fertilized now");
@@ -388,6 +481,11 @@ public sealed class GardenWorld
     public (WorldReply Reply, int Fruit, uint Seed) Harvest(string who, WorldBed bed, bool intoBags = true)
     {
         ArgumentNullException.ThrowIfNull(bed);
+        if (bed.Patch.StoredAt is not null)
+        {
+            return (Away(who, bed), 0, 0);
+        }
+
         if (LookAt(bed) != WorldLook.Ripe)
         {
             return (Refuse(who, bed, "nothing there is ripe"), 0, 0);
@@ -416,6 +514,11 @@ public sealed class GardenWorld
     public WorldReply Remove(string who, WorldBed bed)
     {
         ArgumentNullException.ThrowIfNull(bed);
+        if (bed.Patch.StoredAt is not null)
+        {
+            return Away(who, bed);
+        }
+
         var look = LookAt(bed);
         if (look == WorldLook.Empty)
         {
@@ -502,6 +605,8 @@ public sealed class GardenWorld
             Room++;
         }
     }
+
+    private WorldReply Away(string who, WorldBed bed) => Refuse(who, bed, "the patch is in the storeroom");
 
     private WorldReply Refuse(string who, WorldBed? bed, string why)
     {

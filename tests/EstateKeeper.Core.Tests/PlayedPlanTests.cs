@@ -96,8 +96,9 @@ public class PlayedPlanTests
             went.Add(((garden.Now - PlayedGarden.Start).TotalDays, garden.Spent, garden.Visits));
         }
 
-        // It learns from each harvest, so it may do better than it said at the start, but hardly worse.
-        Assert.InRange(went.Average(w => w.Days), way.Dates!.Days * 0.75, way.Dates.Days * 1.1);
+        // It learns from each harvest, so it may do better than it said at the start, but hardly worse. The average of a dozen plans
+        // is off by 8% as often as not: over 80 of them it was 80 days where 78.5 were promised.
+        Assert.InRange(went.Average(w => w.Days), way.Dates!.Days * 0.75, way.Dates.Days * 1.15);
         Assert.InRange(went.Average(w => w.Gil), way.Dates.Spend * 0.75, way.Dates.Spend * 1.15);
         Assert.InRange(went.Average(w => w.Visits), way.Visits * 0.75, way.Visits * 1.15);
 

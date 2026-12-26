@@ -26,8 +26,23 @@ public enum CrossSpanKind
 /// <param name="To">When it ends.</param>
 public sealed record CrossSpan(CrossUse Use, CrossSpanKind Kind, IReadOnlyList<CrossSowing> Plantings, DateTimeOffset From, DateTimeOffset To)
 {
+    private readonly DateTimeOffset? until;
+
     /// <summary>Gets a value indicating whether the wanted crop itself grows then, and nothing is crossed.</summary>
     public bool Crops => Plantings.Count > 0 && Plantings[^1].Grows;
+
+    /// <summary>Gets a value indicating whether all of it is in the ground, and nothing of it is still to be planted.</summary>
+    public bool Grows => Kind == CrossSpanKind.Grows && Plantings.All(p => p.PlantedAt is not null);
+
+    /// <summary>Gets when the next stretch begins in the calendar. Where the two crops of a patch are planted again each by itself, that's before this one ends.</summary>
+    public DateTimeOffset Until
+    {
+        get => until ?? To;
+        init => until = value;
+    }
+
+    /// <summary>Gets a value indicating whether what else grows in the patch is planted again without waiting for it.</summary>
+    internal bool Half => Plantings is [{ Parts: [{ Pace: not CrossPace.Whole }, ..] }, ..];
 }
 
 /// <summary>A patch and what the plans do there.</summary>
@@ -92,17 +107,26 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
         {
             foreach (var planting in progress.Later)
             {
+                // Halves stand beside each other, so one doesn't have to wait for the other's harvest.
                 var lane = LaneOf(planting);
-                var free = lane.Count > 0 && lane[^1].To > now ? lane[^1].To : now;
+                CrossSpan next = new(use, CrossSpanKind.Next, [planting], planting.From, planting.To);
+                var free = lane.Where(s => !(next.Half && s.Half && s.Use == use)).Select(s => s.To).Append(now).Max();
                 var from = planting.From > free ? planting.From : free;
-                lane.Add(new(use, CrossSpanKind.Next, [planting], from, from + (planting.To - planting.From)));
+                lane.Add(next with { From = from, To = from + (planting.To - planting.From) });
             }
+        }
+
+        foreach (var lane in found.Values.Where(l => l.Exists(s => s.Half)))
+        {
+            List<CrossSpan> order = [.. lane.OrderBy(s => s.From).ThenBy(s => s.To)];
+            lane.Clear();
+            lane.AddRange(order.Select((s, n) => n + 1 < order.Count && order[n + 1].From < s.To ? s with { Until = order[n + 1].From } : s));
         }
 
         foreach (var (use, progress) in plans.Where(p => luck && p.Use is { Paused: false, DoneAt: null, Late: not null }))
         {
             // The patch that's done last goes on when there isn't enough yet.
-            if (found.Values.Where(l => l.Exists(s => s.Use == use)).MaxBy(l => l.Last(s => s.Use == use).To) is not { } lane)
+            if (found.Values.Where(l => l.Exists(s => s.Use == use)).MaxBy(l => l.Where(s => s.Use == use).Max(s => s.To)) is not { } lane)
             {
                 continue;
             }
@@ -110,9 +134,10 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
             var at = lane.FindLastIndex(s => s.Use == use);
             var late = use.Late!.Value + progress.Behind;
             var to = at + 1 < lane.Count && lane[at + 1].From < late ? lane[at + 1].From : late;
-            if (to - lane[at].To >= Little)
+            var done = lane.Where(s => s.Use == use).Max(s => s.To);
+            if (to - done >= Little)
             {
-                lane.Insert(at + 1, new(use, CrossSpanKind.IfNeeded, [], lane[at].To, to));
+                lane.Insert(at + 1, new(use, CrossSpanKind.IfNeeded, [], done, to));
             }
         }
 
@@ -128,7 +153,7 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
         List<CrossLane> lanes = [];
         foreach (var home in homes)
         {
-            foreach (var patch in home.Garden?.Planters.Where(p => p.Kind != PlanterKind.Flowerpot).OrderBy(p => p.Number) ?? Enumerable.Empty<Planter>())
+            foreach (var patch in home.Garden is { } garden ? garden.Planters.Concat(garden.Stored).Where(p => p.Kind != PlanterKind.Flowerpot).OrderBy(p => p.Number) : Enumerable.Empty<Planter>())
             {
                 if (found.TryGetValue((home.Id, patch.Number), out var spans) && spans.Where(s => s.To > from0 || s.Kind != CrossSpanKind.Harvested).ToList() is { Count: > 0 } shown)
                 {
@@ -150,9 +175,9 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
         List<CrossSpan> spans = [];
         foreach (var span in lane.Spans)
         {
-            if (spans is [.., var last] && last.Use == span.Use && last.Crops == span.Crops && Fits(last, span) && span.From - last.To < Little && (whole || last.To - last.From < least || span.To - span.From < least))
+            if (spans is [.., var last] && last.Use == span.Use && last.Crops == span.Crops && Fits(last, span) && span.From - last.Until < Little && (whole || last.Until - last.From < least || span.Until - span.From < least))
             {
-                spans[^1] = last with { Kind = last.Kind == CrossSpanKind.Grows ? CrossSpanKind.Grows : span.Kind, Plantings = [.. last.Plantings, .. span.Plantings], To = span.To };
+                spans[^1] = last with { Kind = last.Kind == CrossSpanKind.Grows ? CrossSpanKind.Grows : span.Kind, Plantings = [.. last.Plantings, .. span.Plantings], To = last.To > span.To ? last.To : span.To, Until = span.Until };
             }
             else
             {
@@ -218,12 +243,14 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
         var brief = first.Step == last.Step ? $"{first.Step}" : $"{first.Step} to {last.Step}";
         if (span.Kind == CrossSpanKind.Harvested)
         {
-            return span.Plantings.All(p => p.Got is not null && p.Gives == last.Gives)
+            // Crops that grew before the plan, and the first half of a patch, are only there for what's planted beside them.
+            return span.Plantings.All(p => p.UpTo == 0) ? ["Partner crop", "Partner"]
+                : span.Plantings.All(p => p.Got is not null && p.Gives == last.Gives)
                 ? [$"{span.Plantings.Sum(p => p.Got)} of {span.Plantings.Sum(p => p.UpTo)}"]
                 : [steps, brief];
         }
 
-        if (span.Kind == CrossSpanKind.Grows && span.Plantings.Count == 1)
+        if (span.Grows)
         {
             return span.To <= clock.Now ? ["Ready"] : [$"Ready {clock.Shortest(clock.Ripe(span.To))}", clock.Shortest(clock.Ripe(span.To))];
         }

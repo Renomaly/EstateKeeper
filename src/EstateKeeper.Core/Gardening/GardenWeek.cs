@@ -67,8 +67,16 @@ public sealed record GardenDate(int Day, string Name, string Title, IReadOnlyLis
 /// <param name="SoilOf">Gets the soil of a bed.</param>
 public sealed record PlannedPatch(Guid Home, int Patch, DateTimeOffset From, int Step, Func<int, Crop?> CropOf, Func<int, uint> SoilOf)
 {
-    /// <summary>Gets the beds with a crop that stays when it's ripe, because the plan crosses more beside it.</summary>
+    /// <summary>Gets the beds with a crop that stays until then although it's ripe, because the plan crosses more beside it.</summary>
     public IReadOnlySet<int> Stays { get; init; } = new HashSet<int>();
+
+    /// <summary>Gets a value indicating whether its own beds are harvested only on that visit too: the two halves of a patch are planted again one after the other.</summary>
+    public bool Half { get; init; }
+
+    /// <summary>Gets whether a ripe crop is still left standing on a day.</summary>
+    /// <param name="bed">The bed's number.</param>
+    /// <param name="due">Whether it's planted on that day.</param>
+    public bool Keeps(int bed, bool due) => Stays.Contains(bed) || (Half && !due && CropOf(bed) is not null);
 }
 
 /// <summary>
@@ -115,12 +123,13 @@ public static class GardenWeek
         private readonly HomeGarden garden;
         private readonly GardenClock clock;
         private readonly TendChoices choices;
-        private readonly IReadOnlyList<PlannedPatch> plans;
+        private readonly Dictionary<int, Queue<PlannedPatch>> plans;
         private readonly List<Growth> beds;
 
         public Ahead(HomeGarden garden, GardenClock clock, TendChoices choices, IReadOnlyList<PlannedPatch> plans)
         {
-            (this.garden, this.clock, this.choices, this.plans) = (garden, clock, choices, plans);
+            (this.garden, this.clock, this.choices) = (garden, clock, choices);
+            this.plans = plans.GroupBy(p => p.Patch).ToDictionary(p => p.Key, p => new Queue<PlannedPatch>(p));
             beds = [.. garden.Page.Spots.Select(s => new Growth(s, clock.Now))];
         }
 
@@ -161,37 +170,39 @@ public static class GardenWeek
                 }
             }
 
-            foreach (var bed in beds.Where(b => !plans.Any(p => !b.Spot.Pot && p.Patch == b.Spot.Planter.Number && p.Stays.Contains(b.Spot.Bed.Number)) && b.ReadyAt is { } at && (at <= clock.Now || clock.Days(clock.Ripe(at)) <= day)))
+            // A plan's step takes its patch. What stayed for it is harvested after that, on the same visit.
+            for (var again = true; again;)
             {
-                jobs[bed.Spot.Bed].Remove(TendJob.Water);
-                jobs[bed.Spot.Bed].Add(TendJob.Harvest);
-                var at = bed.ReadyAt <= clock.Now ? clock.Now : clock.Ripe(bed.ReadyAt!.Value);
-                ripe = ripe < at ? ripe : at;
-                bed.Harvest(at);
-            }
-
-            // A plan's step takes its patch, and other free beds get what the player chose.
-            foreach (var plan in plans.Where(p => p.Step > 0 && Math.Max(0, clock.Days(p.From)) == day))
-            {
-                foreach (var bed in beds.Where(b => !b.Spot.Pot && b.Spot.Planter.Number == plan.Patch && b.Empty))
+                again = false;
+                foreach (var bed in beds.Where(b => b.ReadyAt is { } at && (at <= clock.Now || clock.Days(clock.Ripe(at)) <= day) && !Kept(b)))
                 {
-                    if (plan.CropOf(bed.Spot.Bed.Number) is not { } crop)
-                    {
-                        continue;
-                    }
+                    jobs[bed.Spot.Bed].Remove(TendJob.Water);
+                    jobs[bed.Spot.Bed].Add(TendJob.Harvest);
+                    var at = bed.ReadyAt <= clock.Now ? clock.Now : clock.Ripe(bed.ReadyAt!.Value);
+                    ripe = ripe < at ? ripe : at;
+                    bed.Harvest(at);
+                }
 
-                    step = plan.Step;
-                    Plant(bed, crop, plan.SoilOf(bed.Spot.Bed.Number), plan.From);
+                foreach (var patch in plans.Values.Where(p => p.TryPeek(out var next) && Due(next)))
+                {
+                    var plan = patch.Peek();
+                    var free = beds.Where(b => !b.Spot.Pot && b.Spot.Planter.Number == plan.Patch && b.Empty && plan.CropOf(b.Spot.Bed.Number) is not null).ToList();
+                    if (free.Count > 0)
+                    {
+                        step = plan.Step;
+                        free.ForEach(b => Plant(b, plan.CropOf(b.Spot.Bed.Number)!, plan.SoilOf(b.Spot.Bed.Number), plan.From));
+                        patch.Dequeue();
+                        again = true;
+                    }
                 }
             }
 
-            foreach (var bed in beds.Where(b => b.Empty && b.EmptyFrom is { } from && clock.Days(from) <= day && !b.Spot.Pot && plans.All(p => p.Patch != b.Spot.Planter.Number)))
+            // Other free beds get what the player chose.
+            foreach (var bed in beds.Where(b => b.Empty && b.EmptyFrom is { } from && clock.Days(from) <= day && !b.Spot.Pot && !plans.ContainsKey(b.Spot.Planter.Number)))
             {
                 var own = bed.Spot.Bed;
-                var (crop, soil) = own.Then is { } then ? (Crops.Find(then), own.ThenSoil)
-                    : garden.Page.Garden is var here && here.Fills(own) ? (Crops.Find(here.FreeBedsGet), here.FreeBedsSoil)
-                    : (null, 0);
-                if (crop is { PotOnly: false } && TendRules.Allow(TendJob.Plant, garden.Page.Garden, own, inPlan: false, choices))
+                var (crop, soil, _) = garden.Page.Garden.NextIn(own);
+                if (crop is not null && !(own.ThenOnce && bed.Again) && TendRules.Allow(TendJob.Plant, garden.Page.Garden, own, inPlan: false, choices))
                 {
                     Plant(bed, crop, soil, bed.EmptyFrom!.Value);
                 }
@@ -205,6 +216,10 @@ public static class GardenWeek
                 water is not null,
                 plants,
                 step);
+
+            bool Due(PlannedPatch plan) => plan.Step > 0 && clock.Days(plan.From) <= day;
+
+            bool Kept(Growth bed) => !bed.Spot.Pot && plans.TryGetValue(bed.Spot.Planter.Number, out var patch) && patch.TryPeek(out var next) && next.Keeps(bed.Spot.Bed.Number, Due(next));
 
             void Plant(Growth bed, Crop crop, uint soil, DateTimeOffset at)
             {
@@ -246,6 +261,9 @@ public static class GardenWeek
 
         public DateTimeOffset? WateredAt { get; }
 
+        // Whether it has been planted on one of the days ahead already.
+        public bool Again { get; private set; }
+
         public bool Empty => EmptyFrom is not null;
 
         // What's ripe before it wilts needs no more water.
@@ -255,6 +273,6 @@ public static class GardenWeek
 
         public void Harvest(DateTimeOffset at) => (Crop, Grows, ReadyAt, WaterBy, EmptyFrom) = (null, false, null, null, at);
 
-        public void Plant(Crop crop, DateTimeOffset at) => (Crop, Grows, ReadyAt, WaterBy, EmptyFrom) = (crop, true, at + crop.Grows, at + crop.Wilts, null);
+        public void Plant(Crop crop, DateTimeOffset at) => (Crop, Grows, ReadyAt, WaterBy, EmptyFrom, Again) = (crop, true, at + crop.Grows, at + crop.Wilts, null, true);
     }
 }

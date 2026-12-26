@@ -47,7 +47,7 @@ internal sealed partial class MainWindow
     /// <summary>How a new plan goes in one place, and how many days later the others are done.</summary>
     private sealed record PlaceDates(CrossDates? Dates, IReadOnlyList<(CrossUse Use, int? Later)> Others);
 
-    private IReadOnlyList<CrossUse> PlansGoing => [.. plugin.CrossPlans.All.Where(u => u.DoneAt is null)];
+    private IReadOnlyList<CrossUse> PlansGoing => [.. plugin.CrossPlans.All.Where(u => u is { DoneAt: null, Away: false })];
 
     private void AskPlan(string question, CrossUse use) => (planAsked, planAbout) = (question, use);
 
@@ -101,9 +101,10 @@ internal sealed partial class MainWindow
             places.Add((CrossPlace.Apart, plans.New(way, day, wish, apart, now)));
         }
 
-        // The courses read everything now, and are worked out beside the game.
-        var before = plans.Course(now, others);
-        List<CrossCourse> courses = [.. places.Select(p => plans.Course(now, p.Place == CrossPlace.Before ? [p.Use, .. others] : [.. others, p.Use]))];
+        // The courses read everything now, and are worked out beside the game. What the player's other characters grow stays in its beds.
+        List<CrossUse> theirs = [.. plans.All.Where(u => u is { DoneAt: null, Away: true })];
+        var before = plans.Course(now, [.. others, .. theirs]);
+        List<CrossCourse> courses = [.. places.Select(p => plans.Course(now, p.Place == CrossPlace.Before ? [p.Use, .. others, .. theirs] : [.. others, p.Use, .. theirs]))];
         var dates = Task.Run(() =>
         {
             var was = before.Dates();
@@ -111,7 +112,7 @@ internal sealed partial class MainWindow
             {
                 var first = place.Place == CrossPlace.Before;
                 var all = courses[n].Dates(use => first || use == place.Use);
-                return new PlaceDates(first ? all[0] : all[^1], first ? [.. others.Select((o, i) => (o, CrossOrder.Later(was[i], all[i + 1])))] : []);
+                return new PlaceDates(all[first ? 0 : others.Count], first ? [.. others.Select((o, i) => (o, CrossOrder.Later(was[i], all[i + 1])))] : []);
             })];
         });
         (planStart, startPlace) = ((wish.Aim, places, apart, dates), CrossPlace.After);
@@ -181,7 +182,7 @@ internal sealed partial class MainWindow
         List<CrossUse> was = [.. plans.All], order = [.. was];
         (order[place], order[place + by]) = (order[place + by], order[place]);
         var (gets, gives) = by < 0 ? (was[place], was[place + by]) : (was[place + by], was[place]);
-        if (gets is { DoneAt: not null } or { Paused: true } || gives is { DoneAt: not null } or { Paused: true })
+        if (gets is { DoneAt: not null } or { Rests: true } || gives is { DoneAt: not null } or { Rests: true })
         {
             plans.Put(order, now);
             GardenChanged();
@@ -227,7 +228,7 @@ internal sealed partial class MainWindow
         for (var i = 0; i < move.Order.Count; i++)
         {
             var use = move.Order[i];
-            if (use.DoneAt is not null)
+            if (use.DoneAt is not null || use.Away)
             {
                 continue;
             }
@@ -316,6 +317,7 @@ internal sealed partial class MainWindow
             pauseKeepsBeds = true;
         }
 
+        DrawPauseStores(use, progress, now);
         if (Question.Answers(("Pause plan", Answer.Next)) is null)
         {
             return;

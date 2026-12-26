@@ -141,7 +141,7 @@ public sealed class QaWorldTests
             Assert.Null(world.Do("give", $"{item} 40"));
         }
 
-        Assert.Null(world.Do("luck", "rolled 3"));
+        Assert.Null(world.Do("luck", "average"));
         CrossAim aim = new(50, 3, true);
         var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways();
         var use = world.Work.Plans.New(choice.Best!, choice.Day, new(aim), homes, time.Now);
@@ -249,6 +249,30 @@ public sealed class QaWorldTests
         Assert.NotNull(world.Do("hand", "9"));
 
         int Planted(int home) => State.GetProperty("beds").EnumerateArray().Count(b => b.GetProperty("where").GetString()!.StartsWith($"Home {home},", StringComparison.Ordinal) && b.GetProperty("look").GetString() != "Empty");
+    }
+
+    [Fact]
+    public void A_patch_can_be_stored_and_another_character_can_come()
+    {
+        Begin("round | round");
+        Assert.Null(world.Do("store", "1.1"));
+        Assert.Single(homes[0].Garden!.Stored);
+        Assert.NotNull(world.Do("store", "1.1"));
+        Assert.Null(world.Do("back", "1.1 unseen"));
+        Assert.Single(homes[0].Garden!.Stored);
+        Assert.Null(world.Do("store", "2.1"));
+        Assert.Null(world.Do("forget", "2.1"));
+        Assert.Empty(homes[1].Garden!.Stored);
+        Assert.NotNull(world.Do("forget", "2.1"));
+
+        // Each character has bags of their own.
+        Assert.Null(world.Do("give", "8182 4"));
+        Assert.Null(world.Do("character", "2 50000"));
+        Assert.Equal((2, 50_000), (State.GetProperty("character").GetInt32(), State.GetProperty("gil").GetInt64()));
+        Assert.Empty(State.GetProperty("bags").EnumerateObject());
+        Assert.NotNull(world.Do("character", "9"));
+        Assert.Null(world.Do("character", "1"));
+        Assert.Single(State.GetProperty("bags").EnumerateObject());
     }
 
     private void Begin(string words)

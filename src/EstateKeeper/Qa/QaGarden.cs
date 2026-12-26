@@ -21,7 +21,7 @@ internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTim
     private const int CurielRoot = 44, MimettGourd = 46, KrakkaRoot = 49, ThavnairianOnion = 50, Glazenut = 42, RoyalKukuru = 36, Apricot = 37, Almond = 30, Tulip = 86, Viola = 79;
 
     private Dictionary<Guid, string?>? setAside;
-    private (List<CrossUse>? Plans, HarvestLog? Harvests, List<Round>? Rounds) others;
+    private (List<CrossUse>? Plans, HarvestLog? Harvests, OwnRecords? Records, List<Round>? Rounds) others;
     private readonly HashSet<Guid> lists = [];
     private (List<DecorProject> Lists, List<WishlistItem> Items, List<DecorReservation> Kept) ofPlans;
 
@@ -149,12 +149,12 @@ internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTim
         if (setAside is null)
         {
             setAside = Homes.ToDictionary(h => h.Id, h => h.Garden is null ? null : JsonSerializer.Serialize(h.Garden));
-            others = (data.Crossbreeding, data.Harvests, data.Rounds);
+            others = (data.Crossbreeding, data.Harvests, data.GardenRecords, data.Rounds);
             ofPlans = TakeLists(p => p.PlanId is not null);
         }
 
         ForgetLists();
-        (data.Crossbreeding, data.Harvests, data.Rounds) = (null, null, null);
+        (data.Crossbreeding, data.Harvests, data.GardenRecords, data.Rounds) = (null, null, null, null);
     }
 
     /// <summary>Has the player stand somewhere, for the garden button.</summary>
@@ -183,7 +183,7 @@ internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTim
         }
 
         setAside = null;
-        (data.Crossbreeding, data.Harvests, data.Rounds) = others;
+        (data.Crossbreeding, data.Harvests, data.GardenRecords, data.Rounds) = others;
         ForgetLists();
         data.DecorProjects.AddRange(ofPlans.Lists);
         data.Wishlist.AddRange(ofPlans.Items);

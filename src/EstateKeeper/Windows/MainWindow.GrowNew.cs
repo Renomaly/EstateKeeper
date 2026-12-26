@@ -19,7 +19,7 @@ namespace EstateKeeper.Windows;
 internal sealed partial class MainWindow
 {
     private const string CropChoice = "##cross-crop";
-    private const int GrowAgainMs = 1_000, MostWanted = 99, ChocoboOnions = 10, OnionCrop = 50;
+    private const int GrowAgainMs = 1_000, ChocoboOnions = 10, OnionCrop = 50;
 
     // What the ways were worked out from, and what is worked out now, beside the game.
     private bool growOthers, growDetails;
@@ -40,8 +40,21 @@ internal sealed partial class MainWindow
         {
             var crosses = plugin.Crops.Crosses;
             var chosen = plugin.Configuration.CrossTarget;
-            return new(crosses.For(chosen).Count > 0 ? chosen : crosses.Crossed.First(), Math.Clamp(plugin.Configuration.CrossWanted, 1, MostWanted), !plugin.Configuration.CrossSeedsOnly);
+            return new(crosses.For(chosen).Count > 0 ? chosen : crosses.Crossed.First(), Math.Clamp(plugin.Configuration.CrossWanted, 1, CrossAim.Most), !plugin.Configuration.CrossSeedsOnly);
         }
+    }
+
+    /// <summary>
+    /// Opens Create growing plan with a completed plan's goal. How to grow it is worked out anew from today's prices and
+    /// supplies, and nothing starts before the player has seen it (specification approved by Renomaly, 2026-12-26).
+    /// </summary>
+    private void RepeatPlan(CrossUse use, DateTimeOffset now)
+    {
+        var aim = plugin.CrossPlans.Again(use, now);
+        (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossSeedsOnly, plugin.Configuration.CrossGathers) = (aim.Target, aim.Wanted, !aim.Crops, use.Gathers);
+        (growWay, growLimit) = (null, null);
+        plugin.SaveConfigurationSoon();
+        OpenPage(MainTab.GrowNew);
     }
 
     /// <summary>Gets the ways to what's wanted, or null while they're worked out. That takes a moment, so it's done beside the game.</summary>
@@ -194,7 +207,7 @@ internal sealed partial class MainWindow
         x = pen.Write(font, 0, 0, tall, Theme.Text, "I want") + 11;
         var wanted = aim.Wanted;
         ImGui.SetCursorScreenPos(pen.At(x, (tall - 26) / 2));
-        if (Widgets.Stepper("cross-wanted", ref wanted, 1, MostWanted))
+        if (Widgets.Stepper("cross-wanted", ref wanted, 1, CrossAim.Most))
         {
             plugin.Configuration.CrossWanted = wanted;
             growLimit = null;
@@ -747,6 +760,15 @@ internal sealed partial class MainWindow
     /// <summary>Puts seeds, soils or crops on a shopping list, and opens it.</summary>
     private void ShopFor(string title, IReadOnlyList<(uint Item, int Need)> needs)
     {
+        var list = PutOnList(title, needs);
+        SelectShoppingAlone(ShoppingSource.Of(list));
+        ShowShoppingView(0);
+        OpenPage(MainTab.Shopping);
+    }
+
+    /// <summary>Puts items on a shopping list of their own, or on the one that has that name already.</summary>
+    private DecorProject PutOnList(string title, IReadOnlyList<(uint Item, int Need)> needs)
+    {
         var data = plugin.Store.Data;
         var list = data.DecorProjects.Find(p => p.IsOwnList && p.Name == title) ?? NewShoppingList(title);
         foreach (var (item, need) in needs)
@@ -763,8 +785,6 @@ internal sealed partial class MainWindow
         }
 
         SaveListChange();
-        SelectShoppingAlone(ShoppingSource.Of(list));
-        ShowShoppingView(0);
-        OpenPage(MainTab.Shopping);
+        return list;
     }
 }

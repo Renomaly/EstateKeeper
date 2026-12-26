@@ -44,6 +44,7 @@ public sealed class CrossTable
 {
     private static readonly Lazy<CrossTable> Built = new(ReadKnown);
     private readonly Dictionary<int, CrossPair[]> pairs;
+    private readonly Dictionary<(int One, int Other), CrossPair> both;
 
     /// <summary>Initializes a new instance of the <see cref="CrossTable"/> class.</summary>
     /// <param name="crosses">What two crops give, in any order. The same cross may be in it twice.</param>
@@ -54,7 +55,8 @@ public sealed class CrossTable
             .Where(c => c.One != c.Other)
             .GroupBy(c => (One: Math.Min(c.One, c.Other), Other: Math.Max(c.One, c.Other)))
             .Select(g => new CrossPair(g.Key.One, g.Key.Other, [.. g.Select(c => c.Gives).Distinct().Order()]));
-        pairs = known
+        both = known.ToDictionary(p => (p.One, p.Other));
+        pairs = both.Values
             .SelectMany(p => p.Gives.Select(g => (Gives: g, Pair: p)))
             .GroupBy(c => c.Gives)
             .ToDictionary(g => g.Key, g => g.Select(c => c.Pair).OrderBy(p => (p.One, p.Other)).ToArray());
@@ -110,6 +112,15 @@ public sealed class CrossTable
 
     /// <summary>Gets the pairs that can give a crop, or none when it can't be crossed.</summary>
     public IReadOnlyList<CrossPair> For(int crop) => pairs.TryGetValue(crop, out var known) ? known : [];
+
+    /// <summary>Gets what two crops give, or null when they give nothing.</summary>
+    /// <param name="one">The one crop.</param>
+    /// <param name="other">The other crop.</param>
+    public CrossPair? Of(int one, int other) => both.GetValueOrDefault((Math.Min(one, other), Math.Max(one, other)));
+
+    /// <summary>Gets every pair that has a crop in it.</summary>
+    /// <param name="crop">The crop.</param>
+    public IEnumerable<CrossPair> With(int crop) => both.Values.Where(p => p.One == crop || p.Other == crop).OrderBy(p => (p.One, p.Other));
 
     private static CrossTable ReadKnown()
     {

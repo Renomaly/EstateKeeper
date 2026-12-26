@@ -38,12 +38,13 @@ public sealed record GardenDone(Estate Home, int Water, int Harvest, int Plant)
         ArgumentNullException.ThrowIfNull(home);
         ArgumentNullException.ThrowIfNull(clock);
         bool Today(DateTimeOffset? at) => at is { } time && clock.Days(time) == 0;
-        List<Bed> beds = [.. home.Garden?.Planters.SelectMany(p => p.Beds) ?? []];
+        List<(Planter Planter, Bed Bed)> beds = [.. home.Garden?.Planters.SelectMany(p => p.Beds.Select(b => (p, b))) ?? []];
+        int Count(Func<Bed, DateTimeOffset?> done) => beds.Count(b => done(b.Bed) is { } at && Today(b.Planter.Really(at)));
         return new(
             home,
-            beds.Count(b => Today(b.WateredAt) && b.WateredAt != b.PlantedAt),
+            Count(b => b.WateredAt == b.PlantedAt ? null : b.WateredAt),
             log?.Latest.Where(h => h.Home == home.Id && Today(h.At)).Sum(h => h.Beds) ?? 0,
-            beds.Count(b => Today(b.PlantedAt)));
+            Count(b => b.PlantedAt));
     }
 }
 
@@ -112,6 +113,13 @@ public static class GardenRound
         int Count(TendJob job) => steps.Count(s => s.Job == job);
         var (water, harvest, plant, clear) = (Count(TendJob.Water), Count(TendJob.Harvest), Count(TendJob.Plant), Count(TendJob.Clear));
         var looks = Count(TendJob.Look);
+        if (looks > 0 && page.Garden.Checking)
+        {
+            // The player asked for it, so it's said beside the rest.
+            var rest = Promise(water, harvest, plant, clear);
+            return $"{(rest.Length == 0 ? "Check" : $"{rest}, check")} {HeaderWords.Counted(looks, "bed")}";
+        }
+
         return looks > 0 && water + harvest + plant + clear == 0 ? $"Look at {HeaderWords.Counted(looks, "bed")} again"
             : water + plant + clear == 0 && harvest > 0 && harvest == page.Spots.Count(s => s.Pot) && steps.All(s => s.Pot) && harvest > 1 ? harvest == 2 ? "Harvest both flowerpots" : $"Harvest {harvest} flowerpots"
             : water + harvest + plant + clear == 0 && steps.Count > 0 ? $"Fertilise {HeaderWords.Counted(steps.Count, "crop")}"

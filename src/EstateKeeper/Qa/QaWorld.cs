@@ -69,9 +69,16 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     /// 1.1.3", "harvest 1.1.3", "remove 1.1.3" or "plant 1.1.3 8182".
     /// "hand": the player does all of today's tasks that their supplies are there for, as the pages say, and EstateKeeper
     /// sees it. With a home's number only those there.
+    /// "correct": the player sets a bed right on its page, see <see cref="QaWorldCorrections"/>: "1.1.3 water". "undo" takes
+    /// their last record back, or the third with "3". "check": they want a home's garden checked again.
+    /// "store" and "back": the player puts a patch into the outdoor storeroom, by its home and number as in "1.1", or back into
+    /// the yard. EstateKeeper sees it, unless "unseen" follows. "forget": they say on its page that a stored one won't come back.
+    /// "cross" and "early": they choose crosses for beds outside the plans, see <see cref="QaWorldCrosses"/>.
     /// "hinder": see <see cref="QaWorldHands.Hinder"/>.
     /// "stand": at a home, by its number, or nothing.
     /// "look": EstateKeeper sees all beds of a home, as if the player had looked at each.
+    /// "character": the player logs in with another of their characters, by its number, with a number of gil when it's new:
+    /// "2 50000". "0" logs out. Each has bags, a retainer and gil of their own.
     /// "fetch": the player takes everything their retainer has.
     /// "restart": EstateKeeper starts afresh, with only what it saved.
     /// </param>
@@ -138,6 +145,36 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             case "look" when parts is [var at] && HomeAt(at) is { } home:
                 gardens.Show(home);
                 return null;
+            case "correct" when parts is [var where, .. var says]:
+                return new QaWorldCorrections(Work!, gardens).Correct(where, says);
+            case "undo" when parts is [] || (parts is [var which] && Number(which) is > 0):
+                return new QaWorldCorrections(Work!, gardens).Undo(parts is [var n] ? Number(n)!.Value : 1);
+            case "store" or "back" when parts is [var where, .. var rest] && PatchAt(where) is var (home, patch) && rest is [] or ["unseen"]:
+                if ((what == "store" ? world.Store("the player", patch) : world.PutBack("the player", patch)) != WorldReply.Done)
+                {
+                    return $"the game doesn't do that: {world.Books.Lines[^1].Note}";
+                }
+
+                if (rest.Length == 0)
+                {
+                    gardens.Count(home, Work!.Plans);
+                }
+
+                return null;
+            case "forget" when parts is [var where] && PatchAt(where) is var (home, patch) && home.Garden?.Stored.Find(p => p.Number == patch.Number) is { } gone:
+                Work!.Plans.Forget(home, gone);
+                return null;
+            case "cross" when parts is [var where, .. var says]:
+                return new QaWorldCrosses(Work!, gardens).Cross(where, says);
+            case "early" when parts is [var where, var way]:
+                return new QaWorldCrosses(Work!, gardens).Early(where, way);
+            case "check" when parts is [var at] && HomeAt(at) is { Garden: { } garden }:
+                Work!.Gardener.Check(garden, check: true);
+                return null;
+            case "character" when parts is [var which, .. var rest] && Number(which) is >= 0 and <= 8 and var character && (rest is [] || (rest is [var own] && Number(own) is >= 0)):
+                host.Stand(null);
+                world.LogIn(character, rest is [var has] ? Number(has)!.Value : Gil);
+                return null;
             case "fetch":
                 world.Fetch();
                 return null;
@@ -145,7 +182,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 Restart();
                 return null;
             default:
-                return "say start, move, luck, give, price, room, player, neighbour, hand, hinder, stand, look, fetch or restart, and what they need";
+                return "say start, move, luck, give, price, room, player, neighbour, hand, correct, undo, check, store, back, forget, cross, early, hinder, stand, look, character, fetch or restart, and what they need";
         }
     }
 
@@ -165,11 +202,13 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             ahead = time.Ahead,
             next = world.NextChange,
             luck = world.Luck.Name,
+            character = world.Character,
             gil = world.Gil,
             spent = world.Books.Spent,
             bags = Named(world.Bags),
             retainer = Named(world.Retainer),
-            beds = gardens.Homes.SelectMany(h => (h.Garden?.Planters ?? []).SelectMany(p => p.Beds.Select(b => (Known: b, Bed: gardens.Of(p, b).Bed)))).Select(b => new
+            stored = gardens.Homes.SelectMany(h => (h.Garden?.Stored ?? []).Select(p => new { where = gardens.Of(p, p.Beds[0]).Bed.Patch.ToString(), since = p.Rests?[^1].From })),
+            beds = gardens.Homes.SelectMany(h => (h.Garden is { } garden ? garden.Planters.Concat(garden.Stored) : []).SelectMany(p => p.Beds.Select(b => (Known: b, Bed: gardens.Of(p, b).Bed)))).Select(b => new
             {
                 where = b.Bed.ToString(),
                 look = world.LookAt(b.Bed).ToString(),
@@ -179,7 +218,15 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 known = b.Known.Look.ToString(),
                 knownCrop = b.Known.Growing is { } crop ? nameOf(crop) : null,
                 knownReady = b.Known.ReadyAt,
+                knownSoil = b.Known.Soil,
+                knownPlanted = b.Known.PlantedAt,
+                knownWatered = b.Known.WateredAt,
                 someoneElses = b.Known.ByOthers,
+
+                // What the player chose for it, outside the plans.
+                next = b.Known.Then is > 0 and var then ? nameOf(Crops.Find(then)!) : null,
+                nextFor = b.Known.ThenGives > 0 ? nameOf(Crops.Find(b.Known.ThenGives)!) : null,
+                kept = b.Known.Kept,
             }),
             plans = plans.Select(p => new
             {
@@ -213,9 +260,13 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                     ways = fork.Ways.Select(w => new { way = w.Kind.ToString(), costs = w.Left, works = w.Lacks == 0, early = w.Early, doneBy = w.DoneBy }),
                 } : null,
                 paused = p.Paused,
+                character = p.Character,
+                away = p.Away,
                 done = p.DoneAt,
                 plantings = p.Plantings.Select(a => new { step = a.Step, home = gardens.Homes.Select((h, n) => (h, n)).FirstOrDefault(h => h.h.Id == a.Home).n + 1, patch = a.Patch, gives = nameOf(Crops.Find(a.Gives)!), from = a.From, planted = a.PlantedAt, harvested = a.HarvestedAt, got = a.Got }),
             }),
+            records = new QaWorldCorrections(Work, gardens).State(),
+            checking = gardens.Homes.Select((h, n) => (h.Garden, At: n + 1)).Where(h => h.Garden is { Checking: true }).Select(h => h.At),
             books = world.Books.Lines.TakeLast(40).Select(l => l.ToString()),
 
             // What the world's own books find wrong. Once all plans are done, also whether the player got what they wanted.
@@ -357,7 +408,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             home.Garden = Again(home.Garden);
         }
 
-        (data.Crossbreeding, data.Harvests, data.Rounds) = (Again(data.Crossbreeding), Again(data.Harvests), Again(data.Rounds));
+        (data.Crossbreeding, data.Harvests, data.GardenRecords, data.Rounds) = (Again(data.Crossbreeding), Again(data.Harvests), Again(data.GardenRecords), Again(data.Rounds));
         Load(keep: true);
 
         static T? Again<T>(T? saved)
@@ -374,6 +425,10 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     }
 
     private Estate? HomeAt(string word) => Number(word) is { } n && n >= 1 && n <= gardens!.Homes.Count ? gardens.Homes[n - 1] : null;
+
+    // A home and a patch by their numbers, as in "1.1".
+    private (Estate Home, WorldPatch Patch)? PatchAt(string word) =>
+        word.Split('.') is [var home, var patch] && HomeAt(home) is { } at && Number(patch) is { } p && world!.Homes[Number(home)!.Value - 1].Patches.ElementAtOrDefault(p - 1) is { } there ? (at, there) : null;
 
     // A home, a patch and a bed by their numbers, as in "1.1.3".
     private WorldBed? BedAt(string word) =>

@@ -171,8 +171,17 @@ public class TendingTests
         worth = 1_000;
         Assert.Empty(guard.Asks(garden, steps, none));
 
-        // It's asked once for each garden and soil.
+        // The player chose the soil of a cross for these beds themselves.
         worth = 2_300;
+        List<Bed> crossed = [.. steps.Where(s => s.Job == TendJob.Plant).Select(s => s.Bed)];
+        crossed.ForEach(b => b.Choose(KrakkaRoot, Shroud, Glazenut));
+        Assert.Empty(guard.Asks(garden, steps, none));
+        Assert.Equal(steps, guard.Allowed(garden, steps, none));
+        crossed.ForEach(b => b.Choose(KrakkaRoot, Soils.Potting, Glazenut));
+        Assert.Equal([(Shroud, beds, 2_300L)], guard.Asks(garden, steps, none));
+        crossed.ForEach(b => b.Choose(0, 0, 0));
+
+        // It's asked once for each garden and soil.
         garden.SoilsAllowed = [Shroud];
         Assert.Equal(steps, guard.Allowed(garden, steps, none));
         Assert.Equal([Shroud], garden.SoilsUsed);
@@ -240,10 +249,11 @@ public class TendingTests
     [Fact]
     public void ItWaitsWhileThePlansThinkAndLeavesTheRestWhenTheyTakeTooLong()
     {
-        // The plans need a moment after a harvest. Then the crop that stayed comes out too, and the seeds are planted.
+        // The plans need a moment after a harvest. Then the crop that stayed comes out too, and the seeds are planted. It asks
+        // once more after that, because another half may have come free.
         var garden = Amberdome();
         var steps = TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(6)).Select(s => s.Job == TendJob.Plant ? s with { Awaits = true } : s).ToList();
-        Queue<IReadOnlyList<TendStep>?> answers = new([null, null, [steps[0] with { Bed = garden.Planters[0].Beds[5] }, steps[1]], null, [steps[1], steps[2]]]);
+        Queue<IReadOnlyList<TendStep>?> answers = new([null, null, [steps[0] with { Bed = garden.Planters[0].Beds[5] }, steps[1]], null, [steps[1] with { Awaits = false }, steps[2] with { Awaits = false }], []]);
         var hands = new Hands { Reply = TendReply.Done };
         TendRun run = new(hands, steps, answers.Dequeue);
         Finish(run);

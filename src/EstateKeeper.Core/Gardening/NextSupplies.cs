@@ -23,7 +23,7 @@ public static class NextSupplies
     public static bool Goes(CrossUse use)
     {
         ArgumentNullException.ThrowIfNull(use);
-        return use is { Paused: false, DoneAt: null, Asks: null, Late: not null, Limits.Known: true } && use.Fork is not { Stops: true };
+        return use is { Rests: false, DoneAt: null, Asks: null, Late: not null, Limits.Known: true } && use.Fork is not { Stops: true };
     }
 
     /// <summary>Gets what belongs on a plan's shopping list now.</summary>

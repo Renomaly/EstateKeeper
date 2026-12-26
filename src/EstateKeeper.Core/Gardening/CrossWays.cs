@@ -23,6 +23,14 @@ public sealed record SeedOffer(int Owned = 0, long? Price = null, bool Findable 
     public SeedOffer For(bool gathers) => gathers && CanGather ? this with { Gathers = true } : this;
 }
 
+/// <summary>A crop of the player's own in some beds of a patch.</summary>
+/// <param name="Crop">The crop.</param>
+/// <param name="Soil">The soil item it stands in, or 0 when nobody saw it.</param>
+/// <param name="Beds">Its beds.</param>
+/// <param name="From">When the first of them was planted, or seen when nobody knows that.</param>
+/// <param name="Ready">When the last of them is ready, at the latest.</param>
+public sealed record CrossStanding(int Crop, uint Soil, BedSet Beds, DateTimeOffset From, DateTimeOffset Ready);
+
 /// <summary>A garden patch that a plan may use.</summary>
 /// <param name="Home">The home it belongs to, or null for a patch the player doesn't have yet.</param>
 /// <param name="Kind">Its kind. Crops in flowerpots have no neighbours, so those can't cross.</param>
@@ -30,6 +38,12 @@ public sealed record SeedOffer(int Owned = 0, long? Price = null, bool Findable 
 /// <param name="FreeAt">When its last crop is ready, or null when it's empty.</param>
 public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, DateTimeOffset? FreeAt = null)
 {
+    /// <summary>
+    /// Gets the player's own crops that stand there and aren't a plan's. A plan that crosses one of them can plant the free beds
+    /// beside it at once ("Crops in the ground can be partners", specification approved by Renomaly, 2026-12-26).
+    /// </summary>
+    public IReadOnlyList<CrossStanding> Standing { get; init; } = [];
+
     /// <summary>Gets how many beds it has.</summary>
     public int Beds => Garden.BedsIn(Kind);
 
@@ -37,19 +51,28 @@ public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, 
     /// <param name="homes">The homes.</param>
     /// <param name="now">The time now.</param>
     /// <param name="own">Whether a bed's crop is one of the plan's own, so its patch isn't taken by it.</param>
-    public static IReadOnlyList<CrossPatch> Of(IEnumerable<Estate> homes, DateTimeOffset now, Func<Estate, Planter, Bed, bool>? own = null)
+    /// <param name="stored">Whether a patch in the storeroom is one of them, because it's the plan's, or null for none.</param>
+    public static IReadOnlyList<CrossPatch> Of(IEnumerable<Estate> homes, DateTimeOffset now, Func<Estate, Planter, Bed, bool>? own = null, Func<Estate, Planter, bool>? stored = null)
     {
         ArgumentNullException.ThrowIfNull(homes);
         return
         [
             .. from home in homes
-               from planter in home.Garden?.Planters ?? []
+               from planter in home.Garden is not { } garden ? [] : garden.Planters.Concat(garden.Stored.Where(p => stored?.Invoke(home, p) == true))
                where planter.Kind != PlanterKind.Flowerpot
                let others = planter.Beds.Where(b => own?.Invoke(home, planter, b) != true).ToList()
                let theirs = others.Exists(b => b.ByOthers) ? new DateTimeOffset(now.UtcDateTime.Date.AddDays(2), TimeSpan.Zero) : (DateTimeOffset?)null
                let ready = others.Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Select(b => b.ReadyAt).Append(theirs).Max()
-               select new CrossPatch(home, planter.Kind, planter.Number, ready > now ? ready : null),
+               select new CrossPatch(home, planter.Kind, planter.Number, ready > now ? ready : null) { Standing = StandingIn(planter, others.Count == planter.Beds.Count) },
         ];
+    }
+
+    // Only when all of them are known, and the player's own: otherwise nobody can say when their beds come free.
+    private static IReadOnlyList<CrossStanding> StandingIn(Planter planter, bool free)
+    {
+        var there = planter.Beds.FindAll(b => b.Look != BedLook.Empty);
+        return !free || there.Count == 0 || !there.TrueForAll(b => b is { ByOthers: false, Growing.PotOnly: false, ReadyAt: not null, Look: BedLook.Well or BedLook.Wilting or BedLook.Ready }) ? []
+            : [.. there.GroupBy(b => b.Crop).Select(g => new CrossStanding(g.Key, g.First().Soil, BedSet.Of(g.Select(b => b.Number)), g.Min(b => b.PlantedAt ?? b.ReadyAt - b.Growing!.Grows)!.Value, g.Max(b => b.ReadyAt)!.Value))];
     }
 }
 
@@ -205,7 +228,7 @@ public static class CrossWays
         var day = Day(cheapest, buy);
         double Weighed(CrossRated way) => Score(way.Spend, way.Days, way.Visits, day);
         static double Days(CrossRated way) => way.Days + (way.Spend * 1e-9);
-        static double Costs(CrossRated way) => way.Spend + (way.Days * 0.01);
+        static double Costs(CrossRated way) => Cheap(way.Spend, way.Days);
         search.Best(Days);
         var balanced = search.Best(Weighed) ?? cheapest;
 
@@ -232,6 +255,14 @@ public static class CrossWays
     /// <param name="visits">How many visits.</param>
     /// <param name="day">What a day is worth.</param>
     public static double Score(double spend, double days, double visits, double day) => spend + (days * day) + (visits * VisitWorth);
+
+    /// <summary>
+    /// Gets what the cheapest way is the lowest in. A day adds a 250th of what's spent, so of ways that cost about
+    /// the same it's the quick one, and none takes a month longer to save a tenth.
+    /// </summary>
+    /// <param name="spend">What the player spends.</param>
+    /// <param name="days">How many days it takes.</param>
+    public static double Cheap(double spend, double days) => (spend * (1 + (days / 250))) + (days * 0.01);
 
     /// <summary>Plays a strategy with luck, and gets it as a way with its costs and dates, or null when it doesn't get there.</summary>
     /// <param name="asking">What it follows from.</param>
@@ -295,6 +326,9 @@ public sealed class CrossSearch(CrossAsking asking)
 
     /// <summary>Gets how many of the best ways are tried out with luck, and how often each.</summary>
     public IReadOnlyList<(int Ways, int Tries)> Rounds { get; init; } = [(200, 40), (40, 120), (8, CrossOutlook.Tries)];
+
+    /// <summary>Gets in which ways a patch may be planted again that's planted by turns. The first one is where it begins.</summary>
+    public IReadOnlyList<CrossPace> Paces { get; init; } = [CrossPace.Each, CrossPace.Halves, CrossPace.Whole];
 
     /// <summary>Gets what it looks for ways to.</summary>
     public CrossAsking Asking => asking;
@@ -423,7 +457,7 @@ public sealed class CrossSearch(CrossAsking asking)
         // Seeds that are crossed on the way may be in the bags already.
         var own = outlook.Uses(dates.Growths).Sum(u => Math.Min(u.Value, asking.Stand.Seeds(u.Key)) * (seeds[u.Key].Price ?? 0));
         CrossSteps steps = new();
-        var last = dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g.Patch.Home?.Id, g.Patch.Number, g.From)).DefaultIfEmpty(1).Max();
+        var last = dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g).Step).DefaultIfEmpty(1).Max();
         return new(kind, strategy, dates, needs, (long)Math.Round(dates.Spend), needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own, needs.Count(n => n.ToGet > 0 && n.Offer.Costs is null), last);
     }
 
@@ -444,6 +478,11 @@ public sealed class CrossSearch(CrossAsking asking)
                 yield return With(crop, r => r.Layout = layout);
             }
 
+            foreach (var pace in Paces.Where(p => rule.Layout == CrossLayout.ByTurns && p != rule.Pace))
+            {
+                yield return With(crop, r => r.Pace = pace);
+            }
+
             yield return With(crop, r => r.Temporary = !r.Temporary);
             foreach (var values in Values)
             {
@@ -453,7 +492,7 @@ public sealed class CrossSearch(CrossAsking asking)
                     {
                         var changed = strategy.Copy();
                         var next = other.Copy();
-                        (next.Layout, next.Temporary) = (rule.Layout, rule.Temporary);
+                        (next.Layout, next.Temporary, next.Pace) = (rule.Layout, rule.Temporary, rule.Pace);
                         changed.Crosses[crop] = next;
                         if (Finish(changed, values) is { } done)
                         {
@@ -536,10 +575,23 @@ public sealed class CrossSearch(CrossAsking asking)
             }
         }
 
+        // Beside crops of the player's own that grow there already, or after their harvest.
+        if (asking.Patches.Any(p => p.Standing.Count > 0))
+        {
+            var waits = strategy.Copy();
+            waits.Adopts = !strategy.Adopts;
+            yield return waits;
+        }
+
         // Some things only help together.
         foreach (var temporary in new[] { true, false })
         {
             yield return All(r => r.Temporary = temporary);
+        }
+
+        foreach (var pace in Paces)
+        {
+            yield return All(r => r.Pace = pace);
         }
 
         foreach (var soil in Soils.ForCrossing)
@@ -737,7 +789,7 @@ public sealed class CrossSearch(CrossAsking asking)
                 // The cheaper one goes into the bed that may not cross.
                 var turned = one.Costs > other.Costs && !loops;
                 var rule = CrossRule.Of(turned ? new(pair.Other, pair.One, pair.Gives) : pair);
-                rule.Soil = soil.Item;
+                (rule.Soil, rule.Pace) = (soil.Item, Paces[0]);
                 best = new(costs, rule);
             }
         }

@@ -8,6 +8,19 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="gives">The crop.</param>
 public delegate double CrossOdds(CrossPair pair, uint soil, int gives);
 
+/// <summary>How a patch is planted again whose two crops are planted by turns. Saved as a number: never renumber them.</summary>
+public enum CrossPace
+{
+    /// <summary>All of it is harvested first, so the bed that's planted first has no partner.</summary>
+    Whole = 0,
+
+    /// <summary>Once both crops are ripe: half of the beds, and then the other half. So every bed has a ripe partner.</summary>
+    Halves = 1,
+
+    /// <summary>Each crop as soon as it's ripe, beside the other one. So the quicker one never waits for the slower one.</summary>
+    Each = 2,
+}
+
 /// <summary>How a strategy crosses one crop. Saved.</summary>
 public sealed class CrossRule
 {
@@ -29,6 +42,9 @@ public sealed class CrossRule
     /// <summary>Gets or sets a value indicating whether a temporary seed gives the first bed a partner, so that every bed can cross.</summary>
     public bool Temporary { get; set; }
 
+    /// <summary>Gets or sets how a patch is planted again when both crops are harvested each time (<see cref="CrossLayout.ByTurns"/>).</summary>
+    public CrossPace Pace { get; set; }
+
     /// <summary>Gets the two crops with what they can give.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public CrossPair Pair => new(One, Other, Gives);
@@ -46,7 +62,7 @@ public sealed class CrossRule
     }
 
     /// <summary>Gets the same rule once more, to change something about it.</summary>
-    public CrossRule Copy() => new() { One = One, Other = Other, Gives = Gives, Soil = Soil, Layout = Layout, Temporary = Temporary };
+    public CrossRule Copy() => new() { One = One, Other = Other, Gives = Gives, Soil = Soil, Layout = Layout, Temporary = Temporary, Pace = Pace };
 
     /// <summary>Gets a value indicating whether it crosses the same two crops, whatever their order.</summary>
     /// <param name="one">The one crop.</param>
@@ -82,11 +98,17 @@ public sealed class CrossStrategy
     /// <summary>Gets or sets the gardens it uses, or none for every one it may.</summary>
     public List<Guid> Homes { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets a value indicating whether it plants beside crops of the player's own that grow in its patches already and
+    /// fit one of its crosses. Otherwise it waits for their harvest, which is sometimes better: all beds begin together then.
+    /// </summary>
+    public bool Adopts { get; set; } = true;
+
     /// <summary>Gets everything that makes it different from another one, as a text.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string Key => string.Create(
         CultureInfo.InvariantCulture,
-        $"{string.Join(" ", Crosses.OrderBy(c => c.Key).Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.Key}:{c.Value.One}+{c.Value.Other}/{c.Value.Soil}/{(int)c.Value.Layout}{(c.Value.Temporary ? "t" : string.Empty)}")))}|{string.Join(" ", Starts.Where(s => s.Value > 0).OrderBy(s => s.Key).Select(s => $"{s.Key}x{s.Value}"))}|{BuysLast}|{LastSoil}|{string.Join(" ", Homes.Order().Select(h => h.ToString("N")))}");
+        $"{string.Join(" ", Crosses.OrderBy(c => c.Key).Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.Key}:{c.Value.One}+{c.Value.Other}/{c.Value.Soil}/{(int)c.Value.Layout}{(c.Value.Temporary ? "t" : string.Empty)}{(c.Value.Layout == CrossLayout.ByTurns ? c.Value.Pace : CrossPace.Whole) switch { CrossPace.Halves => "h", CrossPace.Each => "e", _ => string.Empty }}")))}|{string.Join(" ", Starts.Where(s => s.Value > 0).OrderBy(s => s.Key).Select(s => $"{s.Key}x{s.Value}"))}|{BuysLast}|{LastSoil}|{string.Join(" ", Homes.Order().Select(h => h.ToString("N")))}{(Adopts ? string.Empty : "|w")}");
 
     /// <summary>Gets a strategy that crosses these pairs, with everything else as it is by itself.</summary>
     /// <param name="route">Which two crops are crossed for each crop.</param>
@@ -106,5 +128,6 @@ public sealed class CrossStrategy
         BuysLast = BuysLast,
         LastSoil = LastSoil,
         Homes = [.. Homes],
+        Adopts = Adopts,
     };
 }

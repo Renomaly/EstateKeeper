@@ -16,8 +16,8 @@ public sealed class GardenPlanTests(Xunit.Abstractions.ITestOutputHelper output)
     private const uint Mimett = 8171, Kukuru = 7750, Onion = 8183, Cabbage = 7723, Krakka = 8182;
     private const string Player = "the player";
 
-    // They buy before they harvest, and what comes out then decides what's planted: one patch fewer at the most.
-    private const int LastTrip = 8;
+    // They buy before they harvest, and what comes out then decides what's planted: at the most all that goes into both gardens on one visit is left over.
+    private const int LastTrip = 14;
 
     private static readonly Crop Apricot = Crops.OfSeed(7751)!, Bean = Crops.OfSeed(Kukuru)!;
 

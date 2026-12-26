@@ -40,8 +40,7 @@ internal sealed partial class MainWindow
         public CrossUse? Keeps(Estate home, Planter planter) => KeptBy(Plans, home, planter);
     }
 
-    private static CrossUse? KeptBy(CrossShares plans, Estate home, Planter planter) =>
-        planter.Kind != PlanterKind.Flowerpot && plans.Queue(home.Id, planter.Number) is [var use, ..] && !(use.Paused && !use.KeepsBeds) ? use : null;
+    private static CrossUse? KeptBy(CrossShares plans, Estate home, Planter planter) => plans.Keeps(home.Id, planter);
 
     private AllGardens GardensNow()
     {
@@ -119,7 +118,7 @@ internal sealed partial class MainWindow
 
     /// <summary>Gets the home whose garden is open, while it still has one.</summary>
     private Estate? GardenHome =>
-        gardenHome is { } id && plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).FirstOrDefault(h => h.Id == id) is { Garden.Planters.Count: > 0 } home ? home : null;
+        gardenHome is { } id && plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).FirstOrDefault(h => h.Id == id) is { Garden.Any: true } home ? home : null;
 
     /// <summary>Gets the words over one garden: the home's name, and where it is.</summary>
     private HeaderWords GardenWords(Estate home)

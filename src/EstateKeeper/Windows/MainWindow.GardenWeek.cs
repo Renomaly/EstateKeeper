@@ -144,6 +144,10 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var second = x + width - Math.Max(pen.Width(fonts.Note, Forecast), width * 0.27f);
         var first = second - Math.Max(pen.Width(fonts.NoteStrong, Now) + 14, width * 0.32f);
+
+        // In a narrow window the figures stand closer to each other, or the signs alone say which is which.
+        var names = x + 18 + pen.Width(fonts.Note, "Harvest") + 6;
+        first = first < names && names + pen.Width(fonts.NoteStrong, Now) + 6 <= second ? names : first;
         pen.Write(fonts.NoteStrong, x, y, 18.9f, Theme.Text, pen.Fit(fonts.NoteStrong, day.Name, first - x - 8));
         pen.Write(fonts.NoteStrong, first, y, 18.9f, Theme.Text, Now);
         pen.Write(fonts.Note, second, y, 18.9f, Theme.Muted, Forecast);
@@ -159,7 +163,7 @@ internal sealed partial class MainWindow
         void Line(FontAwesomeIcon icon, string job, int now, Vector4 ink, int all)
         {
             pen.Icon(icon, x + 5, top + 10, 11, all == 0 ? Theme.Middle : Theme.Muted);
-            pen.Write(fonts.Note, x + 18, top, 18.9f, all == 0 ? Theme.Middle : Theme.Muted, pen.Fit(fonts.Note, job, first - x - 24));
+            pen.Write(fonts.Note, x + 18, top, 18.9f, all == 0 ? Theme.Middle : Theme.Muted, first < names ? string.Empty : job);
             pen.Write(now == 0 ? fonts.Note : fonts.NoteStrong, first, top, 18.9f, now == 0 ? Theme.Middle : ink, Figure(now));
             pen.Write(fonts.Note, second, top, 18.9f, all == 0 ? Theme.Middle : Theme.Text, Figure(all));
             top += line;

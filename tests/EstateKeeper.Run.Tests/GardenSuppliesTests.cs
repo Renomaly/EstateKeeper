@@ -131,18 +131,20 @@ public sealed class GardenSuppliesTests(Xunit.Abstractions.ITestOutputHelper out
         trial.Visit();
         var before = Sowings(plan);
         var last = plan.Strategy.Crosses[plan.Target];
-        var seed = new[] { last.One, last.Other }.Where(plan.Strategy.Crosses.ContainsKey).MaxBy(c => before.Count(g => g == c));
-        output.WriteLine($"{GardenBooks.Name(Crops.Find(seed)!.Seed)}: {plan.Weighed[seed]:N0} each, {before.Count(g => g == seed)} sowings");
+        var seeds = new[] { last.One, last.Other }.Where(plan.Strategy.Crosses.ContainsKey).ToList();
+        output.WriteLine(string.Join(", ", seeds.Select(s => $"{GardenBooks.Name(Crops.Find(s)!.Seed)}: {plan.Weighed[s]:N0} each, {before.Count(g => g == s)} sowings")));
 
         // A little cheaper is no reason to change anything.
-        void Price(double part) => trial.World.Shops[Crops.Find(seed)!.Seed] = trial.World.Shops[Crops.Find(seed)!.Seed] with { Each = (long)Math.Max(1, plan.Weighed[seed] * part) };
+        void Price(double part) => seeds.ForEach(s => trial.World.Shops[Crops.Find(s)!.Seed] = trial.World.Shops[Crops.Find(s)!.Seed] with { Each = (long)Math.Max(1, plan.Weighed[s] * part) });
         Price(0.7);
         trial.Tick();
         Assert.Null(plan.News);
         Price(0.02);
         trial.Tick();
-        output.WriteLine($"{plan.News?.Buys} to buy at {plan.News?.Each:N0}, {Sowings(plan).Count(g => g == seed)} sowings");
+        output.WriteLine($"{plan.News?.Buys} of {plan.News?.Gives} to buy at {plan.News?.Each:N0}, {string.Join(" and ", seeds.Select(s => Sowings(plan).Count(g => g == s)))} sowings");
         Assert.InRange(plan.News!.Buys, 1, 60);
+        var seed = plan.News.Gives;
+        Assert.Contains(seed, seeds);
         Assert.True(Sowings(plan).Count(g => g == seed) < before.Count(g => g == seed));
         Tell(trial, plan);
         Assert.Contains(plan.Trips, t => t.Bought.Any(i => i.Item == Crops.Find(seed)!.Seed));
@@ -257,7 +259,9 @@ public sealed class GardenSuppliesTests(Xunit.Abstractions.ITestOutputHelper out
         trial.Play(() => plan.DoneAt is not null);
         output.WriteLine($"{trial.Days:0.0} days, {trial.Trips} trips, {without} times without, {trial.World.Books.Spent:N0} of {plan.Limits!.Gil:N0}");
         Assert.True(without >= 4);
-        trial.Fine(new(WorldTrial.Onion.Item, 5, plan.Limits.Gil, SpareAtMost: 2));
+
+        // The second half of a patch is bought for before it's harvested.
+        trial.Fine(new(WorldTrial.Onion.Item, 5, plan.Limits.Gil, SpareAtMost: 4));
     }
 
     // The crop each of a plan's sowings is for, apart from those that grow the wanted crop itself.

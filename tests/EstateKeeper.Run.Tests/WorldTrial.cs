@@ -169,6 +169,16 @@ internal sealed class WorldTrial
         Work.Plans.Changed(Time.Now);
     }
 
+    /// <summary>The player logs in with one of their characters, who stands nowhere near a garden at first.</summary>
+    /// <param name="character">Its number, or 0 to log out.</param>
+    /// <param name="gil">What it has when it's a new one.</param>
+    public void LogIn(int character, long gil = 1_000_000)
+    {
+        Host.Stand(null);
+        World.LogIn(character, gil);
+        Tick();
+    }
+
     /// <summary>The player stops a plan, as on its page.</summary>
     public void Stop(CrossUse use) => Work.Plans.Put([.. Work.Plans.All.Where(u => u != use)], Time.Now);
 
@@ -224,7 +234,7 @@ internal sealed class WorldTrial
     /// <summary>The player answers what the plans ask before they go on.</summary>
     private void Answer()
     {
-        foreach (var use in Work.Plans.All.Where(u => u.Asks is not null))
+        foreach (var use in Work.Plans.All.Where(u => u is { Asks: not null, Away: false }))
         {
             Asked.Add($"{Time.Now:d MMM HH:mm}: {string.Join(", ", use.Limits!.Beyond(use.Asks!))} ({use.Asks!.Gil} of {use.Limits.Gil} gil, {use.Asks.DoneBy:d MMM} of {use.Limits.DoneBy:d MMM}{string.Concat(use.Asks.Takes.Select(t => $", {t.Count} {GardenBooks.Name(t.Item)}"))})");
             CrossLimits.Allow(use, behind: new CrossProgress(use, Host.Homes, Time.Now).Behind);
@@ -232,7 +242,7 @@ internal sealed class WorldTrial
         }
 
         // They go the way that's recommended, or on as before.
-        foreach (var use in Work.Plans.All.Where(u => Answers && u.Fork is { Stops: true }))
+        foreach (var use in Work.Plans.All.Where(u => Answers && u is { Away: false, Fork.Stops: true }))
         {
             var fork = use.Fork!;
             var way = OnwardFrom?.Invoke(fork) ?? fork.Ways.Find(w => w.Kind == fork.Best) ?? fork.Ways.First(w => w.Lacks == 0);
@@ -291,7 +301,7 @@ internal sealed class WorldTrial
     public Dictionary<uint, int> Stage()
     {
         var shares = Work.Plans.Shares(Time.Now);
-        return Work.Plans.All.Where(u => u is { DoneAt: null, Paused: false }).SelectMany(u => Player.Says(Work, u, shares).Next(i => shares.Of(u, i), shares.For(u))?.Items ?? [])
+        return Work.Plans.All.Where(u => u is { DoneAt: null, Rests: false }).SelectMany(u => Player.Says(Work, u, shares).Next(i => shares.Of(u, i), shares.For(u))?.Items ?? [])
             .Where(i => i.Comes is null && i.Have < i.Need).GroupBy(i => i.Item).ToDictionary(g => g.Key, g => g.Sum(i => i.Need - i.Have));
     }
 
@@ -393,7 +403,7 @@ internal sealed class WorldTrial
             foreach (var line in Data.Wishlist.Where(w => w.ProjectId == list).ToList())
             {
                 var kept = Data.DecorReservations.Where(r => r.ItemId == line.ItemId && r.ProjectId != list).Sum(r => r.Count);
-                var there = Math.Max(0, World.Everything.GetValueOrDefault(line.ItemId) - kept - used.GetValueOrDefault(line.ItemId));
+                var there = Math.Max(0, World.Held(line.ItemId) + World.Retainer.GetValueOrDefault(line.ItemId) - kept - used.GetValueOrDefault(line.ItemId));
                 used[line.ItemId] = used.GetValueOrDefault(line.ItemId) + Math.Min(there, line.Quantity);
                 if (line.Quantity > there)
                 {

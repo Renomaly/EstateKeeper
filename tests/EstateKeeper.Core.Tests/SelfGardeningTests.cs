@@ -101,7 +101,7 @@ public class SelfGardeningTests
         var planter = garden.Planters[0];
         Assert.All(planter.Beds, b => Assert.True(garden.Looks(b)));
         Assert.Equal("Look at 6 beds again", GardenRound.Say(Page(garden), [.. planter.Beds.Select(b => new TendStep(planter, b, TendJob.Look, null))]));
-        planter.Beds[0].LookedAt = Now.AddMinutes(1);
+        planter.Beds[0].LookedAt = planter.Beds[0].SeenAt = Now.AddMinutes(1);
         Assert.Equal([2, 3, 4, 5, 6], planter.Beds.Where(garden.Looks).Select(b => b.Number));
         garden.LooksFrom = null;
         Assert.DoesNotContain(planter.Beds, garden.Looks);

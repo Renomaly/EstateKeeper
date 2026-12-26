@@ -79,7 +79,7 @@ internal sealed class GardenTender(GardenWork work)
         }
 
         var plans = Plans(now);
-        var left = TendRules.Left(all, Steps(garden, indoors, work.Host.Configuration.GardeningChoices(), plans, plans.In(home, harvests: true), now));
+        var left = TendRules.Left(all, Mine(home, plans, Steps(garden, indoors, work.Host.Configuration.GardeningChoices(), plans, plans.In(home, harvests: true), now)));
         return TendPlan.Due(left, now) ? left : [];
     }
 
@@ -94,14 +94,36 @@ internal sealed class GardenTender(GardenWork work)
             return [];
         }
 
-        var plans = Plans(now);
-        return Steps(garden, indoors, TendChoices.ByHand, plans, plans.In(home, harvests: true, byHand: true), now);
+        // Nothing is planted in a garden that's being checked again, until every bed has been seen.
+        var (plans, checking) = (Plans(now), garden.Checking);
+        bool Holds(Bed bed) => checking || Others(home, bed);
+        return Mine(home, plans,
+        [
+            .. from bed in checking ? Firsts(garden, null) : []
+               where indoors is not { } inside || bed.Pot == inside
+               select bed,
+            .. Steps(garden, indoors, TendChoices.ByHand, plans, plans.In(home, harvests: true, Holds, byHand: !checking), now),
+        ]);
     }
 
-    private static IReadOnlyList<TendStep> Steps(Garden garden, bool? indoors, TendChoices may, CrossShares plans, CrossTending crosses, DateTimeOffset now) =>
+    // What there is to do outside the patches that belong to the plans of the player's other characters.
+    private static IReadOnlyList<TendStep> Mine(Estate home, CrossShares plans, IReadOnlyList<TendStep> steps)
+    {
+        var theirs = home.Garden!.Planters.Where(p => plans.Away(home.Id, p) is not null).ToHashSet();
+        return theirs.Count == 0 ? steps : [.. steps.Where(s => !theirs.Contains(s.Planter))];
+    }
+
+    // Whether a round of another character broke off in a bed, so that only they can tell what became of it.
+    private bool Others(Estate home, Bed bed) =>
+        work.Host.Data.Rounds?.Exists(r => r.Home == home.Id && !Own(r) && home.Garden!.Planters.Exists(p => p.Beds.Contains(bed) && r.Unsure(p, bed))) == true;
+
+    // Whether a round is this character's. One that was written down without a name is everybody's.
+    private bool Own(Round round) => round.Character == 0 || round.Character == work.Host.Character;
+
+    private IReadOnlyList<TendStep> Steps(Garden garden, bool? indoors, TendChoices may, CrossShares plans, CrossTending crosses, DateTimeOffset now) =>
     [
         .. (indoors is { } one ? [one] : new[] { false, true })
-            .Select(inside => TendPlan.For(garden, inside, may, 0, now, may.Plant ? Planting.Of(garden, plans.Free) : null, crosses, plans.Free))
+            .Select(inside => TendPlan.For(garden, inside, may, 0, now, may.Plant ? Planting.Of(garden, plans.Free) : null, crosses, plans.Free, garden.Checking ? _ => true : null, work.Host.Crosses))
             .Where(there => TendPlan.Due(there, now))
             .SelectMany(there => there),
     ];
@@ -122,37 +144,48 @@ internal sealed class GardenTender(GardenWork work)
 
         // After a round that broke off, its beds are looked at first. What's planted in them is decided once that's done.
         var check = Broken(home);
-        bool Holds(Bed bed) => check?.Holds(bed) == true || garden.Looks(bed);
+        var checking = garden.Checking;
+        bool Holds(Bed bed) => checking || check?.Holds(bed) == true || garden.Looks(bed) || Others(home, bed);
         var plans = Plans(now);
         var crosses = plans.In(home, harvests: true, Holds);
         var planting = choices.Plant ? Planting.Of(garden, plans.Free) : null;
         List<TendStep> steps = [];
         foreach (var inside in indoors is { } one ? [one] : new[] { false, true })
         {
-            IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, plans.Free, Holds)];
+            IReadOnlyList<TendStep> there = [.. Working ? [] : check?.Looks(inside) ?? [], .. TendPlan.For(garden, inside, choices, fertilizer, now, planting, crosses, plans.Free, Holds, work.Host.Crosses)];
             if (TendPlan.Due(there, now) || (!Working && WaitsForLooks(inside)))
             {
                 steps.AddRange([.. Working ? [] : Firsts(garden, inside).Where(l => there.All(s => (s.Bed, s.Job) != (l.Bed, l.Job))), .. there]);
             }
         }
 
-        return steps;
+        return Mine(home, plans, steps);
 
         // Whether there's something to do as soon as its beds have been looked at, such as planting in empty ones.
         bool WaitsForLooks(bool inside)
         {
             bool Broke(Bed bed) => check?.Holds(bed) == true;
-            return Firsts(garden, inside).Any() && TendPlan.Due(TendPlan.For(garden, inside, choices, fertilizer, now, planting, plans.In(home, harvests: true, Broke), plans.Free, Broke), now);
+            return Firsts(garden, inside).Any() && TendPlan.Due(TendPlan.For(garden, inside, choices, fertilizer, now, planting, plans.In(home, harvests: true, Broke), plans.Free, Broke, work.Host.Crosses), now);
         }
     }
 
-    // The beds to look at first since it was turned on.
-    private static IEnumerable<TendStep> Firsts(Garden garden, bool indoors) =>
+    // The beds to look at first since it was turned on, or since the player asked to have them checked. Without a side it's only the latter.
+    private static IEnumerable<TendStep> Firsts(Garden garden, bool? indoors) =>
         from planter in garden.Planters
-        where planter.Kind == PlanterKind.Flowerpot == indoors
+        where indoors is not { } inside || planter.Kind == PlanterKind.Flowerpot == inside
         from bed in planter.Beds
-        where garden.Looks(bed)
+        where indoors is null ? garden.Checks(bed) : garden.Looks(bed)
         select new TendStep(planter, bed, TendJob.Look, bed.Growing);
+
+    /// <summary>The player wants a garden checked again, or not after all. What the game shows then replaces what was known.</summary>
+    /// <param name="garden">The garden.</param>
+    /// <param name="check">Whether they want it.</param>
+    public void Check(Garden garden, bool check)
+    {
+        ArgumentNullException.ThrowIfNull(garden);
+        garden.ChecksFrom = check ? work.Host.Now : null;
+        work.Host.Save();
+    }
 
     /// <summary>Gets the soils worth more than the player's limit that free beds of a home would get, which they're still to be asked about.</summary>
     /// <param name="home">The home.</param>
@@ -203,11 +236,13 @@ internal sealed class GardenTender(GardenWork work)
     /// <summary>Gets how the round at a home that's going on or broke off compares with its garden, or null when there is none.</summary>
     /// <param name="home">The home.</param>
     public RoundCheck? Broken(Estate home) =>
-        home.Garden is { } garden && work.Host.Data.Rounds?.Find(r => r.Home == home.Id) is { } round ? new(round, garden, Held, Working) : null;
+        home.Garden is { } garden && RoundAt(home) is { } round ? new(round, garden, Held, Working) : null;
 
     /// <summary>Gets the round at a home that's going on or broke off, or null.</summary>
     /// <param name="home">The home.</param>
-    public Round? RoundAt(Estate home) => work.Host.Data.Rounds?.Find(r => r.Home == home.Id);
+    public Round? RoundAt(Estate home) => RoundAt(home.Id);
+
+    private Round? RoundAt(Guid home) => work.Host.Data.Rounds?.Find(r => r.Home == home && Own(r));
 
     /// <summary>The player doesn't want to go on with a round that broke off.</summary>
     /// <param name="home">The home.</param>
@@ -250,7 +285,7 @@ internal sealed class GardenTender(GardenWork work)
             return;
         }
 
-        steps = chosen ? steps : Await(home, Unasked(home, steps, work.Host.Now), work.Host.Now);
+        steps = Mine(home, Plans(work.Host.Now), chosen ? steps : Await(home, Unasked(home, steps, work.Host.Now), work.Host.Now));
         if (steps.Count == 0)
         {
             return;
@@ -262,13 +297,13 @@ internal sealed class GardenTender(GardenWork work)
 
         // A round that broke off goes on. It's written down before anything is done.
         var rounds = work.Host.Data.Rounds ??= [];
-        if (rounds.Find(r => r.Home == home.Id) is { } broken)
+        if (RoundAt(home) is { } broken)
         {
             broken.GoOn();
         }
         else
         {
-            rounds.Add(new() { Home = home.Id, StartedAt = work.Host.Now });
+            rounds.Add(new() { Home = home.Id, Character = work.Host.Character, StartedAt = work.Host.Now });
         }
 
         work.Host.Save();
@@ -316,6 +351,20 @@ internal sealed class GardenTender(GardenWork work)
 
     /// <summary>Forgets that it should start once the player gets somewhere.</summary>
     public void ForgetTravel() => travelled = null;
+
+    /// <summary>
+    /// The player left with this character. Their round stays as it was written down, because what was in their bags can only
+    /// be told once they're back.
+    /// </summary>
+    public void LeaveOff()
+    {
+        if (Working)
+        {
+            Plugin.Log.Information("[garden] breaks off: the player left with this character");
+        }
+
+        (Last, travelled, visited) = (null, null, null);
+    }
 
     /// <summary>Stops at once.</summary>
     public void Stop(DateTimeOffset now) => Last?.Run.Stop(now);
@@ -374,7 +423,7 @@ internal sealed class GardenTender(GardenWork work)
 
         run.Tick(now);
         var rounds = work.Host.Data.Rounds;
-        var round = rounds?.Find(r => r.Home == home);
+        var round = RoundAt(home);
         var news = round?.Follow(run, Held, now) == true;
         var garden = work.Host.Homes.FirstOrDefault(h => h.Id == home)?.Garden;
         RoundCheck? Check() => garden is null ? null : new(round!, garden, Held, goesOn: true);

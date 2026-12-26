@@ -135,7 +135,8 @@ internal sealed class GardenSupplies(GardenWork work)
         // A bed where a round broke off may have been planted. Nothing is bought for it before it has been looked at.
         var broken = work.Gardener.Working ? [] : work.Host.Homes.Select(work.Gardener.Broken).OfType<RoundCheck>().ToList();
         PlanToday says = new(use, progress, work.Host.Names, new(now, TimeZoneInfo.Local));
-        return says.Next(item => shares.Of(use, item), shares.For(use), broken.Count == 0 ? null : bed => broken.Exists(b => b.Holds(bed)));
+        var checks = work.Host.Homes.Select(h => h.Garden).OfType<Garden>().Where(g => g.Checking).SelectMany(g => g.Planters).SelectMany(p => p.Beds).ToHashSet();
+        return says.Next(item => shares.Of(use, item), shares.For(use), broken.Count + checks.Count == 0 ? null : bed => checks.Contains(bed) || broken.Exists(b => b.Holds(bed)));
     }
 
     // In how many beds planting takes a seed or soil that there's too little of in the bags.
@@ -157,6 +158,11 @@ internal sealed class GardenSupplies(GardenWork work)
         }
 
         lookedAt = now;
+        if (work.Host.Character == 0)
+        {
+            return;
+        }
+
         var data = work.Host.Data;
         var plans = work.Plans.All;
         var bought = false;
@@ -173,15 +179,21 @@ internal sealed class GardenSupplies(GardenWork work)
 
         // A list stays as it is while Shopping buys from it.
         var wrote = !work.Host.Shops.Going && NextSupplies.Release(data);
-        foreach (var gone in stages.Keys.Where(id => plans.All(u => u.Id != id || u.DoneAt is not null)).ToList())
+        foreach (var use in plans.Where(u => u is { Away: true, DoneAt: null } && !work.Host.Shops.Going))
+        {
+            // Another character buys nothing for it.
+            wrote |= NextSupplies.Write(data, use, [], work.Plans.Shares(now), CrossPage.TitleOf(use, work.Host.Names), work.Host.ItemName, now);
+        }
+
+        foreach (var gone in stages.Keys.Where(id => plans.All(u => u.Id != id || u.DoneAt is not null || u.Away)).ToList())
         {
             stages.Remove(gone);
         }
 
-        if (plans.Any(u => u.DoneAt is null) && !work.Plans.Thinking)
+        if (plans.Any(u => u is { DoneAt: null, Away: false }) && !work.Plans.Thinking)
         {
             var (all, bags, course) = (work.Plans.Shares(now), work.Gardener.Plans(now), work.Plans.Course(now));
-            foreach (var use in plans.Where(u => u.DoneAt is null && (u.Paused || u.Late is not null)))
+            foreach (var use in plans.Where(u => u is { DoneAt: null, Away: false } && (u.Paused || u.Late is not null)))
             {
                 int Bags(uint item) => bags.Of(use, item) + Math.Max(0, bags.Free(item));
                 var stage = StageOf(use, all, now);

@@ -30,10 +30,26 @@ internal sealed class GardenWork
     /// <summary>Gets the supplies of those plans, and their shopping lists.</summary>
     public GardenSupplies Supplies { get; }
 
+    // The character who works in the gardens.
+    private ulong character;
+
     /// <summary>Goes on with all of it. Called every frame.</summary>
     public void Tick()
     {
         var now = Host.Now;
+        if (Host.Character != character)
+        {
+            // Whoever was there leaves their round where it is. It can go on once they're back.
+            character = Host.Character;
+            Rounds.LeaveOff();
+            Gardener.LeaveOff();
+        }
+
+        if (Host.Homes.Count(h => h.Garden?.EndCheck() == true) > 0)
+        {
+            Host.Save();
+        }
+
         Plans.Follow(now);
         Supplies.Follow(now);
         if (Gardener.Possible)

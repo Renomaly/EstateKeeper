@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Text.Json;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
@@ -348,25 +347,12 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>The player says that they planted a patch as its guide says. The beds and the plan can be put back.</summary>
+    /// <summary>The player says that they planted a patch as its guide says.</summary>
     private void MarkPlanted(Estate home, PlantGuide guide)
     {
-        var now = plugin.GardenTime.Now;
-        var planter = guide.Planter;
-        var (beds, uses, place) = (JsonSerializer.Serialize(planter.Beds), JsonSerializer.Serialize(plugin.CrossPlans.All), openPlan is null ? -1 : plugin.CrossPlans.All.ToList().IndexOf(openPlan));
-        guide.Mark(now);
-        plugin.CrossPlans.Follow(now, atOnce: true);
-        GardenChanged();
-        planViews.Clear();
-        OfferUndo($"Marked as planted: {HomeText.Name(home)}, {HeaderWords.Counted(guide.Beds.Count, "bed")}.", () =>
-        {
-            planter.Beds = JsonSerializer.Deserialize<List<Bed>>(beds)!;
-            var before = JsonSerializer.Deserialize<List<CrossUse>>(uses)!;
-            openPlan = place >= 0 ? before[place] : null;
-            plugin.CrossPlans.Put(before, plugin.GardenTime.Now);
-            GardenChanged();
-            planViews.Clear();
-        });
+        var record = plugin.CrossPlans.Correct(c => c.Planted(home, guide));
+        Corrected();
+        OfferUndo($"Marked as planted: {HomeText.Name(home)}, {HeaderWords.Counted(guide.Beds.Count, "bed")}.", record);
     }
 
     // When a round would shop for the plan by itself. Players who garden by hand have no round.

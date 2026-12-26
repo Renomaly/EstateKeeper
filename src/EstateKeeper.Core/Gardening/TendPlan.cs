@@ -107,7 +107,8 @@ public static class TendPlan
     /// <param name="crosses">What a crossbreeding plan has planted there, or null when none uses the garden.</param>
     /// <param name="held">How many of an item are in the player's bags and not kept for a plan, for beds that get a crop of their own.</param>
     /// <param name="holds">Whether nothing may be used in a bed, because a round broke off there (<see cref="RoundCheck.Holds"/>), or null.</param>
-    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null, CrossTending? crosses = null, Func<uint, int>? held = null, Func<Bed, bool>? holds = null)
+    /// <param name="table">Which crops give which, for beds that the player wants to cross, or null for the known ones.</param>
+    public static IReadOnlyList<TendStep> For(Garden garden, bool indoors, TendChoices choices, int fertilizer, DateTimeOffset now, Planting? planting = null, CrossTending? crosses = null, Func<uint, int>? held = null, Func<Bed, bool>? holds = null, CrossTable? table = null)
     {
         ArgumentNullException.ThrowIfNull(garden);
         ArgumentNullException.ThrowIfNull(choices);
@@ -119,6 +120,12 @@ public static class TendPlan
         // A patch that's watered is watered whole, with the crops that would be ready before they wilt.
         var watered = beds.Where(b => Allowed(b, TendJob.Water) && Thirsty(b.Bed, b.Reading, now)).Select(b => b.Planter).ToHashSet();
 
+        // Beds that the player wants to cross, with the crops that have to stand beside them until then.
+        var own = indoors ? [] : beds.Where(b => !InPlan(b.Planter)).Select(b => b.Planter).Distinct()
+            .ToDictionary(p => p, p => OwnCrosses.Of(p, garden, Goes, b => b.Look == BedLook.Empty && !Held(b), Bags, table ?? CrossTable.Known));
+        bool Goes(Bed bed) => beds.Find(b => b.Bed == bed) is var at && Ripe(at) && Allowed(at, TendJob.Harvest);
+        bool After((Planter Planter, Bed Bed, BedReading Reading) at) => own.TryGetValue(at.Planter, out var turns) && turns.After.Contains(at.Bed);
+
         // What wilts first, by when it dies. The rest patch by patch, to walk less.
         List<TendStep> steps =
         [
@@ -128,7 +135,7 @@ public static class TendPlan
                 .ThenBy(b => b.Reading.State == BedState.Wilting ? b.Reading.DiesAt ?? DateTimeOffset.MinValue : DateTimeOffset.MaxValue)
                 .ThenBy(b => (b.Planter.Number, b.Bed.Number))
                 .Select(b => Step(b, TendJob.Water)),
-            .. beds.Where(b => Ripe(b) && Allowed(b, TendJob.Harvest)).Select(b => Step(b, TendJob.Harvest)),
+            .. beds.Where(b => Ripe(b) && Allowed(b, TendJob.Harvest) && !After(b)).Select(b => Step(b, TendJob.Harvest) with { Awaits = !indoors && crosses?.After.Contains(b.Bed) == true }),
             .. beds.Where(b => b.Reading is { State: BedState.Dead, Seen: true } && Allowed(b, TendJob.Clear)).Select(b => Step(b, TendJob.Clear)),
 
             // Whether they've harvested it by now.
@@ -138,13 +145,26 @@ public static class TendPlan
         // A bed that's harvested on the way is free by then. A crossbreeding plan has its patches to itself. What grows in a
         // flowerpot is up to the player.
         steps.AddRange((indoors ? null : crosses)?.Steps.Where(s => !Held(s.Bed) && TendRules.Allow(s.Job, garden, s.Bed, inPlan: true, choices)) ?? []);
-        foreach (var at in beds.Where(b => !indoors && !InPlan(b.Planter) && !Held(b.Bed) && Allowed(b, TendJob.Plant) && (b.Reading.State == BedState.Empty || (Ripe(b) && Allowed(b, TendJob.Harvest)))))
+        foreach (var turns in own.Values)
         {
-            var (crop, soil) = at.Bed.Then is { } own ? (Crops.Find(own), at.Bed.ThenSoil) : garden.Fills(at.Bed) ? (planting?.Crop, planting?.Soil ?? 0) : (null, 0);
-            if (crop is { PotOnly: false } && Left(crop.Seed) > 0 && Left(soil) > 0)
+            steps.AddRange(turns.First.Where(f => Plants(f.Bed)).Select(f => new TendStep(PatchOf(f.Bed), f.Bed, TendJob.Plant, f.Crop, f.Soil)));
+        }
+
+        foreach (var at in beds.Where(b => !indoors && !InPlan(b.Planter) && Plants(b.Bed) && !After(b) && (b.Reading.State == BedState.Empty || (Ripe(b) && Allowed(b, TendJob.Harvest)))))
+        {
+            Fill(at.Planter, at.Bed, awaits: false);
+        }
+
+        // Those that stood by for a cross go last. What they get is decided once the beds beside them have been planted.
+        steps.AddRange(beds.Where(After).Select(at => Step(at, TendJob.Harvest) with { Awaits = true }));
+        foreach (var at in beds.Where(b => After(b) && Plants(b.Bed)))
+        {
+            if (own[at.Planter].Second.FirstOrDefault(p => p.Bed == at.Bed) is { Bed: not null } turn)
             {
-                steps.Add(new TendStep(at.Planter, at.Bed, TendJob.Plant, crop, soil));
+                steps.Add(new(at.Planter, at.Bed, TendJob.Plant, turn.Crop, turn.Soil) { Awaits = true });
             }
+
+            Fill(at.Planter, at.Bed, awaits: true);
         }
 
         // Fish Meal does the same in a flowerpot, and leaves the colour of flowers alone (patch 3.3).
@@ -156,6 +176,20 @@ public static class TendPlan
 
         bool Held(Bed bed) => holds?.Invoke(bed) == true;
 
+        Planter PatchOf(Bed bed) => beds.Find(b => b.Bed == bed).Planter;
+
+        bool Plants(Bed bed) => !Held(bed) && Allowed(beds.Find(b => b.Bed == bed), TendJob.Plant);
+
+        // A bed gets what the player chose for it, or for all free beds. One that's meant for a cross has had its turn.
+        void Fill(Planter planter, Bed bed, bool awaits)
+        {
+            var next = bed.Then is not null ? garden.NextIn(bed) : planting is not null && garden.Fills(bed) ? new(planting.Crop, planting.Soil, 0) : default;
+            if (next.Crop is { PotOnly: false } crop && !own[planter].Has(bed) && Left(crop.Seed) > 0 && Left(next.Soil) > 0)
+            {
+                steps.Add(new(planter, bed, TendJob.Plant, crop, next.Soil) { Awaits = awaits });
+            }
+        }
+
         // Someone else's crop is theirs to harvest.
         static bool Ripe((Planter Planter, Bed Bed, BedReading Reading) at) => at.Reading.State == BedState.Ready && !at.Bed.ByOthers;
 
@@ -163,11 +197,12 @@ public static class TendPlan
 
         bool Allowed((Planter Planter, Bed Bed, BedReading Reading) at, TendJob job) => TendRules.Allow(job, garden, at.Bed, InPlan(at.Planter), choices);
 
+        int Bags(uint item) => planting?.Crop.Seed == item ? planting.Seeds : planting?.Soil == item ? planting.Soils : held?.Invoke(item) ?? 0;
+
         // What the bags hold of an item after the beds before this one.
         int Left(uint item)
         {
-            var mine = planting?.Crop.Seed == item ? planting.Seeds : planting?.Soil == item ? planting.Soils : held?.Invoke(item) ?? 0;
-            return mine - steps.Count(s => s.Job == TendJob.Plant && !InPlan(s.Planter) && (s.Crop!.Seed == item || s.Soil == item));
+            return Bags(item) - steps.Count(s => s.Job == TendJob.Plant && !InPlan(s.Planter) && (s.Crop!.Seed == item || s.Soil == item));
         }
 
         static TendStep Step((Planter Planter, Bed Bed, BedReading Reading) at, TendJob job) => new(at.Planter, at.Bed, job, at.Bed.Growing);

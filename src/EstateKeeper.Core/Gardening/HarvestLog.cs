@@ -12,6 +12,9 @@ public sealed class HarvestLog
     /// <summary>How soon after another a harvest of the same patch counts as the same one: its beds are harvested one by one.</summary>
     public static readonly TimeSpan SameVisit = TimeSpan.FromHours(1);
 
+    // Fertilizer makes a crop ready sooner. One that was gone earlier than after this part of its time was removed.
+    private const double Ripens = 0.7;
+
     /// <summary>Gets or sets the latest harvests, newest first.</summary>
     public List<Harvest> Latest { get; set; } = [];
 
@@ -28,56 +31,129 @@ public sealed class HarvestLog
     /// <param name="crops">How many crops it gave.</param>
     /// <param name="seed">The crop whose seed it gave, or 0 for none.</param>
     /// <param name="now">When it was harvested.</param>
-    public void Add(Guid home, Planter planter, Bed bed, int crops, int seed, DateTimeOffset now)
+    /// <param name="yours">Whether the player says so, and EstateKeeper didn't see it.</param>
+    /// <returns>What was written down, or null when nobody knows what grew there.</returns>
+    public BedHarvest? Add(Guid home, Planter planter, Bed bed, int crops, int seed, DateTimeOffset now, bool yours = false)
     {
         ArgumentNullException.ThrowIfNull(planter);
         ArgumentNullException.ThrowIfNull(bed);
         if (Gardening.Crops.Find(bed.Crop) is not { } crop)
         {
-            return;
+            return null;
         }
 
-        var harvest = Latest.Find(h => h.Home == home && h.Patch == planter.Number && h.Pot == (planter.Kind == PlanterKind.Flowerpot) && now - h.At <= SameVisit);
+        var pot = planter.Kind == PlanterKind.Flowerpot;
+        var harvest = Latest.Find(h => h.Home == home && h.Patch == planter.Number && h.Pot == pot && (now - h.At).Duration() <= SameVisit);
         if (harvest is null)
         {
-            harvest = new() { Home = home, Patch = planter.Number, Pot = planter.Kind == PlanterKind.Flowerpot };
-            Latest.Insert(0, harvest);
+            // One the player writes down later belongs between the others.
+            var at = Latest.FindIndex(h => h.At <= now);
+            Latest.Insert(at < 0 ? Latest.Count : at, harvest = new() { At = now, Home = home, Patch = planter.Number, Pot = pot });
             Latest.RemoveRange(Math.Min(KeptAtMost, Latest.Count), Math.Max(0, Latest.Count - KeptAtMost));
         }
 
-        harvest.At = now;
-        harvest.Beds++;
-        harvest.Each.Add(new() { Bed = bed.Number, Crop = crop.Id, Beside = bed.Beside, Soil = bed.Soil, Crops = crops, Seed = seed });
-        Count(harvest.Crops, crop.Id, crops);
-        var tally = Crops.Find(c => c.Crop == crop.Id);
-        if (tally is null)
+        BedHarvest each = new() { Bed = bed.Number, At = now, Crop = crop.Id, Beside = bed.Beside, Soil = bed.Soil, Crops = crops, Seed = seed, Yours = yours };
+        harvest.At = harvest.At > now ? harvest.At : now;
+        harvest.Each.Add(each);
+        harvest.Sum();
+        Tally(each, 1);
+        return each;
+    }
+
+    /// <summary>Gets the last harvest of a bed, or null when none is known.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="planter">The patch or flowerpot.</param>
+    /// <param name="bed">The bed's number.</param>
+    public BedHarvest? LastOf(Guid home, Planter planter, int bed)
+    {
+        ArgumentNullException.ThrowIfNull(planter);
+        return Latest.Where(h => h.Home == home && h.Patch == planter.Number && h.Pot == (planter.Kind == PlanterKind.Flowerpot)).SelectMany(h => h.Each).Where(e => e.Bed == bed).MaxBy(e => e.At);
+    }
+
+    /// <summary>Gets what grew in a bed before and may have been harvested, when nothing is written down about that. Null when nobody knows of such a harvest.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="planter">The patch or flowerpot.</param>
+    /// <param name="bed">The bed.</param>
+    public BedPast? Missed(Guid home, Planter planter, Bed bed)
+    {
+        ArgumentNullException.ThrowIfNull(bed);
+        if (bed.Had is not { } had || Gardening.Crops.Find(had.Crop) is not { } crop || had.GoneAt - had.PlantedAt < crop.Grows * Ripens)
         {
-            Crops.Add(tally = new() { Crop = crop.Id });
+            return null;
         }
 
-        (tally.Beds, tally.Gave) = (tally.Beds + 1, tally.Gave + crops);
-        if (seed != 0)
+        return LastOf(home, planter, bed.Number) is { } last && last.Crop == had.Crop && last.At >= (had.PlantedAt ?? had.GoneAt - SameVisit) ? null : had;
+    }
+
+    /// <summary>The player says that a bed gave something else than what's written down.</summary>
+    /// <param name="each">What's written down.</param>
+    /// <param name="crops">How many crops it gave.</param>
+    /// <param name="seed">The crop whose seed it gave, or 0 for none.</param>
+    /// <param name="yours">Whether the number is the player's from now on.</param>
+    public void Correct(BedHarvest each, int crops, int seed, bool yours = true)
+    {
+        ArgumentNullException.ThrowIfNull(each);
+        Tally(each, -1);
+        (each.Crops, each.Seed, each.Yours) = (crops, seed, yours);
+        Tally(each, 1);
+        HarvestOf(each)?.Sum();
+    }
+
+    /// <summary>Takes something out again that the player wrote down.</summary>
+    /// <param name="each">What's written down.</param>
+    public void Remove(BedHarvest each)
+    {
+        ArgumentNullException.ThrowIfNull(each);
+        Tally(each, -1);
+        if (HarvestOf(each) is { } harvest)
         {
-            Count(harvest.Seeds, seed, 1);
+            harvest.Each.Remove(each);
+            harvest.At = harvest.Each.Select(e => e.At).DefaultIfEmpty(harvest.At).Max();
+            harvest.Sum();
+            Latest.RemoveAll(h => h.Each.Count == 0);
+        }
+    }
+
+    private Harvest? HarvestOf(BedHarvest each) => Latest.Find(h => h.Each.Contains(each));
+
+    // Counts one bed in what's kept for good, or takes it out again.
+    private void Tally(BedHarvest each, int one)
+    {
+        var yours = each.Yours ? one : 0;
+        var tally = Crops.Find(c => c.Crop == each.Crop);
+        if (tally is null)
+        {
+            Crops.Add(tally = new() { Crop = each.Crop });
+        }
+
+        (tally.Beds, tally.Gave, tally.Yours) = (tally.Beds + one, tally.Gave + (one * each.Crops), tally.Yours + yours);
+        if (tally.Beds == 0)
+        {
+            Crops.Remove(tally);
         }
 
         // Only a crop with one other kind beside it says how often that cross works.
-        if (bed.Beside is not (> 0 and var other) || Soils.ForCrossing.All(s => s.Item != bed.Soil))
+        if (!each.Crosses)
         {
             return;
         }
 
-        var (one, two) = (Math.Min(crop.Id, other), Math.Max(crop.Id, other));
-        var cross = Crosses.Find(c => c.One == one && c.Other == two && c.Soil == bed.Soil);
+        var (least, most) = (Math.Min(each.Crop, each.Beside), Math.Max(each.Crop, each.Beside));
+        var cross = Crosses.Find(c => c.One == least && c.Other == most && c.Soil == each.Soil);
         if (cross is null)
         {
-            Crosses.Add(cross = new() { One = one, Other = two, Soil = bed.Soil });
+            Crosses.Add(cross = new() { One = least, Other = most, Soil = each.Soil });
         }
 
-        cross.Tried++;
-        if (seed != 0)
+        (cross.Tried, cross.Yours) = (cross.Tried + one, cross.Yours + yours);
+        if (each.Seed != 0 && (cross.Gave[each.Seed] = cross.Gave.GetValueOrDefault(each.Seed) + one) == 0)
         {
-            Count(cross.Gave, seed, 1);
+            cross.Gave.Remove(each.Seed);
+        }
+
+        if (cross.Tried == 0)
+        {
+            Crosses.Remove(cross);
         }
     }
 
@@ -102,8 +178,6 @@ public sealed class HarvestLog
                 : even;
         };
     }
-
-    private static void Count(Dictionary<int, int> counts, int what, int more) => counts[what] = counts.GetValueOrDefault(what) + more;
 }
 
 /// <summary>One harvest of a patch or a flowerpot. Saved.</summary>
@@ -132,6 +206,14 @@ public sealed class Harvest
 
     /// <summary>Gets or sets what each bed gave.</summary>
     public List<BedHarvest> Each { get; set; } = [];
+
+    // Adds up what its beds gave.
+    internal void Sum()
+    {
+        Beds = Each.Count;
+        Crops = Each.GroupBy(e => e.Crop).ToDictionary(g => g.Key, g => g.Sum(e => e.Crops));
+        Seeds = Each.Where(e => e.Seed != 0).GroupBy(e => e.Seed).ToDictionary(g => g.Key, g => g.Count());
+    }
 }
 
 /// <summary>What one bed gave. Saved.</summary>
@@ -139,6 +221,12 @@ public sealed class BedHarvest
 {
     /// <summary>Gets or sets the bed's number.</summary>
     public int Bed { get; set; } = 1;
+
+    /// <summary>Gets or sets when it was harvested.</summary>
+    public DateTimeOffset At { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player wrote it down or corrected it themselves (<see cref="GardenCorrections"/>).</summary>
+    public bool Yours { get; set; }
 
     /// <summary>Gets or sets the crop that grew in it.</summary>
     public int Crop { get; set; }
@@ -171,6 +259,9 @@ public sealed class CropTally
 
     /// <summary>Gets or sets how many crops they gave.</summary>
     public int Gave { get; set; }
+
+    /// <summary>Gets or sets how many of those beds the player wrote down or corrected themselves.</summary>
+    public int Yours { get; set; }
 }
 
 /// <summary>What one cross gave in all, in one soil. Saved.</summary>
@@ -190,4 +281,7 @@ public sealed class CrossTally
 
     /// <summary>Gets or sets how many seeds of each crop they gave.</summary>
     public Dictionary<int, int> Gave { get; set; } = [];
+
+    /// <summary>Gets or sets how many of those beds the player wrote down or corrected themselves.</summary>
+    public int Yours { get; set; }
 }

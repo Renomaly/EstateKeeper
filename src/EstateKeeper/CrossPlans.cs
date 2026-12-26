@@ -110,7 +110,7 @@ internal sealed class CrossPlans(GardenWork work)
         return says.Tasks(
             homes,
             home => work.Gardener.All(home, null, now),
-            home => shares.Wants(use, home),
+            home => home.Garden is { Checking: true } ? [] : shares.Wants(use, home),
             bags,
             item => shares.Of(use, item) + lacks.GetValueOrDefault(item),
             work.Host.Data.Harvests,
@@ -118,13 +118,102 @@ internal sealed class CrossPlans(GardenWork work)
     }
 
     /// <summary>Gets a value indicating whether something came out that the plans haven't been worked out with yet. Until then nothing is planted for them.</summary>
-    public bool Thinking => thinking is not null || harvested.Count > 0;
+    public bool Thinking => thinking is not null || harvested.Count > 0 || All.Any(u => u is { Corrected: true, DoneAt: null, Away: false });
+
+    /// <summary>Gets what the player set right themselves, newest first.</summary>
+    public IReadOnlyList<OwnRecord> Records => work.Host.Data.GardenRecords?.Latest ?? [];
+
+    /// <summary>The player sets something right that EstateKeeper missed or got wrong. The plans follow it at once.</summary>
+    /// <param name="what">What they set right.</param>
+    /// <returns>Their record of it, or null when it was known already.</returns>
+    public OwnRecord? Correct(Func<GardenCorrections, OwnRecord?> what)
+    {
+        ArgumentNullException.ThrowIfNull(what);
+        var corrections = Corrections();
+        var record = what(corrections);
+        Followed(corrections);
+        return record;
+    }
+
+    /// <summary>Gets what could be set right, for the questions that ask about it.</summary>
+    public GardenCorrections Correcting => Corrections();
+
+    /// <summary>The player takes one of their records back.</summary>
+    /// <param name="record">The record.</param>
+    /// <returns>Whether everything is again as it was. What the game has shown since stays.</returns>
+    public bool Undo(OwnRecord record)
+    {
+        var corrections = Corrections();
+        var all = corrections.Undo(record);
+        Followed(corrections);
+        return all;
+    }
+
+    /// <summary>A patch has been put into the outdoor storeroom, so its crops wait there and every date moves along.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="planter">The patch.</param>
+    public void Store(Estate home, Planter planter)
+    {
+        Storeroom.Keep(Homes, Book, work.Host.Now);
+        Storeroom.Put(home, planter, work.Host.Now);
+        Stood();
+    }
+
+    /// <summary>A stored patch stands in the garden again.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="planter">The patch.</param>
+    /// <param name="number">Its number there, or null for the one it had.</param>
+    public void PutBack(Estate home, Planter planter, int? number = null)
+    {
+        Storeroom.Keep(Homes, Book, work.Host.Now);
+        Storeroom.Back(home, planter, number ?? planter.Number, Book, work.Host.Now);
+        Stood();
+    }
+
+    /// <summary>A stored patch won't come back.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="planter">The patch.</param>
+    public void Forget(Estate home, Planter planter)
+    {
+        Storeroom.Forget(home, planter, Book, work.Host.Now);
+        Stood();
+    }
+
+    // Everything that was written down about patches by their numbers.
+    private PatchBook Book => new(All, work.Host.Data.Harvests, work.Host.Data.GardenRecords);
+
+    // What's worked out now was begun without it.
+    private void Stood()
+    {
+        changes++;
+        Follow(work.Host.Now, atOnce: true);
+        work.Host.Save();
+    }
+
+    private GardenCorrections Corrections() => new(work.Host.Data.GardenRecords ??= new(), work.Host.Data.Harvests ??= new(), All, Homes, work.Host.Now);
+
+    private void Followed(GardenCorrections corrections)
+    {
+        // What's worked out now was begun without it.
+        changes++;
+        harvested.AddRange(corrections.Counted);
+        Follow(work.Host.Now, atOnce: true);
+        work.Host.Save();
+    }
 
     /// <summary>Follows what was planted and harvested. Called every frame.</summary>
     /// <param name="now">The time now.</param>
     /// <param name="atOnce">Whether something is about to be planted, so it can't wait for the next look.</param>
     public void Follow(DateTimeOffset now, bool atOnce = false)
     {
+        Storeroom.Keep(Homes, Book, now);
+        if (work.Host.Character == 0)
+        {
+            // Without anybody's bags, it would all be worked out as if there were nothing in them.
+            return;
+        }
+
+        atOnce |= Belong(work.Host.Character);
         if (All.Count == 0)
         {
             // Crops that stayed for a plan that's gone are harvested like all others.
@@ -153,7 +242,13 @@ internal sealed class CrossPlans(GardenWork work)
         }
 
         var (news, over) = Shares(now).Observe(work.Host.Data.Harvests);
-        harvested.AddRange(over);
+        harvested.AddRange(over.Where(h => !h.Use.Away));
+        foreach (var (use, _) in over.Where(h => h.Use.Away))
+        {
+            // What came out is known. How the plan goes on is worked out once its character is back, with their supplies.
+            use.Corrected = true;
+        }
+
         if (news)
         {
             work.Host.Save();
@@ -165,13 +260,40 @@ internal sealed class CrossPlans(GardenWork work)
         }
     }
 
+    // Says which plans are another character's, so they're left alone. Returns whether that has changed.
+    private bool Belong(ulong character)
+    {
+        var changed = false;
+        foreach (var use in All)
+        {
+            // Whoever is there first has the one that was started before anybody was known.
+            use.Character = use.Character == 0 ? character : use.Character;
+            changed |= use.Away != (use.Character != character);
+            use.Away = use.Character != character;
+        }
+
+        if (changed)
+        {
+            changes++;
+            foreach (var (use, _) in harvested.Where(h => h.Use.Away))
+            {
+                use.Corrected = true;
+            }
+
+            harvested.RemoveAll(h => h.Use.Away);
+            (basis, failedAt) = (string.Empty, default);
+        }
+
+        return changed;
+    }
+
     // Reads everything the plans follow from, on the game's own time, and has them worked out beside it.
     private void Begin(DateTimeOffset now)
     {
         var course = Course(now).Knowing(work.Host.Crosses.Crossed);
         var from = BasisOf(course);
-        var old = now - workedAt > WaysLast && All.Any(u => u is { Paused: false, DoneAt: null, Fork.Stops: true });
-        if (harvested.Count == 0 && from == basis && !old)
+        var old = now - workedAt > WaysLast && All.Any(u => u is { Rests: false, DoneAt: null, Fork.Stops: true });
+        if (harvested.Count == 0 && from == basis && !old && All.All(u => u is not { Corrected: true, DoneAt: null, Away: false }))
         {
             return;
         }
@@ -228,12 +350,15 @@ internal sealed class CrossPlans(GardenWork work)
     // Seeds on the way that have become so cheap that it's weighed again whether to buy them.
     private IEnumerable<string> Cheap() =>
         from use in All
-        where use is { DoneAt: null, Paused: false, Strategy.Custom: false }
+        where use is { DoneAt: null, Rests: false, Strategy.Custom: false }
         from seed in use.Weighed
         where CrossUse.Cheaper(seed.Value, Offer(Crops.Find(seed.Key)!.Seed, 0).Costs)
         select $"{use.Id}:{seed.Key}";
 
     private bool Priced => Supplies.All(i => Prices.Of(i).Known) && All.All(u => planPrices.Of(Crops.Find(u.Target)!.Item).Known);
+
+    /// <summary>Asks for the prices of all seeds and soils, for as long as something shows them.</summary>
+    public void WantPrices() => Prices.Want(Supplies);
 
     /// <summary>Gets what every seed and soil costs, and how many of each no plan needs.</summary>
     /// <param name="now">The time now.</param>
@@ -267,7 +392,7 @@ internal sealed class CrossPlans(GardenWork work)
         offers[crop] = new(0, CropPrices.Of(crop).ToBuy);
         var (course, purse) = (Course(now), Rounded(work.Host.Gil));
         var asking = course.Asking(work.Host.Crosses, aim, patches, i => offers.GetValueOrDefault(i) ?? new(), purse, wish.Limit);
-        var from = string.Join(";", [$"{wish}", $"{now.Ticks / TimeSpan.TicksPerHour}", $"{purse}", course.Basis, .. offers.Select(o => $"{o.Key}:{o.Value.Owned}:{o.Value.Price}"), .. patches.Select(p => $"{p.Home?.Id}{p.Number}{p.Kind}{p.FreeAt?.ToUnixTimeSeconds() / 3600}")]);
+        var from = string.Join(";", [$"{wish}", $"{now.Ticks / TimeSpan.TicksPerHour}", $"{purse}", course.Basis, .. offers.Select(o => $"{o.Key}:{o.Value.Owned}:{o.Value.Price}"), .. patches.Select(p => $"{p.Home?.Id}{p.Number}{p.Kind}{p.FreeAt?.ToUnixTimeSeconds() / 3600}{string.Concat(p.Standing.Select(s => $"+{s.Crop}x{s.Beds.Count}"))}")]);
         return (from, () => CrossWays.Of(asking));
     }
 
@@ -306,6 +431,7 @@ internal sealed class CrossPlans(GardenWork work)
             Gathers = wish.Gathers,
             DayWorth = day,
             StartedAt = now,
+            Character = work.Host.Character,
             Strategy = way.Strategy.Copy(),
             Had = Supplies.Append(Crops.Find(aim.Target)!.Item).Select(item => (Item: item, Spare: Math.Max(0, shares.Free(item)))).Where(s => s.Spare > 0).ToDictionary(s => s.Item, s => s.Spare),
             Limits = new() { Gil = wish.Limit ?? long.MaxValue, Each = long.MaxValue, Homes = [.. homes.Select(h => h.Id)], DoneBy = DateTimeOffset.MaxValue },
@@ -342,6 +468,15 @@ internal sealed class CrossPlans(GardenWork work)
         List<CrossUse> uses = [.. All];
         uses.Insert(Math.Clamp(place, 0, uses.Count), use);
         Put(uses, now);
+    }
+
+    /// <summary>Gets a plan's goal for another plan after it ("Repeat plan").</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="now">The time now.</param>
+    public CrossAim Again(CrossUse use, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        return use.Aim.Again(Crops.Find(use.Target) is { } target ? Shares(now).Free(target.Seed) : 0);
     }
 
     /// <summary>Has other plans, or the same ones in another order. When they're done is worked out again.</summary>

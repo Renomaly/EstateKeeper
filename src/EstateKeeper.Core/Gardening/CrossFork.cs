@@ -180,9 +180,11 @@ public sealed record CrossRecord(int Harvests, int Tried, int Got, double Chance
         }
 
         var from = use.Again.FindLast(a => a.Gives == gives)?.From ?? DateTimeOffset.MinValue;
-        var harvests = CrossSowing.Of(use.Plantings.Where(p => p is { Grows: false, PlantedAt: not null } && p.Gives == gives && p.Soil == rule.Soil && rule.Crosses(p.Crop, p.Beside) && p.PlantedAt >= from))
+        var harvests = CrossSowing.Of(use.Plantings.Where(p => p is { Grows: false, PlantedAt: not null, Adopted: false } && p.Gives == gives && p.Soil == rule.Soil && rule.Crosses(p.Crop, p.Beside) && p.PlantedAt >= from))
             .Where(s => s.HarvestedAt is not null && s.Got is not null && s.Parts.Sum(p => p.Tried) > 0)
             .ToList();
-        return new(harvests.Count, harvests.Sum(s => s.Parts.Sum(p => p.Tried)), harvests.Sum(s => s.Got ?? 0), CrossOutlook.Even(rule.Pair, rule.Soil, gives));
+
+        // The halves of a patch that went in on one visit are one harvest, however many days apart they're ripe.
+        return new(harvests.DistinctBy(s => (s.Step, s.Home, s.Patch)).Count(), harvests.Sum(s => s.Parts.Sum(p => p.Tried)), harvests.Sum(s => s.Got ?? 0), CrossOutlook.Even(rule.Pair, rule.Soil, gives));
     }
 }

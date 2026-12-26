@@ -64,9 +64,10 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
     {
         foreach (var home in gardens.Homes.Where(h => only is null || h == only))
         {
-            foreach (var step in work.Gardener.All(home, null, world.Now).Where(s => s.Job is TendJob.Water or TendJob.Harvest or TendJob.Clear && Shows(s) && !Planned(home, s)).ToList())
+            // Each harvest and each planting changes what can follow, so the page is read again after it.
+            while (work.Gardener.All(home, null, world.Now).FirstOrDefault(s => s.Job is TendJob.Water or TendJob.Harvest or TendJob.Clear or TendJob.Plant && !s.Awaits && Shows(s) && !Planned(home, s)) is { } step)
             {
-                Do(step.Job, step.Planter, step.Bed.Number);
+                Do(step.Job, step.Planter, step.Bed.Number, step.Crop, step.Soil);
                 yield return $"{step.Job} bed {step.Bed.Number}";
             }
         }
@@ -74,9 +75,11 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
         bool Planned(Estate home, TendStep step) => work.Plans.Shares(world.Now).Plans.Any(p => p.Progress.BedsOf(home.Id, step.Planter.Number).Contains(step.Bed.Number));
     }
 
-    // Whether the bed itself shows that it's dry or ripe.
+    // Whether the bed itself shows that it's dry, ripe or free, and what goes in is there.
     private bool Shows(TendStep step) => world.LookAt(gardens.Of(step.Planter, step.Bed).Bed) is var look
-        && (step.Job == TendJob.Harvest ? look == WorldLook.Ripe : step.Job == TendJob.Clear ? look == WorldLook.Withered : look is WorldLook.Well or WorldLook.Wilting);
+        && (step.Job == TendJob.Harvest ? look == WorldLook.Ripe : step.Job == TendJob.Clear ? look == WorldLook.Withered
+            : step.Job == TendJob.Plant ? look == WorldLook.Empty && step.Crop is { } crop && world.Held(crop.Seed) > 0 && world.Held(step.Soil) > 0
+            : look is WorldLook.Well or WorldLook.Wilting);
 
     /// <summary>Gets what the plans' pages say there is to do today, with what's done already.</summary>
     /// <param name="work">EstateKeeper's gardens and plans.</param>
@@ -129,7 +132,7 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
     // Everything a guide asks for has to be in the bags, and its beds harvested. Crops may look ripe up to an hour later than
     // expected: the player sees that, and comes back for them.
     private bool Possible(GardenWork work, CrossUse use, PlanTask task) => !task.Done && (task.Guide is not { } guide
-        ? Steps(work, use, task).Count > 0
+        ? task.When.Words != "then" && Steps(work, use, task).Count > 0
         : task.When.Words == "now" && guide.Missing(world.Held).Count == 0);
 
     // The plan's beds in the task's gardens that need it.
@@ -140,7 +143,7 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
         [
             .. from home in task.Homes
                from step in work.Gardener.All(home, null, world.Now)
-               where step.Job == task.Job && progress.BedsOf(home.Id, step.Planter.Number).Contains(step.Bed.Number) && Shows(step)
+               where step.Job == task.Job && progress.BedsOf(home.Id, step.Planter.Number).Contains(step.Bed.Number) && !step.Awaits && Shows(step)
                select step,
         ];
     }

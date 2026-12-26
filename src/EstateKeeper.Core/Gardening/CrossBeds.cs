@@ -123,6 +123,20 @@ public static class CrossBeds
         };
     }
 
+    /// <summary>Gets whether two crops stand in their own beds, so a cross can go on beside them.</summary>
+    /// <param name="kind">The kind of patch.</param>
+    /// <param name="layout">The layout.</param>
+    /// <param name="one">The beds of the first crop.</param>
+    /// <param name="other">The beds of the second one.</param>
+    public static bool Fits(PlanterKind kind, CrossLayout layout, BedSet one, BedSet other) =>
+        Fits(kind, layout, false, one, other) || (layout == CrossLayout.ByTurns && Fits(kind, layout, true, one, other));
+
+    private static bool Fits(PlanterKind kind, CrossLayout layout, bool turned, BedSet one, BedSet other)
+    {
+        var (ofOne, ofOther) = Of(kind, layout, turned);
+        return (one - ofOne).None && (other - ofOther).None;
+    }
+
     /// <summary>Picks the beds that give the most crosses with the seeds there are.</summary>
     /// <param name="kind">The kind of patch.</param>
     /// <param name="layout">The layout.</param>
@@ -134,8 +148,8 @@ public static class CrossBeds
     /// <param name="temporary">Whether temporary seeds may be used.</param>
     public static CrossFill Fill(PlanterKind kind, CrossLayout layout, BedSet one, BedSet other, BedSet free, (int One, int Other) seeds, int most, bool temporary)
     {
-        // The crop there's more of goes first, into a bed that may not cross.
-        var turned = seeds.Other > seeds.One;
+        // The crop there's more of goes first, into a bed that may not cross. What stands already keeps its beds.
+        var turned = (one | other).None ? seeds.Other > seeds.One : !Fits(kind, layout, false, one, other);
         var (ofOne, ofOther) = Of(kind, layout, turned);
         BedSet planted = default, plantedOther = default, alone = default, passing = default;
         var crosses = 0;
