@@ -606,8 +606,8 @@ internal sealed partial class MainWindow
         var (left, top) = narrow ? (18f, 11f) : (32f, 15f);
         var (start, pressed) = DrawWindowButtons(pen, narrow, width, top, ink, night, flat);
 
-        // A small window keeps room for a deadline's clock, so that the names don't change when one comes up.
-        var room = start - 10 - left - (narrow ? DueClock + 8 : 0);
+        // There's always room for a deadline's clock, so that the names don't change when one comes up.
+        var room = start - 10 - left - DueClock - (narrow ? 8 : 16);
         var from = narrow ? 2 : 0;
         var look = PlacesLooks.Skip(from).FirstOrDefault(l => PlacesWidth(pen, l) <= room, PlacesLooks[^1]);
         var font = PlaceFont(look);
