@@ -25,6 +25,9 @@ internal sealed class CrossPlans(GardenWork work)
 
     private static readonly uint[] Supplies = [.. CropBook.Supplies];
 
+    // Every crop, and the seeds that no plan takes: those of flowers.
+    private static readonly uint[] Catalogue = [.. Crops.All.Select(c => c.Item), .. CropBook.Everything.Except(CropBook.Supplies)];
+
     // What the wanted crops of the plans cost.
     private readonly IGardenPrices planPrices = work.Host.NewPrices();
 
@@ -360,6 +363,13 @@ internal sealed class CrossPlans(GardenWork work)
 
     /// <summary>Asks for the prices of all seeds and soils, for as long as something shows them.</summary>
     public void WantPrices() => Prices.Want(Supplies);
+
+    /// <summary>Asks for the prices of every crop as well, and of the seeds of flowers, for as long as Research shows them.</summary>
+    public void WantCatalogue()
+    {
+        Prices.Want(Supplies);
+        CropPrices.Want(Catalogue);
+    }
 
     /// <summary>Gets what every seed and soil costs, and how many of each no plan needs.</summary>
     /// <param name="now">The time now.</param>

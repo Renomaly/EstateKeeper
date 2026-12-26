@@ -272,8 +272,6 @@ internal sealed partial class MainWindow
 
         Question.Tell(GatherPage.Does);
         ImGuiHelpers.ScaledDummy(2f);
-        Question.Tell(GardenNotice.Rule);
-        ImGuiHelpers.ScaledDummy(2f);
         Question.Tell(GatherPage.WayBack);
         if (Question.Answers(("Cancel", Answer.Plain), ("Gather for me", Answer.Next)) is not { } answer)
         {

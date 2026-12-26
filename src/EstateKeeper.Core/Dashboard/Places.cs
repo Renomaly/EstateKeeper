@@ -44,7 +44,7 @@ public static class Places
 {
     private static readonly MainTab[] HouseHuntPages = [MainTab.Overview, MainTab.Plots, MainTab.Planner];
     private static readonly MainTab[] HomesPages = [MainTab.Estates, MainTab.Decorate, MainTab.Browse, MainTab.Owned, MainTab.AddressBook];
-    private static readonly MainTab[] GardeningPages = [MainTab.Gardens, MainTab.GardenPlans];
+    private static readonly MainTab[] GardeningPages = [MainTab.Gardens, MainTab.GardenPlans, MainTab.Research];
     private static readonly MainTab[] ShoppingPages = [MainTab.Shopping];
 
     /// <summary>Gets the places in the order they're shown.</summary>
@@ -89,7 +89,7 @@ public static class Places
     public static MainPlace Of(MainTab page) => page switch
     {
         MainTab.Shopping => MainPlace.Shopping,
-        MainTab.Gardens or MainTab.GardenPlans or MainTab.GrowNew or MainTab.Garden => MainPlace.Gardening,
+        MainTab.Gardens or MainTab.GardenPlans or MainTab.GrowNew or MainTab.Garden or MainTab.Research => MainPlace.Gardening,
         _ when HomesPages.Contains(page) => MainPlace.Homes,
         _ => MainPlace.HouseHunt,
     };
@@ -125,6 +125,7 @@ public static class Places
         MainTab.Owned => "Everything you own",
         MainTab.Gardens => "Today",
         MainTab.GardenPlans => "Plans",
+        MainTab.Research => "Research",
         MainTab.GrowNew => "Create growing plan",
         _ => page.ToString(),
     };

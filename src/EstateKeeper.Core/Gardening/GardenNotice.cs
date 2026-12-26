@@ -12,9 +12,6 @@ public static class GardenNotice
     /// <summary>The question.</summary>
     public const string Title = "Turn on automatic gardening?";
 
-    /// <summary>What the game's makers say about it.</summary>
-    public const string Rule = "Square Enix doesn't allow automation and can suspend an account for it.";
-
     /// <summary>How to go back.</summary>
     public const string WayBack = "You can turn it off at any time in Settings, Gardening. Your plans and tasks stay the same.";
 

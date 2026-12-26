@@ -20,7 +20,7 @@ internal sealed partial class ConfigWindow
         if (plugin.Gardener.Possible)
         {
             var on = Config.AutomaticGardening;
-            changed |= SwitchRow("Automatic gardening", $"A round walks to your beds and does the work. {GardenNotice.Rule}", on, Automate, note: on ? "a round does the tasks for you" : "you do the tasks yourself");
+            changed |= SwitchRow("Automatic gardening", "A round walks to your beds and does the work.", on, Automate, note: on ? "a round does the tasks for you" : "you do the tasks yourself");
 
             // What it does is kept while it's off, and can be seen.
             using (ImRaii.Disabled(!on))

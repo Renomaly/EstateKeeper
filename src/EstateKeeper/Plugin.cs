@@ -1545,6 +1545,7 @@ public sealed class Plugin : IDisposable
             pretends = qaGarden.Pretends,
             world = qaWorld.State(),
             standing = qaGarden.Standing,
+            research = mainWindow.QaResearch,
             round = Rounds.Tour is { } tour ? new { phase = tour.Phase.ToString(), stop = tour.Stop, of = tour.Homes.Count, comesBack = tour.ComesBack, fellShort = Rounds.FellShort } : null,
             button = Configuration.GardenButton.ToString(),
             tending = Gardener.Last is var (_, run) ? new { working = Gardener.Working, end = run.End.ToString(), paused = run.Paused, steps = run.Items.Select(i => $"{i.Step.Job} {i.Step.Bed.Number}: {i.Stand}") } : null,

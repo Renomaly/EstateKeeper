@@ -28,8 +28,6 @@ internal static class AutomationNotice
 
         Question.Tell(GardenNotice.Does(plugin.Configuration.GardeningChoices(), plugin.Configuration.GardeningStarts));
         ImGuiHelpers.ScaledDummy(2f);
-        Question.Tell(GardenNotice.Rule);
-        ImGuiHelpers.ScaledDummy(2f);
         Question.Tell(GardenNotice.WayBack);
         if (Question.Answers(("Cancel", Answer.Plain), ("Turn it on", Answer.Next)) is not { } answer)
         {

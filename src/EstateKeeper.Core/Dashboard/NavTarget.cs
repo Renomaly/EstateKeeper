@@ -49,6 +49,9 @@ public enum MainTab
     /// <summary>Create growing plan: what the player wants, and the ways to get there.</summary>
     GrowNew,
 
+    /// <summary>What crops need, sell for and give when they are crossed.</summary>
+    Research,
+
     /// <summary>One home's garden.</summary>
     Garden,
 }

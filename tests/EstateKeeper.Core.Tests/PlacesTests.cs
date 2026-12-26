@@ -50,7 +50,7 @@ public class PlacesTests
 
         Assert.Equal(["This cycle", "Plots", "Plan"], Places.Pages(MainPlace.HouseHunt).Select(Places.Name));
         Assert.Equal(["Your homes", "Decorate", "Browse furnishings", "Everything you own", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
-        Assert.Equal(["Today", "Plans"], Places.Pages(MainPlace.Gardening).Select(Places.Name));
+        Assert.Equal(["Today", "Plans", "Research"], Places.Pages(MainPlace.Gardening).Select(Places.Name));
         Assert.Equal(["Shopping"], Places.Pages(MainPlace.Shopping).Select(Places.Name));
     }
 
