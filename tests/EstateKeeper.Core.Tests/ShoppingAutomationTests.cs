@@ -72,7 +72,7 @@ public class ShoppingAutomationTests
             Lines = [new RunRecordLine { ItemId = 1, Name = "Oak Table", Wanted = 2, Bought = 1, Spent = 120_000, Where = "Gilgamesh", Planned = 60_000, Reason = "sold before the run got there" }],
             Collected = [new RunRecordLine { ItemId = 2, Name = "Pine Chair", Wanted = 1, Bought = 1, Where = "Retainer Bobbin" }],
         };
-        var text = RunBugReport.Build(record, new RunBugContext("0.1.0.500", false, true, true, false, [("pay up to", "10%")], "System.NullReferenceException at ShoppingRun.Search"));
+        var text = RunBugReport.Build(record, new RunBugContext("0.1.0.500", false, true, true, null, [("pay up to", "10%")], "System.NullReferenceException at ShoppingRun.Search"));
 
         Assert.DoesNotContain("Secret Cottage", text, StringComparison.Ordinal);
         Assert.DoesNotContain("123456789", text, StringComparison.Ordinal);
@@ -82,6 +82,6 @@ public class ShoppingAutomationTests
         Assert.Contains("Why it ended: you're in combat.", text, StringComparison.Ordinal);
         Assert.Contains("Oak Table · Gilgamesh · 1/2", text, StringComparison.Ordinal);
         Assert.Contains("NullReferenceException", text, StringComparison.Ordinal);
-        Assert.Contains("vnavmesh not loaded", text, StringComparison.Ordinal);
+        Assert.Contains("walking with nothing", text, StringComparison.Ordinal);
     }
 }

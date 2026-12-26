@@ -176,6 +176,7 @@ public sealed class ShoppingRunTests
         game.Position = new System.Numerics.Vector3(-614.4f, 0f, -692.2f);
         game.CanWalk = true;
         game.NavReady = true;
+        game.SetsOff = true;
         game.PathEnds = goal => reachable ? goal : new System.Numerics.Vector3(-601f, 0f, -718.8f);
         game.MoreObjects.Add(new Shopping.WorldObject(0x200, bell, 2000401, Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventObj, "Summoning Bell"));
         var collect = new[] { new CollectNeed(Chair, "Chair", 2, 77, "A retainer", DateTimeOffset.UnixEpoch) };

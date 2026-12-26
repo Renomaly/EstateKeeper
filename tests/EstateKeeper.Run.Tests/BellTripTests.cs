@@ -192,7 +192,7 @@ public sealed class BellTripTests
 
         Assert.False(trip.Active);
         Assert.Empty(game.Actions);
-        Assert.Equal(["There's a summoning bell 24 yalms from you. With vnavmesh installed, EstateKeeper walks you there."], game.Chat);
+        Assert.Equal(["There's a summoning bell 24 yalms from you. With vnavmesh or MappingTheRealm installed, EstateKeeper walks you there."], game.Chat);
     }
 
     [Theory]

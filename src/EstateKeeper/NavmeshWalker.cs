@@ -4,12 +4,23 @@ namespace EstateKeeper;
 
 /// <summary>
 /// Walking through the vnavmesh plugin's IPC (names and signatures checked against vnavmesh's IPCProvider.cs,
-/// 2026-12-13). One place for the shopping run's walks to merchants and market boards.
+/// 2026-12-13). One place for the shopping run's walks to merchants and market boards. MappingTheRealm, which takes
+/// vnavmesh's place, answers the same calls while vnavmesh is off (its LegacyNavigationIpc.cs, 2026-12-26). Its author
+/// means to drop them with patch 8.0.
 /// </summary>
 internal static class NavmeshWalker
 {
-    /// <summary>Gets a value indicating whether vnavmesh is loaded.</summary>
-    public static bool IsAvailable => Integrations.IsLoaded(Integrations.Vnavmesh);
+    /// <summary>Gets the name of the plugin that does the walking: vnavmesh, else MappingTheRealm, or null for none.</summary>
+    public static string? Provider =>
+        Integrations.IsLoaded(Integrations.Vnavmesh) ? Integrations.Vnavmesh
+        : Integrations.IsLoaded(Integrations.MappingTheRealm) && StandsIn ? Integrations.MappingTheRealm
+        : null;
+
+    /// <summary>Gets a value indicating whether a plugin that can walk is loaded.</summary>
+    public static bool IsAvailable => Provider is not null;
+
+    // Older versions of MappingTheRealm need vnavmesh themselves, and its player can turn the stand-in off.
+    private static bool StandsIn => Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Nav.IsReady").HasFunction;
 
     /// <summary>Gets a value indicating whether the current zone's navmesh is ready.</summary>
     public static bool IsReady => Call(() => Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Nav.IsReady").InvokeFunc(), false);

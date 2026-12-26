@@ -91,7 +91,7 @@ internal sealed partial class ConfigWindow
 
         if (Fold("privacy-other", "Other plugins and notifications"))
         {
-            Bullet("Travel and shopping runs ask Lifestream and vnavmesh to take you to a place: a plot, a home, a friend's house, a summoning bell, a merchant or a market board. That only happens when you press Travel or start a run. Nothing else is shared with other plugins.");
+            Bullet("Travel and shopping runs ask Lifestream and vnavmesh (or MappingTheRealm) to take you to a place: a plot, a home, a friend's house, a summoning bell, a merchant or a market board. That only happens when you press Travel or start a run. Nothing else is shared with other plugins.");
             Bullet("Alerts appear in your game chat and as in-game toasts. Nothing is sent outside the game.");
             EndFold();
         }
@@ -272,7 +272,7 @@ internal sealed partial class ConfigWindow
             ValueRow("Watched worlds loaded", $"{Config.WatchedWorlds.Count(w => store.LiveWorld(w) is not null)} of {Config.WatchedWorlds.Count}");
             ValueRow("Universalis", MainWindow.Capitalised(plugin.Prices.Live.Describe()));
             ValueRow("Lifestream", LifestreamTravel.IsAvailable ? "Available" : "Not available");
-            ValueRow("vnavmesh", Integrations.IsLoaded(Integrations.Vnavmesh) ? "Loaded" : "Not loaded");
+            ValueRow("Walking", NavmeshWalker.Provider ?? "No vnavmesh or MappingTheRealm");
             EndFold();
         }
 

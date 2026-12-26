@@ -93,7 +93,7 @@ internal sealed partial class ConfigWindow
         new("Universalis", Page.Integrations, 0, "prices market board live feed"),
         new("PaissaHouse", Page.Integrations, 1, "plugin companion install paissa"),
         new("Lifestream", Page.Integrations, 1, "plugin travel teleport install"),
-        new("vnavmesh", Page.Integrations, 1, "plugin walk navmesh install"),
+        new("vnavmesh", Page.Integrations, 1, "plugin walk navmesh install mappingtherealm mtr"),
         new("Artisan", Page.Integrations, 1, "plugin craft crafting install"),
         new("What EstateKeeper stores", Page.DataPrivacy, 0, "privacy data stored", "privacy-stores"),
         new("What it reads from the game", Page.DataPrivacy, 0, "privacy game", "privacy-game"),

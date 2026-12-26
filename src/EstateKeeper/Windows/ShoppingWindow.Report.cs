@@ -460,7 +460,7 @@ internal sealed partial class ShoppingWindow
             Features.TestingBuild,
             Features.AutomaticShopping,
             LifestreamTravel.IsAvailable,
-            NavmeshWalker.IsAvailable,
+            NavmeshWalker.Provider,
             [
                 ("pay up to", $"{config.ShoppingPriceCap}%"),
                 ("listing gone", config.ShoppingFallbackRule == 1 ? $"{fallbacks[1]} {config.ShoppingFallbackPercent}%" : fallbacks[Math.Clamp(config.ShoppingFallbackRule, 0, 2)]),

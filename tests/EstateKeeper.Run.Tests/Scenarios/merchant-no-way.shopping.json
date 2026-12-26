@@ -1,0 +1,27 @@
+{
+  "name": "merchant-no-way",
+  "description": "Nothing leads to the merchant, and MappingTheRealm takes the walk on without setting off; the run stops at once and says so.",
+  "noWayToWalk": true,
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        },
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ]
+    }
+  ]
+}

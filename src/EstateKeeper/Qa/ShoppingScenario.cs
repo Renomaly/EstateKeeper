@@ -91,6 +91,12 @@ internal sealed class ShoppingScenario
     public SimulatedDistrict? District { get; set; }
 
     /// <summary>
+    /// Gets or sets whether nothing leads to the merchants and the walk is taken on all the same, as MappingTheRealm does: the path
+    /// is empty and the character never sets off.
+    /// </summary>
+    public bool NoWayToWalk { get; set; }
+
+    /// <summary>
     /// Gets or sets the city the merchants stand in instead of Limsa, in a zone only its aethernet leads to, or null.
     /// </summary>
     public SimulatedCity? City { get; set; }

@@ -262,7 +262,7 @@ internal sealed class BellTrip(IShoppingGame game)
 
         if (!game.CanWalk)
         {
-            End($"There's a summoning bell {left:0} yalms from you. With vnavmesh installed, EstateKeeper walks you there.", problem: false);
+            End($"There's a summoning bell {left:0} yalms from you. With vnavmesh or MappingTheRealm installed, EstateKeeper walks you there.", problem: false);
             return;
         }
 

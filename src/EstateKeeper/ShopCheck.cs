@@ -281,7 +281,7 @@ internal static unsafe class ShopCheck
 
     private static void Travel(Plugin plugin, List<string> lines)
     {
-        lines.Add($"vnavmesh loaded {NavmeshWalker.IsAvailable}, ready {NavmeshWalker.IsReady}, build progress {NavmeshWalker.BuildProgress?.ToString("0.00") ?? "n/a"}");
+        lines.Add($"walking with {NavmeshWalker.Provider ?? "nothing (no vnavmesh or MappingTheRealm)"}, ready {NavmeshWalker.IsReady}, build progress {NavmeshWalker.BuildProgress?.ToString("0.00") ?? "n/a"}");
         lines.Add($"Lifestream loaded {LifestreamTravel.IsAvailable}, busy {LifestreamTravel.IsBusy}");
         if (!LifestreamTravel.IsAvailable || Plugin.ObjectTable.LocalPlayer is not { } me || !me.CurrentWorld.IsValid)
         {
