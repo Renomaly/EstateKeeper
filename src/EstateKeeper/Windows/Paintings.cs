@@ -3,6 +3,7 @@ using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Look.Props;
 
 namespace EstateKeeper.Windows;
 
@@ -70,6 +71,9 @@ internal readonly record struct Picture(string Name, int Pixels, float Width, fl
 
     /// <summary>Gets a visitor: two frames of waving and two of walking away, side by side.</summary>
     public static Picture Visitor(VisitorLook look) => new(look.Painting, 880, 440, 150);
+
+    /// <summary>Gets a thing on a card, with its parts side by side.</summary>
+    public static Picture Prop(PropSheet sheet) => new(sheet.Name, 220 * sheet.Cells, PropSheet.CellWide * sheet.Cells, PropSheet.CellTall);
 
     /// <summary>Gets a round white glow that gets weaker outwards, to be drawn in the colour of a light.</summary>
     public static Picture Glow => new("glow", 128, 64, 64);

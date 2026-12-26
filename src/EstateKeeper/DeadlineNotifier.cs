@@ -7,6 +7,7 @@ using EstateKeeper.Windows;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Look.Props;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Notifications;
 using EstateKeeper.Core.Planning;
@@ -184,6 +185,12 @@ internal sealed class DeadlineNotifier
             {
                 Buttons = [new AlertButton("Open House Hunt", () => open(target), Primary: true, Closes: false)],
                 Snooze = alert.Kind == DeadlineKind.EntryCloses,
+                Prop = alert.Kind switch
+                {
+                    DeadlineKind.EntryOpens => AlertProp.RaffleDrum,
+                    DeadlineKind.ResultsOpen => AlertProp.Letter,
+                    _ => AlertProp.Hourglass,
+                },
                 Due = alert.DueAt,
             }, QuietHours.For(alert));
         }
@@ -199,6 +206,12 @@ internal sealed class DeadlineNotifier
                 Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{entry.Size}, {name}"),
                 Buttons = WithTravel(plugin, new AlertButton("Open entry", () => open(target), Primary: true, Closes: false), Trip.For(entry)),
                 Duration = reminder.Kind == EntryReminderKind.ClaimDeadline ? null : TimeSpan.FromSeconds(15),
+                Prop = reminder.Kind switch
+                {
+                    EntryReminderKind.ClaimDeadline => AlertProp.KeyAndCandle,
+                    EntryReminderKind.RefundExpiring => AlertProp.RattlingJar,
+                    _ => AlertProp.Letter,
+                },
             });
         }
 
