@@ -27,6 +27,20 @@ public enum TendRule
 /// </summary>
 public static class TendRules
 {
+    /// <summary>Gets the rules in the order they're offered.</summary>
+    public static IReadOnlyList<TendRule> All { get; } = [TendRule.Everything, TendRule.OnlyWater, TendRule.WaterAndFertilize, TendRule.HarvestOnly, TendRule.LeaveAlone];
+
+    /// <summary>Gets what a rule is called.</summary>
+    /// <param name="rule">The rule.</param>
+    public static string NameOf(TendRule rule) => rule switch
+    {
+        TendRule.OnlyWater => "Water only",
+        TendRule.WaterAndFertilize => "Water and fertilise",
+        TendRule.HarvestOnly => "Harvest only",
+        TendRule.LeaveAlone => "Exclude from automation",
+        _ => "Everything",
+    };
+
     /// <summary>Gets whether a job may be done at a bed.</summary>
     /// <param name="job">The job.</param>
     /// <param name="garden">The garden.</param>

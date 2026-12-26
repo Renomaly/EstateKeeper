@@ -270,7 +270,7 @@ public class GardenReminderTests
         Assert.Null(Note(home, Evening));
         Onion(Patch(home)[0], Evening.AddHours(-22.5));
         var note = Note(home, Evening)!;
-        Assert.Equal(("1h to water", NoteTone.Soon, home.Id, true), (note.Text, note.Tone, note.Home, note.Garden));
+        Assert.Equal(("1h to water", NoteTone.Soon, home.Id), (note.Text, note.Tone, note.Home));
         Assert.Equal("Amberdome: 1 to water by 8:50 PM.", note.Tip);
 
         // Red once it wilts, as on the page.
@@ -281,7 +281,7 @@ public class GardenReminderTests
         note = Note(home, Evening)!;
         Assert.Equal(("1", NoteTone.Count, "Amberdome: 1 ready to harvest."), (note.Text, note.Tone, note.Tip));
 
-        static PlaceNote? Note(Estate home, DateTimeOffset now) => PlaceNotes.Homes([], 0, default, now, Zone, _ => null, [At(home, now)]);
+        static PlaceNote? Note(Estate home, DateTimeOffset now) => PlaceNotes.Gardening([At(home, now)], now);
     }
 
     [Fact]

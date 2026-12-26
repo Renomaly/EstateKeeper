@@ -42,6 +42,9 @@ internal sealed partial class MainWindow
     private readonly record struct MiniLine(float Tall, Action<Lettering, float> Draw);
 
     // Each place's lines, or null until they're worked out.
+    // A garden's line stands under its home there.
+    private static readonly MainPlace[] MiniPlaces = [MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping];
+
     private readonly IReadOnlyList<MiniLine>?[] miniLines = new IReadOnlyList<MiniLine>?[Places.All.Count];
 
     // When the lines were last asked for, and whether every open place has had some since the window came up.
@@ -59,7 +62,7 @@ internal sealed partial class MainWindow
     private (Vector2 At, Vector2 Size) miniBounds;
 
     /// <summary>Gets how tall everything under the mini window's header is, at 100% UI scale.</summary>
-    internal float MiniTall => Places.All.Sum(p => MiniHead + (MiniLinesOf(p) is { } lines ? lines.Sum(l => l.Tall) + MiniUnder : 0)) + MiniFoot;
+    internal float MiniTall => MiniPlaces.Sum(p => MiniHead + (MiniLinesOf(p) is { } lines ? lines.Sum(l => l.Tall) + MiniUnder : 0)) + MiniFoot;
 
     /// <summary>
     /// Works out what the mini window shows, for as long as it wants to show. It's one place a frame, so no frame has to wait
@@ -87,7 +90,7 @@ internal sealed partial class MainWindow
         RefreshPlaceNotes(state, now);
         if (placeNotesAt == notes)
         {
-            foreach (var place in Places.All)
+            foreach (var place in MiniPlaces)
             {
                 if (MiniFolded(place))
                 {
@@ -107,7 +110,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        miniReady |= Places.All.All(p => MiniFolded(p) || miniLines[(int)p] is not null);
+        miniReady |= Array.TrueForAll(MiniPlaces, p => MiniFolded(p) || miniLines[(int)p] is not null);
         return miniReady;
     }
 
@@ -133,7 +136,7 @@ internal sealed partial class MainWindow
         var start = ImGui.GetCursorScreenPos();
         var pen = new Lettering(ImGui.GetWindowDrawList(), start);
         var y = 0f;
-        foreach (var place in Places.All)
+        foreach (var place in MiniPlaces)
         {
             using var id = ImRaii.PushId((int)place);
             DrawMiniHead(pen, y, place);
@@ -169,7 +172,7 @@ internal sealed partial class MainWindow
         var folded = plugin.Configuration.MiniFolded;
         var open = !folded.Contains(place);
         var note = placeNotes[(int)place];
-        if (place != Places.All[0])
+        if (place != MiniPlaces[0])
         {
             Widgets.Rule(pen.At(0, y), MiniWindow.Wide * scale);
         }

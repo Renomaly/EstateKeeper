@@ -99,6 +99,8 @@ public sealed class Plugin : IDisposable
         Store = new EstateStore(configFolder, PluginInterface.Manifest.AssemblyVersion.ToString(), settingsFile);
         Gardener = new GardenTender(this);
         Gardener.Ended += TellOfGardening;
+        Rounds = new GardenRounds(this);
+        Gardener.Ended += Rounds.Ended;
         Gardener.CrossDone += crop => ChatGui.Print($"Your crossbreeding plan for {Crops.Name(crop.Seed)} is done.", "EstateKeeper");
         if (settingsNotice is not null)
         {
@@ -380,6 +382,22 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets what tends the garden for the player.</summary>
     internal GardenTender Gardener { get; }
+
+    /// <summary>Gets the rounds through several gardens.</summary>
+    internal GardenRounds Rounds { get; }
+
+    /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
+    internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
+
+    /// <summary>Gets a value indicating whether Gardening shows: once one of the player's homes has a garden that was seen.</summary>
+    internal bool ShowsGardening => Store.Estates.All.Concat(Store.Estates.Shared).Any(h => h.Garden is { Planters.Count: > 0 });
+
+    /// <summary>Gets the main window's places that show, in their order.</summary>
+    internal IEnumerable<Core.Dashboard.MainPlace> PlacesShown => Core.Dashboard.Places.All.Where(p => p != Core.Dashboard.MainPlace.Gardening || ShowsGardening);
+
+    /// <summary>Gets where the main window can open, with the choices' names.</summary>
+    internal List<(Core.Dashboard.OpensAt At, string Name)> Openings =>
+        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. PlacesShown.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
 
     internal FurnitureCatalog Furniture => furniture.Value;
 
@@ -1699,7 +1717,8 @@ public sealed class Plugin : IDisposable
         {
             if (Gardener.Possible)
             {
-                Gardener.Tick(mainWindow.GardenStanding(), now);
+                Gardener.Tick(GardenStanding, now);
+                Rounds.Tick(GardenStanding, now);
             }
         }),
         new("prices", 0, _ =>

@@ -21,10 +21,14 @@ public class PlacesTests
     private static readonly DateTimeOffset Ends = Opens.AddDays(9);
 
     [Fact]
-    public void AllThreePlacesShowInOrder()
+    public void AllPlacesShowInOrder()
     {
-        Assert.Equal([MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping], Places.All);
-        Assert.Equal(["House Hunt", "Homes", "Shopping"], Places.All.Select(Places.Name));
+        Assert.Equal([MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Gardening, MainPlace.Shopping], Places.All);
+        Assert.Equal(["House Hunt", "Homes", "Gardening", "Shopping"], Places.All.Select(Places.Name));
+        Assert.Equal(["Hunt", "Homes", "Garden", "Shop"], Places.All.Select(Places.ShortName));
+
+        // Which places the mini window shows folded is saved as these numbers.
+        Assert.Equal((0, 1, 2, 3), ((int)MainPlace.HouseHunt, (int)MainPlace.Homes, (int)MainPlace.Shopping, (int)MainPlace.Gardening));
     }
 
     [Fact]
@@ -35,16 +39,18 @@ public class PlacesTests
             Assert.All(Places.Pages(place), page => Assert.Equal(place, Places.Of(page)));
         }
 
-        // Every page is in a place's row except the two that open from This cycle, and go back to it.
+        // Every page is in a place's row except those that open from another page and go back to it, and a home's garden.
         var shown = Places.All.SelectMany(Places.Pages).ToList();
         Assert.Equal(shown.Count, shown.Distinct().Count());
-        Assert.Equal([MainTab.Lottery, MainTab.Schedule], Enum.GetValues<MainTab>().Except(shown));
-        Assert.Equal(["Past lotteries", "All dates"], new[] { MainTab.Lottery, MainTab.Schedule }.Select(Places.Name));
-        Assert.All(Enum.GetValues<MainTab>(), page => Assert.Equal(shown.Contains(page) ? null : MainTab.Overview, Places.Behind(page)));
-        Assert.All(Enum.GetValues<MainTab>().Except(shown), page => Assert.Equal(MainPlace.HouseHunt, Places.Of(page)));
+        Assert.Equal([MainTab.Lottery, MainTab.Schedule, MainTab.GrowNew, MainTab.Garden], Enum.GetValues<MainTab>().Except(shown));
+        Assert.Equal(["Past lotteries", "All dates", "Grow something new"], new[] { MainTab.Lottery, MainTab.Schedule, MainTab.GrowNew }.Select(Places.Name));
+        Assert.Equal((MainTab.Overview, MainTab.Overview, MainTab.GardenPlans, null), (Places.Behind(MainTab.Lottery), Places.Behind(MainTab.Schedule), Places.Behind(MainTab.GrowNew), Places.Behind(MainTab.Garden)));
+        Assert.All(shown, page => Assert.Null(Places.Behind(page)));
+        Assert.Equal([MainPlace.HouseHunt, MainPlace.HouseHunt, MainPlace.Gardening, MainPlace.Gardening], new[] { MainTab.Lottery, MainTab.Schedule, MainTab.GrowNew, MainTab.Garden }.Select(Places.Of));
 
         Assert.Equal(["This cycle", "Plots", "Plan"], Places.Pages(MainPlace.HouseHunt).Select(Places.Name));
-        Assert.Equal(["Your homes", "Decorate", "Browse furnishings", "Everything you own", "All gardens", "Crossbreeding", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
+        Assert.Equal(["Your homes", "Decorate", "Browse furnishings", "Everything you own", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
+        Assert.Equal(["Today", "Plans"], Places.Pages(MainPlace.Gardening).Select(Places.Name));
         Assert.Equal(["Shopping"], Places.Pages(MainPlace.Shopping).Select(Places.Name));
     }
 
@@ -97,6 +103,11 @@ public class PlacesTests
         Assert.Equal(MainTab.Overview, Places.OpensOn(OpensAt.HouseHunt, recent));
         Assert.Equal(MainTab.Estates, Places.OpensOn(OpensAt.Homes, recent));
         Assert.Equal(MainTab.Shopping, Places.OpensOn(OpensAt.Shopping, recent));
+        Assert.Equal(MainTab.Gardens, Places.OpensOn(OpensAt.Gardening, recent));
+        Assert.Equal([OpensAt.HouseHunt, OpensAt.Homes, OpensAt.Gardening, OpensAt.Shopping], Places.All.Select(Places.Opening));
+
+        // What the player was choosing in Grow something new is gone with the window, so it opens on the plans.
+        Assert.Equal(MainTab.GardenPlans, Places.OpensOn(OpensAt.WhereILeftOff, ["GrowNew", "Plots"]));
 
         // Nothing remembered yet, or only pages this version doesn't have.
         Assert.Equal(MainTab.Overview, Places.OpensOn(OpensAt.WhereILeftOff, []));
@@ -108,7 +119,7 @@ public class PlacesTests
 
         // Resuming is the default, and the saved numbers stay what they are.
         Assert.Equal(OpensAt.WhereILeftOff, default);
-        Assert.Equal([0, 1, 2, 3], Enum.GetValues<OpensAt>().Select(o => (int)o));
+        Assert.Equal((0, 1, 2, 3, 4), ((int)OpensAt.WhereILeftOff, (int)OpensAt.HouseHunt, (int)OpensAt.Homes, (int)OpensAt.Shopping, (int)OpensAt.Gardening));
     }
 
     [Theory]
@@ -394,8 +405,9 @@ public class PlacesTests
     [InlineData(MainTab.AddressBook, "Plots,AddressBook", MainTab.Plots)]
     [InlineData(MainTab.AddressBook, "AddressBook,Owned,Browse,Decorate", MainTab.Decorate)]
     [InlineData(MainTab.Owned, "Owned,AddressBook", MainTab.Estates)]
-    [InlineData(MainTab.Gardens, "Gardens,Decorate,Estates", MainTab.Decorate)]
-    [InlineData(MainTab.Gardens, "Gardens,Crossbreed,Gardens,Estates", MainTab.Estates)]
+    [InlineData(MainTab.Garden, "Garden,Decorate,Estates", MainTab.Decorate)]
+    [InlineData(MainTab.Garden, "Garden,AddressBook,Garden,Gardens", MainTab.Gardens)]
+    [InlineData(MainTab.Garden, "Garden", MainTab.Gardens)]
     [InlineData(MainTab.AddressBook, "", MainTab.Estates)]
     public void ThePagesOpenedFromAnywhereGoBackToTheOneBefore(MainTab page, string recent, MainTab before) =>
         Assert.Equal(before, Places.Before(page, recent.Split(',')));

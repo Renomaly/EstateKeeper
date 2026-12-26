@@ -73,6 +73,26 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
     /// <summary>Says a day, such as "Wed 30 Dec".</summary>
     public string Date(DateTimeOffset at) => Local(at).ToString("ddd d MMM", CultureInfo.InvariantCulture);
 
+    /// <summary>Gets when a day starts.</summary>
+    /// <param name="day">How many days from today it is.</param>
+    public DateTimeOffset Start(int day)
+    {
+        var date = Local(now).Date.AddDays(day);
+        return new(date, zone.GetUtcOffset(date));
+    }
+
+    /// <summary>Says a day on its tile: "Today" or "Tonight", "Tue 29", or "Fri 1 Jan" when another month begins.</summary>
+    /// <param name="day">How many days from today it is.</param>
+    public string Day(int day)
+    {
+        var date = Local(now).Date.AddDays(day);
+        return day == 0 ? $"{char.ToUpperInvariant(Today[0])}{Today[1..]}" : date.ToString(date.Day == 1 ? "ddd d MMM" : "ddd d", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Says a day in full, such as "Friday 1 January".</summary>
+    /// <param name="day">How many days from today it is.</param>
+    public string FullDay(int day) => Local(now).Date.AddDays(day).ToString("dddd d MMMM", CultureInfo.InvariantCulture);
+
     /// <summary>Says from which day to which something lasts, such as "Sat 2 to Thu 7 Jan" or "Wed 30 Dec to Mon 4 Jan".</summary>
     public string Dates(DateTimeOffset from, DateTimeOffset to)
     {

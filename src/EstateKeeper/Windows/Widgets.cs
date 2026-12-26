@@ -16,8 +16,8 @@ internal static class Widgets
     /// Draws a plot's Travel button, or Stop while a trip is under way, always as wide as "Travel" so it doesn't jump
     /// to another row when the label changes (PR 72 QA: a second click in the same place missed it).
     /// </summary>
-    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id, string words = "Travel") =>
-        IconTextButton(busy ? FontAwesomeIcon.Stop : travelIcon, (busy ? "Stop" : words) + id, new Vector2(TravelButtonWidth(travelIcon, words), 0));
+    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id, string words = "Travel", Vector2 size = default) =>
+        IconTextButton(busy ? FontAwesomeIcon.Stop : travelIcon, (busy ? "Stop" : words) + id, size.X > 0 ? size : new Vector2(TravelButtonWidth(travelIcon, words), 0));
 
     /// <summary>Gets the width of <see cref="TravelButton"/>, the same for Travel and Stop.</summary>
     public static float TravelButtonWidth(FontAwesomeIcon travelIcon, string words = "Travel") =>

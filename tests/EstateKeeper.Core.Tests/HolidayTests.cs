@@ -220,7 +220,9 @@ public class HolidayTests
     public void ABedCanBeHarvestedAndNothingElse()
     {
         Garden garden = new() { Rule = TendRule.HarvestOnly };
-        Assert.Equal([TendJob.Harvest], Enum.GetValues<TendJob>().Where(j => TendRules.Allow(j, garden, new(), false, All)));
+
+        // Looking at a bed after a round that broke off changes nothing in it.
+        Assert.Equal([TendJob.Harvest, TendJob.Look], Enum.GetValues<TendJob>().Where(j => TendRules.Allow(j, garden, new(), false, All)));
     }
 
     [Fact]

@@ -39,9 +39,6 @@ internal sealed partial class MainWindow
         /// <summary>Its projects, step by step.</summary>
         Decorate,
 
-        /// <summary>Its patches and flowerpots.</summary>
-        Garden,
-
         /// <summary>Its visits, chores and notes.</summary>
         Upkeep,
     }
@@ -218,15 +215,7 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var items = home is not null && project is null ? [] : DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).ToList();
-        var view = ViewOf(home);
-        if (home is not null && view == HomeView.Garden)
-        {
-            DrawGardenLine(home, now);
-            DrawPageAsks(home, project);
-            DrawGarden(home, now);
-            return;
-        }
-
+        var view = homeView;
         if (home is not null || project is not null)
         {
             DrawProjectLine(home, project, items.Sum(i => i.Quantity));
@@ -396,16 +385,8 @@ internal sealed partial class MainWindow
         DrawHomeViews(pen, home, width, line, small);
     }
 
-    /// <summary>Gets what the page shows of a home. Without a garden there's nothing to see of it.</summary>
-    private HomeView ViewOf(Estate? home) => homeView == HomeView.Garden && home?.Garden is not { Planters.Count: > 0 } ? HomeView.Decorate : homeView;
-
-    private static (HomeView View, string Name)[] ViewsOf(Estate? home, bool small)
-    {
-        (HomeView, string) upkeep = (HomeView.Upkeep, home is null ? "Notes" : small ? "Upkeep" : "Upkeep and notes");
-        return home?.Garden is { Planters.Count: > 0 }
-            ? [(HomeView.Decorate, "Decorate"), (HomeView.Garden, "Garden"), upkeep]
-            : [(HomeView.Decorate, "Decorate"), upkeep];
-    }
+    private static (HomeView View, string Name)[] ViewsOf(Estate? home, bool small) =>
+        [(HomeView.Decorate, "Decorate"), (HomeView.Upkeep, home is null ? "Notes" : small ? "Upkeep" : "Upkeep and notes")];
 
     private static float BetweenViews(bool small) => small ? 14 : 20;
 
@@ -416,7 +397,7 @@ internal sealed partial class MainWindow
     private void DrawHomeViews(Lettering pen, Estate? home, float width, float line, bool small)
     {
         var views = ViewsOf(home, small);
-        var open = Math.Max(0, Array.FindIndex(views, v => v.View == ViewOf(home)));
+        var open = Math.Max(0, Array.FindIndex(views, v => v.View == homeView));
         ImGui.SetCursorScreenPos(pen.At(width - HomeViewsWidth(home, small), small ? -3 : -1));
         if (Widgets.UnderlineTabs("home-views", [.. views.Select(v => v.Name)], ref open, between: BetweenViews(small)))
         {
@@ -424,7 +405,7 @@ internal sealed partial class MainWindow
         }
 
         var full = Theme.Display == DisplayOption.Immersive;
-        ImGui.SetCursorScreenPos(pen.At(0, line + (small ? 9 : full ? 10 : 8) + (ViewOf(home) == HomeView.Upkeep ? 5 : 0)));
+        ImGui.SetCursorScreenPos(pen.At(0, line + (small ? 9 : full ? 10 : 8) + (homeView == HomeView.Upkeep ? 5 : 0)));
     }
 
     /// <summary>What the project's menu and the header's button ask for: another home, a new project or a layout to import.</summary>

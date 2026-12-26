@@ -21,13 +21,14 @@ internal sealed partial class MainWindow
     // What there's to do at each home. It's looked up again now and then: the player's bags are part of it.
     private readonly Dictionary<Guid, (TendWay? Way, long At)> tendWays = [];
 
-    // What waits for the answer to "Let EstateKeeper garden for you?", and the window that asks.
-    private (Guid Home, TendWay Way, string Question)? tendAsked;
+    // What waits for the player's answers, the homes it's about, and the window that asks.
+    private (IReadOnlyList<Estate> Homes, Action Go, string Question)? tendAsked;
 
     /// <summary>What Tend the garden does at a home.</summary>
     /// <param name="Steps">What there is to do.</param>
     /// <param name="Trip">The way there first, or null when the player is at the garden.</param>
-    private sealed record TendWay(IReadOnlyList<TendStep> Steps, Trip? Trip)
+    /// <param name="Chosen">Whether the player chose these beds, rather than all there is to do.</param>
+    private sealed record TendWay(IReadOnlyList<TendStep> Steps, Trip? Trip, bool Chosen = false)
     {
         public string Words => Trip is null ? TendPage.Press : TendPage.TravelFirst;
 
@@ -60,28 +61,33 @@ internal sealed partial class MainWindow
 
     /// <summary>Starts, or asks first when it's the first time.</summary>
     /// <param name="question">The window's own question.</param>
-    private void PressTend(Estate home, TendWay way, string question)
+    private void PressTend(Estate home, TendWay way, string question) => AskToTend([home], () => Tend(home, way), question);
+
+    /// <summary>Asks what isn't settled yet, then does it: the notice before the first time, and what's allowed in a garden others share.</summary>
+    private void AskToTend(IReadOnlyList<Estate> homes, Action go, string question)
     {
-        if (plugin.Gardener.Agreed)
+        if (plugin.Gardener.Agreed && !homes.Any(TendRules.Asks))
         {
-            Tend(home, way);
+            go();
             return;
         }
 
-        tendAsked = (home.Id, way, question);
+        tendAsked = (homes, go, question);
         Question.Open(question);
     }
 
     private void Tend(Estate home, TendWay way)
     {
         tendWays.Clear();
+        plugin.Rounds.Clear();
         if (way.Trip is null)
         {
-            plugin.Gardener.Start(home, way.Steps);
+            // What's allowed there may have been settled a moment ago.
+            plugin.Gardener.Start(home, !way.Chosen && GardenStanding() is { } at && at.Home.Id == home.Id ? plugin.Gardener.ToDo(home, !at.Outside, DateTimeOffset.UtcNow) : way.Steps);
             return;
         }
 
-        plugin.Gardener.StartAfterTravel(home, DateTimeOffset.UtcNow);
+        plugin.Gardener.StartAfterTravel(home, DateTimeOffset.UtcNow, way.Chosen ? way.Steps : null);
         LifestreamTravel.Start(way.Trip.Place);
     }
 
@@ -90,6 +96,12 @@ internal sealed partial class MainWindow
     {
         if (tendAsked is not { } asked || asked.Question != id)
         {
+            return;
+        }
+
+        if (plugin.Gardener.Agreed && asked.Homes.FirstOrDefault(TendRules.Asks) is { } shared)
+        {
+            DrawRuleQuestion(id, shared);
             return;
         }
 
@@ -113,10 +125,10 @@ internal sealed partial class MainWindow
             return;
         }
 
-        tendAsked = null;
-        Question.Close();
         if (answer == 0)
         {
+            tendAsked = null;
+            Question.Close();
             plugin.Configuration.AutomaticGardening = false;
             plugin.SaveConfiguration();
             return;
@@ -124,10 +136,51 @@ internal sealed partial class MainWindow
 
         plugin.Configuration.GardeningAcknowledgedAt = DateTimeOffset.UtcNow;
         plugin.SaveConfiguration();
-        if (plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).FirstOrDefault(h => h.Id == asked.Home) is { } home)
+        Answered(asked.Homes, asked.Go);
+    }
+
+    // The next question comes in the same window, or it starts.
+    private void Answered(IReadOnlyList<Estate> homes, Action go)
+    {
+        if (homes.Any(TendRules.Asks))
         {
-            Tend(home, asked.Way);
+            return;
         }
+
+        tendAsked = null;
+        Question.Close();
+        go();
+    }
+
+    /// <summary>What may be done in a garden that others have too, asked once for each.</summary>
+    private void DrawRuleQuestion(string id, Estate home)
+    {
+        var (homes, go, _) = tendAsked!.Value;
+        var open = true;
+        var name = HomeText.Name(home, brief: false);
+        using var question = Question.Ask(id, home.Shared ? $"{name} is shared with you" : $"{name} is your Free Company's", 440, ref open);
+        if (!question)
+        {
+            if (!open || !Question.IsOpen(id))
+            {
+                tendAsked = null;
+            }
+
+            return;
+        }
+
+        Question.Tell("Others may have planted in its garden too. What may EstateKeeper do there?");
+        ImGuiHelpers.ScaledDummy(2f);
+        Question.Tell("You can change it later on the garden's own page.");
+        if (Question.Answers(("Leave it alone", Answer.Plain), (TendRules.NameOf(TendRule.OnlyWater), Answer.Plain), ("Everything", Answer.Next)) is not { } answer)
+        {
+            return;
+        }
+
+        home.Garden!.Rule = answer switch { 0 => TendRule.LeaveAlone, 1 => TendRule.OnlyWater, _ => TendRule.Everything };
+        tendWays.Clear();
+        GardenChanged();
+        Answered(homes, go);
     }
 
     /// <summary>Draws the button at the cursor.</summary>
@@ -208,34 +261,6 @@ internal sealed partial class MainWindow
         return [.. new[] { (done, Theme.Good), (now, Theme.Accent), (left, Theme.Surface2) }.Where(p => p.Item1 > 0)];
     }
 
-    /// <summary>What it's doing, in place of the numbers over the garden. Leaves the cursor under it.</summary>
-    private void DrawTendWork(TendRun run, TendPage tending)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var small = SmallPage;
-        var big = Theme.Display == DisplayOption.Immersive && !small;
-        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        var width = ImGui.GetContentRegionAvail().X / scale;
-        var bar = big ? 10f : 7f;
-        DrawStepsBar(pen, TendParts(tending), width, bar);
-
-        var top = bar + (big ? 11 : 8);
-        var (title, line) = big ? (fonts.Hero, 30.8f) : (fonts.Heading, 26.4f);
-        var after = big ? 3f : 0f;
-        var tall = line + after + 18.9f;
-        var end = width;
-        if (!small)
-        {
-            using var low = new Widgets.Buttons(big ? 36 : 28);
-            end = DrawTendControls(run, pen, width, top + ((tall - (big ? 36 : 28)) / 2), "page") - 16;
-        }
-
-        pen.Write(title, 0, top, line, Theme.Pale, pen.Fit(title, tending.Title, end));
-        pen.Write(fonts.Note, 0, top + line + after, 18.9f, Theme.Muted, pen.Fit(fonts.Note, tending.Line, end));
-        ImGui.SetCursorScreenPos(pen.At(0, top + tall + (big ? 13 : 10)));
-    }
-
     /// <summary>The beds it goes to, by what it does there.</summary>
     private void DrawTendList(TendPage tending, float width)
     {
@@ -291,47 +316,6 @@ internal sealed partial class MainWindow
         _ => (FontAwesomeIcon.Check, Theme.Good),
     };
 
-    /// <summary>What it did at a home a moment ago. Returns whether there was anything to say, and leaves the cursor under it.</summary>
-    private bool DrawTendResult(Estate home, GardenPage page, float width, DateTimeOffset now)
-    {
-        if (plugin.Gardener.At(home, now) is not { } run || new TendPage(run, page).Result is not { } result || (result.Jobs.Count == 0 && result.Why.Length == 0))
-        {
-            return false;
-        }
-
-        const float Picture = 34, Indent = Picture + 11;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        var tall = Theme.Display == DisplayOption.Compact ? 42f : 44f;
-        pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, result.Name);
-        var y = 22.5f + 5;
-        if (result.Why.Length > 0)
-        {
-            foreach (var words in pen.Wrap(fonts.Note, result.Why, width))
-            {
-                pen.Write(fonts.Note, 0, y - 3, 18.9f, run.End is TendEnd.BagsFull or TendEnd.NoAnswer ? Theme.Attention : Theme.Muted, words);
-                y += 18.9f;
-            }
-
-            y += 3;
-        }
-
-        foreach (var job in result.Jobs)
-        {
-            Widgets.Rule(pen.At(0, y), width * scale);
-            Widgets.PiecePicture(job.Crop is { } crop ? plugin.Crops.Icon(crop) : 0, pen.At(0, y + ((tall - Picture) / 2)), Picture * scale);
-            pen.Write(fonts.Strong, Indent, y + ((tall - 37.5f) / 2), 19.5f, job.Tone == Tone.Plain ? Theme.Text : Theme.Of(job.Tone), pen.Fit(fonts.Strong, job.Title, width - Indent));
-            pen.Write(fonts.Note, Indent, y + ((tall - 37.5f) / 2) + 19.5f, 18, Theme.Muted, pen.Fit(fonts.Note, job.About, width - Indent));
-            y += tall;
-        }
-
-        ImGui.SetCursorScreenPos(pen.At(0, 0));
-        ImGui.Dummy(new Vector2(width, y + 9) * scale);
-        ImGui.SetCursorScreenPos(pen.At(0, y + 9));
-        return true;
-    }
-
     /// <summary>The button under the beds in the garden button's window, or how far it is.</summary>
     private void DrawQuickTend(Estate home, (TendRun Run, TendPage Page)? tending, float width, DateTimeOffset now)
     {
@@ -368,43 +352,6 @@ internal sealed partial class MainWindow
 
         ImGui.SetCursorScreenPos(pen.At(0, 0));
         ImGui.Dummy(new Vector2(width, tall + 6) * scale);
-    }
-
-    /// <summary>The bar at the foot of a small window: the button and what it does, or how far it is.</summary>
-    private void DrawTendFoot(Estate home, TendWay? way, (TendRun Run, TendPage Page)? tending)
-    {
-        const float Side = 18;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var draw = ImGui.GetWindowDrawList();
-        var width = ImGui.GetWindowWidth() / scale;
-        var min = ImGui.GetWindowPos() + new Vector2(0, ImGui.GetWindowHeight() - (TendFoot * scale));
-        var max = min + (new Vector2(width, TendFoot) * scale);
-        draw.PushClipRect(min, max, false);
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(Theme.Surface), 12 * scale, ImDrawFlags.RoundCornersBottom);
-        Widgets.Rule(min, width * scale);
-        draw.PopClipRect();
-        footFrame = ImGui.GetFrameCount();
-
-        var pen = new Lettering(draw, min);
-        using var low = new Widgets.Buttons(28);
-        const float Top = (TendFoot - 28) / 2;
-        var end = width - Side;
-        var words = string.Empty;
-        if (tending is { } work)
-        {
-            end = DrawTendControls(work.Run, pen, end, Top, "foot");
-            words = work.Page.Short;
-        }
-        else if (way is not null)
-        {
-            end -= TendButtonWidth(way) / scale;
-            ImGui.SetCursorScreenPos(pen.At(end, Top));
-            DrawTendButton(home, way, "##tend-foot", TendQuestionHere);
-            words = TendPlan.Promise(way.Steps);
-        }
-
-        pen.Write(fonts.Note, Side, 0, TendFoot, Theme.Text, pen.Fit(fonts.Note, words, end - Side - 12));
     }
 
     // The question in EstateKeeper's window, and the one in the garden button's.

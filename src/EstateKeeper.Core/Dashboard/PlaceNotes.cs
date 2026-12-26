@@ -39,11 +39,8 @@ public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string 
     /// </summary>
     public TimeSpan? DueIn { get; init; }
 
-    /// <summary>Gets the home that has to be visited by then, if it's about one.</summary>
+    /// <summary>Gets the home that has to be visited by then, or whose garden has to be watered, if it's about one.</summary>
     public Guid? Home { get; init; }
-
-    /// <summary>Gets a value indicating whether it's about that home's garden.</summary>
-    public bool Garden { get; init; }
 }
 
 /// <summary>What is left to enter for in this lottery, for House Hunt's note.</summary>
@@ -89,7 +86,7 @@ public sealed record LeftToEnter(IReadOnlyList<Budget> Ready, int Watched, int W
 }
 
 /// <summary>
-/// What is due in House Hunt, Homes and Shopping. A deadline never moves the player to another place (Renomaly, 2026-12-23:
+/// What is due in House Hunt, Homes, Gardening and Shopping. A deadline never moves the player to another place (Renomaly, 2026-12-23:
 /// "Urgent deadlines can be signalled through the navigation itself, without unexpectedly changing where the user lands.").
 /// The names stand alone, so that nothing pushes them aside. The nearest deadline is a line at the right of the header
 /// (Renomaly chose "A line at the right", 2026-12-25): light blue in its last week, orange once three days or less are left,
@@ -106,7 +103,7 @@ public static class PlaceNotes
     /// <summary>A deadline is filled in once this much time or less is left.</summary>
     public static readonly TimeSpan LastDayWithin = TimeSpan.FromDays(1);
 
-    // The homes listed in the note's tip before "and 2 more".
+    // The homes and gardens listed in a note's tip before "and 2 more".
     private const int HomesListed = 4;
 
     /// <summary>Gets how a deadline with this much time left is drawn.</summary>
@@ -255,8 +252,8 @@ public static class PlaceNotes
     }
 
     /// <summary>
-    /// What is due in Homes: the nearest day a home has to be visited or time a garden has to be watered by, else how many
-    /// homes, gardens and chores want a look, else how many pieces need review, else nothing.
+    /// What is due in Homes: the nearest day a home has to be visited by, else how many homes and chores want a look, else
+    /// how many pieces need review, else nothing.
     /// </summary>
     /// <param name="homes">Where each home stands on its demolition timer.</param>
     /// <param name="choresDue">The chores with a reminder that are due.</param>
@@ -264,8 +261,7 @@ public static class PlaceNotes
     /// <param name="now">The time now.</param>
     /// <param name="zone">The player's time zone, for the dates in the tip.</param>
     /// <param name="ownerName">Gets the name of the character a home belongs to, if known.</param>
-    /// <param name="gardens">The homes with a garden.</param>
-    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, (int Pieces, int Projects) review, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName, IReadOnlyCollection<HomeGarden>? gardens = null)
+    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, (int Pieces, int Projects) review, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName)
     {
         ArgumentNullException.ThrowIfNull(homes);
         ArgumentNullException.ThrowIfNull(zone);
@@ -273,8 +269,7 @@ public static class PlaceNotes
 
         // While auto-demolition is suspended the timer stands still, so there's no day to visit by.
         var look = homes.Where(h => h.NeedsAttention && h.State != DemolitionState.Suspended).OrderBy(h => h.Rank).ThenBy(h => h.Remaining).ToList();
-        var tend = GardenList.Sorted((gardens ?? []).Where(g => g.Page.Counts is { ToWater: > 0 } or { Ready: > 0 }), GardenOrder.Urgent);
-        var toDo = look.Count + tend.Count + choresDue;
+        var toDo = look.Count + choresDue;
         if (toDo == 0 && review.Pieces <= 0)
         {
             return null;
@@ -286,12 +281,6 @@ public static class PlaceNotes
         if (look.Count > lines.Count)
         {
             lines.Add($"{look.Count - lines.Count} more homes want a look.");
-        }
-
-        lines.AddRange(tend.Take(tend.Count == HomesListed + 1 ? HomesListed + 1 : HomesListed).Select(g => $"{HomeText.Name(g.Home, brief: false)}: {Tending(g.Page)}."));
-        if (tend.Count > HomesListed + 1)
-        {
-            lines.Add($"{tend.Count - HomesListed} more gardens want a look.");
         }
 
         if (choresDue > 0)
@@ -307,15 +296,6 @@ public static class PlaceNotes
 
         var tip = string.Join("\n", lines);
         var visit = look.Where(h => h.State is DemolitionState.Warning or DemolitionState.Urgent or DemolitionState.PastDeadline).MinBy(h => h.Remaining);
-
-        // Water is due today, so only a home that can go today comes before it.
-        if (tend.FirstOrDefault(g => g.Page.Counts.ToWater > 0) is { } thirsty && !(visit?.Remaining <= (thirsty.Page.WaterBy ?? now) - now))
-        {
-            var time = (thirsty.Page.WaterBy ?? now) - now;
-            var (text, brief) = time > TimeSpan.Zero ? ($"{Left(time)} to water", Left(time)) : ("Water now", "Water now");
-            return new PlaceNote(text, brief, thirsty.Page.Counts.Wilting > 0 ? NoteTone.LastDay : NoteTone.Soon, tip) { DueIn = time, Home = thirsty.Home.Id, Garden = true };
-        }
-
         if (visit is null)
         {
             return Badge(toDo > 0 ? $"{toDo}" : asked, tip);
@@ -330,6 +310,34 @@ public static class PlaceNotes
 
         var days = left.TotalDays >= 1 ? $"{(int)left.TotalDays}d" : Left(left);
         return new PlaceNote($"{days} to visit", days, ToneOf(left), tip) { DueIn = left, Home = visit.Estate.Id };
+    }
+
+    /// <summary>What is due in Gardening: the time the next crop has to be watered by, else how many gardens have something to harvest, else nothing.</summary>
+    /// <param name="gardens">The homes with a garden.</param>
+    /// <param name="now">The time now.</param>
+    public static PlaceNote? Gardening(IEnumerable<HomeGarden> gardens, DateTimeOffset now)
+    {
+        var tend = GardenList.Sorted(gardens.Where(g => g.Page.Counts is { ToWater: > 0 } or { Ready: > 0 }), GardenOrder.Urgent);
+        if (tend.Count == 0)
+        {
+            return null;
+        }
+
+        var lines = tend.Take(tend.Count == HomesListed + 1 ? HomesListed + 1 : HomesListed).Select(g => $"{HomeText.Name(g.Home, brief: false)}: {Tending(g.Page)}.").ToList();
+        if (tend.Count > lines.Count)
+        {
+            lines.Add($"{tend.Count - lines.Count} more gardens want a look.");
+        }
+
+        var tip = string.Join("\n", lines);
+        if (tend.FirstOrDefault(g => g.Page.Counts.ToWater > 0) is not { } thirsty)
+        {
+            return Badge($"{tend.Count}", tip);
+        }
+
+        var left = (thirsty.Page.WaterBy ?? now) - now;
+        var (text, brief) = left > TimeSpan.Zero ? ($"{Left(left)} to water", Left(left)) : ("Water now", "Water now");
+        return new PlaceNote(text, brief, thirsty.Page.Counts.Wilting > 0 ? NoteTone.LastDay : NoteTone.Soon, tip) { DueIn = left, Home = thirsty.Home.Id };
     }
 
     /// <summary>What is left in Shopping: how many pieces are still to buy, or nothing.</summary>

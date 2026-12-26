@@ -52,11 +52,28 @@ public sealed class Garden
     /// <summary>Gets or sets what automatic gardening does here, or null when the player hasn't said.</summary>
     public TendRule? Rule { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the rounds through all gardens leave it out. It can still be tended alone.</summary>
+    public bool NotInRounds { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player wants no reminders about it.</summary>
+    public bool NoReminders { get; set; }
+
     /// <summary>Gets or sets the crop (<see cref="Crop.Id"/>) the player wants in the patches' free beds, or 0 for nothing.</summary>
     public int FreeBedsGet { get; set; }
 
     /// <summary>Gets or sets the soil item it's planted in. The better ones are only used up when the player picks them.</summary>
     public uint FreeBedsSoil { get; set; } = Soils.Potting;
+
+    /// <summary>Gets or sets when the player chose it for the beds free at that time alone, or null when beds get it again after each harvest.</summary>
+    public DateTimeOffset? FreeBedsOnce { get; set; }
+
+    /// <summary>Gets whether a free bed gets the garden's crop, or will once what grows in it is harvested.</summary>
+    /// <param name="bed">The bed.</param>
+    public bool Fills(Bed bed)
+    {
+        ArgumentNullException.ThrowIfNull(bed);
+        return FreeBedsOnce is not { } once || (bed.Look == BedLook.Empty && !(bed.EmptySince > once));
+    }
 
     /// <summary>Gets a patch or flowerpot, and adds it when it isn't known yet or is another kind than it was.</summary>
     /// <param name="kind">The kind.</param>

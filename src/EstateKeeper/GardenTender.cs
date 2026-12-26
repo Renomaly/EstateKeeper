@@ -21,7 +21,7 @@ internal sealed class GardenTender(Plugin plugin)
     private static readonly TimeSpan FollowsEvery = TimeSpan.FromSeconds(1);
 
     private DateTimeOffset followedAt;
-    private (Guid Home, DateTimeOffset At)? travelled;
+    private (Guid Home, DateTimeOffset At, IReadOnlyList<TendStep>? Only)? travelled;
 
     // The place whose work was started by itself, or that needed none, on this visit.
     private (Guid Home, bool Outside)? visited;
@@ -89,6 +89,32 @@ internal sealed class GardenTender(Plugin plugin)
     public RoundCheck? Broken(Estate home) =>
         home.Garden is { } garden && plugin.Store.Data.Rounds?.Find(r => r.Home == home.Id) is { } round ? new(round, garden, Held, Working) : null;
 
+    /// <summary>Gets the round at a home that's going on or broke off, or null.</summary>
+    /// <param name="home">The home.</param>
+    public Round? RoundAt(Estate home) => plugin.Store.Data.Rounds?.Find(r => r.Home == home.Id);
+
+    /// <summary>The player doesn't want to go on with a round that broke off.</summary>
+    /// <param name="home">The home.</param>
+    public void GiveUp(Estate home)
+    {
+        if (!Working && RoundAt(home) is { } round && !round.GiveUp(Broken(home)))
+        {
+            plugin.Store.Data.Rounds!.Remove(round);
+        }
+
+        plugin.Store.Save();
+    }
+
+    /// <summary>The player decides about a bed that was found empty with a seed or soil gone.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="bed">The bed.</param>
+    /// <param name="again">Whether it's planted with another seed.</param>
+    public void Decide(Estate home, RoundBed bed, bool again)
+    {
+        RoundAt(home)?.Decide(bed, again);
+        plugin.Store.Save();
+    }
+
     /// <summary>Gets the player's crossbreeding plans, with the beds, seeds and soils that are kept for each.</summary>
     /// <param name="now">The time now.</param>
     public CrossShares Plans(DateTimeOffset now) =>
@@ -133,7 +159,10 @@ internal sealed class GardenTender(Plugin plugin)
     }
 
     /// <summary>Starts once the player gets to a home they're travelling to.</summary>
-    public void StartAfterTravel(Estate home, DateTimeOffset now) => travelled = (home.Id, now);
+    /// <param name="home">The home.</param>
+    /// <param name="now">The time now.</param>
+    /// <param name="only">The beds the player chose, or null for all there is to do.</param>
+    public void StartAfterTravel(Estate home, DateTimeOffset now, IReadOnlyList<TendStep>? only = null) => travelled = (home.Id, now, only);
 
     /// <summary>Forgets that it should start once the player gets somewhere.</summary>
     public void ForgetTravel() => travelled = null;
@@ -169,7 +198,7 @@ internal sealed class GardenTender(Plugin plugin)
             else if (trip.Home == at.Home.Id && !LifestreamTravel.Travelling)
             {
                 visited = (at.Home.Id, at.Outside);
-                Start(at.Home, !at.Outside, now);
+                Start(at.Home, trip.Only is { } only ? [.. only.Where(s => s.Pot != at.Outside)] : ToDo(at.Home, !at.Outside, now));
                 return;
             }
         }

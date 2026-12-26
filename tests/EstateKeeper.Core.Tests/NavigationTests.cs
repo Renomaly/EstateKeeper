@@ -12,7 +12,7 @@ public class NavigationTests
     public void PagesKeepTheirNames()
     {
         // The settings remember the pages last open by these names, and DalamudQA reads them from its state snapshot.
-        Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule", "Shopping", "AddressBook", "Browse", "Owned", "Gardens", "Crossbreed"], Enum.GetNames<MainTab>());
+        Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule", "Shopping", "AddressBook", "Browse", "Owned", "Gardens", "GardenPlans", "GrowNew", "Garden"], Enum.GetNames<MainTab>());
     }
 
     [Fact]

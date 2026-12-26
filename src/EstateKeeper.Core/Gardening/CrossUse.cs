@@ -162,6 +162,31 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         }
     }
 
+    /// <summary>
+    /// Gets what it plants next, for the week ahead: what's left of the step it's at, or the one after it once all of that
+    /// grows. What a harvest gives can change the ones after that.
+    /// </summary>
+    public IReadOnlyList<PlannedPatch> Ahead
+    {
+        get
+        {
+            if (use.Paused || use.Asks is not null || Done)
+            {
+                return [];
+            }
+
+            var begun = use.Plantings.Where(p => p.Step == Step).All(p => p.PlantedAt is not null);
+            var start = begun ? GrowsUntil is { } until && until > now ? until : now : now;
+            return
+            [
+                .. from planting in use.Plantings
+                   where planting.PlantedAt is null && planting.Step == (begun ? Step + 1 : Step)
+                   let ready = PlanterOf(planting)?.Beds.Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Max(b => b.ReadyAt)
+                   select new PlannedPatch(planting.Home, planting.Patch, ready > start ? ready.Value : start, planting.Step, b => Crops.Find(planting.CropOf(b)), b => b == 1 ? Soils.Potting : Soils.Best.Item),
+            ];
+        }
+    }
+
     /// <summary>Notes which patches have been planted and harvested. Returns whether there was something new.</summary>
     /// <param name="mine">Whether a patch is this plan's now, when there are more plans, or null.</param>
     public bool Observe(Func<Guid, int, bool>? mine = null)

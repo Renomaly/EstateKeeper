@@ -111,11 +111,9 @@ internal sealed partial class MainWindow
         return y + line + under;
     }
 
-    /// <summary>The player's own homes: how many, and the way to all gardens once there's one.</summary>
+    /// <summary>The player's own homes, and how many.</summary>
     private float DrawYoursHead(Lettering pen, float y, float width) =>
-        GardensNow().Homes.Count == 0
-            ? DrawHomesHead(pen, 0, y, width, "Your properties", plugin.Store.Estates.All.Count)
-            : DrawHomesHead(pen, 0, y, width, "Your properties", plugin.Store.Estates.All.Count, (Places.Name(MainTab.Gardens), "gardens", () => OpenPage(MainTab.Gardens)));
+        DrawHomesHead(pen, 0, y, width, "Your properties", plugin.Store.Estates.All.Count);
 
     /// <summary>Words where a group's rows would be. Returns where they end.</summary>
     private float DrawHomesNote(Lettering pen, float x, float y, float width, string text)

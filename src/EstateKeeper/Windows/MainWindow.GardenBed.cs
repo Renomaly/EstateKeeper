@@ -7,6 +7,8 @@ using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
@@ -36,23 +38,21 @@ internal sealed partial class MainWindow
     private bool plantedAsked;
 
     /// <summary>Whether an open bed has its place beside the patch. Elsewhere it's a small window of its own.</summary>
-    private static bool BedsBeside(GardenPage page, float width) =>
-        Theme.Display != DisplayOption.Minimal && width >= 740 && page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) <= 1;
+    private static bool BedsBeside(float width) => width >= CareBeside;
 
     /// <summary>What's known about a bed. Leaves the cursor under it.</summary>
     /// <param name="home">Its home.</param>
     /// <param name="page">Its garden.</param>
     /// <param name="spot">The bed.</param>
     /// <param name="width">The room for it.</param>
-    /// <param name="tall">How far down its buttons go, or 0 to have them right under the rest.</param>
-    private void DrawBedAbout(Estate home, GardenPage page, BedSpot spot, float width, float tall)
+    private void DrawBedAbout(Estate home, GardenPage page, BedSpot spot, float width)
     {
         const float Picture = 64, Row = 32, Label = 104;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var bed = page.NameOf(spot);
-        var where = page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) > 1 && !spot.Pot ? $"{bed}, patch {spot.Planter.Number}" : bed;
+        var where = BedNameOf(page, spot);
         var none = spot.Reading.State is BedState.Empty or BedState.Unknown;
         var x = none ? 0 : Picture + 14;
         var y = none ? 0f : (Picture - 47.4f) / 2;
@@ -84,12 +84,44 @@ internal sealed partial class MainWindow
             y += 13 + 18.9f + 10;
         }
 
-        foreach (var fact in none ? [] : page.FactsOf(spot))
+        List<BedFact> facts = none ? [] : [.. page.FactsOf(spot)];
+        if (!none && spot.Bed.Soil != 0)
+        {
+            facts.Add(new("Soil", new StatusText(plugin.Crops.Name(spot.Bed.Soil), Tone.Plain)));
+        }
+
+        foreach (var fact in facts)
         {
             Widgets.Rule(pen.At(0, y), width * scale);
             pen.Write(fonts.Note, 0, y, Row, Theme.Muted, fact.Name);
             var face = fact.Text.Tone == Tone.Plain ? fonts.Body : fonts.Strong;
-            pen.Write(face, Label, y, Row, fact.Text.Tone == Tone.Plain ? Theme.Text : Theme.Of(fact.Text.Tone), pen.Fit(face, fact.Text.Words, width - Label));
+            var end = width;
+            if (fact.How is { } how)
+            {
+                // Others can water it too, so it says how sure this is.
+                var (sign, ink, sure) = how switch
+                {
+                    Certainty.Seen => (FontAwesomeIcon.Check, Theme.Good, "confirmed"),
+                    Certainty.Estimated => ((FontAwesomeIcon?)null, Theme.Estimate, "~ estimated"),
+                    _ => (null, Theme.Muted, "unknown"),
+                };
+                end = pen.Right(fonts.NoteStrong, width, y, Row, ink, sure);
+                if (sign is { } mark)
+                {
+                    end -= 14;
+                    pen.Icon(mark, end + 5, y + (Row / 2) + 0.5f, 10, ink);
+                }
+
+                end -= 10;
+            }
+
+            var said = pen.Fit(face, fact.Text.Words, end - Label);
+            pen.Write(face, Label, y, Row, fact.Text.Tone == Tone.Plain ? Theme.Text : Theme.Of(fact.Text.Tone), said);
+            if (said != fact.Text.Words && OnRow(pen.At(0, y), pen.At(width, y + Row)))
+            {
+                Widgets.Tooltip(fact.Text.Words);
+            }
+
             y += Row;
         }
 
@@ -107,29 +139,47 @@ internal sealed partial class MainWindow
             y += 10;
         }
 
-        // The buttons stand at the page's end when there's more above them.
-        y = none ? y : Math.Max(y, tall - 12 - 28 - 18);
         Widgets.Rule(pen.At(0, y), width * scale);
         y += 12;
         using var low = new Widgets.Buttons(28);
-        if (WateringOf(page).Contains(spot))
+        var change = none ? "Set what grows here" : "Change";
+        var room = width - (Widgets.LinkWidth(change) / scale) - 12;
+        var along = 0f;
+        if (BedJobOf(spot) is var (job, does, icon) && plugin.Gardener is { On: true, Working: false })
         {
-            ImGui.SetCursorScreenPos(pen.At(0, y));
-            if (GardenStanding() is { } here && here.Home.Id == home.Id && here.Outside != spot.Pot && plugin.Gardener is { On: true, Working: false })
+            var here = GardenStanding() is { } stands && stands.Home.Id == home.Id ? stands.Outside != spot.Pot : (bool?)null;
+            var trip = here is null ? Trip.For(home) : null;
+            if (here == true || trip is not null)
             {
-                var now = Widgets.PrimaryButton(spot.Pot ? "Water this flowerpot" : "Water this bed", icon: FontAwesomeIcon.Tint);
+                does = trip is null ? does : $"Travel and {char.ToLowerInvariant(does[0])}{does[1..]}";
+                ImGui.SetCursorScreenPos(pen.At(0, y));
+                var pressed = Widgets.PrimaryButton($"{does}##bed-job", icon: icon);
 #if TEST_COMMANDS
-                Qa.TestHook.Press("garden.water-bed", ref now);
+                Qa.TestHook.Press(job == TendJob.Water ? "garden.water-bed" : job == TendJob.Harvest ? "garden.harvest-bed" : "garden.plant-bed", ref pressed);
 #endif
-                if (now)
+                if (pressed && job == TendJob.Plant)
                 {
-                    PressTend(home, new TendWay([new TendStep(spot.Planter, spot.Bed, TendJob.Water, spot.Bed.Growing)], null), TendQuestionHere);
+                    AskToPlant(home, page, spot);
+                }
+                else if (pressed)
+                {
+                    PressTend(home, new TendWay([new TendStep(spot.Planter, spot.Bed, job, spot.Bed.Growing)], trip, Chosen: true), TendQuestionHere);
                 }
 
-                ImGui.SameLine(0, 10 * scale);
+                along = (Widgets.IconTextButtonWidth(icon, does) / scale) + 10;
+            }
+        }
+
+        if (WateringOf(page).Contains(spot))
+        {
+            const string Watered = "Mark as watered";
+            if (along + (Widgets.IconTextButtonWidth(FontAwesomeIcon.Tint, Watered) / scale) > room)
+            {
+                (along, y) = (0, y + 36);
             }
 
-            var watered = Widgets.IconTextButton(FontAwesomeIcon.Tint, "Mark as watered");
+            ImGui.SetCursorScreenPos(pen.At(along, y));
+            var watered = Widgets.IconTextButton(FontAwesomeIcon.Tint, Watered);
 #if TEST_COMMANDS
             Qa.TestHook.Press("garden.watered", ref watered);
 #endif
@@ -139,7 +189,6 @@ internal sealed partial class MainWindow
             }
         }
 
-        var change = none ? "Set what grows here" : "Change";
         ImGui.SetCursorScreenPos(pen.At(width - (Widgets.LinkWidth(change) / scale), y + 3.5f));
         var asked = Widgets.LinkText(change);
 #if TEST_COMMANDS
@@ -150,11 +199,132 @@ internal sealed partial class MainWindow
             StartChange(home, spot);
         }
 
+        y += 28;
+        if (plugin.Gardener.On)
+        {
+            y = DrawBedCare(page, spot, pen, y + 18, width);
+        }
+
         ImGui.SetCursorScreenPos(pen.At(0, 0));
-        ImGui.Dummy(new Vector2(width, y + 28 + (tall > 0 ? 14 : 2)) * scale);
+        ImGui.Dummy(new Vector2(width, y + 2) * scale);
         if (close)
         {
             openBed = null;
+        }
+    }
+
+    // What can be done to this bed alone, or null when it only grows.
+    private static (TendJob Job, string Words, FontAwesomeIcon Icon)? BedJobOf(BedSpot spot) => spot.Reading switch
+    {
+        { State: BedState.Ready } => (TendJob.Harvest, "Harvest it", FontAwesomeIcon.HandPaper),
+        { State: BedState.Empty } when !spot.Pot => (TendJob.Plant, "Plant it", FontAwesomeIcon.Seedling),
+        { State: BedState.Wilting or BedState.WaterSoon } or { State: BedState.Growing, WaterBy: not null } or { State: BedState.Dead, Seen: false } => (TendJob.Water, "Water it", FontAwesomeIcon.Tint),
+        _ => null,
+    };
+
+    /// <summary>What may be done to one bed, and what it gets after a harvest. Returns where it ends.</summary>
+    private float DrawBedCare(GardenPage page, BedSpot spot, Lettering pen, float y, float width)
+    {
+        const float Row = 36, Reach = 7;
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        pen.Write(fonts.Stat, 0, y, 22.5f, Theme.Pale, "Automatic care");
+        y += 28;
+        var garden = page.Garden.Rule ?? TendRule.Everything;
+        foreach (var rule in new TendRule?[] { null }.Concat(TendRules.All.Skip(1).Select(r => (TendRule?)r)))
+        {
+            var (words, icon) = rule switch
+            {
+                null => ("Follow garden settings", FontAwesomeIcon.Seedling),
+                TendRule.OnlyWater => (TendRules.NameOf(TendRule.OnlyWater), FontAwesomeIcon.Tint),
+                TendRule.WaterAndFertilize => (TendRules.NameOf(TendRule.WaterAndFertilize), FontAwesomeIcon.Flask),
+                TendRule.HarvestOnly => (TendRules.NameOf(TendRule.HarvestOnly), FontAwesomeIcon.HandPaper),
+                _ => (TendRules.NameOf(TendRule.LeaveAlone), FontAwesomeIcon.Ban),
+            };
+            var on = spot.Bed.Rule == rule;
+            var (min, max) = (pen.At(-Reach, y), pen.At(width + Reach, y + Row - 2));
+            ImGui.SetCursorScreenPos(min);
+            var clicked = ImGui.InvisibleButton($"##bed-rule-{words}", max - min);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"garden.bed-rule.{words}", ref clicked, on);
+#endif
+            var hovered = ImGui.IsItemHovered();
+            if (on || hovered)
+            {
+                ImGui.GetWindowDrawList().AddRectFilled(min, max, ImGui.GetColorU32(on ? Theme.Surface2 : Theme.Surface), 9 * scale);
+            }
+
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            Widgets.Outline(min, max, 9 * scale);
+            pen.Icon(icon, 9, y + ((Row - 2) / 2), 13, on ? Theme.Text : Theme.Muted);
+            var end = on && rule is null ? pen.Right(fonts.Note, width, y, Row - 2, Theme.Muted, garden == TendRule.LeaveAlone ? "excluded" : TendRules.NameOf(garden).ToLowerInvariant()) - 10 : width;
+            var font = on ? fonts.Strong : fonts.Body;
+            pen.Write(font, 28, y, Row - 2, Theme.Text, pen.Fit(font, words, end - 28));
+            if (clicked && !on)
+            {
+                spot.Bed.Rule = rule;
+                tendWays.Clear();
+                GardenChanged();
+            }
+
+            y += Row;
+        }
+
+        if (spot.Pot)
+        {
+            return y;
+        }
+
+        // What it gets after its harvest.
+        const float Last = 42;
+        y += 4;
+        Widgets.Rule(pen.At(0, y), width * scale);
+        const string Label = "Replant with";
+        pen.Write(fonts.Body, 0, y, Last, Theme.Text, Label);
+        var same = Crops.Find(page.Garden.FreeBedsGet) is { } usual ? $"The garden's crop, {plugin.Crops.Name(usual)}" : "The garden's crop";
+        var says = spot.Bed.Then switch { null => same, 0 => "Nothing", _ => Crops.Find(spot.Bed.Then.Value) is { } crop ? plugin.Crops.Name(crop) : same };
+        using var medium = fonts.Medium.Push();
+        var arrow = Widgets.PlainComboWidth(string.Empty) / scale;
+        says = pen.Fit(fonts.Medium, [says, "The garden's crop"], width - pen.Width(fonts.Body, Label) - 16 - arrow);
+        ImGui.SetCursorScreenPos(pen.At(width - (Widgets.PlainComboWidth(says) / scale), y + ((Last - (ImGui.GetFrameHeight() / scale)) / 2)));
+        using var list = Widgets.PlainCombo("##bed-then", says, ImGuiComboFlags.HeightLarge);
+#if QA_BUILD
+        Qa.QaProbe.MarkItem("garden.bed-then");
+#endif
+        if (!list)
+        {
+            return y + Last;
+        }
+
+        if (ImGui.Selectable("The garden's crop", spot.Bed.Then is null))
+        {
+            Choose(null);
+        }
+
+        if (ImGui.Selectable("Nothing", spot.Bed.Then == 0))
+        {
+            Choose(0);
+        }
+
+        foreach (var crop in Crops.All.Where(c => !c.PotOnly && (plugin.Gardener.Held(c.Seed) > 0 || c.Id == spot.Bed.Then)).OrderBy(plugin.Crops.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (ImGui.Selectable($"{plugin.Crops.Name(crop)}, {HeaderWords.Counted(plugin.Gardener.Held(crop.Seed), "seed")}##then-{crop.Id}", spot.Bed.Then == crop.Id))
+            {
+                Choose(crop.Id);
+            }
+        }
+
+        return y + Last;
+
+        void Choose(int? crop)
+        {
+            spot.Bed.Then = crop;
+            tendWays.Clear();
+            GardenChanged();
         }
     }
 
@@ -171,7 +341,7 @@ internal sealed partial class MainWindow
     private void DrawBedPopups(Estate home, GardenPage page, DateTimeOffset now)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var beside = BedsBeside(page, ImGui.GetContentRegionAvail().X / scale);
+        var beside = BedsBeside(ImGui.GetContentRegionAvail().X / scale);
         if (bedAsked)
         {
             bedAsked = false;
@@ -193,8 +363,8 @@ internal sealed partial class MainWindow
             using var menu = Widgets.Popup(BedMenu);
             if (menu && OpenBed(home, page) is { } open)
             {
-                DrawBedAbout(home, page, open, Math.Min(320, (ImGui.GetMainViewport().Size.X / scale) - 60), 0);
-                if (changeAsked || openBed is null)
+                DrawBedAbout(home, page, open, Math.Min(340, (ImGui.GetMainViewport().Size.X / scale) - 60));
+                if (changeAsked || openBed is null || Question.AnyOpen)
                 {
                     ImGui.CloseCurrentPopup();
                 }

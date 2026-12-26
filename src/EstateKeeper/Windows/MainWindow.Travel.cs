@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
     /// <param name="words">The button's word, when it says why to go.</param>
     /// <param name="on">Its colours on a picture: the button's and its words'.</param>
     /// <param name="instead">What pressing it does in place of going there at once.</param>
-    private void DrawTravel(TravelPlace place, string id, TravelLook look, string tip = DoorTip, string? name = null, string words = "Travel", (Vector4 Fill, Vector4 Words)? on = null, Action? instead = null)
+    private void DrawTravel(TravelPlace place, string id, TravelLook look, string tip = DoorTip, string? name = null, string words = "Travel", (Vector4 Fill, Vector4 Words)? on = null, Action? instead = null, Vector2 size = default, FontAwesomeIcon? icon = null)
     {
         var onTheWay = LifestreamTravel.IsTravellingTo(place);
         var blocked = onTheWay ? null : TravelBlocked();
@@ -74,7 +74,7 @@ internal sealed partial class MainWindow
             : onTheWay ? Theme.StopButton() : on is { } picture ? Theme.PictureButton(picture.Fill, picture.Words) : Theme.MainButton(filled))
         {
             var clicked = look is TravelLook.Filled or TravelLook.Plain
-                ? Widgets.TravelButton(onTheWay, TravelIcon, id, words)
+                ? Widgets.TravelButton(onTheWay, icon ?? TravelIcon, id, words, size)
                 : Widgets.IconButton(id, onTheWay ? FontAwesomeIcon.Stop : TravelIcon, filled: look != TravelLook.QuietIcon);
             if (clicked && onTheWay)
             {

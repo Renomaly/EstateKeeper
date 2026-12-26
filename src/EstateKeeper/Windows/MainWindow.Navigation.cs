@@ -40,11 +40,15 @@ internal sealed partial class MainWindow
             openGoal = goal;
         }
 
-        if (target.HomeId is { } home)
+        if (target is { Tab: MainTab.Garden, HomeId: { } garden })
+        {
+            (gardenHome, openBed) = (garden, null);
+        }
+        else if (target.HomeId is { } home)
         {
             // Its visit timer and chores: what an alert about a home is for.
             OpenHome(home);
-            homeView = target.Garden ? HomeView.Garden : HomeView.Upkeep;
+            homeView = HomeView.Upkeep;
         }
 
         if (target.Tab == MainTab.Plots)

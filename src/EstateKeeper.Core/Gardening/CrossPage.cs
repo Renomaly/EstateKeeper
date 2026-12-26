@@ -45,8 +45,18 @@ public sealed class CrossPage(CrossPlan plan, GardenClock clock, Func<Crop, stri
     /// <summary>Gets how much of that is still to get.</summary>
     public string ToGet => plan.ToGet == 0 ? "you have it all" : $"{plan.ToGet:N0} to get";
 
+    /// <summary>Gets what a plan in use is for, such as "Ten Thavnairian Onion seeds".</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="nameOf">What the game calls a crop.</param>
+    public static string TitleOf(CrossUse use, Func<Crop, string> nameOf)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        ArgumentNullException.ThrowIfNull(nameOf);
+        return $"{HeaderWords.Capital(HeaderWords.Spelled(use.Wanted))} {(Crops.Find(use.Target) is { } target ? nameOf(target) : "crossbred")} {(use.Wanted == 1 ? "seed" : "seeds")}";
+    }
+
     /// <summary>Gets when the first step can start, or how far a plan in use is.</summary>
-    public string Starts => progress is { } at ? $"{HeaderWords.Capital(StepOf(at))} {Stands(at)}" : plan.WaitsFor is { } patch ? $"Starts when the last bed {In(patch)} is harvested." : $"Step 1 can start now {In(plan.Steps[0].Beds[0].Patch)}.";
+    public string Starts => progress is { } at ? $"{Now(at, clock)}." : plan.WaitsFor is { } patch ? $"Starts when the last bed {In(patch)} is harvested." : $"Step 1 can start now {In(plan.Steps[0].Beds[0].Patch)}.";
 
     /// <summary>Gets which step a plan in use is at, such as "step 2 of 4".</summary>
     public static string StepOf(CrossProgress progress)
@@ -55,10 +65,17 @@ public sealed class CrossPage(CrossPlan plan, GardenClock clock, Func<Crop, stri
         return $"step {progress.Step} of {progress.Steps}";
     }
 
-    private string Stands(CrossProgress at) =>
-        at.Next is { } home ? $"is next: {TendPage.Press} plants it in {HomeText.Name(home)}."
-        : at.GrowsUntil is { } until && until > clock.Now ? $"grows until {clock.Date(until)}."
-        : "is ready to harvest.";
+    /// <summary>Gets how far a plan in use is, such as "Step 2 of 6 grows until Fri 1 Jan".</summary>
+    /// <param name="at">The plan.</param>
+    /// <param name="clock">The time now.</param>
+    public static string Now(CrossProgress at, GardenClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(at);
+        ArgumentNullException.ThrowIfNull(clock);
+        return $"{HeaderWords.Capital(StepOf(at))} " + (at.Next is { } home ? $"is next: {TendPage.Press} plants it in {HomeText.Name(home)}"
+            : at.GrowsUntil is { } until && until > clock.Now ? $"grows until {clock.Date(until)}"
+            : "is ready to harvest");
+    }
 
     private string Steps => plan.Steps.Count switch
     {

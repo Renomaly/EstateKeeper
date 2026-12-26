@@ -112,7 +112,7 @@ public static class TendPlan
         steps.AddRange(crosses?.Steps.Where(s => !Held(s.Bed) && TendRules.Allow(TendJob.Plant, garden, s.Bed, inPlan: true, choices)) ?? []);
         foreach (var at in beds.Where(b => !InPlan(b.Planter) && !Held(b.Bed) && Allowed(b, TendJob.Plant) && (b.Reading.State == BedState.Empty || (b.Reading.State == BedState.Ready && Allowed(b, TendJob.Harvest)))))
         {
-            var (crop, soil) = at.Bed.Then is { } own ? (Crops.Find(own), at.Bed.ThenSoil) : (planting?.Crop, planting?.Soil ?? 0);
+            var (crop, soil) = at.Bed.Then is { } own ? (Crops.Find(own), at.Bed.ThenSoil) : garden.Fills(at.Bed) ? (planting?.Crop, planting?.Soil ?? 0) : (null, 0);
             if (crop is { PotOnly: false } && away?.Keeps(crop, now) != false && Left(crop.Seed) > 0 && Left(soil) > 0)
             {
                 steps.Add(new TendStep(at.Planter, at.Bed, TendJob.Plant, crop, soil));

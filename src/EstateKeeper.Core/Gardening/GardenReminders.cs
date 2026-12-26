@@ -83,6 +83,11 @@ public static class GardenReminders
     {
         ArgumentNullException.ThrowIfNull(garden);
         ArgumentNullException.ThrowIfNull(choices);
+        if (garden.Page.Garden.NoReminders)
+        {
+            return [];
+        }
+
         List<GardenReminder> due = [];
         Add(GardenReminderKind.Water, Watering(garden.Page, choices));
         Add(GardenReminderKind.Harvest, Harvesting(garden.Page, choices.Harvest));
@@ -119,7 +124,7 @@ public static class GardenReminders
     {
         ArgumentNullException.ThrowIfNull(garden);
         ArgumentNullException.ThrowIfNull(before);
-        return About(garden, before.Kind, before.FireAt, before.Only ? before.Beds[0].Bed : null);
+        return garden.Page.Garden.NoReminders ? null : About(garden, before.Kind, before.FireAt, before.Only ? before.Beds[0].Bed : null);
     }
 
     private static IEnumerable<(BedSpot Spot, DateTimeOffset At)> Watering(GardenPage page, GardenReminderChoices choices)

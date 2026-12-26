@@ -332,6 +332,37 @@ public sealed class RoundPage(RoundCheck check, GardenPage page)
     /// <summary>What it promises.</summary>
     public const string Promise = "Nothing is done twice. EstateKeeper looks at every bed again before it goes on.";
 
+    /// <summary>Gets when a round broke off, such as "yesterday, 7:22 PM".</summary>
+    /// <param name="round">The round.</param>
+    public string BrokeOff(Round round)
+    {
+        ArgumentNullException.ThrowIfNull(round);
+        return page.Clock.Past(round.LastAt);
+    }
+
+    /// <summary>Gets what there is to know about a bed the player has to decide about: that it's empty, and what's gone.</summary>
+    /// <param name="bed">The bed.</param>
+    /// <param name="held">How many of an item are in the player's bags.</param>
+    /// <param name="itemName">What the game calls an item.</param>
+    public IReadOnlyList<TendDeed> Choice(RoundBed bed, Func<uint, int> held, Func<uint, string> itemName)
+    {
+        ArgumentNullException.ThrowIfNull(bed);
+        ArgumentNullException.ThrowIfNull(held);
+        ArgumentNullException.ThrowIfNull(itemName);
+        List<TendDeed> lines = [new(null, bed.Planter.Kind == PlanterKind.Flowerpot ? "The flowerpot is empty" : "The bed is empty", bed.Bed.LookedAt is { } at ? $"Seen {page.Clock.Past(at)}" : "Seen since", Tone.Plain)];
+        void Add(uint item, int gone, int had)
+        {
+            if (item != 0 && had > 0)
+            {
+                lines.Add(new(null, gone > 0 ? $"{(gone == 1 ? "One" : HeaderWords.Capital(HeaderWords.Spelled(gone)))} {itemName(item)} {(gone == 1 ? "is" : "are")} gone" : $"No {itemName(item)} is gone", $"{held(item)} left, {had} before that", gone > 0 ? Tone.Attention : Tone.Plain));
+            }
+        }
+
+        Add(bed.Step.Job == TendJob.Fertilize ? TendPlan.Fertilizer : Crops.Find(bed.Step.Crop)?.Seed ?? 0, bed.Seeds, bed.Step.Had);
+        Add(bed.Step.Soil, bed.Soils, bed.Step.HadSoil);
+        return lines;
+    }
+
     /// <summary>Gets what was done, what isn't certain and what's left, as far as that's known without looking.</summary>
     /// <param name="round">The round.</param>
     public IReadOnlyList<TendDeed> Before(Round round)
