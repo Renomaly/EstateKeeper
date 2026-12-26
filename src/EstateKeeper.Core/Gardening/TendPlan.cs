@@ -114,14 +114,11 @@ public static class TendPlan
             // Whether they've harvested it by now.
             .. beds.Where(b => b.Bed.ByOthers && b.Reading.State == BedState.Ready && InPlan(b.Planter) && !(now - b.Bed.LookedAt < LooksAgain)).Select(b => Step(b, TendJob.Look)),
         ];
-        if (indoors)
-        {
-            return steps;
-        }
 
-        // A bed that's harvested on the way is free by then. A crossbreeding plan has its patches to itself.
-        steps.AddRange(crosses?.Steps.Where(s => !Held(s.Bed) && TendRules.Allow(TendJob.Plant, garden, s.Bed, inPlan: true, choices)) ?? []);
-        foreach (var at in beds.Where(b => !InPlan(b.Planter) && !Held(b.Bed) && Allowed(b, TendJob.Plant) && (b.Reading.State == BedState.Empty || (Ripe(b) && Allowed(b, TendJob.Harvest)))))
+        // A bed that's harvested on the way is free by then. A crossbreeding plan has its patches to itself. What grows in a
+        // flowerpot is up to the player.
+        steps.AddRange((indoors ? null : crosses)?.Steps.Where(s => !Held(s.Bed) && TendRules.Allow(TendJob.Plant, garden, s.Bed, inPlan: true, choices)) ?? []);
+        foreach (var at in beds.Where(b => !indoors && !InPlan(b.Planter) && !Held(b.Bed) && Allowed(b, TendJob.Plant) && (b.Reading.State == BedState.Empty || (Ripe(b) && Allowed(b, TendJob.Harvest)))))
         {
             var (crop, soil) = at.Bed.Then is { } own ? (Crops.Find(own), at.Bed.ThenSoil) : garden.Fills(at.Bed) ? (planting?.Crop, planting?.Soil ?? 0) : (null, 0);
             if (crop is { PotOnly: false } && Left(crop.Seed) > 0 && Left(soil) > 0)
@@ -130,7 +127,7 @@ public static class TendPlan
             }
         }
 
-        // Flowerpots take pomace, which colours the flowers and saves no time.
+        // Fish Meal does the same in a flowerpot, and leaves the colour of flowers alone (patch 3.3).
         steps.AddRange(beds
             .Where(b => b.Reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting && b.Bed.TakesFertilizer(now) && !Held(b.Bed) && Allowed(b, TendJob.Fertilize))
             .Take(Math.Max(0, fertilizer))

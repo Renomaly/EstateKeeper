@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace EstateKeeper.QA;
 
 /// <summary>What the pretend world's crops are planted in.</summary>
@@ -13,6 +15,22 @@ public enum WorldPatchKind
     Deluxe,
 }
 
+/// <summary>The family a crop belongs to, which decides what comes of crossing it.</summary>
+public enum WorldFamily
+{
+    /// <summary>Vegetables.</summary>
+    Vegetable,
+
+    /// <summary>Herbs, teas and nuts.</summary>
+    Herb,
+
+    /// <summary>Fruit.</summary>
+    Fruit,
+
+    /// <summary>What chocobos eat.</summary>
+    Chocobo,
+}
+
 /// <summary>A crop, as the pretend world grows it.</summary>
 /// <param name="Seed">The item it's planted from.</param>
 /// <param name="Name">What it's called.</param>
@@ -20,13 +38,16 @@ public enum WorldPatchKind
 /// <param name="Grows">How many hours it grows.</param>
 /// <param name="Wilts">How many hours after its last watering it starts to wilt.</param>
 /// <param name="Yield">How many of its fruit one bed gives in plain soil.</param>
-public sealed record WorldCrop(uint Seed, string Name, uint Fruit, int Grows, int Wilts, int Yield);
+/// <param name="Family">Its family.</param>
+/// <param name="Rank">How rare it is. The game adds up the ranks of two crops that cross.</param>
+public sealed record WorldCrop(uint Seed, string Name, uint Fruit, int Grows, int Wilts, int Yield, WorldFamily Family, int Rank);
 
 /// <summary>
-/// The game's rules for gardens, as FFXIV Gardening (www.ffxivgardening.com) publishes them: read on 26 December 2026 and
-/// written down here a second time by hand. EstateKeeper's planner has rules of its own. If both came from the same code, a
-/// mistake in it would look right to every test, so nothing here may use the planner's (a test checks that), and the
-/// planner can't see these.
+/// The game's rules for gardens, written down a second time by hand on 26 December 2026. How crops grow is from FFXIV
+/// Gardening (www.ffxivgardening.com). What comes of crossing them is worked out from their families and ranks, as the
+/// game does it: that's from its official guide of 2016, passed on at cer.mods.jp/ff14/tane.html. EstateKeeper's planner
+/// has a list of pairs instead, which players found out one by one. If both came from the same code, a mistake in it would
+/// look right to every test, so nothing here may use the planner's (a test checks that), and the planner can't see these.
 /// </summary>
 public static class GardenRules
 {
@@ -45,129 +66,75 @@ public static class GardenRules
     /// <summary>About how often the game looks after its crops, in minutes. A crop that's ripe shows only then.</summary>
     public const int MinutesBetweenLooks = 63;
 
-    // Seed, name, fruit, hours it grows, hours until it wilts, and fruit from a bed. The yields of the last six are made up.
+    // Seed, name, fruit, hours it grows, hours until it wilts, fruit from a bed, family and rank.
     private static readonly WorldCrop[] Known =
     [
-        new(8182, "Krakka Root", 8165, 72, 24, 9),
-        new(8183, "Thavnairian Onion", 8166, 240, 24, 1),
-        new(8171, "Mimett Gourd", 7897, 120, 48, 9),
-        new(7750, "Royal Kukuru Bean", 7604, 144, 36, 5),
-        new(13765, "Old World Fig", 12896, 120, 48, 3),
-        new(8170, "Sylkis Bud", 7895, 120, 48, 9),
-        new(7723, "Midland Cabbage", 4789, 120, 48, 5),
-        new(7731, "Mirror Apple", 6146, 120, 48, 5),
-        new(7728, "Sun Lemon", 4811, 120, 48, 5),
-        new(7751, "Apricot", 7592, 144, 36, 5),
-        new(8572, "Gysahl Greens", 4868, 72, 24, 5),
-        new(13767, "Pearl Sprouts", 12877, 120, 48, 5),
-        new(7753, "Shroud Tea Leaves", 7591, 144, 36, 5),
-        new(13768, "Coerthan Tea Leaves", 12882, 120, 48, 5),
-        new(8167, "Pearl Roselle", 8023, 144, 36, 5),
+        new(8182, "Krakka Root", 8165, 72, 24, 9, WorldFamily.Chocobo, 2),
+        new(8183, "Thavnairian Onion", 8166, 240, 24, 1, WorldFamily.Chocobo, 2),
+        new(8171, "Mimett Gourd", 7897, 120, 48, 9, WorldFamily.Chocobo, 10),
+        new(7750, "Royal Kukuru Bean", 7604, 144, 36, 5, WorldFamily.Fruit, 18),
+        new(13765, "Old World Fig", 12896, 120, 48, 3, WorldFamily.Fruit, 20),
+        new(8170, "Sylkis Bud", 7895, 120, 48, 9, WorldFamily.Chocobo, 10),
+        new(7723, "Midland Cabbage", 4789, 120, 48, 12, WorldFamily.Vegetable, 12),
+        new(7731, "Mirror Apple", 6146, 120, 48, 12, WorldFamily.Fruit, 6),
+        new(7728, "Sun Lemon", 4811, 120, 48, 12, WorldFamily.Fruit, 4),
+        new(7751, "Apricot", 7592, 144, 36, 5, WorldFamily.Fruit, 14),
+        new(8572, "Gysahl Greens", 4868, 72, 24, 12, WorldFamily.Chocobo, 2),
+        new(13767, "Pearl Sprouts", 12877, 120, 48, 3, WorldFamily.Vegetable, 14),
+        new(7753, "Shroud Tea Leaves", 7591, 144, 36, 5, WorldFamily.Herb, 14),
+        new(13768, "Coerthan Tea Leaves", 12882, 120, 48, 3, WorldFamily.Herb, 14),
+        new(8167, "Pearl Roselle", 8023, 144, 36, 1, WorldFamily.Herb, 18),
     ];
 
     // Seeds that a cross can also give, and that this world has no crop for.
     private static readonly (string Name, uint Seed)[] Others =
     [
+        ("Ala Mhigan Mustard", 7738),
         ("Almond", 7744),
         ("Azeyma Rose", 7746),
         ("Blood Currant", 7730),
+        ("Broombush", 7757),
+        ("Chive", 13766),
+        ("Coerthan Carrot", 7717),
         ("Curiel Root", 8169),
         ("Dalamud Popoto Set", 7749),
         ("Dzemael Tomato", 7724),
+        ("Eggplant Knight", 8185),
+        ("Garlic Jester", 8186),
+        ("Glazenut", 7756),
         ("Honey Lemon", 7733),
+        ("Jute", 7755),
         ("La Noscean Leek", 7752),
+        ("Linseed", 7741),
         ("Mandrake", 7743),
+        ("Midland Basil", 7742),
         ("Nymeia Lily", 7747),
+        ("Onion Prince", 8184),
+        ("Pahsana Fruit", 8173),
+        ("Paprika", 7715),
+        ("Pearl Ginger", 7739),
         ("Pixie Plum", 7729),
+        ("Popoto Set", 7720),
+        ("Prickly Pineapple", 7734),
         ("Rolanberry", 7732),
         ("Star Anise", 7748),
+        ("Tantalplant", 8172),
+        ("Tomato King", 8187),
+        ("Umbrella Fig", 7754),
+        ("Wizard Eggplant", 7722),
     ];
 
-    // What one beside the other gives: one of these seeds. Nothing after the arrow is a pair that never crosses. For the
-    // pairs of these crops that aren't here the site has no seed of this world's.
-    private const string Pairs = """
-        Sun Lemon + Gysahl Greens > Gysahl Greens, Pixie Plum
-        Sun Lemon + Midland Cabbage > Midland Cabbage, Mirror Apple
-        Sun Lemon + Mirror Apple > Mirror Apple
-        Sun Lemon + Royal Kukuru Bean > Apricot
-        Sun Lemon + Shroud Tea Leaves > Mirror Apple, Almond
-        Sun Lemon + Mimett Gourd > Gysahl Greens, Blood Currant
-        Sun Lemon + Sylkis Bud > Gysahl Greens, Blood Currant
-        Sun Lemon + Thavnairian Onion > Gysahl Greens, Pixie Plum
-        Sun Lemon + Krakka Root > Gysahl Greens, Pixie Plum
-        Sun Lemon + Old World Fig > Royal Kukuru Bean
-        Sun Lemon + Pearl Sprouts > Mirror Apple, Dzemael Tomato
-        Sun Lemon + Coerthan Tea Leaves > Mirror Apple, Almond
-        Gysahl Greens + Midland Cabbage > Midland Cabbage, Mimett Gourd
-        Gysahl Greens + Mirror Apple > Sun Lemon, Curiel Root
-        Gysahl Greens + Apricot > Sylkis Bud, Honey Lemon
-        Gysahl Greens + Shroud Tea Leaves > Sylkis Bud, Mandrake
-        Gysahl Greens + Mimett Gourd > Gysahl Greens
-        Gysahl Greens + Sylkis Bud > Gysahl Greens
-        Gysahl Greens + Thavnairian Onion > Gysahl Greens
-        Gysahl Greens + Krakka Root > Gysahl Greens
-        Gysahl Greens + Old World Fig > Gysahl Greens, Apricot
-        Gysahl Greens + Pearl Sprouts > Midland Cabbage, Sylkis Bud
-        Gysahl Greens + Coerthan Tea Leaves > Sylkis Bud, Mandrake
-        Midland Cabbage + Mirror Apple > Midland Cabbage, Rolanberry
-        Midland Cabbage + Apricot > Apricot, Dzemael Tomato
-        Midland Cabbage + Royal Kukuru Bean > Royal Kukuru Bean, La Noscean Leek
-        Midland Cabbage + Thavnairian Onion > Midland Cabbage, Mimett Gourd
-        Midland Cabbage + Krakka Root > Midland Cabbage, Mimett Gourd
-        Midland Cabbage + Old World Fig > Royal Kukuru Bean, La Noscean Leek
-        Mirror Apple + Apricot > Apricot
-        Mirror Apple + Royal Kukuru Bean > Royal Kukuru Bean
-        Mirror Apple + Mimett Gourd > Mirror Apple
-        Mirror Apple + Sylkis Bud > Mirror Apple
-        Mirror Apple + Thavnairian Onion > Sun Lemon, Curiel Root
-        Mirror Apple + Krakka Root > Sun Lemon, Curiel Root
-        Mirror Apple + Old World Fig > Royal Kukuru Bean
-        Apricot + Shroud Tea Leaves > Apricot, Azeyma Rose
-        Apricot + Pearl Roselle > Apricot, Star Anise
-        Apricot + Thavnairian Onion > Sylkis Bud, Honey Lemon
-        Apricot + Krakka Root > Sylkis Bud, Honey Lemon
-        Apricot + Pearl Sprouts > Apricot, La Noscean Leek
-        Apricot + Coerthan Tea Leaves > Apricot, Azeyma Rose
-        Royal Kukuru Bean + Shroud Tea Leaves > Royal Kukuru Bean, Shroud Tea Leaves
-        Royal Kukuru Bean + Mimett Gourd > Apricot, Thavnairian Onion
-        Royal Kukuru Bean + Pearl Roselle > Royal Kukuru Bean, Nymeia Lily
-        Royal Kukuru Bean + Sylkis Bud > Apricot, Thavnairian Onion
-        Royal Kukuru Bean + Pearl Sprouts > Royal Kukuru Bean, La Noscean Leek
-        Royal Kukuru Bean + Coerthan Tea Leaves > Royal Kukuru Bean, Shroud Tea Leaves
-        Shroud Tea Leaves + Thavnairian Onion > Sylkis Bud, Mandrake
-        Shroud Tea Leaves + Krakka Root > Sylkis Bud, Mandrake
-        Shroud Tea Leaves + Old World Fig > Royal Kukuru Bean, Star Anise
-        Shroud Tea Leaves + Coerthan Tea Leaves > Pearl Roselle
-        Mimett Gourd + Pearl Roselle > Shroud Tea Leaves, Thavnairian Onion
-        Mimett Gourd + Thavnairian Onion > Gysahl Greens
-        Mimett Gourd + Krakka Root > Gysahl Greens
-        Mimett Gourd + Old World Fig > Royal Kukuru Bean
-        Pearl Roselle + Sylkis Bud > Shroud Tea Leaves, Thavnairian Onion
-        Pearl Roselle + Old World Fig > Royal Kukuru Bean, Pearl Roselle
-        Sylkis Bud + Thavnairian Onion > Gysahl Greens
-        Sylkis Bud + Krakka Root > Gysahl Greens
-        Sylkis Bud + Old World Fig > Royal Kukuru Bean
-        Thavnairian Onion + Krakka Root > Gysahl Greens
-        Thavnairian Onion + Old World Fig > Gysahl Greens, Apricot
-        Thavnairian Onion + Pearl Sprouts > Midland Cabbage, Sylkis Bud
-        Thavnairian Onion + Coerthan Tea Leaves > Sylkis Bud, Mandrake
-        Krakka Root + Old World Fig > Gysahl Greens, Apricot
-        Krakka Root + Pearl Sprouts > Midland Cabbage, Sylkis Bud
-        Krakka Root + Coerthan Tea Leaves > Sylkis Bud, Mandrake
-        Old World Fig + Pearl Sprouts > Royal Kukuru Bean, Dalamud Popoto Set
-        Old World Fig + Coerthan Tea Leaves > Royal Kukuru Bean, Star Anise
-        Old World Fig + Royal Kukuru Bean >
-        Old World Fig + Apricot >
-        """;
-
-    private static readonly Dictionary<(uint, uint), uint[]> Gives = ReadPairs();
+    // What a family has for a sum of ranks, from the sum in front of a seed up to the next one. "-" is nothing.
+    private static readonly Dictionary<WorldFamily, string> Sums = new()
+    {
+        [WorldFamily.Vegetable] = "4 Coerthan Carrot, 6 Paprika, 8 Popoto Set, 10 Wizard Eggplant, 13 Midland Cabbage, 16 Dzemael Tomato, 17 La Noscean Leek, 18 Dzemael Tomato, 20 La Noscean Leek, 24 Dalamud Popoto Set, 28 -, 30 Chive, 31 -",
+        [WorldFamily.Herb] = "4 Ala Mhigan Mustard, 6 Pearl Ginger, 8 Linseed, 10 Midland Basil, 12 Mandrake, 13 Onion Prince, 14 Garlic Jester, 15 Mandrake, 16 Almond, 17 Eggplant Knight, 18 Almond, 19 Tomato King, 20 Azeyma Rose, 22 Shroud Tea Leaves, 24 Star Anise, 26 Nymeia Lily, 28 Pearl Roselle, 29 -, 30 Jute, 31 -, 32 Broombush, 33 -",
+        [WorldFamily.Fruit] = "4 Pixie Plum, 6 Sun Lemon, 8 Blood Currant, 10 Mirror Apple, 12 Rolanberry, 14 Honey Lemon, 17 Apricot, 18 Prickly Pineapple, 20 Apricot, 24 Royal Kukuru Bean, 30 Umbrella Fig, 31 -, 32 Glazenut, 33 -",
+        [WorldFamily.Chocobo] = "4 Gysahl Greens, 5 Curiel Root, 6 Pahsana Fruit, 7 Tantalplant, 8 Mimett Gourd, 9 Sylkis Bud, 10 -, 12 Gysahl Greens, 13 -, 19 Thavnairian Onion, 20 -",
+    };
 
     /// <summary>Gets the crops this world has. The game has more; nobody sells those here.</summary>
     public static IReadOnlyList<WorldCrop> Crops => Known;
-
-    /// <summary>Gets the pairs it knows, with the seeds each gives.</summary>
-    public static IEnumerable<(WorldCrop One, WorldCrop Other, IReadOnlyList<uint> Gives)> Crosses =>
-        Gives.Where(g => g.Key.Item1 < g.Key.Item2).Select(g => (Of(g.Key.Item1)!, Of(g.Key.Item2)!, (IReadOnlyList<uint>)g.Value));
 
     /// <summary>Gets the crop of a seed, or null when this world doesn't have it.</summary>
     /// <param name="seed">The seed.</param>
@@ -177,10 +144,27 @@ public static class GardenRules
     /// <param name="seed">The seed.</param>
     public static string? NameOf(uint seed) => Of(seed)?.Name ?? Array.Find(Others, o => o.Seed == seed).Name;
 
-    /// <summary>Gets the seeds two crops give, none when they never cross, or null when this world doesn't know.</summary>
+    /// <summary>
+    /// Gets what two crops give when they cross: one of these, each as often. Two of one family give the seed for the sum of
+    /// their ranks. Of two families the game takes either, and adds half of the other's rank: 0 is a family that has nothing
+    /// for its sum, and then no seed comes. It's empty when nothing ever comes of the two, and null for a seed this world
+    /// doesn't have.
+    /// </summary>
+    /// <remarks>Five pairs of the game give a seed of their own instead. None of them is among this world's crops.</remarks>
     /// <param name="one">The seed of the one.</param>
     /// <param name="other">The seed of the other.</param>
-    public static IReadOnlyList<uint>? Cross(uint one, uint other) => one == other ? [] : Gives.GetValueOrDefault((one, other));
+    public static IReadOnlyList<uint>? Cross(uint one, uint other)
+    {
+        if (Of(one) is not { } a || Of(other) is not { } b)
+        {
+            return null;
+        }
+
+        uint[] gives = one == other ? []
+            : a.Family == b.Family ? [For(a.Family, a.Rank + b.Rank)]
+            : [For(a.Family, a.Rank + (b.Rank / 2)), For(b.Family, b.Rank + (a.Rank / 2))];
+        return gives.All(g => g == 0) ? [] : gives;
+    }
 
     /// <summary>Gets how many of a hundred seeds cross in a soil, when something is beside them that they cross with.</summary>
     /// <param name="soil">The soil.</param>
@@ -220,18 +204,10 @@ public static class GardenRules
         _ => [[1, 2, 3], [8, 0, 4], [7, 6, 5]],
     };
 
-    private static Dictionary<(uint, uint), uint[]> ReadPairs()
+    // The seed a family has for a sum of ranks, or 0.
+    private static uint For(WorldFamily family, int sum)
     {
-        Dictionary<(uint, uint), uint[]> pairs = [];
-        foreach (var line in Pairs.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var (both, gives) = (line.Split('>')[0].Split('+'), line.Split('>')[1]);
-            var (one, other) = (Named(both[0]), Named(both[1]));
-            pairs[(one, other)] = pairs[(other, one)] = [.. gives.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Named)];
-        }
-
-        return pairs;
-
-        static uint Named(string name) => Array.Find(Known, c => c.Name == name.Trim())?.Seed ?? Others.Where(o => o.Name == name.Trim()).Select(o => (uint?)o.Seed).FirstOrDefault() ?? throw new InvalidOperationException($"no crop is called {name}");
+        var name = Sums[family].Split(", ").Select(s => s.Split(' ', 2)).Last(s => int.Parse(s[0], CultureInfo.InvariantCulture) <= sum)[1];
+        return name == "-" ? 0 : Array.Find(Known, c => c.Name == name)?.Seed ?? Others.Single(o => o.Name == name).Seed;
     }
 }

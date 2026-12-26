@@ -147,10 +147,14 @@ public class CrossWaysTests
         HarvestLog log = new() { Crosses = [new() { One = Kukuru, Other = Mimett, Soil = Soils.Best.Item, Tried = 19, Gave = new() { [Onion] = 9, [Apricot] = 6 } }] };
         var pair = Table.For(Onion)[0];
         Assert.Equal(
-            [("Any crossbred seed", "89%"), ("Thavnairian Onion Seeds", "not measured yet"), ("Your own success rate", "47%, 9 of 19"), ("Otherwise it gives", "Apricot"), ("Likely from 5 beds", "about 2 seeds")],
+            [("Any crossbred seed", "89%"), ("Thavnairian Onion Seeds", "45%"), ("Your own success rate", "47%, 9 of 19"), ("Otherwise it gives", "Apricot"), ("Likely from 5 beds", "about 2 seeds")],
             CrossPage.CanGive(pair, Crops.Find(Onion)!, 5, Soils.Best, log, Names));
         var sure = CrossPage.CanGive(Table.For(Kukuru)[0], Crops.Find(Kukuru)!, 7, Soils.Best, null, Names);
-        Assert.Equal(["89%", "the only one", "nothing harvested yet", "nothing else", "about 6 seeds"], sure.Select(s => s.Words));
+        Assert.Equal(["89%", "89%", "nothing harvested yet", "nothing else", "about 6 seeds"], sure.Select(s => s.Words));
+
+        // Two kinds of crops of which only one has a seed for them.
+        var half = CrossPage.CanGive(new(Mimett, Fig, [Kukuru]), Crops.Find(Kukuru)!, 7, Soils.Best, null, Names);
+        Assert.Equal(["89%", "45%", "nothing harvested yet", "no seed", "about 3 seeds"], half.Select(s => s.Words));
     }
 
     [Fact]

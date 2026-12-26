@@ -459,9 +459,9 @@ public static class CrossPage
         return
         [
             ("Any crossbred seed", $"{soil.CrossesIn100}%"),
-            (names.Seeds(gives), also.Count == 0 ? "the only one" : "not measured yet"),
+            (names.Seeds(gives), $"{soil.CrossesIn100 * pair.Share(gives.Id):0}%"),
             ("Your own success rate", tried == 0 ? "nothing harvested yet" : $"{100.0 * gave / tried:0}%, {gave} of {tried}"),
-            ("Otherwise it gives", also.Count == 0 ? "nothing else" : string.Join(" or ", also)),
+            ("Otherwise it gives", also.Count > 0 ? string.Join(" or ", also) : pair.Share(gives.Id) < 1 ? "no seed" : "nothing else"),
             ($"Likely from {beds} {(beds == 1 ? "bed" : "beds")}", Likely(likely)),
         ];
     }

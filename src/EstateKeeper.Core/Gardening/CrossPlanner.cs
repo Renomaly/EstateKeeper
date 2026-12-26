@@ -250,7 +250,7 @@ public static class CrossPlanner
                         continue;
                     }
 
-                    var score = one.Score.With(other.Score, sideBySide: patches > 1).Then(Grows(pair), soil, pair.Gives.Count > 1);
+                    var score = one.Score.With(other.Score, sideBySide: patches > 1).Then(Grows(pair), soil, pair.Share(crop) < 1);
                     if (!ways.TryGetValue(crop, out var known) || score.Before(known.Score, request.Goal))
                     {
                         ways[crop] = new Way(score, pair);
@@ -372,7 +372,7 @@ public static class CrossPlanner
             missing.Sum(m => m.Missing * Price(m.Need.Offer)),
             missing.Where(m => m.Need.Crop is not null && m.Need.Offer.Price is null).Sum(m => m.Missing),
             missing.Where(m => m.Need.Crop is not null).Sum(m => m.Missing),
-            all.Count(b => b.Pair.Gives.Count > 1));
+            all.Count(b => b.Pair.Share(b.Gives.Id) < 1));
         return (new CrossPlan(Crops.Find(request.Target)!, request.Wanted, steps, rounds, perRound, ready, needs), score);
 
         int Level(int crop)
@@ -401,7 +401,7 @@ public static class CrossPlanner
     // How to come by a crop's seeds: by crossing the pair, or without one when it's null.
     private sealed record Way(Score Score, CrossPair? Pair);
 
-    // What a plan takes. Unsure counts the patches whose crosses can also give something else.
+    // What a plan takes. Unsure counts the patches whose crosses give what's wanted only half of the time.
     private readonly record struct Score(double Days, long Gil, int Unpriced, int ToGet, int Unsure)
     {
         public Score With(Score other, bool sideBySide) => new(
@@ -413,8 +413,8 @@ public static class CrossPlanner
 
         public Score Then(TimeSpan grows, long soil, bool unsure) => this with { Days = Days + grows.TotalDays, Gil = Gil + ((GardenBeds - 1) * soil), Unsure = Unsure + (unsure ? 1 : 0) };
 
-        // Seeds without a known price could cost anything, so the cheapest plan has the fewest of them. A cross that can
-        // give two things gives about half as many of the one that's wanted, for the same money.
+        // Seeds without a known price could cost anything, so the cheapest plan has the fewest of them. A cross of
+        // two kinds gives half as many of the seed that's wanted, for the same money.
         public bool Before(Score other, CrossGoal goal) => Key(goal).CompareTo(other.Key(goal)) < 0;
 
         private const int GardenBeds = 8;

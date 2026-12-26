@@ -65,6 +65,12 @@ public class TendingTests
         var pot = Assert.Single(TendPlan.For(Amberdome(), indoors: true, All, 0, Now));
         Assert.True(pot.Pot);
         Assert.Equal(TendJob.Harvest, pot.Job);
+
+        // Fish Meal works in a flowerpot too.
+        var tulip = Amberdome();
+        tulip.Planters.Single(p => p.Kind == PlanterKind.Flowerpot).Beds[0].Plant(Crops.Find(Tulip)!, 0, Now.AddHours(-3));
+        Assert.Equal(TendJob.Fertilize, Assert.Single(TendPlan.For(tulip, indoors: true, All with { Fertilize = true }, 5, Now)).Job);
+        Assert.Empty(TendPlan.For(tulip, indoors: true, All with { Fertilize = true }, 0, Now));
     }
 
     [Fact]

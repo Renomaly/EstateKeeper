@@ -184,7 +184,7 @@ public sealed class GardenPlanTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.NotNull(Assert.Single(first.Plantings, p => p.PlantedAt is not null));
         trial.Always = () => Share(trial);
         Tell(trial, first, second);
-        trial.Fine(new(WorldTrial.Onion.Item, 6, first.Limits!.Gil + second.Limits!.Gil));
+        trial.Fine(new(WorldTrial.Onion.Item, 6, first.Limits!.Gil + second.Limits!.Gil, LastTrip));
         var next = trial.Work.Plans.All.SelectMany(u => u.Plantings.Where(p => p.PlantedAt is not null).Select(p => (Use: u, At: p.PlantedAt))).OrderBy(p => p.At).ToList();
         Assert.Equal([first, second], next.Take(2).Select(n => n.Use));
         Assert.True(second.DoneAt < first.DoneAt);

@@ -6,7 +6,35 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="One">The one crop (<see cref="Crop.Id"/>).</param>
 /// <param name="Other">The other crop.</param>
 /// <param name="Gives">What a cross of them can give: one of these each time.</param>
-public sealed record CrossPair(int One, int Other, IReadOnlyList<int> Gives);
+public sealed record CrossPair(int One, int Other, IReadOnlyList<int> Gives)
+{
+    // Pairs of two kinds that give one seed of their own all the same: Blood Peppers, Cloudsbreath and Royal Ferns.
+    private static readonly (int One, int Other)[] Own = [(42, 66), (10, 68), (65, 69)];
+
+    /// <summary>
+    /// Gets how much of what crosses gives a certain seed, from 0 to 1. Two crops of one kind only give one seed. Of two
+    /// kinds the game takes either half of the time, and looks up what that kind has for the two: often that's nothing at
+    /// all, so a pair that's only known to give one seed gives it half as often as it seems.
+    /// </summary>
+    /// <remarks>
+    /// From the game's official guide of 2016, as Japanese players pass it on (cer.mods.jp/ff14/tane.html).
+    /// All known pairs keep to it (CrossRuleTests), and 1,800 crosses with shards measured by FFXIV Gardening gave half of
+    /// what the soil promises.
+    /// </remarks>
+    /// <param name="gives">The crop whose seed it is.</param>
+    public double Share(int gives)
+    {
+        if (!Gives.Contains(gives))
+        {
+            return 0;
+        }
+
+        var (one, other, kind) = (KindOf(One), KindOf(Other), KindOf(gives));
+        return (one == other || Own.Contains((Math.Min(One, Other), Math.Max(One, Other))) ? 1.0 : 0.5) / Gives.Count(g => KindOf(g) == kind);
+    }
+
+    private static CropKind? KindOf(int crop) => Crops.Find(crop)?.Kind;
+}
 
 /// <summary>
 /// Which crops give which when crossed. The game's own data doesn't say, so this comes from what players found out

@@ -97,13 +97,13 @@ public class HarvestLogTests
     public void OwnHarvestsCountMoreAndMore()
     {
         var log = new HarvestLog();
-        Assert.Equal(0.89, log.Chance(Soils.Best)(Pair, Onion), 6);
+        Assert.Equal(0.445, log.Chance(Soils.Best)(Pair, Onion), 6);
         log.Crosses.Add(new() { One = Kukuru, Other = Mimett, Soil = Soils.Best.Item, Tried = 14, Gave = new() { [Onion] = 7 } });
-        Assert.Equal((0.89 + 0.5) / 2, log.Chance(Soils.Best)(Pair with { One = Mimett, Other = Kukuru }, Onion), 6);
-        Assert.Equal(0.71, log.Chance(Soils.ForCrossing[1])(Pair, Onion), 6);
+        Assert.Equal((0.445 + 0.5) / 2, log.Chance(Soils.Best)(Pair with { One = Mimett, Other = Kukuru }, Onion), 6);
+        Assert.Equal(0.355, log.Chance(Soils.ForCrossing[1])(Pair, Onion), 6);
         log.Crosses[0].Tried = 1400;
         log.Crosses[0].Gave[Onion] = 700;
-        Assert.InRange(log.Chance(Soils.Best)(Pair, Onion), 0.5, 0.51);
+        Assert.InRange(log.Chance(Soils.Best)(Pair, Onion), 0.499, 0.5);
     }
 
     [Fact]

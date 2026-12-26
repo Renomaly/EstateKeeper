@@ -1,5 +1,27 @@
 namespace EstateKeeper.Core.Gardening;
 
+/// <summary>The game's kinds of crops. Which kinds two crops are decides what comes of crossing them.</summary>
+public enum CropKind
+{
+    /// <summary>Vegetables, such as cabbages and Blood Peppers.</summary>
+    Vegetable,
+
+    /// <summary>Herbs, teas and nuts, and the mandragoras.</summary>
+    Herb,
+
+    /// <summary>Fruit, such as apples and Glazenuts.</summary>
+    Fruit,
+
+    /// <summary>What chocobos eat, such as Krakka Roots and Thavnairian Onions.</summary>
+    ChocoboFood,
+
+    /// <summary>The shrubs that give shards.</summary>
+    Shard,
+
+    /// <summary>Flowers for a flowerpot, which are never crossed.</summary>
+    Flower,
+}
+
 /// <summary>One of the game's crops, and what it needs.</summary>
 /// <param name="Id">Its row in the game's GardeningSeed sheet. A seed item names it as its additional data.</param>
 /// <param name="Seed">The item it's planted from.</param>
@@ -9,6 +31,16 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="PotOnly">Whether it only grows in a flowerpot.</param>
 public sealed record Crop(int Id, uint Seed, uint Item, double GrowHours, int? WiltHours, bool PotOnly = false)
 {
+    /// <summary>Gets its kind.</summary>
+    public CropKind Kind => PotOnly ? CropKind.Flower : Id switch
+    {
+        <= 10 or 35 or 38 or 66 or 67 or 69 or 85 or 94 => CropKind.Vegetable,
+        (>= 11 and <= 20) or 36 or 37 or 40 or 42 or 65 or 81 => CropKind.Fruit,
+        (>= 44 and <= 50) or (>= 57 and <= 64) => CropKind.ChocoboFood,
+        >= 71 and <= 76 => CropKind.Shard,
+        _ => CropKind.Herb,
+    };
+
     /// <summary>Gets how long it grows without fertilizer.</summary>
     public TimeSpan Grows => TimeSpan.FromHours(GrowHours);
 

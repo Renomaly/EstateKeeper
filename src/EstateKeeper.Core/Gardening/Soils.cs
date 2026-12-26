@@ -20,12 +20,15 @@ public static class Soils
     /// <summary>Gets the three Thanalan topsoils: only they raise the chance of a cross.</summary>
     public static IReadOnlyList<Soil> ForCrossing { get; } = [Best, new(7765, 71), new(7764, 50)];
 
-    /// <summary>Gets what a soil is good for, as the game describes it.</summary>
+    /// <summary>
+    /// Gets what a soil is good for. The game still promises better crops from La Noscean topsoils, but since patch 6.0 the
+    /// only crop that has a high quality is the Blood Pepper.
+    /// </summary>
     /// <param name="item">The soil item.</param>
     public static string GoodFor(uint item) => item switch
     {
         7761 or 7762 or 7763 => "Often gives more crops.",
-        7758 or 7759 or 7760 => "Often gives crops of higher quality.",
+        7758 or 7759 or 7760 => "Often gives Blood Peppers of higher quality. No other crop has any.",
         7764 or 7765 or 7766 => "Often crosses with the crop beside it.",
         _ => "Plain soil: the cheapest, and it does nothing extra.",
     };

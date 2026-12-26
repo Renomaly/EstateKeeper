@@ -98,12 +98,12 @@ public sealed class CrossOutlook
         return route.TryGetValue(planting.Gives, out var pair) && ((pair.One, pair.Other) == (one, other) || (pair.One, pair.Other) == (other, one)) ? pair with { One = one, Other = other } : new(one, other, [planting.Gives]);
     }
 
-    /// <summary>Gets how often a cross gives a crop as long as nobody knows better: in a soil it takes so often, and then each of the seeds it can give is as likely.</summary>
+    /// <summary>Gets how often a cross gives a crop by the game's own rule: in a soil it takes so often, and then it gives each seed so often (<see cref="CrossPair.Share"/>).</summary>
     /// <param name="soil">The soil.</param>
     public static Func<CrossPair, int, double> Even(Soil soil)
     {
         ArgumentNullException.ThrowIfNull(soil);
-        return (pair, gives) => pair.Gives.Contains(gives) ? soil.CrossesIn100 / 100.0 / pair.Gives.Count : 0;
+        return (pair, gives) => soil.CrossesIn100 / 100.0 * pair.Share(gives);
     }
 
     /// <summary>Gets the same plan when other plantings have its patches first.</summary>

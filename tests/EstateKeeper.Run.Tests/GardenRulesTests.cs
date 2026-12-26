@@ -25,29 +25,29 @@ public sealed class GardenRulesTests
         Assert.Equal(TimeSpan.FromMinutes(GardenRules.MinutesBetweenLooks), Bed.GameUpdate);
     }
 
+    // The world works out what two crops give from their families and ranks, and the planner looks it up in the list of FFXIV
+    // Gardening. All 105 pairs of the world's crops come out the same, and each seed as often.
     [Fact]
     public void The_world_and_the_planner_cross_the_same_pairs()
     {
         var table = CrossTable.Known;
-        var checkedPairs = 0;
+        var crossing = 0;
         foreach (var one in GardenRules.Crops)
         {
             foreach (var other in GardenRules.Crops.Where(c => c.Seed != one.Seed))
             {
-                if (GardenRules.Cross(one.Seed, other.Seed) is not { } gives)
-                {
-                    continue;
-                }
-
-                // Every crop the list says comes of these two, and no other.
+                var gives = GardenRules.Cross(one.Seed, other.Seed)!;
                 var (a, b) = (Crops.OfSeed(one.Seed)!.Id, Crops.OfSeed(other.Seed)!.Id);
-                var listed = table.Crossed.Where(c => table.For(c).Any(p => (p.One, p.Other) == (a, b) || (p.One, p.Other) == (b, a))).Select(c => Crops.Find(c)!.Seed);
-                Assert.Equal(gives.Order(), listed.Order());
-                checkedPairs++;
+                var pair = table.Crossed.SelectMany(table.For).FirstOrDefault(p => (p.One, p.Other) == (Math.Min(a, b), Math.Max(a, b)));
+                Assert.Equal(
+                    gives.Where(g => g != 0).Distinct().Order().Select(g => (Seed: g, Share: (double)gives.Count(x => x == g) / gives.Count)),
+                    (pair?.Gives ?? []).Select(g => (Crops.Find(g)!.Seed, pair!.Share(g))).OrderBy(g => g.Seed));
+                crossing += gives.Count > 0 ? 1 : 0;
             }
         }
 
-        Assert.Equal(2 * 72, checkedPairs);
+        // Nothing ever comes of a fig beside a Royal Kukuru Bean or an apricot, or of a Mimett Gourd beside a Sylkis Bud.
+        Assert.Equal(2 * 102, crossing);
     }
 
     [Fact]

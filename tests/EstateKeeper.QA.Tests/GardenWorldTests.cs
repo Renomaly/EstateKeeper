@@ -194,7 +194,7 @@ public class GardenWorldTests
         world.Water(You, Bed(world, 2));
         now = now.AddHours(62);
         Assert.Equal((WorldReply.Done, 3, Kukuru), world.Harvest(You, Bed(world, 2)));
-        Assert.Equal((WorldReply.Done, 5, 0u), world.Harvest(You, Bed(world, 1)));
+        Assert.Equal((WorldReply.Done, 12, 0u), world.Harvest(You, Bed(world, 1)));
         Assert.Equal(99 + 1, world.Held(Kukuru));
         Assert.Empty(world.Books.Judge(world, You));
     }
