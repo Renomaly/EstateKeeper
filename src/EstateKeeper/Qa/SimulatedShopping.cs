@@ -600,6 +600,11 @@ internal sealed class SimulatedShopping : IShoppingGame
         }
 
         Act("walk", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0} within {range:0.0}");
+        if (Scenario.NoWayToWalk)
+        {
+            return true;
+        }
+
         // Another floor: vnavmesh walks to right below or above it, then pushes against the wall.
         blocked = !SameFloor(target);
         walk = (Now, UpToAnything([Standing, blocked ? NearestReachable(Standing, target) : target]), range);
@@ -668,7 +673,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     {
         Update();
         Act("find path", $"to {to.X:0.0},{to.Y:0.0},{to.Z:0.0}");
-        return Task.FromResult<List<Vector3>>(SameFloor(to) ? [from, to, to] : [from, NearestReachable(from, to), to]);
+        return Task.FromResult<List<Vector3>>(Scenario?.NoWayToWalk == true ? [] : SameFloor(to) ? [from, to, to] : [from, NearestReachable(from, to), to]);
     }
 
     /// <inheritdoc/>

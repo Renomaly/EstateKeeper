@@ -438,6 +438,20 @@ public sealed class MerchantRunTests
         Assert.True(pushed < 8_000, $"stopped {pushed} ms after the last way it tried");
     }
 
+    [Fact]
+    public void A_walk_that_never_begins_stops_the_run_at_once()
+    {
+        // MappingTheRealm says yes to a walk before it knows there's no way (its source, 2026-12-26).
+        var t = Run("merchant-no-way", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.Equal(3, t.Sim.Actions.Count(a => a.What == "walk"));
+        Assert.StartsWith("found no way to walk to the merchant", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+        var asking = t.Elapsed - t.Sim.Actions.First(a => a.What == "walk").AtMs;
+        Assert.True(asking < 8_000, $"stopped {asking} ms after the first walk");
+    }
+
     [Theory]
     [InlineData("merchant-direct")]
     [InlineData("merchant-start-away")]

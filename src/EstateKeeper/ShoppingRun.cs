@@ -66,11 +66,14 @@ internal sealed partial class ShoppingRun
     private long menuPickedAt;
     private const int MostMenus = 3;
     private int walkRefusals;
+    private (Vector3 From, Vector3 Target, long At)? walkAsked;
+    private int walksNotBegun;
     private uint lastTerritory;
     private long settledFrom;
     private float walkBest = float.MaxValue;
     private long walkBestAt;
     private int walkStuck;
+    private const string LoadingMap = "Loading this zone's map for walking";
     private readonly WayRoundSearch round;
     private Vector3 walkedFrom;
     private List<MarketStop> market = [];
@@ -602,6 +605,7 @@ internal sealed partial class ShoppingRun
         Paused = false;
         PausePending = false;
         walkStarted = false;
+        walkAsked = null;
         shardAsked = false;
         stepStarted = game.Now;
         if (Status is { } status && status.StartsWith("Paused · ", StringComparison.Ordinal))
@@ -1349,6 +1353,7 @@ internal sealed partial class ShoppingRun
             walkBest = float.MaxValue;
             walkBestAt = game.Now;
             walkStuck = 0;
+            walkAsked = null;
             round.Forget();
             mountTried = false;
         }
@@ -2004,7 +2009,7 @@ internal sealed partial class ShoppingRun
             {
                 walkStarted = true;
                 game.OpenMap(stop.Vendor.Vendor.Territory, stop.Vendor.Vendor.Map, (int)(stop.Vendor.Vendor.X * 1000), (int)(stop.Vendor.Vendor.Z * 1000));
-                game.Print($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). Install vnavmesh and EstateKeeper walks there for you.", "EstateKeeper");
+                game.Print($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). Install vnavmesh or MappingTheRealm and EstateKeeper walks there for you.", "EstateKeeper");
             }
 
             return;
@@ -2017,7 +2022,8 @@ internal sealed partial class ShoppingRun
 
     /// <summary>
     /// Keeps vnavmesh walking towards a point. vnavmesh answers false when it can't start a path; three refusals in a
-    /// row stop the run with the reason instead of waiting for the step's time limit.
+    /// row stop the run with the reason instead of waiting for the step's time limit. MappingTheRealm says yes first and
+    /// finds out later that there's no way, so three walks that never begin count as none.
     /// </summary>
     private void WalkWithNavmesh(Vector3 target, string what, float range = 2.5f)
     {
@@ -2041,7 +2047,7 @@ internal sealed partial class ShoppingRun
         {
             if (game.NavBuildProgress is { } progress && progress >= 0 && progress < 1)
             {
-                Status = $"vnavmesh is loading this zone ({progress:P0})";
+                Status = $"{LoadingMap} ({progress:P0})";
             }
 
             return;
@@ -2049,7 +2055,7 @@ internal sealed partial class ShoppingRun
 
         // The wait above changed the status: say where it's going again (DalamudQA: "Waiting for the zone to load"
         // stayed for 20 s while walking through Limsa).
-        if (Status is "Waiting for the zone to load" or "Arriving at the shard" || Status?.StartsWith("vnavmesh is loading", StringComparison.Ordinal) == true)
+        if (Status is "Waiting for the zone to load" or "Arriving at the shard" || Status?.StartsWith(LoadingMap, StringComparison.Ordinal) == true)
         {
             Status = $"Walking to {what}";
         }
@@ -2086,6 +2092,7 @@ internal sealed partial class ShoppingRun
             {
                 StopWalking();
                 walkBestAt = now;
+                walkAsked = null;
                 Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, at {game.Position}");
                 if (game.Position is not { } here || !round.Look(here, target, now))
                 {
@@ -2101,19 +2108,62 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        if (!MayAskAgain(target, what, distance, range))
+        {
+            return;
+        }
+
         round.Rejoin();
         Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms, territory {game.Territory}, navmesh ready {game.NavReady})");
         if (game.WalkTo(target, range))
         {
             walkStarted = true;
             walkRefusals = 0;
+            walkAsked = game.Position is { } from ? (from, target, now) : null;
             return;
         }
 
         if (++walkRefusals >= 3)
         {
-            Stop($"vnavmesh couldn't find a way to {what}. Check that it's up to date.");
+            Stop($"couldn't find a way to walk to {what}. Check that vnavmesh or MappingTheRealm is up to date.");
         }
+    }
+
+    // Whether to ask for the same walk again. When the last one ended with the character still where it was, well short of
+    // where it's going, it's asked again after a second. The third time there's no way: it takes another shard or bell, or
+    // stops, instead of asking until the step's time limit.
+    private bool MayAskAgain(Vector3 target, string what, float distance, float range)
+    {
+        if (walkAsked is not { } asked || game.Position is not { } me || distance <= range + 3f
+            || Vector3.Distance(asked.From, me) > 1f || Vector3.Distance(asked.Target, target) > 1f)
+        {
+            walksNotBegun = 0;
+            return true;
+        }
+
+        if (game.Now - asked.At < 1_000)
+        {
+            return false;
+        }
+
+        if (++walksNotBegun < 3)
+        {
+            return true;
+        }
+
+        Plugin.Log.Information($"{Tag} no way to {what} from {me}: three walks never began");
+        walksNotBegun = 0;
+        walkAsked = null;
+        if (TryAnotherShardToWalkTo() || TryAnotherShard() || TryAnotherBell())
+        {
+            round.Forget();
+        }
+        else
+        {
+            Stop($"found no way to walk to {what}, {distance:0} yalms away. Walk there yourself, then start the run again.");
+        }
+
+        return false;
     }
 
     private bool WalkAlong(List<Vector3> points) => !Refused(AutomatedAction.Walk) && game.WalkAlong(points);
@@ -3010,7 +3060,7 @@ internal sealed partial class ShoppingRun
             if (!walkStarted)
             {
                 walkStarted = true;
-                game.Print("Walk to the market board. Install vnavmesh and EstateKeeper walks there for you.", "EstateKeeper");
+                game.Print("Walk to the market board. Install vnavmesh or MappingTheRealm and EstateKeeper walks there for you.", "EstateKeeper");
             }
 
             return;

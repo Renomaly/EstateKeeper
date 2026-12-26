@@ -21,7 +21,7 @@ internal sealed partial class ConfigWindow
             "Travel to plots, homes and friends' houses, and a shopping run's travel to other worlds and to merchants in housing districts",
             "no Travel to those, and a shopping run can't change world or reach merchants in housing districts"),
         ("vnavmesh", "vnavmesh",
-            "Walks your character to merchants and market boards on a shopping run, to a summoning bell, and to a plot in the district you're already in. Comes from the Puni.sh plugin repository.",
+            "Walks your character to merchants and market boards on a shopping run, to a summoning bell, and to a plot in the district you're already in. MappingTheRealm, which is taking its place, does the same. Both come from the Puni.sh plugin repository.",
             "walking to merchants and market boards on a shopping run, to summoning bells, and to plots nearby",
             "EstateKeeper still teleports, flags the merchant on your map and says how far the bell is"),
         ("Artisan", Integrations.Artisan,
@@ -148,7 +148,10 @@ internal sealed partial class ConfigWindow
                 .Where(p => p.InternalName.Equals(internalName, StringComparison.OrdinalIgnoreCase) || p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(p => p.IsLoaded)
                 .FirstOrDefault();
-            var (status, colour) = found is null ? ("Not installed", Theme.Muted)
+            // MappingTheRealm walks in vnavmesh's place.
+            var standIn = internalName == Integrations.Vnavmesh && NavmeshWalker.Provider == Integrations.MappingTheRealm;
+            var (status, colour) = standIn ? ("MappingTheRealm does this", Theme.Good)
+                : found is null ? ("Not installed", Theme.Muted)
                 : found.IsLoaded ? ("Ready", Theme.Good)
                 : ("Installed, turned off", Theme.Muted);
             Action open = () => Plugin.PluginInterface.OpenPluginInstallerTo(
@@ -162,7 +165,7 @@ internal sealed partial class ConfigWindow
                 },
                 status,
                 colour,
-                found is { IsLoaded: true } ? null : (found is null ? $"Install##{internalName}" : $"Enable##{internalName}", found is null, false, open));
+                standIn || found is { IsLoaded: true } ? null : (found is null ? $"Install##{internalName}" : $"Enable##{internalName}", found is null, false, open));
         }
     }
 }

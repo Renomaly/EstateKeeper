@@ -1,13 +1,14 @@
 namespace EstateKeeper;
 
 /// <summary>
-/// Which optional plugins are installed and loaded (Lifestream, vnavmesh, Artisan). One check for the whole plugin,
+/// Which optional plugins are installed and loaded (Lifestream, vnavmesh, MappingTheRealm, Artisan). One check for the whole plugin,
 /// remembered for a second so drawing and the shopping run don't scan the plugin list every frame.
 /// </summary>
 internal static class Integrations
 {
     public const string Lifestream = "Lifestream";
     public const string Vnavmesh = "vnavmesh";
+    public const string MappingTheRealm = "MappingTheRealm";
     public const string Artisan = "Artisan";
 
     private static readonly Dictionary<string, (bool Loaded, long Until)> Cache = new(StringComparer.Ordinal);
