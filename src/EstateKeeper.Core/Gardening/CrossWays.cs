@@ -213,6 +213,9 @@ public static class CrossWays
     /// <summary>A day is worth this part of what the cheapest way saves on each of its days against buying.</summary>
     public const double DayShare = 0.25;
 
+    // To the cheapest way to keep growing, the crops are worth this part of what they cost to buy.
+    private const double CheapShare = DayShare / 4;
+
     /// <summary>Gets the four ways, and the one to go for.</summary>
     /// <param name="asking">What they follow from.</param>
     public static CrossChoice Of(CrossAsking asking)
@@ -227,6 +230,11 @@ public static class CrossWays
     {
         ArgumentNullException.ThrowIfNull(search);
         var asking = search.Asking;
+        if (asking.Aim.Keeps)
+        {
+            return Keeping(search);
+        }
+
         var buy = Buying(asking);
         bool Payable(CrossRated way) => Math.Round(way.Spend) <= asking.Gil;
         if (search.Best(Costs) is not { } cheapest)
@@ -258,6 +266,49 @@ public static class CrossWays
         return new([grown!, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!, buy], best) { Day = day, Purse = asking.Purse, Limit = asking.Limit };
     }
 
+    /// <summary>
+    /// Gets what a plan that keeps growing gains in a day, as a number that's the lower the more it is. So quick and dear ways
+    /// can be held against slow and cheap ones, however long their first harvest takes. Where nothing is gained, it's the cheapest that
+    /// counts, and the quicker one of two that cost about the same.
+    /// </summary>
+    /// <param name="worth">What <see cref="CrossFlow.Batch"/> of them are worth to the player.</param>
+    /// <param name="costs">What they cost.</param>
+    /// <param name="days">How many days they take.</param>
+    public static double Gain(double worth, double costs, double days) => worth > costs ? (costs - worth) / days : (costs - worth) * (1 + (days / 50));
+
+    // The ways to keep growing. Buying is none of them, but it says what the crops are worth.
+    private static CrossChoice Keeping(CrossSearch search)
+    {
+        var asking = search.Asking;
+        var buy = Buying(asking) is { Works: true } offer ? offer.Spend : 0;
+        bool Payable(CrossRated way) => Math.Round(way.Flow!.Monthly) <= asking.Gil;
+        double Weighed(CrossRated way) => Gain(DayShare * buy, way.Spend + (way.Visits * VisitWorth), way.Days);
+        double Costs(CrossRated way) => Gain(CheapShare * buy, way.Spend, way.Days);
+        if (search.Best(Weighed) is not { } balanced)
+        {
+            return new([], null) { Purse = asking.Purse, Limit = asking.Limit };
+        }
+
+        // More of them may cost more, but not more than they're worth, or than twice as much.
+        var most = Math.Max(DayShare * buy, 2 * balanced.Spend);
+        double Days(CrossRated way) => way.Spend <= most ? way.Days + (way.Spend * 1e-9) : 1e6 + way.Spend;
+        search.Best(Costs);
+        search.Best(Days);
+        balanced = search.Among(Weighed) ?? balanced;
+        if (!Payable(balanced))
+        {
+            double Within(CrossRated way) => Payable(way) ? Weighed(way) : 1e12 + way.Flow!.Monthly;
+            search.Best(Within);
+            balanced = search.Among(Within) is { } less && Payable(less) ? less : balanced;
+        }
+
+        // The cheapest way is no dearer than the balanced one, and the quickest one gives no fewer.
+        var cheapest = search.Among(w => w.Flow!.Each <= balanced.Flow!.Each ? Costs(w) : double.PositiveInfinity) ?? balanced;
+        var fastest = search.Among(w => w.Flow!.Weekly >= balanced.Flow!.Weekly ? Days(w) : double.PositiveInfinity) ?? balanced;
+        var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced)!;
+        return new([grown, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!], Payable(balanced) ? grown : null) { Purse = asking.Purse, Limit = asking.Limit };
+    }
+
     /// <summary>Gets what a way costs with its days and visits counted as gil. The lowest one is recommended.</summary>
     /// <param name="spend">What the player spends.</param>
     /// <param name="days">How many days it takes.</param>
@@ -285,7 +336,7 @@ public static class CrossWays
     {
         ArgumentNullException.ThrowIfNull(asking);
         var crop = Crops.Find(asking.Aim.Target)!;
-        var left = Math.Max(0, asking.Aim.Wanted - asking.Stand.Grown);
+        var left = asking.Aim.Keeps ? CrossFlow.Batch : Math.Max(0, asking.Aim.Wanted - asking.Stand.Grown);
         var offer = asking.Offers(asking.Aim.Crops ? crop.Item : crop.Seed) with { Owned = 0 };
         return new(CrossWayKind.Buy, new() { BuysLast = left }, null, [new(asking.Aim.Crops ? null : crop, asking.Aim.Crops ? crop.Item : crop.Seed, left, offer)], (offer.Price ?? 0) * left, 0, offer.Price is null ? 1 : 0, 0);
     }
@@ -300,7 +351,19 @@ public static class CrossWays
 /// <param name="Spend">What the player spends.</param>
 /// <param name="Days">How many days it takes.</param>
 /// <param name="Visits">How many visits to a garden.</param>
-public sealed record CrossRated(CrossStrategy Strategy, double Spend, double Days, double Visits);
+public sealed record CrossRated(CrossStrategy Strategy, double Spend, double Days, double Visits)
+{
+    /// <summary>Gets how a plan that keeps growing goes on, or null for one that ends. The rest is for as many as <see cref="CrossFlow.Batch"/> then.</summary>
+    public CrossFlow? Flow { get; init; }
+
+    /// <summary>Gets when its last harvest is, or the first one of a plan that keeps growing.</summary>
+    public DateTimeOffset At { get; init; }
+
+    /// <summary>Gets a strategy with how it's likely to go.</summary>
+    /// <param name="strategy">The strategy.</param>
+    /// <param name="dates">How it goes.</param>
+    internal static CrossRated Of(CrossStrategy strategy, CrossDates dates) => new(strategy, dates.Spend, dates.Days, dates.Visits) { Flow = dates.Flow, At = dates.Middle };
+}
 
 /// <summary>
 /// Looks for the strategy that's best at something. It begins with the routes that are cheapest when a bed's day costs
@@ -320,7 +383,7 @@ public sealed class CrossSearch(CrossAsking asking)
     private readonly Dictionary<(string, int), CrossRated?> lucky = [];
 
     // Nobody is sent for Allied Seals when gil would do: seeds that only come for those are for whoever wants that very crop.
-    private readonly Dictionary<int, SeedOffer> seeds = Crops.All.ToDictionary(c => c.Id, c => asking.Offers(c.Seed) is { Trades: true } offer && c.Id != asking.Aim.Target ? offer with { Trade = null } : asking.Offers(c.Seed));
+    private readonly Dictionary<int, SeedOffer> seeds = Crops.All.ToDictionary(c => c.Id, c => OfferOf(asking, c.Seed) is { Trades: true } offer && c.Id != asking.Aim.Target ? offer with { Trade = null } : OfferOf(asking, c.Seed));
     private Worths[]? values;
 
     // What one seed of a crop comes to, and the pair that gives it, or null when it's bought.
@@ -329,14 +392,17 @@ public sealed class CrossSearch(CrossAsking asking)
     // The same for every crop, when a bed's day has a price.
     private sealed record Worths(double BedDay, Dictionary<int, Made> Of);
 
-    /// <summary>Gets how many of the pairs that give a crop are worth a try.</summary>
-    public int Pairs { get; init; } = 12;
+    // What the player has goes into the first weeks of a plan that keeps growing, and doesn't make it any cheaper.
+    private static SeedOffer OfferOf(CrossAsking asking, uint item) => asking.Aim.Keeps ? asking.Offers(item) with { Owned = 0 } : asking.Offers(item);
+
+    /// <summary>Gets how many of the pairs that give a crop are worth a try. A plan that keeps growing takes longer to play, so it looks at fewer.</summary>
+    public int Pairs { get; init; } = asking.Aim.Keeps ? 8 : 12;
 
     /// <summary>Gets from how many beginnings to look.</summary>
-    public int Beginnings { get; init; } = 60;
+    public int Beginnings { get; init; } = asking.Aim.Keeps ? 10 : 60;
 
     /// <summary>Gets how many of the best ways are tried out with luck, and how often each.</summary>
-    public IReadOnlyList<(int Ways, int Tries)> Rounds { get; init; } = [(200, 40), (40, 120), (8, CrossOutlook.Tries)];
+    public IReadOnlyList<(int Ways, int Tries)> Rounds { get; init; } = asking.Aim.Keeps ? [(100, 40), (20, 120), (6, CrossOutlook.Tries)] : [(200, 40), (40, 120), (8, CrossOutlook.Tries)];
 
     /// <summary>Gets in which ways a patch may be planted again that's planted by turns. The first one is where it begins.</summary>
     public IReadOnlyList<CrossPace> Paces { get; init; } = [CrossPace.Each, CrossPace.Halves, CrossPace.Whole];
@@ -351,6 +417,12 @@ public sealed class CrossSearch(CrossAsking asking)
     public IEnumerable<CrossRated> All => rated.Values.OfType<CrossRated>();
 
     private Worths[] Values => values ??= [.. BedDays.Select(Worth)];
+
+    // No more than one for each bed is kept on the way: with more than that the crops come in a few large harvests, and the first of them late.
+    private int AtMost => asking.Patches.Sum(p => p.Beds);
+
+    // How many patches there are that can cross.
+    private int CrossedIn => asking.Patches.Count(p => p.Kind != PlanterKind.Flowerpot);
 
     /// <summary>Gets the strategy that's best at something, or null when there's no way at all.</summary>
     /// <param name="score">What it's to be low in.</param>
@@ -416,7 +488,7 @@ public sealed class CrossSearch(CrossAsking asking)
         }
 
         CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds);
-        return lucky[(strategy.Key, tries)] = outlook.Dates(StandOf(strategy), tries, t => Spend(strategy, t, out _)) is { } dates ? new(strategy, dates.Spend, dates.Days, dates.Visits) : null;
+        return lucky[(strategy.Key, tries)] = outlook.Dates(StandOf(strategy), tries, t => Spend(strategy, t, out _)) is { } dates ? CrossRated.Of(strategy, dates) : null;
     }
 
     /// <summary>Plays a strategy with average harvests, or gets how it went before. Null when it doesn't get there, or takes something nobody sells.</summary>
@@ -437,7 +509,7 @@ public sealed class CrossSearch(CrossAsking asking)
             var unpriced = false;
             if (outlook.Dates(StandOf(strategy), 0, t => Spend(strategy, t, out unpriced)) is { } dates && !unpriced)
             {
-                found = new(strategy, dates.Spend, dates.Days, dates.Visits);
+                found = CrossRated.Of(strategy, dates);
             }
         }
 
@@ -451,7 +523,9 @@ public sealed class CrossSearch(CrossAsking asking)
     public CrossWay? Whole(CrossStrategy strategy, CrossWayKind kind, Func<CrossTakes, double>? spend = null)
     {
         ArgumentNullException.ThrowIfNull(strategy);
-        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds);
+
+        // What it says of one that keeps growing holds for a whole year.
+        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds) { Goes = TimeSpan.FromDays(364) };
         if (outlook.Dates(StandOf(strategy), CrossOutlook.Tries, spend ?? (t => Spend(strategy, t, out _))) is not { } dates)
         {
             return null;
@@ -468,7 +542,7 @@ public sealed class CrossSearch(CrossAsking asking)
         // Seeds that are crossed on the way may be in the bags already.
         var own = outlook.Uses(dates.Growths).Sum(u => Math.Min(u.Value, asking.Stand.Seeds(u.Key)) * (seeds[u.Key].Price ?? 0));
         CrossSteps steps = new();
-        var last = dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g).Step).DefaultIfEmpty(1).Max();
+        var last = asking.Aim.Keeps ? 0 : dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g).Step).DefaultIfEmpty(1).Max();
         return new(kind, strategy, dates, needs, (long)Math.Round(dates.Spend), needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own, needs.Count(n => n.ToGet > 0 && n.Offer.Costs is null), last);
     }
 
@@ -565,8 +639,26 @@ public sealed class CrossSearch(CrossAsking asking)
             }
         }
 
+        // How many it keeps on the way, and which patches do nothing but grow them.
+        if (asking.Aim.Keeps && strategy.Crosses.ContainsKey(asking.Aim.Target))
+        {
+            foreach (var ahead in new[] { strategy.Ahead / 2, strategy.Ahead - 4, strategy.Ahead - 1, strategy.Ahead + 1, strategy.Ahead + 4 }.Distinct().Where(n => n > 0 && n <= AtMost && n != strategy.Ahead))
+            {
+                var changed = strategy.Copy();
+                changed.Ahead = ahead;
+                yield return changed;
+            }
+
+            foreach (var fields in new[] { strategy.Fields - 1, strategy.Fields + 1 }.Where(n => asking.Aim.Crops && n >= 0 && n < CrossedIn))
+            {
+                var changed = strategy.Copy();
+                changed.Fields = fields;
+                yield return changed;
+            }
+        }
+
         var target = Crops.Find(asking.Aim.Target)!;
-        if (asking.Offers(asking.Aim.Crops ? target.Item : target.Seed).Price is not null)
+        if (!asking.Aim.Keeps && asking.Offers(asking.Aim.Crops ? target.Item : target.Seed).Price is not null)
         {
             // Where buying is the better way anyhow, one that grows still grows at least half of them.
             var most = asking.Aim.Wanted / 2;
@@ -660,7 +752,7 @@ public sealed class CrossSearch(CrossAsking asking)
 
         foreach (var (soil, count) in takes.Soils)
         {
-            Pay(asking.Offers(soil), count);
+            Pay(OfferOf(asking, soil), count);
         }
 
         if (strategy.BuysLast > 0)
@@ -703,9 +795,25 @@ public sealed class CrossSearch(CrossAsking asking)
                     strategy.Starts[asking.Aim.Target] = asking.Stand.Seeds(asking.Aim.Target) > 0 ? 0 : 1;
                 }
 
-                if (Finish(strategy, values) is { } done)
+                if (Finish(strategy, values) is not { } done)
+                {
+                    continue;
+                }
+
+                if (!asking.Aim.Keeps)
                 {
                     yield return done;
+                    continue;
+                }
+
+                for (var fields = 0; fields == 0 || (asking.Aim.Crops && fields < Math.Min(3, CrossedIn)); fields++)
+                {
+                    foreach (var ahead in new[] { Math.Max(1, AtMost / 2), AtMost })
+                    {
+                        var kept = done.Copy();
+                        (kept.Ahead, kept.Fields) = (ahead, fields);
+                        yield return kept;
+                    }
                 }
             }
         }
@@ -787,7 +895,7 @@ public sealed class CrossSearch(CrossAsking asking)
         Made? best = null;
         foreach (var soil in Soils.ForCrossing)
         {
-            var offer = asking.Offers(soil.Item);
+            var offer = OfferOf(asking, soil.Item);
             if (offer.Costs is not { } price && offer.Owned == 0)
             {
                 continue;

@@ -9,6 +9,12 @@ public sealed record CrossAim(int Target, int Wanted, bool Crops = false)
     /// <summary>The most seeds a plan can be for, and the most crops that come one a bed.</summary>
     public const int Most = 99;
 
+    /// <summary>
+    /// Gets a value indicating whether the plan has no end: it keeps growing the crop until the player stops it (Renomaly approved
+    /// the mock-ups, 2026-12-26). Then it's for no number of them.
+    /// </summary>
+    public bool Keeps { get; init; }
+
     /// <summary>Gets the most crops, or seeds, that a plan is for: as many as 99 beds give, and never more than three digits.</summary>
     /// <param name="target">The crop.</param>
     /// <param name="crops">Whether it's for the crops, and not for their seeds.</param>
@@ -84,6 +90,28 @@ public sealed record CrossDates(IReadOnlyList<CrossGrowth> Growths, DateTimeOffs
 
     /// <summary>Gets what's to be spent for it, when its prices are known.</summary>
     public double Spend { get; init; }
+
+    /// <summary>
+    /// Gets how it goes on, for a plan that keeps growing, or null for one that ends. Its three dates are those of the next harvest
+    /// then, and its days, visits and gil are for as many as <see cref="CrossFlow.Batch"/> of what's wanted.
+    /// </summary>
+    public CrossFlow? Flow { get; init; }
+}
+
+/// <summary>What a plan that keeps growing gives and takes, once its first harvest is in.</summary>
+/// <param name="Weekly">How many of what's wanted a week.</param>
+/// <param name="Gil">What's to be spent in a week.</param>
+/// <param name="Visits">How many visits to a garden in a week.</param>
+public sealed record CrossFlow(double Weekly, double Gil, double Visits)
+{
+    /// <summary>For how many of what's wanted such plans are held against each other.</summary>
+    public const int Batch = 10;
+
+    /// <summary>Gets what each one costs.</summary>
+    public double Each => Gil / Weekly;
+
+    /// <summary>Gets what's to be spent in a month.</summary>
+    public double Monthly => Gil * 365.25 / 12 / 7;
 }
 
 /// <summary>What one go at a plan used up.</summary>
@@ -116,6 +144,12 @@ public sealed class CrossOutlook
     /// <summary>How often a plan is tried out to see how far luck moves its end.</summary>
     public const int Tries = 400;
 
+    /// <summary>Gets for how long a plan that keeps growing is tried out.</summary>
+    public TimeSpan Goes { get; init; } = TimeSpan.FromDays(7 * 26);
+
+    // Such a plan is tried out this much less often: it goes on for so long that luck evens out.
+    private const int GoesFewer = 8;
+
     // More plantings than any sensible plan has, and more days.
     private const int PlantingsAtMost = 1000, DaysAtMost = 1500;
 
@@ -139,6 +173,9 @@ public sealed class CrossOutlook
     private readonly double ripens;
     private readonly int wanted;
 
+    // Which patches grow nothing but the wanted crop.
+    private readonly bool[] fields;
+
     // Which home each patch is at, by number: one visit does for all of a home's patches.
     private readonly int[] homes;
 
@@ -154,11 +191,17 @@ public sealed class CrossOutlook
         ArgumentNullException.ThrowIfNull(patches);
         ArgumentNullException.ThrowIfNull(odds);
         (this.aim, this.strategy, this.odds) = (aim, strategy, odds);
-        this.patches = [.. patches.Where(p => p.Kind != PlanterKind.Flowerpot && (strategy.Homes.Count == 0 || p.Home is null || strategy.Homes.Contains(p.Home.Id)))];
+        this.patches = [.. patches.Where(p => (p.Kind != PlanterKind.Flowerpot || aim is { Keeps: true, Crops: true }) && (strategy.Homes.Count == 0 || p.Home is null || strategy.Homes.Contains(p.Home.Id)))];
         var target = Crops.Find(aim.Target) ?? throw new ArgumentException("There's no such crop.", nameof(aim));
         (each, ripens, wanted) = (aim.Crops ? target.YieldIn(strategy.LastSoil) : 1, target.GrowHours + Waits.TotalHours, Math.Max(0, aim.Wanted - strategy.BuysLast));
         counted = [aim.Target, .. strategy.Crosses.Keys.Where(c => c != aim.Target).Order()];
         rules = [.. counted.Select(c => strategy.Crosses.TryGetValue(c, out var rule) ? new Rule(rule, c, counted, odds) : null)];
+        fields = [.. this.patches.Select(p => p.Kind == PlanterKind.Flowerpot)];
+        foreach (var (_, n) in this.patches.Select((p, n) => (Patch: p, n)).Where(p => !fields[p.n]).OrderBy(p => p.Patch.Beds).ThenByDescending(p => p.n).Take(aim is { Keeps: true, Crops: true } ? strategy.Fields : 0).ToList())
+        {
+            fields[n] = true;
+        }
+
         var at = this.patches.Select(p => p.Home?.Id).Distinct().ToList();
         homes = [.. this.patches.Select(p => at.IndexOf(p.Home?.Id))];
     }
@@ -345,7 +388,17 @@ public sealed class CrossOutlook
     public CrossDates? Dates(CrossStand stand, int tries = Tries, Func<CrossTakes, double>? spend = null)
     {
         ArgumentNullException.ThrowIfNull(stand);
-        if (patches.Length == 0 || Run(null) is not { } average)
+        if (patches.Length == 0)
+        {
+            return null;
+        }
+
+        if (aim.Keeps)
+        {
+            return Flows(stand, tries, spend);
+        }
+
+        if (Run(null) is not { } average)
         {
             return null;
         }
@@ -388,6 +441,97 @@ public sealed class CrossOutlook
                 if (!state.Done && (state.TooMuch || !(state.Wait() || (with is not null && state.Again()))))
                 {
                     return null;
+                }
+            }
+
+            return state;
+        }
+    }
+
+    // How much a harvest counts at some part of the time that a plan that keeps growing is played for: the sooner it comes the more.
+    // Otherwise a way would be the best one just because a large harvest comes in on the last day.
+    private static double Counts(double part) => 1 - part;
+
+    // What the time until some part of it comes to when it counts like that.
+    private static double Counted(double part) => part - (part * part / 2);
+
+    // Plays a plan that keeps growing for some time.
+    private CrossDates? Flows(CrossStand stand, int tries, Func<CrossTakes, double>? spend)
+    {
+        if (Run(null, Goes) is not { First: { } begins } average)
+        {
+            return null;
+        }
+
+        List<State> goes = [average];
+        List<double> firsts = [begins];
+        if (tries > 0)
+        {
+            goes.Clear();
+            firsts.Clear();
+            Luck rolls = new((ulong)((aim.Target * 1009) + 1));
+            for (var n = 0; n < tries; n++)
+            {
+                // The first harvest alone is soon tried out often enough to see how far luck moves it.
+                var all = n % GoesFewer == 0;
+                if (Run(rolls, all ? Goes : null) is not { First: { } first } go)
+                {
+                    return null;
+                }
+
+                firsts.Add(first);
+                if (all)
+                {
+                    goes.Add(go);
+                }
+            }
+
+            firsts.Sort();
+        }
+
+        double given = 0, sooner = 0, weeks = 0, gil = 0, visits = 0, total = 0, whole = 0;
+        foreach (var go in goes)
+        {
+            var first = go.First!.Value;
+            (given, sooner, weeks) = (given + go.Given - (go.FirstGiven * Counts(first / Goes.TotalHours)), sooner + go.Given, weeks + ((Counted(1) - Counted(first / Goes.TotalHours)) * Goes.TotalDays / 7));
+            gil += (spend?.Invoke(go.Tally(first)) ?? 0) / ((Goes.TotalHours - first) / (24 * 7));
+            visits += go.Visits();
+            (total, whole) = (total + go.Total, whole + (spend?.Invoke(go.Tally()) ?? 0));
+        }
+
+        if (given <= Hair)
+        {
+            return null;
+        }
+
+        CrossFlow flow = new(given / weeks, gil / goes.Count, visits / goes.Count / (Goes.TotalDays / 7));
+        return new(average.Growths(), Time(firsts[firsts.Count / 4]), Time(firsts[firsts.Count / 2]), Time(firsts[firsts.Count * 3 / 4]))
+        {
+            Flow = flow,
+
+            // Until its first harvest it gives nothing and still takes something, and that counts too.
+            Days = CrossFlow.Batch * Counted(1) * Goes.TotalDays * goes.Count / sooner,
+            Visits = CrossFlow.Batch * visits / total,
+            Spend = CrossFlow.Batch * whole / total,
+        };
+
+        DateTimeOffset Time(double hours) => stand.Now + TimeSpan.FromHours(hours);
+
+        // Until all of the time has passed, or until its first harvest.
+        State? Run(Luck? with, TimeSpan? until)
+        {
+            State state = new(this, stand, with) { Until = Goes.TotalHours };
+            while (until is null ? state.First is null : state.At < state.Until)
+            {
+                state.Plant();
+                if (state.TooMuch || !(state.Wait() || (with is not null && state.Again())))
+                {
+                    return null;
+                }
+
+                if (state.At >= state.Until)
+                {
+                    break;
                 }
             }
 
@@ -512,6 +656,7 @@ public sealed class CrossOutlook
         private readonly Dictionary<int, int> lost = [];
         private readonly DateTimeOffset start;
         private double grown;
+        private double given;
         private int goes;
 
         public State(CrossOutlook plan, CrossStand stand, Luck? luck)
@@ -574,9 +719,23 @@ public sealed class CrossOutlook
 
         public double At { get; private set; }
 
-        public bool Done => (plan.aim.Crops ? grown : seeds[0]) + Hair >= plan.wanted;
+        // For how long it's played, when it has no end of its own.
+        public double Until { get; init; } = double.MaxValue;
 
-        public bool TooMuch => planted.Count > PlantingsAtMost || At > DaysAtMost * 24;
+        // When a plan that keeps growing had its first harvest, how many of what's wanted that one gave, and what all of them come to
+        // with the later ones counting less.
+        public double? First { get; private set; }
+
+        public double FirstGiven { get; private set; }
+
+        public double Given => given;
+
+        // The same with each of them counting in full.
+        public double Total { get; private set; }
+
+        public bool Done => !plan.aim.Keeps && (plan.aim.Crops ? grown : seeds[0]) + Hair >= plan.wanted;
+
+        public bool TooMuch => planted.Count > PlantingsAtMost * (plan.aim.Keeps ? 4 : 1) || At > DaysAtMost * 24;
 
         // Plants all beds that are free, as long as there's something useful for them.
         public void Plant()
@@ -588,6 +747,12 @@ public sealed class CrossOutlook
                     continue;
                 }
 
+                if (plan.fields[patch])
+                {
+                    Grow(patch, Math.Floor(seeds[0] - Kept() + Hair));
+                    continue;
+                }
+
                 // Harvesting the crops that stayed gives more seeds, and then there may be something else to do.
                 while (Tend(patch))
                 {
@@ -596,7 +761,7 @@ public sealed class CrossOutlook
 
             // Beds that nothing else needs any more take what's in the bags at once, after the crosses beside them. That's only once
             // poor harvests would still give enough, or those beds would be missing for another cross.
-            for (var patch = 0; plan.aim.Crops && plan.SpareBeds && patch < plan.patches.Length; patch++)
+            for (var patch = 0; plan.aim is { Crops: true, Keeps: false } && plan.SpareBeds && patch < plan.patches.Length; patch++)
             {
                 if (frees[patch] <= At && Short(out var needs) + Spread(0) <= Hair)
                 {
@@ -605,7 +770,7 @@ public sealed class CrossOutlook
             }
         }
 
-        // Goes on to the next harvest, or to the next patch that comes free. Returns whether there is one.
+        // Goes on to the next harvest, or to the next patch that comes free, but no further than it's played for. Returns whether there is one.
         public bool Wait()
         {
             var next = double.MaxValue;
@@ -627,6 +792,12 @@ public sealed class CrossOutlook
                 return false;
             }
 
+            if (next > Until)
+            {
+                At = Until;
+                return true;
+            }
+
             At = Math.Max(At, next);
             foreach (var patch in beds)
             {
@@ -639,6 +810,11 @@ public sealed class CrossOutlook
                         Harvest(patch[n]);
                     }
                 }
+            }
+
+            if (First is null && given > Hair)
+            {
+                (First, FirstGiven) = (At, given / Counts(At / Until));
             }
 
             return true;
@@ -724,13 +900,21 @@ public sealed class CrossOutlook
                },
         ];
 
-        // Counts what was used up.
-        public CrossTakes Tally()
+        // Counts what was harvested of what's wanted.
+        private void Gave(double count) => (given, Total) = (given + (count * Counts(At / Until)), Total + count);
+
+        // Counts what was used up from some time on.
+        public CrossTakes Tally(double from = 0)
         {
             Dictionary<int, int> crops = [];
             Dictionary<uint, int> soils = [];
             foreach (var growth in planted)
             {
+                if (growth.From < from)
+                {
+                    continue;
+                }
+
                 crops[growth.Crop] = crops.GetValueOrDefault(growth.Crop) + growth.Beds.Count + growth.Temporary.Count;
                 var soil = growth.Beside == 0 ? plan.strategy.LastSoil : plan.strategy.Crosses[growth.Gives].Soil;
                 soils[soil] = soils.GetValueOrDefault(soil) + growth.Beds.Count - growth.Alone.Count;
@@ -838,6 +1022,13 @@ public sealed class CrossOutlook
         // How many of the wanted seeds are neither there nor on the way, and how many are still to be planted.
         private double Short(out double needs)
         {
+            if (plan.aim.Keeps)
+            {
+                // It always has so many of them on the way: as seeds, as crosses that are likely to give them, and in the ground.
+                needs = plan.rules[0] is null ? double.MaxValue : plan.strategy.Ahead - (plan.aim.Crops ? Growing() / plan.each : 0);
+                return plan.rules[0] is null ? 0 : plan.aim.Crops ? needs - seeds[0] - Coming(0, staying: true) : needs;
+            }
+
             // Crops that are planted already need no seeds any more.
             var still = plan.aim.Crops ? plan.wanted - grown - Growing() : plan.wanted;
             needs = plan.aim.Crops ? Math.Max(0, Math.Ceiling((still / plan.each) - Hair)) : still;
@@ -862,6 +1053,27 @@ public sealed class CrossOutlook
 
             seeds[0] -= count;
             Add(new() { Patch = patch, Crop = plan.aim.Target, Gives = plan.aim.Target, Beds = sown, Go = ++goes, From = At, Ready = At + plan.ripens });
+        }
+
+        // Of a crop that gives itself back, so many seeds go into its next cross.
+        private double Kept()
+        {
+            if (plan.rules[0] is not { Loops: true } rule)
+            {
+                return 0;
+            }
+
+            var most = 0;
+            for (var patch = 0; patch < plan.patches.Length; patch++)
+            {
+                if (!plan.fields[patch] && (rule.Layout == CrossLayout.ByTurns || !beds[patch].Exists(g => g.Stays && g.Crop == rule.Gives)))
+                {
+                    var (one, other) = CrossBeds.Of(plan.patches[patch].Kind, rule.Layout);
+                    most = Math.Max(most, rule.One == rule.Gives ? one.Count : other.Count);
+                }
+            }
+
+            return most;
         }
 
         // How far off what's on the way usually is.
@@ -1055,7 +1267,9 @@ public sealed class CrossOutlook
             growth.Over = At;
             if (growth.Rule is not { } rule)
             {
-                grown += growth.Beside == 0 ? growth.Beds.Count * plan.each : 0;
+                var crops = growth.Beside == 0 ? growth.Beds.Count * plan.each : 0;
+                grown += crops;
+                Gave(crops);
                 return;
             }
 
@@ -1064,6 +1278,7 @@ public sealed class CrossOutlook
                 if (luck is null && at >= 0)
                 {
                     seeds[at] += growth.Crosses * chance;
+                    Gave(at == 0 && !plan.aim.Crops ? growth.Crosses * chance : 0);
                 }
             }
 
@@ -1079,6 +1294,7 @@ public sealed class CrossOutlook
                         if (at >= 0)
                         {
                             seeds[at]++;
+                            Gave(at == 0 && !plan.aim.Crops ? 1 : 0);
                         }
 
                         break;
