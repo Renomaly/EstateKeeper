@@ -103,6 +103,7 @@ internal sealed class DeadlineNotifier
             Buttons = [new AlertButton("Open Settings", () => plugin.OpenNotificationSettings(tab), Primary: true)],
             Duration = TimeSpan.FromSeconds(15),
             Key = $"came-on-{tab}",
+            Prop = AlertProp.Bell,
         });
     }
 
@@ -615,6 +616,8 @@ internal sealed class DeadlineNotifier
             Duration = summary.HasNews ? null : TimeSpan.FromSeconds(8),
             Width = 440,
             Key = "login-summary",
+            Prop = AlertProp.Curtains,
+            District = store.Estates.All.FirstOrDefault()?.District,
         });
     }
 

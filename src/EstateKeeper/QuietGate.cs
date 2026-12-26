@@ -94,6 +94,7 @@ internal sealed class QuietGate(Plugin plugin)
             Buttons = [new AlertButton("Open EstateKeeper", () => plugin.OpenAt(target), Primary: true), new AlertButton("Not now", () => { })],
             Duration = null,
             Key = "quiet-catch-up",
+            Prop = Core.Look.Props.AlertProp.Cat,
         });
     }
 }

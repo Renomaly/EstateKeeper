@@ -18,7 +18,7 @@ public static partial class PropScene
     private static IReadOnlyList<PropSheet> HomeSheets => [Window, Broom, Book];
 
     /// <summary>Gets a value indicating whether a thing hangs on the wall, so it keeps its place under the ceiling when the wall is taller.</summary>
-    public static bool OnWall(AlertProp prop) => prop is AlertProp.StormyWindow;
+    public static bool OnWall(AlertProp prop) => prop is AlertProp.StormyWindow or AlertProp.Curtains or AlertProp.Bell;
 
     private static void StormyWindow(PropPainter p, float time, PropAbout about)
     {

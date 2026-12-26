@@ -25,8 +25,10 @@ internal sealed partial class AlertToasts
     private const float FreeFloor = 22;
     private const float FreeAboveButtons = 12;
 
-    // How tall a thing is that hangs on the wall.
-    private const float HangingTall = 86;
+    // How tall a thing is that hangs on the wall, how far it starts above its own zero, and the lowest wall that has room for it.
+    private const float HangingTall = 94;
+    private const float HangingAbove = 5;
+    private const float HangingWall = 108;
 
     // The lamp's own colour, before it takes some of what the card means.
     private static readonly Vector4 Lamp = new(1, 0.86f, 0.58f, 1);
@@ -66,7 +68,7 @@ internal sealed partial class AlertToasts
             var origin = ImGui.GetWindowPos();
             var draw = ImGui.GetWindowDrawList();
             var words = MeasureWords(toast);
-            var wall = MathF.Max(Room.LowFloor - Room.Top, words + 22);
+            var wall = MathF.Max(PropScene.OnWall(prop) ? HangingWall : Room.LowFloor - Room.Top, words + 22);
             var floor = Room.Top + wall;
             DrawStage(live, prop, new PropAbout(district) { Number = toast.Number, Price = toast.OldPrice ?? toast.Plot?.Price, Off = toast.PercentOff }, palette, light, left, floor);
 
@@ -119,7 +121,7 @@ internal sealed partial class AlertToasts
         var time = Theme.Moving ? live.Age : PropScene.Still(prop);
 
         // What hangs on the wall stays near the ceiling when long words make the wall taller. The rest stands on the floor.
-        var top = hangs ? Room.Top + MathF.Min(12, (floor - Room.Top - 7 - HangingTall) / 2) - 4 : floor - 118;
+        var top = hangs ? Room.Top + MathF.Min(12, (floor - Room.Top - 7 - HangingTall) / 2) + HangingAbove : floor - 118;
         new PropStage(draw, origin + (new Vector2(Room.Middle - 37, top) * scale)).Draw(PropScene.At(prop, time, Theme.Moving ? left : 0.6f, about));
         if (!Theme.Moving && live.Toast.Duration is not null)
         {
