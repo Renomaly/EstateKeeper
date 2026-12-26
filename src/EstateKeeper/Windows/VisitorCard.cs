@@ -35,9 +35,9 @@ internal sealed class VisitorCard(VisitorScene scene, ImDrawListPtr draw, Vector
     public const float Tall = 168;
 
     /// <summary>Where the room starts, under the top of the door.</summary>
-    public const float RoomTop = 34;
+    public const float RoomTop = Room.Top;
 
-    private const float Corner = 14;
+    private const float Corner = Room.Corner;
 
     // The doorway's top left corner, and the floor's back edge, which the door stands on.
     private const float DoorX = 46;
@@ -77,7 +77,7 @@ internal sealed class VisitorCard(VisitorScene scene, ImDrawListPtr draw, Vector
         var step = moving ? (int)(ImGui.GetTime() * (scene.Arrived ? 4 : 3.6)) : 0;
 
         using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, moving ? Math.Max(FrontDoor.Shown(time), 0.01f) : 1);
-        DrawRoom(light);
+        new Room(draw, origin, Wide, Floor, Tall).Draw(palette, (new Vector2(DoorX + 50, RoomTop + 55), 150, Theme.WithAlpha(Warm, (scene.Arrived ? 0.5f : 0.26f) * light)));
         DrawLight(light, spots, step);
         var door = Get(Picture.Door(scene.District), Picture.Door(scene.District).Width);
         if (light > 0)
@@ -106,53 +106,6 @@ internal sealed class VisitorCard(VisitorScene scene, ImDrawListPtr draw, Vector
             var left = Math.Clamp(1 - (time / FrontDoor.Seconds), 0, 1);
             draw.AddRectFilled(At(Corner, Tall - 3), At(Corner + ((Wide - (2 * Corner)) * left), Tall - 1), ImGui.GetColorU32(Theme.WithAlpha(Warm, 0.7f)), scale);
         }
-    }
-
-    private void DrawRoom(float light)
-    {
-        var (wall, middle) = (palette.Panel, palette.Middle);
-        var ground = wall.Mix(new Rgb(0x1A, 0x0F, 0x0A), 0.45);
-        draw.AddRectFilled(At(0, RoomTop), At(Wide, Tall), Colour(ground), Corner * scale);
-        draw.AddRectFilled(At(0, RoomTop), At(Wide, Floor), Colour(wall), Corner * scale, ImDrawFlags.RoundCornersTop);
-
-        // The boards of the wall, away from its round corners.
-        for (var x = 24f; x < Wide - 10; x += 24)
-        {
-            draw.AddRectFilled(At(x, RoomTop), At(x + 1, Floor - 7), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.045f)));
-        }
-
-        // The light on the wall around the door.
-        if (light > 0 && Get(Picture.Glow, 300) is { } glow)
-        {
-            const float round = 150;
-            var middleAt = new Vector2(DoorX + 50, RoomTop + 55);
-            var from = new Vector2(0, RoomTop);
-            var to = new Vector2(middleAt.X + round, Floor);
-            var whole = middleAt - new Vector2(round);
-            var strength = (scene.Arrived ? 0.5f : 0.26f) * light;
-            draw.AddImageRounded(glow.Handle, At(from), At(to), (from - whole) / (2 * round), (to - whole) / (2 * round), ImGui.GetColorU32(Theme.WithAlpha(Warm, strength)), Corner * scale, ImDrawFlags.RoundCornersTopLeft);
-        }
-
-        draw.AddRectFilled(At(0, Floor - 7), At(Wide, Floor), Colour(wall.Mix(middle, 0.38)));
-        draw.AddRectFilled(At(0, Floor - 7), At(Wide, Floor - 6), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.13f)));
-
-        // The floor is darkest at the wall, and its boards run towards the player.
-        var (dark, none) = (ImGui.GetColorU32(new Vector4(0, 0, 0, 0.3f)), ImGui.GetColorU32(Vector4.Zero));
-        draw.AddRectFilledMultiColor(At(0, Floor), At(Wide, Tall - Corner), dark, dark, none, none);
-        var line = ImGui.GetColorU32(new Vector4(0, 0, 0, 0.28f));
-        Vector2[] floor = [new(0, Floor), new(Wide, Floor), new(Wide, Tall - Corner), new(Wide - Corner, Tall), new(Corner, Tall), new(0, Tall - Corner)];
-        const float centre = DoorX + (FrontDoor.Wide / 2);
-        for (var across = -15f; across < Wide + 60; across += 29.5f)
-        {
-            var (back, front) = (across, centre + ((across - centre) * 1.65f));
-            var board = FrontDoor.Cut([(new Vector2(back, Floor), default), (new Vector2(front, Tall), default)], floor);
-            if (board.Count > 1)
-            {
-                draw.AddLine(At(board.MinBy(p => p.At.Y).At), At(board.MaxBy(p => p.At.Y).At), line, scale);
-            }
-        }
-
-        draw.AddRect(At(0, RoomTop), At(Wide, Tall), Colour(palette.Line), Corner * scale, ImDrawFlags.RoundCornersAll, scale);
     }
 
     // The light on the floor, as wide as the door is open, with the visitors' shadows in it.

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Look.Props;
 using EstateKeeper.Windows;
 
 namespace EstateKeeper.Run.Tests;
@@ -76,7 +77,7 @@ public sealed class ShippedFilesTests
 
     private static IEnumerable<Picture> Pictures()
     {
-        List<Picture> pictures = [Picture.Market, Picture.Storeroom, Picture.Terrace, Picture.Market.AtNight, Picture.Storeroom.AtNight, Picture.Terrace.AtNight, Picture.Plot, Picture.Win(ResidentialDistrict.Goblet), Picture.Clouds("soft"), Picture.Glow, .. VisitorLook.All.Select(Picture.Visitor)];
+        List<Picture> pictures = [Picture.Market, Picture.Storeroom, Picture.Terrace, Picture.Market.AtNight, Picture.Storeroom.AtNight, Picture.Terrace.AtNight, Picture.Plot, Picture.Win(ResidentialDistrict.Goblet), Picture.Clouds("soft"), Picture.Glow, .. VisitorLook.All.Select(Picture.Visitor), .. PropScene.Sheets.Select(Picture.Prop)];
         pictures.AddRange(new[] { "day", "dawn", "night" }.SelectMany(light => new[] { Picture.Sea(light), Picture.Clouds(light) }));
         foreach (var district in Enum.GetValues<ResidentialDistrict>())
         {
