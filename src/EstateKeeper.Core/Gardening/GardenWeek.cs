@@ -65,7 +65,11 @@ public sealed record GardenDate(int Day, string Name, string Title, IReadOnlyLis
 /// <param name="Step">Which step it is.</param>
 /// <param name="CropOf">Gets the crop of a bed, or null for a bed it leaves empty.</param>
 /// <param name="SoilOf">Gets the soil of a bed.</param>
-public sealed record PlannedPatch(Guid Home, int Patch, DateTimeOffset From, int Step, Func<int, Crop?> CropOf, Func<int, uint> SoilOf);
+public sealed record PlannedPatch(Guid Home, int Patch, DateTimeOffset From, int Step, Func<int, Crop?> CropOf, Func<int, uint> SoilOf)
+{
+    /// <summary>Gets the beds with a crop that stays when it's ripe, because the plan crosses more beside it.</summary>
+    public IReadOnlySet<int> Stays { get; init; } = new HashSet<int>();
+}
 
 /// <summary>
 /// What the next seven days ask for, when each visit is made on time: a patch is watered whole, as Tend the garden does it,
@@ -157,7 +161,7 @@ public static class GardenWeek
                 }
             }
 
-            foreach (var bed in beds.Where(b => b.ReadyAt is { } at && (at <= clock.Now || clock.Days(clock.Ripe(at)) <= day)))
+            foreach (var bed in beds.Where(b => !plans.Any(p => !b.Spot.Pot && p.Patch == b.Spot.Planter.Number && p.Stays.Contains(b.Spot.Bed.Number)) && b.ReadyAt is { } at && (at <= clock.Now || clock.Days(clock.Ripe(at)) <= day)))
             {
                 jobs[bed.Spot.Bed].Remove(TendJob.Water);
                 jobs[bed.Spot.Bed].Add(TendJob.Harvest);
@@ -167,7 +171,7 @@ public static class GardenWeek
             }
 
             // A plan's step takes its patch, and other free beds get what the player chose.
-            foreach (var plan in plans.Where(p => Math.Max(0, clock.Days(p.From)) == day))
+            foreach (var plan in plans.Where(p => p.Step > 0 && Math.Max(0, clock.Days(p.From)) == day))
             {
                 foreach (var bed in beds.Where(b => !b.Spot.Pot && b.Spot.Planter.Number == plan.Patch && b.Empty))
                 {
@@ -219,6 +223,8 @@ public static class GardenWeek
             Spot = spot;
             var reading = spot.Reading;
             Crop = spot.Bed.Growing;
+
+            // What stays although it's ripe needs nothing any more.
             Grows = reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting;
             ReadyAt = reading.State == BedState.Ready ? now : Grows ? reading.ReadyAt : null;
             WaterBy = !Grows ? null : reading.State == BedState.Wilting ? now : BedReading.DryAt(spot.Bed);

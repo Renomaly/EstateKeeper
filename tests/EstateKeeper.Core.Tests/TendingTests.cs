@@ -222,13 +222,64 @@ public class TendingTests
         var asked = 0;
         var run = new TendRun(hands, steps, () =>
         {
-            asked++;
+            // Once everything is planted it asks again, because a harvest can make another one possible.
+            if (++asked > 1)
+            {
+                Assert.Equal("H5 P5 P7", Order(hands.Begun));
+                return [];
+            }
+
             Assert.Equal("H5", Order(hands.Begun));
             return [.. steps.Where(s => s.Job == TendJob.Plant).Select(s => s.Bed.Number == 5 ? s with { Crop = Crops.Find(CurielRoot), Awaits = false } : s)];
         });
         Finish(run);
-        Assert.Equal(("H5 P5 P7", CurielRoot, KrakkaRoot, 1), (Order(hands.Begun), hands.Begun[1].Crop!.Id, hands.Begun[2].Crop!.Id, asked));
+        Assert.Equal(("H5 P5 P7", CurielRoot, KrakkaRoot, 2), (Order(hands.Begun), hands.Begun[1].Crop!.Id, hands.Begun[2].Crop!.Id, asked));
         Assert.Equal(TendEnd.Done, run.End);
+    }
+
+    [Fact]
+    public void ItWaitsWhileThePlansThinkAndLeavesTheRestWhenTheyTakeTooLong()
+    {
+        // The plans need a moment after a harvest. Then the crop that stayed comes out too, and the seeds are planted.
+        var garden = Amberdome();
+        var steps = TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(6)).Select(s => s.Job == TendJob.Plant ? s with { Awaits = true } : s).ToList();
+        Queue<IReadOnlyList<TendStep>?> answers = new([null, null, [steps[0] with { Bed = garden.Planters[0].Beds[5] }, steps[1]], null, [steps[1], steps[2]]]);
+        var hands = new Hands { Reply = TendReply.Done };
+        TendRun run = new(hands, steps, answers.Dequeue);
+        Finish(run);
+        Assert.Equal("H5 H6 P5 P7", Order(hands.Begun));
+        Assert.Equal(TendEnd.Done, run.End);
+        Assert.Empty(answers);
+
+        // Without an answer nothing is planted, and the work ends all the same.
+        hands = new Hands { Reply = TendReply.Done };
+        run = new(hands, steps, () => null);
+        Finish(run);
+        Assert.Equal(TendEnd.None, run.End);
+        run.Tick(Now + TendRun.Patience + TimeSpan.FromSeconds(1));
+        Assert.Equal("H5", Order(hands.Begun));
+        Assert.Equal(TendEnd.Done, run.End);
+    }
+
+    [Fact]
+    public void OnlyItsOwnTemporarySeedIsPulledOut()
+    {
+        var garden = Amberdome();
+        var plant = TendPlan.For(garden, false, All with { Water = false }, 0, Now, Krakka(6)).Last(s => s.Job == TendJob.Plant);
+        TendStep lend = plant with { Job = TendJob.Lend }, remove = plant with { Job = TendJob.Remove };
+        var hands = new Hands { Reply = TendReply.Done };
+        Finish(new(hands, [lend, remove, plant]));
+        Assert.Equal([TendJob.Lend, TendJob.Remove, TendJob.Plant], hands.Begun.Select(s => s.Job));
+
+        // Without the seed there's nothing to pull out: whatever grows there is the player's.
+        hands = new Hands { Reply = TendReply.Done };
+        TendRun run = new(hands, [remove]);
+        Finish(run);
+        Assert.Empty(hands.Begun);
+        Assert.Equal(TendStand.LeftAlone, run.Items[0].Stand);
+        hands = new Hands { Reply = TendReply.Done, NotAsExpected = plant.Bed.Number };
+        Finish(new(hands, [lend, remove, plant]));
+        Assert.Equal([TendJob.Lend], hands.Begun.Select(s => s.Job));
     }
 
     [Fact]

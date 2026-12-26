@@ -75,12 +75,15 @@ internal sealed class QaGardenHands(Func<DateTimeOffset> clock) : IGardenHands
             case TendJob.Look:
                 step.Bed.LookedAt = now;
                 break;
-            case TendJob.Plant when step.Crop is { } crop && step.Bed.Look == BedLook.Empty && Held(crop.Seed) > 0 && Held(step.Soil) > 0:
+            case TendJob.Plant or TendJob.Lend when step.Crop is { } crop && step.Bed.Look == BedLook.Empty && Held(crop.Seed) > 0 && Held(step.Soil) > 0:
                 bags[crop.Seed]--;
                 bags[step.Soil]--;
                 step.Planter.Plant(step.Bed.Number, crop, step.Soil, now);
                 break;
-            case TendJob.Plant:
+            case TendJob.Remove when step.Bed.Growing == step.Crop:
+                step.Bed.Clear(now);
+                break;
+            case TendJob.Plant or TendJob.Lend or TendJob.Remove:
                 return TendReply.NotAsExpected;
             default:
                 bags[TendPlan.Fertilizer] = Math.Max(0, Held(TendPlan.Fertilizer) - 1);

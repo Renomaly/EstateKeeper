@@ -138,15 +138,26 @@ public sealed class CrossLimits
     public static void Allow(CrossUse use, bool slower = false, TimeSpan behind = default)
     {
         ArgumentNullException.ThrowIfNull(use);
-        if (use is { Limits: { } limits, Asks: { } asked })
+        if (use.Asks is { } asked)
         {
-            var change = slower && asked.Slower is { } without ? without : asked;
+            Raise(use, slower && asked.Slower is { } without ? without : asked, behind);
+        }
+
+        use.Asks = null;
+    }
+
+    /// <summary>Raises what a plan may do as far as a change needs it, and no further.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="change">The change the player agreed to.</param>
+    /// <param name="behind">How much later than expected it goes on.</param>
+    internal static void Raise(CrossUse use, CrossChange change, TimeSpan behind)
+    {
+        if (use.Limits is { } limits)
+        {
             (limits.Gil, limits.Each) = (Math.Max(limits.Gil, change.Gil), Math.Max(limits.Each, change.Dearest));
             limits.Homes = [.. limits.Homes.Union(change.Homes)];
             limits.DoneBy = change.DoneBy + behind > limits.DoneBy ? change.DoneBy + behind + Later : limits.DoneBy;
         }
-
-        use.Asks = null;
     }
 
     // Rounded up to so many digits, because nobody thinks in 209,347 gil.

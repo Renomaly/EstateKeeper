@@ -140,7 +140,8 @@ public sealed class QaWorldTests
 
         Assert.Null(world.Do("luck", "rolled 3"));
         CrossAim aim = new(50, 3, true);
-        var use = world.Work!.Plans.New(world.Work.Plans.Ask(aim, time.Now).Ways()[CrossWayKind.Supplies]!, aim, homes, time.Now);
+        var choice = world.Work!.Plans.Ask(aim, time.Now).Ways();
+        var use = world.Work.Plans.New(choice.Best!, choice.Day, aim, homes, time.Now);
         world.Work.Plans.Start(use, 0, time.Now);
         for (var visit = 0; data.Crossbreeding!.Single().DoneAt is null; visit++)
         {

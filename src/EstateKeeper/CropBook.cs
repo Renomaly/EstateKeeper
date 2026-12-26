@@ -14,7 +14,7 @@ internal sealed class CropBook
     private CropNames? names;
 
     /// <summary>Gets every seed and soil that crossing them takes: those are remembered in bags and at retainers.</summary>
-    public static IReadOnlySet<uint> Supplies { get; } = Crops.All.Where(c => !c.PotOnly).Select(c => c.Seed).Concat(Soils.ForCrossing.Select(s => s.Item)).Append(Soils.Potting).ToHashSet();
+    public static IReadOnlySet<uint> Supplies { get; } = Crops.All.Where(c => !c.PotOnly).Select(c => c.Seed).Concat(Soils.ForCrossing.Select(s => s.Item)).Concat(Soils.ForCrops).Append(Soils.Potting).ToHashSet();
 
     /// <summary>Gets which crops give which when crossed.</summary>
     public CrossTable Crosses { get; private set; } = CrossTable.Known;

@@ -159,7 +159,7 @@ internal sealed class GardenTender(GardenWork work)
     /// <summary>Gets the player's crossbreeding plans, with the beds, seeds and soils that are kept for each.</summary>
     /// <param name="now">The time now.</param>
     public CrossShares Plans(DateTimeOffset now) =>
-        new(work.Host.Data.Crossbreeding ?? [], work.Host.Homes, Held, now);
+        new(work.Host.Data.Crossbreeding ?? [], work.Host.Homes, Held, now, work.Host.Data.Harvests);
 
     /// <summary>Starts on what there is to do where the player stands.</summary>
     public void Start(Estate home, bool indoors, DateTimeOffset now) => Start(home, ToDo(home, indoors, now));
@@ -199,8 +199,9 @@ internal sealed class GardenTender(GardenWork work)
         work.Host.Save();
         Plugin.Log.Information($"[garden] starts on {steps.Count} beds: {TendPlan.Promise(steps)}");
 
-        // What the beds that were looked at need, and then what can be planted with the seeds that were just harvested.
-        IReadOnlyList<TendStep> Then()
+        // What the beds that were looked at need, and then what can be planted with the seeds that were just harvested. The
+        // plans are worked out beside the game, so for a moment nobody knows.
+        IReadOnlyList<TendStep>? Then()
         {
             // The plans decide with the seeds that came out, and with what turned out to be planted already.
             if (looks && Broken(home) is { } check)
@@ -209,11 +210,18 @@ internal sealed class GardenTender(GardenWork work)
             }
 
             work.Plans.Follow(work.Host.Now, atOnce: true);
+            if (work.Plans.Thinking)
+            {
+                return null;
+            }
+
             var (everything, pots) = (looks, steps[0].Pot);
             looks = false;
             var now = work.Host.Now;
             var all = pots && !everything ? [] : Unasked(home, ToDo(home, pots, now), now);
-            return everything ? Await(home, all, now) : [.. all.Where(s => s.Job == TendJob.Plant)];
+
+            // A crop that stayed for others comes out once no plan needs it any more. What it gives can change them again.
+            return Await(home, [.. all.Where(s => everything || s.Job is TendJob.Harvest or TendJob.Plant or TendJob.Lend or TendJob.Remove).Select(s => s.Job == TendJob.Harvest ? s with { Awaits = false } : s)], now);
         }
     }
 
@@ -222,7 +230,7 @@ internal sealed class GardenTender(GardenWork work)
     {
         var planned = Planned(home, now);
         bool InPlan(TendStep step) => !step.Pot && planned.Contains(step.Planter.Number);
-        return steps.Any(s => s.Job == TendJob.Harvest && InPlan(s)) ? [.. steps.Select(s => s.Job == TendJob.Plant && InPlan(s) ? s with { Awaits = true } : s)] : steps;
+        return steps.Any(s => s.Job == TendJob.Harvest && InPlan(s)) ? [.. steps.Select(s => s.Job is TendJob.Plant or TendJob.Lend or TendJob.Remove && InPlan(s) ? s with { Awaits = true } : s)] : steps;
     }
 
     /// <summary>Starts once the player gets to a home they're travelling to.</summary>

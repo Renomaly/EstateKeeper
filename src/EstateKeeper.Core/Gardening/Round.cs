@@ -118,7 +118,7 @@ public sealed class Round
             {
                 var item = step.Job == TendJob.Fertilize ? TendPlan.Fertilizer : step.Crop?.Seed ?? 0;
                 (known.Crop, known.Soil) = (step.Crop?.Id ?? 0, step.Soil);
-                (known.Had, known.HadSoil) = (Uses(step.Job) ? held(item) : 0, step.Job == TendJob.Plant ? held(step.Soil) : 0);
+                (known.Had, known.HadSoil) = (Uses(step.Job) ? held(item) : 0, Plants(step.Job) ? held(step.Soil) : 0);
             }
 
             (known.Mark, known.At, known.Lost) = (mark, now, false);
@@ -144,8 +144,8 @@ public sealed class Round
         found.ForEach(b => b.Step.Lost = true);
 
         // It was empty when the round came to it. A seed less isn't asked for here: the player may have got a new one since.
-        var after = check.Beds.Where(b => b is { Fate: RoundFate.DoneAfterAll or RoundFate.Changed, Step: { Job: TendJob.Plant, Mark: RoundMark.Begun, At: not null }, Bed: { PlantedAt: null, Look: BedLook.Well or BedLook.Wilting or BedLook.Ready } } && b.Bed.Crop == b.Step.Crop).ToList();
-        after.ForEach(b => b.Bed.PlantedAfterAll(b.Step.Soil, b.Step.At!.Value));
+        var after = check.Beds.Where(b => b is { Fate: RoundFate.DoneAfterAll or RoundFate.Changed, Step: { Job: TendJob.Plant or TendJob.Lend, Mark: RoundMark.Begun, At: not null }, Bed: { PlantedAt: null, Look: BedLook.Well or BedLook.Wilting or BedLook.Ready } } && b.Bed.Crop == b.Step.Crop).ToList();
+        after.ForEach(b => b.Planter.PlantedAfterAll(b.Bed.Number, b.Step.Soil, b.Step.At!.Value));
         return found.Count + after.Count > 0;
     }
 
@@ -188,12 +188,15 @@ public sealed class Round
     /// <summary>Gets how many of the same seeds and soils the round used in other beds after a step. Those aren't missing.</summary>
     internal (int Seeds, int Soils) UsedSince(RoundStep step)
     {
-        var since = Steps.Where(s => s.Mark == RoundMark.Done && s.Job == step.Job && s.At > step.At).ToList();
+        var since = Steps.Where(s => s.Mark == RoundMark.Done && (s.Job == step.Job || (Plants(s.Job) && Plants(step.Job))) && s.At > step.At).ToList();
         return (since.Count(s => step.Job == TendJob.Fertilize || s.Crop == step.Crop), since.Count(s => s.Soil == step.Soil));
     }
 
     /// <summary>Whether a job uses something up that the player has to buy or find again.</summary>
-    internal static bool Uses(TendJob job) => job is TendJob.Plant or TendJob.Fertilize;
+    internal static bool Uses(TendJob job) => Plants(job) || job == TendJob.Fertilize;
+
+    /// <summary>Gets a value indicating whether a job plants a seed, for good or for a moment.</summary>
+    internal static bool Plants(TendJob job) => job is TendJob.Plant or TendJob.Lend;
 
     /// <summary>Whether a step is about a bed.</summary>
     internal static bool Same(RoundStep step, Planter planter, Bed bed) => (step.Kind, step.Patch, step.Bed) == (planter.Kind, planter.Number, bed.Number);
@@ -285,6 +288,12 @@ public sealed class RoundCheck
 
     private static RoundBed Of(Planter planter, Bed bed, List<RoundStep> steps, Round round, DateTimeOffset brokeAt, Func<uint, int> held)
     {
+        // A temporary seed that still stands is left to grow: only the work that planted it may pull it out again.
+        var lent = steps.Find(s => s is { Job: TendJob.Lend, Mark: not RoundMark.Waiting });
+        steps = lent is not null && steps.TrueForAll(s => s.Job != TendJob.Plant || s.Mark == RoundMark.Waiting) && (bed.Look != BedLook.Empty || lent.Mark != RoundMark.Done)
+            ? [lent]
+            : [.. steps.Where(s => s.Job is not (TendJob.Lend or TendJob.Remove))];
+
         // A bed that was to be harvested and planted may have been harvested by someone else, and be free by now.
         var step = steps.Where(s => s.Mark != RoundMark.Done).OrderBy(s => s.Job == TendJob.Plant).FirstOrDefault() ?? steps.MaxBy(s => s.At)!;
         if (step.Job == TendJob.Harvest && bed.Look == BedLook.Empty && steps.Find(s => s.Job == TendJob.Plant) is { } plant)
@@ -301,7 +310,7 @@ public sealed class RoundCheck
         var begun = step.Mark == RoundMark.Begun;
         var used = round.UsedSince(step);
         var seeds = begun && Round.Uses(step.Job) ? Math.Max(0, step.Had - held(item) - used.Seeds) : 0;
-        var soils = begun && step.Job == TendJob.Plant ? Math.Max(0, step.HadSoil - held(step.Soil) - used.Soils) : 0;
+        var soils = begun && Round.Plants(step.Job) ? Math.Max(0, step.HadSoil - held(step.Soil) - used.Soils) : 0;
         return new(planter, bed, step, Fate(), seeds, soils);
 
         RoundFate Fate()
@@ -310,11 +319,11 @@ public sealed class RoundCheck
             var same = !empty && bed.Look != BedLook.Dead && (bed.Crop == step.Crop || step.Crop == 0);
             return step.Job switch
             {
-                TendJob.Plant when step.Mark == RoundMark.Done => same ? RoundFate.AsLeft : RoundFate.Changed,
-                TendJob.Plant when empty => step.Lost || seeds + soils > 0 ? RoundFate.Unclear : RoundFate.Open,
+                TendJob.Plant or TendJob.Lend when step.Mark == RoundMark.Done => same ? RoundFate.AsLeft : RoundFate.Changed,
+                TendJob.Plant or TendJob.Lend when empty => step.Lost || seeds + soils > 0 ? RoundFate.Unclear : RoundFate.Open,
 
                 // The crop it was to get grows there. A seed less in the bags says it was this round that planted it.
-                TendJob.Plant => begun && same && seeds > 0 ? RoundFate.DoneAfterAll : RoundFate.Changed,
+                TendJob.Plant or TendJob.Lend => begun && same && seeds > 0 ? RoundFate.DoneAfterAll : RoundFate.Changed,
                 TendJob.Harvest when empty => step.Mark == RoundMark.Done ? RoundFate.AsLeft : begun ? RoundFate.DoneAfterAll : RoundFate.Changed,
                 TendJob.Harvest => step.Mark != RoundMark.Done && same && bed.Look == BedLook.Ready ? RoundFate.Open : RoundFate.Changed,
                 _ when !same => RoundFate.Changed,
@@ -385,7 +394,15 @@ public sealed class RoundPage(RoundCheck check, GardenPage page)
             }
         }
 
-        foreach (var (step, doing) in round.Steps.Where(s => s.Mark == RoundMark.Begun).Select(s => (s, s.Job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", _ => "fertilised" })))
+        // One that was only planted for its neighbours, and wasn't pulled out any more.
+        bool Lent(RoundStep step) => step is { Job: TendJob.Lend, Mark: RoundMark.Done } && !round.Steps.Exists(s => s is { Job: TendJob.Remove or TendJob.Plant, Mark: not RoundMark.Waiting } && (s.Kind, s.Patch, s.Bed) == (step.Kind, step.Patch, step.Bed));
+        var lent = Beds(round, Lent);
+        if (lent.Count > 0)
+        {
+            lines.Add(new(lent[0].Crop, Sentence(lent, "keeps its temporary seed", "keep their temporary seeds"), "It grows on like any other", Tone.Plain));
+        }
+
+        foreach (var (step, doing) in round.Steps.Where(s => s.Mark == RoundMark.Begun).Select(s => (s, s.Job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant or TendJob.Lend => "planted", TendJob.Remove => "cleared", _ => "fertilised" })))
         {
             var beds = Beds(round, s => s == step);
             if (beds.Count > 0)
@@ -394,7 +411,7 @@ public sealed class RoundPage(RoundCheck check, GardenPage page)
             }
         }
 
-        var left = Beds(round, s => s.Mark == RoundMark.Waiting).Where(b => !round.Steps.Any(s => Round.Same(s, b.Planter, b.Bed) && s.Mark == RoundMark.Begun)).DistinctBy(b => b.Bed).ToList();
+        var left = Beds(round, s => s.Mark == RoundMark.Waiting).Where(b => !round.Steps.Any(s => Round.Same(s, b.Planter, b.Bed) && (s.Mark == RoundMark.Begun || Lent(s)))).DistinctBy(b => b.Bed).ToList();
         if (left.Count > 0)
         {
             lines.Add(new(left[0].Crop, Sentence(left, "wasn't started", "weren't started"), CropsOf(left), Tone.Plain));

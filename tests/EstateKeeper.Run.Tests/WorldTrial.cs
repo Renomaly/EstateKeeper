@@ -1,4 +1,5 @@
 #if QA_BUILD
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using Dalamud.Plugin.Services;
@@ -35,6 +36,8 @@ internal sealed class WorldTrial
 {
     /// <summary>What the player has agreed to in EstateKeeper's notice, and has it do.</summary>
     private readonly Configuration settings = new() { AutomaticGardening = true, GardeningAcknowledgedAt = Began, ShoppingUseRetainers = false };
+
+    private static readonly ConcurrentDictionary<string, Lazy<CrossChoice>> Known = new();
 
     private readonly Func<GardenWorld, QaWorldGardens, EstateData, QaWorldHands> hands;
     private DateTimeOffset computer = Began;
@@ -88,6 +91,15 @@ internal sealed class WorldTrial
     /// <summary>Gets what the plans asked the player before they went on.</summary>
     public List<string> Asked { get; } = [];
 
+    /// <summary>Gets which crosses kept failing, and how the player went on.</summary>
+    public List<string> Forked { get; } = [];
+
+    /// <summary>Gets or sets a value indicating whether they answer when a plan has stopped.</summary>
+    public bool Answers { get; set; } = true;
+
+    /// <summary>Gets or sets which way on they take, or null for the recommended one.</summary>
+    public Func<CrossFork, CrossOption>? OnwardFrom { get; set; }
+
     /// <summary>Gets how many days have passed.</summary>
     public double Days => (Time.Now - Began).TotalDays;
 
@@ -119,12 +131,32 @@ internal sealed class WorldTrial
     /// <summary>Starts a plan on the way EstateKeeper recommends, or on another.</summary>
     public CrossUse Start(Crop target, int wanted, CrossWayKind? way = null, bool crops = true, int? place = null, IReadOnlyList<Estate>? homes = null)
     {
-        CrossAim aim = new(target.Id, wanted, crops);
-        var choice = Work.Plans.Ask(aim, Time.Now).Ways();
-        var chosen = way is { } kind ? choice[kind] : choice.Best ?? throw new InvalidOperationException("no way works");
-        var use = Work.Plans.New(chosen, aim, homes ?? Homes, Time.Now);
+        var choice = Ways(target, wanted, crops);
+        return Start(target, wanted, way is { } kind ? choice[kind] : choice.Best ?? throw new InvalidOperationException("no way is recommended"), choice.Day, crops, place, homes);
+    }
+
+    /// <summary>Starts a plan on a certain way.</summary>
+    public CrossUse Start(Crop target, int wanted, CrossWay way, double day, bool crops = true, int? place = null, IReadOnlyList<Estate>? homes = null)
+    {
+        var use = Work.Plans.New(way, day, new(target.Id, wanted, crops), homes ?? Homes, Time.Now);
         Work.Plans.Start(use, place ?? Work.Plans.All.Count, Time.Now);
         return use;
+    }
+
+    /// <summary>
+    /// Gets the ways to a crop. Several tests start from the same gardens, prices and supplies, and the same ways follow from
+    /// those, so they're only worked out once.
+    /// </summary>
+    public CrossChoice Ways(Crop target, int wanted, bool crops = true)
+    {
+        CrossAim aim = new(target.Id, wanted, crops);
+        if (Homes.Any(h => h.Garden!.Planters.Exists(p => p.Beds.Exists(b => b.Look != BedLook.Empty))) || Data.Crossbreeding is { Count: > 0 })
+        {
+            return Work.Plans.Ask(aim, Time.Now).Ways();
+        }
+
+        var from = $"{aim} {string.Join(" ", World.Homes.Select(h => string.Join("+", h.Patches.Select(p => p.Kind))))} {World.Gil} {string.Join(" ", World.Everything.OrderBy(i => i.Key))} {string.Join(" ", World.Shops.OrderBy(i => i.Key))} {Time.Now.Ticks}";
+        return Known.GetOrAdd(from, _ => new(() => Work.Plans.Ask(aim, Time.Now).Ways())).Value;
     }
 
     /// <summary>Lets the clock run for a moment.</summary>
@@ -143,6 +175,15 @@ internal sealed class WorldTrial
             Asked.Add($"{Time.Now:d MMM HH:mm}: {string.Join(", ", use.Limits!.Beyond(use.Asks!))} ({use.Asks!.Gil} of {use.Limits.Gil} gil, {use.Asks.DoneBy:d MMM} of {use.Limits.DoneBy:d MMM}{string.Concat(use.Asks.Takes.Select(t => $", {t.Count} {GardenBooks.Name(t.Item)}"))})");
             CrossLimits.Allow(use, behind: new CrossProgress(use, Host.Homes, Time.Now).Behind);
             Work.Plans.Changed(Time.Now);
+        }
+
+        // They go the way that's recommended, or on as before.
+        foreach (var use in Work.Plans.All.Where(u => Answers && u.Fork is { Stops: true }))
+        {
+            var fork = use.Fork!;
+            var way = OnwardFrom?.Invoke(fork) ?? fork.Ways.Find(w => w.Kind == fork.Best) ?? fork.Ways.First(w => w.Lacks == 0);
+            Forked.Add($"{Time.Now:d MMM HH:mm}: {fork.Got} of {fork.Tried} {GardenBooks.Name(Crops.Find(fork.Gives)!.Seed)}, {fork.Spent} spent, went on with {way.Kind} for {way.Left}, done by {way.DoneBy:d MMM} ({string.Join(", ", fork.Ways.Select(w => $"{w.Kind} {w.Left} {w.DoneBy:d MMM}{(w.Lacks == 0 ? string.Empty : " impossible")}"))})");
+            Work.Plans.GoOn(use, way, Time.Now);
         }
 
         // After a round that broke off, nobody knows what's missing before its beds have been looked at.
@@ -193,7 +234,7 @@ internal sealed class WorldTrial
         var began = Time.Now;
         while (!until())
         {
-            Assert.True((Time.Now - began).TotalDays < daysAtMost, $"not there after {daysAtMost} days\n{Story(30)}");
+            Assert.True((Time.Now - began).TotalDays < daysAtMost, $"not there after {daysAtMost} days, stopped {Forked.Count} times\n{string.Join("\n", Forked)}\n{Story(30)}");
             Visit();
             if (until())
             {
@@ -266,21 +307,18 @@ internal sealed class WorldTrial
             return Buys == Buying.Nothing ? [] : shares.ToGet.ToDictionary(k => k.Item, k => k.Missing);
         }
 
-        Dictionary<uint, int> needs = [];
-        foreach (var (use, progress) in shares.Plans.Where(p => p.Use is { DoneAt: null, Paused: false, Asks: null }))
+        // One stage at a time: what's planted by the next visit, and the seeds and crops a plan starts or ends with.
+        var parts = shares.Plans.Where(p => p.Use is { DoneAt: null, Paused: false, Asks: null, Fork: not { Stops: true } }).SelectMany(p => p.Progress.Later).SelectMany(s => s.Parts).Where(p => p.From <= Time.Now.AddHours(12)).ToList();
+        Dictionary<uint, int> lacks = [];
+        foreach (var (item, _, missing) in shares.ToGet)
         {
-            foreach (var planting in progress.Later.Where(p => p.From <= Time.Now.AddHours(12) && progress.PlanterOf(p) is not null))
-            {
-                foreach (var bed in progress.PlanterOf(planting)!.Beds.Where(b => planting.CropOf(b.Number) is not null))
-                {
-                    var crop = planting.CropOf(bed.Number)!;
-                    needs[planting.SoilOf(bed.Number)] = needs.GetValueOrDefault(planting.SoilOf(bed.Number)) + 1;
-                    needs[crop.Seed] = needs.GetValueOrDefault(crop.Seed) + (use.Route.ContainsKey(crop.Id) ? 0 : 1);
-                }
-            }
+            var own = Work.Plans.All.Any(u => u.Strategy.Crosses.Keys.Append(u.Target).Any(c => Crops.Find(c)!.Seed == item || Crops.Find(c)!.Item == item));
+            var stage = parts.Sum(p => (Crops.Find(p.Crop)!.Seed == item ? p.Beds.Count + p.Temporary.Count : 0)
+                + (p.Soil == item ? p.Beds.Count - p.Alone.Count : 0) + (item == Soils.Potting ? p.Alone.Count + p.Temporary.Count : 0));
+            lacks[item] = own ? missing : Math.Clamp(stage - World.Held(item), 0, missing);
         }
 
-        return needs.Where(n => n.Value > World.Held(n.Key)).ToDictionary(n => n.Key, n => n.Value - World.Held(n.Key));
+        return lacks.Where(l => l.Value > 0).ToDictionary(l => l.Key, l => l.Value);
     }
 
     /// <summary>EstateKeeper is started afresh, with nothing but what it saved.</summary>

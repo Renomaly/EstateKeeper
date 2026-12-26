@@ -16,7 +16,7 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private const string PlanStart = "plan-start", PlanMove = "plan-move", PlanPause = "plan-pause", PlanLimits = "plan-limits", PlanChanged = "plan-changed", PlanOk = "plan-ok";
+    private const string PlanStart = "plan-start", PlanMove = "plan-move", PlanPause = "plan-pause", PlanLimits = "plan-limits", PlanChanged = "plan-changed", PlanOk = "plan-ok", PlanFork = "plan-fork";
 
     // How many weeks later than expected a plan can be allowed to be done.
     private static readonly int[] LaterWeeks = [1, 2, 3, 4, 8];
@@ -33,6 +33,9 @@ internal sealed partial class MainWindow
     private (IReadOnlyList<CrossUse> Order, CrossUse Gets, IReadOnlyList<(uint Item, int Count)> Items, Task<(IReadOnlyList<(CrossUse Use, CrossDates? Dates)> Was, IReadOnlyList<(CrossUse Use, CrossDates? Dates)> Now)> Dates)? planMove;
 
     private bool pauseKeepsBeds;
+
+    // How the player wants a plan to go on whose cross keeps failing, or null until they say.
+    private CrossOnward? forkWay;
 
     // What the player is changing about a plan's limits, and what the plan is likely to need.
     private CrossLimits limitsNow = new();
@@ -54,10 +57,10 @@ internal sealed partial class MainWindow
             if (asked == PlanLimits)
             {
                 limitsNow = use.Limits is { } limits ? new() { Gil = limits.Gil, Each = limits.Each, Homes = [.. limits.Homes], DoneBy = limits.DoneBy } : new() { DoneBy = now + CrossLimits.Later };
-                limitsCost = plugin.CrossPlans.Costs(use, now);
+                limitsCost = use.Costs;
             }
 
-            pauseKeepsBeds = false;
+            (pauseKeepsBeds, forkWay) = (false, use.Fork?.Best);
             Question.Open(asked);
         }
 
@@ -69,28 +72,29 @@ internal sealed partial class MainWindow
             DrawPlanLimits(about, clock);
             DrawPlanChanged(about, clock);
             DrawPlanOk(about, clock);
+            DrawPlanFork(about, clock);
         }
     }
 
     /// <summary>Starts a plan, and first asks where it goes when others are under way.</summary>
-    private void AskToStart(CrossWay way, CrossAim aim, DateTimeOffset now)
+    private void AskToStart(CrossWay way, double day, CrossAim aim, DateTimeOffset now)
     {
         var plans = plugin.CrossPlans;
         List<Estate> homes = [.. plans.Patches(now).Select(p => p.Home).OfType<Estate>().Distinct()];
         var others = PlansGoing;
         if (others.Count == 0)
         {
-            StartPlan(plans.New(way, aim, homes, now), first: false, now);
+            StartPlan(plans.New(way, day, aim, homes, now), first: false, now);
             return;
         }
 
         // Gardens that no plan uses, when there's a choice.
         var used = plans.Shares(now).Plans.SelectMany(p => p.Progress.Patches.Select(a => a.Home)).ToHashSet();
         List<Estate> apart = [.. homes.Where(h => !used.Contains(h.Id))];
-        List<(CrossPlace Place, CrossUse Use)> places = [(CrossPlace.After, plans.New(way, aim, homes, now)), (CrossPlace.Before, plans.New(way, aim, homes, now))];
+        List<(CrossPlace Place, CrossUse Use)> places = [(CrossPlace.After, plans.New(way, day, aim, homes, now)), (CrossPlace.Before, plans.New(way, day, aim, homes, now))];
         if (apart.Count > 0 && apart.Count < homes.Count)
         {
-            places.Add((CrossPlace.Apart, plans.New(way, aim, apart, now)));
+            places.Add((CrossPlace.Apart, plans.New(way, day, aim, apart, now)));
         }
 
         // The courses read everything now, and are worked out beside the game.
@@ -513,6 +517,61 @@ internal sealed partial class MainWindow
         GardenChanged();
     }
 
+    /// <summary>The ways on from a cross that keeps failing, or from where another way has become better (mock-up approved by Renomaly, 2026-12-26).</summary>
+    private void DrawPlanFork(CrossUse use, GardenClock clock)
+    {
+        var open = true;
+        var names = plugin.Crops.Names;
+        var (title, _, text) = CrossPage.Fork(use, names);
+        using var question = Question.Ask(PlanFork, title.Length > 0 ? title : "How this plan goes on", 440, ref open);
+        if (!question)
+        {
+            return;
+        }
+
+        if (use.Fork is not { } fork)
+        {
+            Question.Close();
+            return;
+        }
+
+        Question.Explain(text);
+        var behind = BehindOf(use, clock);
+        foreach (var way in fork.Ways)
+        {
+            var works = way.Lacks == 0;
+            if (DrawPlanChoice($"way-{way.Kind}", CrossPage.NameOf(use, way), CrossPage.About(use, way, names, plugin.Crops.Name, clock, behind), forkWay == way.Kind, fork.Best == way.Kind ? "Recommended" : string.Empty, works))
+            {
+                forkWay = way.Kind;
+            }
+        }
+
+        Question.Explain(CrossPage.Foot(use));
+
+        // Where nothing is recommended, the player chooses first.
+        var chosen = fork.Ways.Find(w => w.Kind == forkWay && w.Lacks == 0);
+        List<(string Words, Answer Does)> answers = [("Pause plan", Answer.Plain)];
+        if (chosen is not null)
+        {
+            answers.Add(("Continue", Answer.Next));
+        }
+
+        if (Question.Answers([.. answers]) is not { } pressed)
+        {
+            return;
+        }
+
+        Question.Close();
+        if (pressed == 0)
+        {
+            TurnPlan(use, clock.Now);
+            return;
+        }
+
+        plugin.CrossPlans.GoOn(use, chosen!, clock.Now);
+        GardenChanged();
+    }
+
     // Lines of a question about a plan: a sign, what it is, and what it's held against.
     private void DrawPlanDeeds(IReadOnlyList<TendDeed> rows)
     {
@@ -544,7 +603,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>One of several answers to choose from, with what it means under it. Returns true when clicked.</summary>
-    private bool DrawPlanChoice(string id, string title, string line, bool on)
+    private bool DrawPlanChoice(string id, string title, string line, bool on, string tag = "", bool works = true)
     {
         const float Pad = 11, Ring = 9, From = 42;
         var scale = ImGuiHelpers.GlobalScale;
@@ -552,14 +611,15 @@ internal sealed partial class MainWindow
         var draw = ImGui.GetWindowDrawList();
         var pen = new Lettering(draw, ImGui.GetCursorScreenPos());
         var width = ImGui.GetContentRegionAvail().X / scale;
-        var names = pen.Wrap(fonts.Strong, title, width - From - Pad);
+        var tagged = tag.Length == 0 ? 0 : pen.Width(fonts.NoteStrong, tag) + 12;
+        var names = pen.Wrap(fonts.Strong, title, width - From - Pad - tagged);
         var lines = pen.Wrap(fonts.Note, line, width - From - Pad);
         var tall = (2 * Pad) + (names.Count * 21) + (lines.Count * 18.9f) - 2;
-        var clicked = ImGui.InvisibleButton($"##plan-choice-{id}", new Vector2(width, tall) * scale);
+        var clicked = ImGui.InvisibleButton($"##plan-choice-{id}", new Vector2(width, tall) * scale) && works;
 #if TEST_COMMANDS
         Qa.TestHook.Press($"plan.{id}", ref clicked, on);
 #endif
-        var hovered = ImGui.IsItemHovered();
+        var hovered = ImGui.IsItemHovered() && works;
         var (min, max) = (pen.At(0, 0), pen.At(width, tall));
         if (on || hovered)
         {
@@ -579,10 +639,15 @@ internal sealed partial class MainWindow
             draw.AddCircleFilled(ring, 4.5f * scale, ImGui.GetColorU32(Theme.Plain));
         }
 
+        if (tagged > 0)
+        {
+            pen.Right(fonts.NoteStrong, width - Pad, Pad - 1, 21, Theme.Good, tag);
+        }
+
         var y = Pad - 1;
         foreach (var words in names)
         {
-            pen.Write(fonts.Strong, From, y, 21, Theme.Text, words);
+            pen.Write(fonts.Strong, From, y, 21, works ? Theme.Text : Theme.Muted, words);
             y += 21;
         }
 

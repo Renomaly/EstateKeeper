@@ -41,8 +41,20 @@ public class CrossSharesTests
         Target = target,
         Wanted = wanted,
         StartedAt = Now.AddHours(-1),
-        Plantings = [.. steps.Select(s => new CrossPlanting { Step = s.Step, Home = s.Home.Id, One = s.One, Other = s.Other, Gives = target })],
+        Strategy = CrossStrategy.Of(new Dictionary<int, CrossPair> { [target] = new(steps[0].One, steps[0].Other, [target]) }),
+        Plantings = [.. steps.SelectMany(s => ByTurns(s.Step, s.Home, s.One, s.Other, target))],
     };
+
+    // Both crops of a cross, one in every other bed.
+    private static CrossPlanting[] ByTurns(int step, Estate home, int one, int other, int gives)
+    {
+        var (ofOne, ofOther) = CrossBeds.Of(home.Garden!.Planters[0].Kind, CrossLayout.ByTurns);
+        CrossPlanting Of(int crop, int beside, BedSet beds) => new() { Step = step, Home = home.Id, Crop = crop, Beside = beside, Gives = gives, Soil = Soils.Best.Item, Beds = [.. beds.Numbers], Alone = beds.Has(1) ? [1] : [] };
+        return [Of(one, other, ofOne), Of(other, one, ofOther)];
+    }
+
+    private static CrossTurn TurnOf(int target, int wanted, CrossPair pair, IReadOnlyList<CrossPatch> patches, bool crops = false) =>
+        new(new(new(target, wanted, crops), CrossStrategy.Of(new Dictionary<int, CrossPair> { [target] = pair }), patches, CrossOutlook.Even), []);
 
     private CrossShares Shares(params CrossUse[] order) => new(order, [amberdome, hanami], i => bags.GetValueOrDefault(i), Now);
 
@@ -69,13 +81,29 @@ public class CrossSharesTests
     }
 
     [Fact]
-    public void AnyCrossingSoilCountsAndTheBestGoesFirst()
+    public void EachCrossGetsTheSoilItsStrategyNames()
     {
+        // The second plan crosses in the cheaper soil, so it takes none of the first one's.
+        glazenuts.Plantings.ForEach(p => p.Soil = Soils.ForCrossing[1].Item);
         (bags[Soils.Best.Item], bags[Soils.ForCrossing[1].Item]) = (5, 4);
         var shares = Shares(onions, glazenuts);
-        Assert.Equal([(7, 7), (2, 10)], shares.Kept.Single(k => k.Item == Soils.Best.Item).Plans);
-        Assert.Equal((5, 2), (shares.Of(onions, Soils.Best.Item), shares.Of(onions, Soils.ForCrossing[1].Item)));
-        Assert.Equal((0, 2), (shares.Of(glazenuts, Soils.Best.Item), shares.Of(glazenuts, Soils.ForCrossing[1].Item)));
+        Assert.Equal([(5, 7), (0, 0)], shares.Kept.Single(k => k.Item == Soils.Best.Item).Plans);
+        Assert.Equal([(0, 0), (4, 10)], shares.Kept.Single(k => k.Item == Soils.ForCrossing[1].Item).Plans);
+        Assert.Equal([(Soils.Best.Item, 7, 2), (Soils.ForCrossing[1].Item, 10, 6)], shares.ToGet.Where(g => Soils.Crossing(g.Item) is not null).OrderByDescending(g => g.Item));
+    }
+
+    [Fact]
+    public void OnlyTheFirstSeedsOfWhatItCrossesAreBought()
+    {
+        // The onions' own strategy also crosses the gourds and buys three to start with. One came out of a harvest since.
+        onions.Strategy.Crosses[Mimett] = CrossRule.Of(new(Krakka, 9, [Mimett]));
+        onions.Strategy.Starts[Mimett] = 3;
+        bags[Seed(Mimett)] = 1;
+        Assert.Equal([(Seed(Mimett), 3, 2)], Shares(onions).ToGet.Where(g => g.Item == Seed(Mimett)));
+        onions.Had[Seed(Mimett)] = 1;
+        Assert.Equal([(Seed(Mimett), 4, 3)], Shares(onions).ToGet.Where(g => g.Item == Seed(Mimett)));
+        onions.Strategy.Starts.Clear();
+        Assert.DoesNotContain(Shares(onions).ToGet, g => g.Item == Seed(Mimett));
     }
 
     [Fact]
@@ -108,7 +136,7 @@ public class CrossSharesTests
         (onions.Crops, glazenuts.Crops) = (true, true);
         CrossPatch deluxe = new(amberdome, PlanterKind.Deluxe), round = new(hanami, PlanterKind.Round);
         CrossDates Dates(int early, int late, params (CrossPatch Patch, int From)[] growths) =>
-            new([.. growths.Select(g => new CrossGrowth(g.Patch, null, Onion, 4, Now.AddDays(g.From), Now.AddDays(g.From + 5), 4))], Now.AddDays(early), Now.AddDays((early + late) / 2), Now.AddDays(late));
+            new([.. growths.Select(g => new CrossGrowth(g.Patch, Onion, 0, Onion, BedSet.Of([1, 2, 3, 4]), Now.AddDays(g.From), Now.AddDays(g.From + 5), 4))], Now.AddDays(early), Now.AddDays((early + late) / 2), Now.AddDays(late));
         var (first, second) = (Dates(23, 34, (deluxe, 0), (deluxe, 6)), Dates(44, 55, (round, 0), (deluxe, 23)));
         var (later, sooner) = (Dates(34, 45, (deluxe, 12)), Dates(30, 41, (round, 0), (deluxe, 1)));
 
@@ -143,7 +171,7 @@ public class CrossSharesTests
 
         Assert.True(Shares(onions, glazenuts).Observe().New);
         Assert.Equal(Now, onions.Plantings[0].PlantedAt);
-        glazenuts.Plantings.RemoveAt(0);
+        glazenuts.Plantings.RemoveRange(0, 2);
         var other = Shares(glazenuts, onions);
         Assert.Equal([onions, glazenuts], other.Queue(amberdome.Id, 1));
         Assert.Empty(other.In(amberdome, harvests: true).Steps);
@@ -167,7 +195,7 @@ public class CrossSharesTests
     [Fact]
     public void APausedPlanLendsItsBedsAndKeepsItsSeeds()
     {
-        glazenuts.Plantings.RemoveAt(0);
+        glazenuts.Plantings.RemoveRange(0, 2);
         bags[Seed(Glazenut)] = 4;
         onions.Paused = true;
         var lends = Shares(onions, glazenuts);
@@ -212,8 +240,7 @@ public class CrossSharesTests
     {
         CrossPatch[] patches = [new(amberdome, PlanterKind.Deluxe)];
         CrossPair onion = new(Mimett, Kukuru, [Onion, Apricot]), glazenut = new(Kukuru, Apricot, [Glazenut]);
-        CrossTurn first = new(new(new(Onion, 5), new Dictionary<int, CrossPair> { [Onion] = onion }, patches, CrossOutlook.Even(Soils.Best)), []);
-        CrossTurn second = new(new(new(Glazenut, 5), new Dictionary<int, CrossPair> { [Glazenut] = glazenut }, patches, CrossOutlook.Even(Soils.Best)), []);
+        var (first, second) = (TurnOf(Onion, 5, onion, patches), TurnOf(Glazenut, 5, glazenut, patches));
         var usual = CrossQueue.Dates([first, second], Now, _ => 0);
         var swapped = CrossQueue.Dates([second, first], Now, _ => 0);
 
@@ -225,7 +252,7 @@ public class CrossSharesTests
         Assert.True(swapped[1]!.Middle > usual[0]!.Middle);
 
         // What grows for a plan stays where it is, also when another goes first.
-        var grows = second with { Growing = [new(patches[0], glazenut, Glazenut, 8, Now.AddDays(-2), Now.AddDays(4), 6)] };
+        var grows = second with { Growing = [new(patches[0], Kukuru, Apricot, Glazenut, BedSet.Of([1, 3, 5, 7]), Now.AddDays(-2), Now.AddDays(4), 3), new(patches[0], Apricot, Kukuru, Glazenut, BedSet.Of([2, 4, 6, 8]), Now.AddDays(-2), Now.AddDays(4), 3)] };
         Assert.Equal(Now.AddDays(4), CrossQueue.Dates([first, grows], Now, _ => 0)[0]!.Growths[0].From);
     }
 
@@ -233,13 +260,13 @@ public class CrossSharesTests
     public void APausedPlanKeepsItsSeedsAndItsBedsOnlyWhenAsked()
     {
         CrossPatch[] patches = [new(amberdome, PlanterKind.Deluxe)];
-        CrossTurn Turn(int wanted) => new(new(new(Onion, wanted, Crops: true), new Dictionary<int, CrossPair> { [Onion] = new(Mimett, Kukuru, [Onion]) }, patches, CrossOutlook.Even(Soils.Best)), []);
+        CrossTurn Turn(int wanted) => TurnOf(Onion, wanted, new(Mimett, Kukuru, [Onion]), patches, crops: true);
         CrossTurn waits = Turn(8) with { Rests = new(new Dictionary<int, int> { [Onion] = 8 }, []) };
 
         // Its eight onion seeds aren't touched, so the other one crosses its own in the bed that's free.
         var dates = CrossQueue.Dates([waits, Turn(4)], Now, c => c == Onion ? 8 : 0);
         Assert.Null(dates[0]);
-        Assert.NotNull(dates[1]!.Growths[0].Pair);
+        Assert.False(dates[1]!.Growths[0].Grows);
         Assert.Equal(Now, dates[1]!.Growths[0].From);
 
         // With its beds kept too, there's nowhere left to grow.
@@ -250,12 +277,12 @@ public class CrossSharesTests
     public void SeedsTheFirstPlanUsesArentCountedTwice()
     {
         CrossPatch[] patches = [new(amberdome, PlanterKind.Deluxe), new(hanami, PlanterKind.Round)];
-        CrossTurn Turn(int wanted) => new(new(new(Onion, wanted, Crops: true), new Dictionary<int, CrossPair> { [Onion] = new(Mimett, Kukuru, [Onion]) }, patches, CrossOutlook.Even(Soils.Best)), []);
+        CrossTurn Turn(int wanted) => TurnOf(Onion, wanted, new(Mimett, Kukuru, [Onion]), patches, crops: true);
         var dates = CrossQueue.Dates([Turn(8), Turn(4)], Now, c => c == Onion ? 8 : 0);
 
         // Eight onion seeds are there. The first plan plants them all, so the second has to cross its own.
-        Assert.All(dates[0]!.Growths, g => Assert.Null(g.Pair));
-        Assert.NotNull(dates[1]!.Growths[0].Pair);
+        Assert.All(dates[0]!.Growths, g => Assert.True(g.Grows));
+        Assert.False(dates[1]!.Growths[0].Grows);
     }
 
     [Fact]

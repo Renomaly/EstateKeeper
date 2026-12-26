@@ -6,6 +6,11 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!-- The QA and Dev builds plan as fast as the real one. Without this only Release would be optimized. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'QA' Or '$(Configuration)' == 'Dev'">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- What older stable builds knew of the saved data, so what they dropped can be restored (see SavedModel). -->
     <EmbeddedResource Include="Storage\Models\*.txt" />

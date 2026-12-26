@@ -38,8 +38,9 @@ public class CrossUseTests
         return home;
     }
 
-    // Onions in two gardens, as in the mock-up. All seeds that can be bought are in the bags.
-    private CrossUse Begin(int wanted = 10, bool crops = false)
+    // Onions in two gardens, as in the mock-up. All seeds that can be bought are in the bags. The strategy is the player's
+    // own, so nothing but the harvests changes what comes next.
+    private CrossUse Begin(int wanted = 10, bool crops = false, bool custom = true)
     {
         CrossUse use = new()
         {
@@ -47,16 +48,17 @@ public class CrossUseTests
             Wanted = wanted,
             Crops = crops,
             StartedAt = now,
-            Route = new() { [Mimett] = Table.For(Mimett)[0], [Kukuru] = Table.For(Kukuru)[0], [Onion] = Table.For(Onion)[0] },
+            Strategy = CrossStrategy.Of(new Dictionary<int, CrossPair> { [Mimett] = Table.For(Mimett)[0], [Kukuru] = Table.For(Kukuru)[0], [Onion] = Table.For(Onion)[0] }),
             Limits = new() { Gil = 1_000_000, Each = 9_999, Homes = [amberdome.Id, frostlantern.Id], DoneBy = now.AddDays(400) },
         };
+        use.Strategy.Custom = custom;
         uses.Add(use);
         foreach (var item in new[] { Seed(Krakka), Seed(Cabbage), Seed(Apple), Seed(Fig), Soils.Best.Item, Soils.Potting })
         {
             bags[item] = 200;
         }
 
-        Course().Renew([], Offer);
+        Course().Renew([], Offer, Table);
         return use;
     }
 
@@ -68,7 +70,7 @@ public class CrossUseTests
 
     private CrossProgress At() => new(Use, Homes, now);
 
-    private CrossShares Shares() => new(uses, Homes, Held, now);
+    private CrossShares Shares() => new(uses, Homes, Held, now, log);
 
     // Plants what there is to plant in a garden. Returns how many beds of what.
     private string Plant(Estate home)
@@ -77,24 +79,38 @@ public class CrossUseTests
         foreach (var step in steps)
         {
             now = now.AddSeconds(5);
-            bags[step.Crop!.Seed]--;
-            bags[step.Soil]--;
-            step.Bed.Plant(step.Crop, step.Soil, now);
+            Do(step);
             Shares().Observe(log);
         }
 
-        Course().Renew([], Offer);
+        Course().Renew([], Offer, Table);
         return Say(steps);
     }
 
-    // Harvests a garden, and so many seeds of a crop come out of its first beds that crossed.
+    private void Do(TendStep step)
+    {
+        if (step.Job == TendJob.Remove)
+        {
+            Assert.NotEqual(BedLook.Empty, step.Bed.Look);
+            step.Bed.Clear(now);
+            return;
+        }
+
+        Assert.Equal(BedLook.Empty, step.Bed.Look);
+        bags[step.Crop!.Seed]--;
+        bags[step.Soil]--;
+        step.Planter.Plant(step.Bed.Number, step.Crop, step.Soil, now);
+    }
+
+    // Harvests what's ripe and doesn't stay in a garden, and so many seeds of a crop come out of its first beds that crossed.
     private void Harvest(Estate home, int seed, int count)
     {
         var planter = home.Garden!.Planters[0];
-        foreach (var bed in planter.Beds.Where(b => b.Look != BedLook.Empty))
+        Shares().Mark();
+        foreach (var bed in planter.Beds.Where(b => b.Look != BedLook.Empty && !b.Stays))
         {
             now = now.AddSeconds(5);
-            var gives = bed.Number > 1 && count-- > 0 ? seed : 0;
+            var gives = bed is { Beside: not 0 } && bed.Soil != Soils.Potting && count-- > 0 ? seed : 0;
             log.Add(home.Id, planter, bed, 1, gives, now);
             bags[Seed(seed)] = Held(Seed(seed)) + (gives == 0 ? 0 : 1);
             bed.Clear(now);
@@ -102,7 +118,7 @@ public class CrossUseTests
 
         var (_, harvested) = Shares().Observe(log);
         Assert.Single(harvested);
-        Course().Renew(harvested, Offer);
+        Course().Renew(harvested, Offer, Table);
     }
 
     private static string Say(IReadOnlyList<TendStep> steps) => steps.Count == 0 ? "nothing" : $"{steps.Count} beds of {string.Join(" and ", steps.Select(s => Name(s.Crop!)).Distinct())}";
@@ -111,7 +127,7 @@ public class CrossUseTests
     public void EachHarvestDecidesWhatComesNext()
     {
         var use = Begin();
-        Assert.Equal([(1, amberdome.Id, Mimett), (1, frostlantern.Id, Kukuru)], use.Plantings.Take(2).Select(p => (p.Step, p.Home, p.Gives)));
+        Assert.Equal([(1, amberdome.Id, Mimett), (1, frostlantern.Id, Kukuru)], At().Sowings.Take(2).Select(p => (p.Step, p.Home, p.Gives)));
 
         // By turns, with a plain soil for the first bed: it has no neighbour yet.
         var first = Shares().In(amberdome, false).Steps;
@@ -125,7 +141,7 @@ public class CrossUseTests
         // Only one gourd seed came out: too few for the onions, so the same patch grows more of them.
         now = now.AddDays(6);
         Harvest(amberdome, Mimett, 1);
-        Assert.Equal((1, 7), (use.Plantings[0].Got, use.Plantings[0].UpTo(PlanterKind.Deluxe)));
+        Assert.Equal((1, 7, 7), (At().Sowings[0].Got, At().Sowings[0].UpTo, use.Plantings.Where(p => p.HarvestedAt is not null).Sum(p => p.Tried)));
         Assert.Equal("8 beds of Midland Cabbage and Krakka Root", Plant(amberdome));
         Harvest(frostlantern, Kukuru, 5);
         Assert.Equal("Mimett Gourd", Name(Crops.Find(At().Next!.Gives)!));
@@ -144,7 +160,7 @@ public class CrossUseTests
     {
         var use = Begin(wanted: 2);
         (bags[Seed(Mimett)], bags[Seed(Kukuru)]) = (4, 4);
-        Course().Renew([], Offer);
+        Course().Renew([], Offer, Table);
         Assert.Equal("8 beds of Royal Kukuru and Mimett Gourd", Plant(amberdome));
         now = now.AddDays(7);
         Harvest(amberdome, Onion, 3);
@@ -155,7 +171,7 @@ public class CrossUseTests
         // The seeds aren't kept any more, and using them up doesn't bring the plan back.
         Assert.Equal(3, Shares().Free(Seed(Onion)));
         bags[Seed(Onion)] = 0;
-        Course().Renew([], Offer);
+        Course().Renew([], Offer, Table);
         Assert.True(At().Done);
         Assert.Equal("Completed 9 Jan", CrossPage.Now(use, At(), new(now, Zone)));
     }
@@ -165,8 +181,8 @@ public class CrossUseTests
     {
         var use = Begin(wanted: 10, crops: true);
         bags[Seed(Onion)] = 10;
-        Course().Renew([], Offer);
-        Assert.Equal([(amberdome.Id, 8, true), (frostlantern.Id, 2, true)], use.Plantings.Select(p => (p.Home, p.BedsOf(p.Home == amberdome.Id ? PlanterKind.Deluxe : PlanterKind.Oblong), p.Grows)));
+        Course().Renew([], Offer, Table);
+        Assert.Equal([(amberdome.Id, 8, true), (frostlantern.Id, 2, true)], use.Plantings.Select(p => (p.Home, p.Beds.Count, p.Grows)));
         Assert.Equal("8 beds of Thavnairian Onion", Plant(amberdome));
         Assert.Equal("2 beds of Thavnairian Onion", Plant(frostlantern));
         Assert.All(amberdome.Garden!.Planters[0].Beds, b => Assert.Equal(Soils.Potting, b.Soil));
@@ -217,7 +233,7 @@ public class CrossUseTests
         // A growing crop stays where it is, and the plan waits for it.
         beds[2].Plant(Crops.Find(Glazenut)!, 0, Start.AddDays(-1));
         beds[2].Water(Start.AddHours(-1));
-        Course().Renew([], Offer);
+        Course().Renew([], Offer, Table);
         var waits = Shares().In(amberdome, harvests: true);
         Assert.Empty(waits.Steps);
         Assert.Equal([1], waits.Patches);
@@ -323,7 +339,7 @@ public class CrossUseTests
     {
         var use = Begin(crops: true);
         CrossCalendar Of(bool past = true) => CrossCalendar.Of([(use, At())], Homes, now, past);
-        string[] Says(CrossCalendar calendar, Estate home) => [.. calendar.Lanes.First(l => l.Home == home).Spans.Select(s => $"{s.Kind}: {CrossCalendar.WordsOf(s, home.Garden!.Planters[0].Kind, Names, new(now, Zone))[0]}")];
+        string[] Says(CrossCalendar calendar, Estate home) => [.. calendar.Lanes.First(l => l.Home == home).Spans.Select(s => $"{s.Kind}: {CrossCalendar.WordsOf(s, Names, new(now, Zone))[0]}")];
 
         // Nothing is planted yet: it begins today, and a garden without a plan isn't there.
         Assert.Equal([amberdome, frostlantern], Of().Lanes.Select(l => l.Home));
@@ -355,7 +371,7 @@ public class CrossUseTests
 
         // Steps that follow each other can be shown as one, and the crops at the end apart from them.
         var together = CrossCalendar.Together(Of(past: false).Lanes[0], TimeSpan.Zero, whole: true);
-        Assert.Matches("^Steps 2 to [0-9]+$", CrossCalendar.WordsOf(together[0], PlanterKind.Deluxe, Names, new(now, Zone))[0]);
+        Assert.Matches("^Steps 2 to [0-9]+$", CrossCalendar.WordsOf(together[0], Names, new(now, Zone))[0]);
         Assert.Equal(Of(past: false).Lanes[0].Spans.Count, CrossCalendar.Together(Of(past: false).Lanes[0], TimeSpan.Zero).Count);
     }
 
@@ -419,7 +435,7 @@ public class CrossUseTests
         // Slower in its own gardens is fine: only the date moves.
         CrossLimits.Allow(use, slower: true);
         Assert.Equal((2, asked.Slower.DoneBy + CrossLimits.Later), (use.Limits.Homes.Count, use.Limits.DoneBy));
-        Course().Renew([], Offer);
+        Course().Renew([], Offer, Table);
         Assert.Equal(8, Shares().In(amberdome, false).Steps.Count);
         Assert.Empty(Shares().In(hanami, false).Steps);
     }
@@ -432,7 +448,7 @@ public class CrossUseTests
         use.Limits!.DoneBy = use.Late!.Value.AddDays(1);
         Plant(amberdome);
         Plant(frostlantern);
-        var planting = use.Plantings.Single(p => p.Home == amberdome.Id && p.PlantedAt is not null);
+        var planting = At().Sowings.Single(p => p.Home == amberdome.Id && p.PlantedAt is not null);
         var beds = amberdome.Garden!.Planters[0].Beds;
         now = now.AddDays(3).AddHours(1);
         Assert.False(At().Halved(planting));
@@ -440,16 +456,16 @@ public class CrossUseTests
         Assert.Equal(4, beds.Count(b => b.Look == BedLook.Empty));
         Assert.True(At().Halved(planting));
         Assert.Empty(Shares().Observe(log).Harvested);
-        var later = use.Plantings.Where(p => p.PlantedAt is null).Select(p => (p.Home, p.Gives, p.From)).ToList();
-        Course().Renew([], Offer);
+        var (early, late) = (use.Early, use.Late);
+        Course().Renew([], Offer, Table);
         Assert.Null(use.Asks);
-        Assert.Equal(later, use.Plantings.Where(p => p.PlantedAt is null).Select(p => (p.Home, p.Gives, p.From)));
+        Assert.Equal((early, late), (use.Early, use.Late));
 
         // The rest brings two seeds, and none of the first half's is forgotten.
         now = now.AddDays(2);
         Gather(_ => true, 2);
         var harvested = Shares().Observe(log).Harvested;
-        Assert.Same(planting, Assert.Single(harvested).Planting);
+        Assert.Equal(planting.Parts, Assert.Single(harvested).Sowing.Parts);
         Assert.Equal(3, planting.Got);
 
         void Gather(Func<Bed, bool> which, int seeds)
@@ -467,6 +483,54 @@ public class CrossUseTests
 
     // A crop of the plan is gone without a harvest, and the limits hold for what that changes too.
     [Fact]
+    public void SaysWhatsOnlyBoughtAfterTheLastCross()
+    {
+        var use = Begin(crops: true);
+        Assert.Equal(string.Empty, CrossPage.BuysLater(use, At(), Names));
+
+        use.Strategy.BuysLast = 1;
+        Assert.Equal("Buy one Thavnairian Onion after the last cross.", CrossPage.BuysLater(use, At(), Names));
+        use.Strategy.BuysLast = 2;
+        Assert.Equal("Buy two Thavnairian Onions after the last cross.", CrossPage.BuysLater(use, At(), Names));
+
+        // Once every cross is harvested it's on the list with the other materials.
+        foreach (var planting in use.Plantings.Where(p => !p.Grows))
+        {
+            (planting.PlantedAt, planting.HarvestedAt) = (now, now);
+        }
+
+        Assert.Equal(string.Empty, CrossPage.BuysLater(use, At(), Names));
+    }
+
+    [Fact]
+    public void SaysHowManyOfTheCropsAWayBuys()
+    {
+        CrossWay way = new(CrossWayKind.Balanced, new(), null, [], 0, 0, 0, 0);
+        CrossAim aim = new(Onion, 10, true);
+        Assert.Equal("from seeds you can get to ten Thavnairian Onions", CrossPage.LeadsTo(way, aim, Names));
+        way.Strategy.BuysLast = 1;
+        Assert.Equal("from seeds you can get to nine Thavnairian Onions, and one you buy", CrossPage.LeadsTo(way, aim, Names));
+        way.Strategy.BuysLast = 9;
+        Assert.Equal("from seeds you can get to one Thavnairian Onion, and nine you buy", CrossPage.LeadsTo(way, aim, Names));
+    }
+
+    [Fact]
+    public void AFailedCrossSaysRoughlyWhatEachWayCosts()
+    {
+        var use = Begin();
+        use.Limits = new() { Gil = 109_364, Each = 9_999, Homes = use.Limits!.Homes, DoneBy = use.Limits.DoneBy };
+        CrossOption Way(CrossOnward kind, long gil) => new() { Kind = kind, Strategy = use.Strategy, Gil = gil, Left = gil - 76_737, Early = now.AddDays(3), DoneBy = now.AddDays(5) };
+        use.Fork = new() { Gives = Onion, Stops = true, Tried = 10, Spent = 76_737, Ways = [Way(CrossOnward.Same, 125_055), Way(CrossOnward.Pair, 109_864)] };
+        GardenClock clock = new(now, Zone);
+        Assert.Contains(" 48,000 gil, ready ", CrossPage.About(use, use.Fork.Ways[0], Names, i => $"{i}", clock), StringComparison.Ordinal);
+
+        // What's over the limit is never made smaller than it is.
+        Assert.Contains("16,000 over the limit.", CrossPage.About(use, use.Fork.Ways[0], Names, i => $"{i}", clock), StringComparison.Ordinal);
+        Assert.Contains(" 500 over the limit.", CrossPage.About(use, use.Fork.Ways[1], Names, i => $"{i}", clock), StringComparison.Ordinal);
+        Assert.Equal("Every way goes over the limit, so none is recommended. The smallest step is 500 gil more. Spent so far: 77,000 of 109,000 gil. These are the costs from here on.", CrossPage.Foot(use));
+    }
+
+    [Fact]
     public void AnyChangeBeyondWhatWasAllowedIsAsked()
     {
         var use = Begin();
@@ -477,7 +541,7 @@ public class CrossUseTests
             bed.Plant(Crops.Find(Onion)!, Soils.Potting, now);
         }
 
-        Course().Renew([], Offer);
+        Course().Renew([], Offer, Table);
         Assert.Contains(CrossAsk.Date, use.Limits.Beyond(use.Asks!));
         Assert.Empty(Shares().In(amberdome, false).Steps);
     }
@@ -486,7 +550,8 @@ public class CrossUseTests
     public void WhatItTakesFromAnotherPlanIsAsked()
     {
         var use = Begin();
-        CrossUse glazenuts = new() { Target = Glazenut, Wanted = 6, StartedAt = now, Paused = true, Route = new() { [Glazenut] = new(Krakka, Cabbage, [Glazenut]) }, Plantings = [new() { Step = 1, Home = hanami.Id, One = Krakka, Other = Cabbage, Gives = Glazenut }] };
+        CrossUse glazenuts = new() { Target = Glazenut, Wanted = 6, StartedAt = now, Paused = true, Strategy = CrossStrategy.Of(new Dictionary<int, CrossPair> { [Glazenut] = new(Krakka, Cabbage, [Glazenut]) }), Plantings = [Four(Krakka, Cabbage, [2, 4, 6, 8]), Four(Cabbage, Krakka, [1, 3, 5, 7])] };
+        CrossPlanting Four(int crop, int beside, List<int> beds) => new() { Step = 1, Home = hanami.Id, Crop = crop, Beside = beside, Gives = Glazenut, Beds = beds, Soil = Soils.Best.Item };
         uses.Add(glazenuts);
         var all = new CrossProgress(use, Homes, now).Takes[Seed(Krakka)];
         Plant(amberdome);
@@ -507,20 +572,31 @@ public class CrossUseTests
     [Fact]
     public void WhatWasSpentBeforeCounts()
     {
+        // With 200 of everything in the bags, a harvest that gives nothing makes the whole plan dearer: its seeds and soil are gone.
         var use = Begin();
-        var offers = (uint item) => new SeedOffer(0, 100);
-        var before = Course().Change(use, Course().Dates()[0]!, offers);
-        Assert.Equal(100, before.Dearest);
+        var expected = Gil();
         Plant(amberdome);
         Plant(frostlantern);
+        Assert.Equal(expected, Gil());
         now = now.AddDays(6);
         Harvest(amberdome, Mimett, 0);
-        var after = Course().Change(use, Course().Dates()[0]!, offers);
-        Assert.True(after.Gil > before.Gil);
+        Assert.InRange(use.News!.Gil * 1.1, expected - 1_000, expected + 5_000);
+        var without = Gil();
+        Assert.True(without > expected);
 
-        // What the player had from the start is no spending.
-        use.Had = new() { [Seed(Krakka)] = 4 };
-        Assert.Equal(400, after.Gil - Course().Change(use, Course().Dates()[0]!, offers).Gil);
+        // What the player had from the start is no spending: twenty seeds at 100 gil.
+        use.Had = new() { [Seed(Krakka)] = 20 };
+        Assert.InRange(without - Gil(), 1_000, 3_000);
+
+        // What a new plan would be allowed to cost: a tenth more than it takes.
+        long Gil()
+        {
+            var limits = use.Limits;
+            use.Limits = null;
+            var plan = Course().Work([], Offer, Table).Single().Limits!.Gil;
+            use.Limits = limits;
+            return plan;
+        }
     }
 
     [Fact]
@@ -536,11 +612,12 @@ public class CrossUseTests
         var read = JsonSerializer.Deserialize<CrossUse>(JsonSerializer.Serialize(use))!;
         Assert.Equal(JsonSerializer.Serialize(use), JsonSerializer.Serialize(read));
         Assert.NotNull(read.Asks);
-        Assert.Equal([Onion, Apricot], read.Route[Onion].Gives.OrderDescending());
+        Assert.Equal([Onion, Apricot], read.Strategy.Crosses[Onion].Gives.OrderDescending());
+        Assert.Equal(use.Strategy.Key, read.Strategy.Key);
         uses[0] = read;
         Assert.Equal(CrossPage.TitleOf(use, Names), CrossPage.TitleOf(read, Names));
         Assert.Equal("Ten Thavnairian Onions", CrossPage.TitleOf(read, Names));
-        Course().Renew([], Offer);
+        Course().Renew([], Offer, Table);
         Assert.Contains(read.Plantings, p => p.PlantedAt is null);
     }
 

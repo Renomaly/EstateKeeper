@@ -20,6 +20,13 @@ public static class Soils
     /// <summary>Gets the three Thanalan topsoils: only they raise the chance of a cross.</summary>
     public static IReadOnlyList<Soil> ForCrossing { get; } = [Best, new(7765, 71), new(7764, 50)];
 
+    /// <summary>Gets the three Shroud topsoils: a bed gives more crops in them.</summary>
+    public static IReadOnlyList<uint> ForCrops { get; } = [7761, 7762, 7763];
+
+    /// <summary>Gets one of the Thanalan topsoils, or null for a soil that doesn't raise it.</summary>
+    /// <param name="item">The soil item.</param>
+    public static Soil? Crossing(uint item) => ForCrossing.FirstOrDefault(s => s.Item == item);
+
     /// <summary>
     /// Gets what a soil is good for. The game still promises better crops from La Noscean topsoils, but since patch 6.0 the
     /// only crop that has a high quality is the Blood Pepper.

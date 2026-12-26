@@ -66,6 +66,32 @@ public static class CrossPage
             : $"{names.One(crop)} {(aim.Wanted == 1 ? "seed" : "seeds")}";
     }
 
+    /// <summary>Gets what a way leads to, such as "from seeds you can get to nine Thavnairian Onions, and one you buy".</summary>
+    /// <param name="way">The way.</param>
+    /// <param name="aim">What the player wants.</param>
+    /// <param name="names">What the game calls its crops.</param>
+    public static string LeadsTo(CrossWay way, CrossAim aim, CropNames names)
+    {
+        ArgumentNullException.ThrowIfNull(way);
+        ArgumentNullException.ThrowIfNull(aim);
+        var buys = way.Strategy.BuysLast;
+        var grows = aim with { Wanted = aim.Wanted - buys };
+        return $"from seeds you can get to {HeaderWords.Spelled(grows.Wanted)} {Thing(grows, names)}{(buys == 0 ? string.Empty : $", and {HeaderWords.Spelled(buys)} you buy")}";
+    }
+
+    /// <summary>Gets the words for crops that are bought once the last cross is harvested, or nothing when there are none or it's their turn.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="at">How far it is.</param>
+    /// <param name="names">What the game calls its crops.</param>
+    public static string BuysLater(CrossUse use, CrossProgress at, CropNames names)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        ArgumentNullException.ThrowIfNull(at);
+        var buys = use.Strategy.BuysLast;
+        return buys == 0 || !use.Crops || !at.Crossing ? string.Empty
+            : $"Buy {HeaderWords.Spelled(buys)} {Thing(use.Aim with { Wanted = buys }, names)} after the last cross.";
+    }
+
     /// <summary>Gets the words over all plans, such as "Two plans under way, one paused".</summary>
     /// <param name="uses">The plans.</param>
     /// <param name="names">What the game calls its crops.</param>
@@ -120,11 +146,16 @@ public static class CrossPage
             return $"Paused at {StepOf(at)}";
         }
 
+        if (use.Late is null)
+        {
+            return "Working it out";
+        }
+
         var step = HeaderWords.Capital(StepOf(at));
-        return $"{step} · " + (use.Asks is not null ? "Needs your OK"
+        return $"{step} · " + (use.Asks is not null || use.Fork is { Stops: true } ? "Needs your OK"
 
             // What can be planted now comes before what grows.
-            : at.Next is { } next ? at.HomeOf(next) is { } home ? $"Plant in {HomeText.Name(home)}" : "Ready to plant"
+            : at.Next is { } next ? at.HomeOf(next.Home) is { } home ? $"Plant in {HomeText.Name(home)}" : "Ready to plant"
             : at.Growing is [var first, ..] ? at.ReadyAt(first) is { } ready && ready > clock.Now ? $"Ready {clock.ShortDate(clock.Ripe(ready))}" : "Ready to harvest"
             : at.Later is [var later, ..] ? $"Starts {clock.ShortDate(later.From)}"
             : "No bed for it");
@@ -177,33 +208,57 @@ public static class CrossPage
     /// <param name="kind">The way.</param>
     public static string NameOf(CrossWayKind kind) => kind switch
     {
-        CrossWayKind.Supplies => "Use my supplies",
+        CrossWayKind.Cheapest => "Cheapest",
         CrossWayKind.Fastest => "Fastest to grow",
         CrossWayKind.Buy => "Buy instead",
-        _ => "Cheapest overall",
+        CrossWayKind.Own => "Your strategy",
+        _ => "Balanced",
     };
 
-    /// <summary>Gets the line at the foot of a way, such as "Six steps, three kinds to gather".</summary>
+    /// <summary>Gets the line at the foot of a way, such as "Two gardens, a visit a day" or "Seven weeks later, 47,000 less".</summary>
     /// <param name="way">The way.</param>
     /// <param name="aim">What the player wants.</param>
-    public static string About(CrossWay way, CrossAim aim)
+    /// <param name="choice">All of them.</param>
+    public static string About(CrossWay way, CrossAim aim, CrossChoice choice)
     {
         ArgumentNullException.ThrowIfNull(way);
         ArgumentNullException.ThrowIfNull(aim);
+        ArgumentNullException.ThrowIfNull(choice);
         if (way.Kind == CrossWayKind.Buy)
         {
-            return way.Works ? $"Market board, {Gil(way.Spend / aim.Wanted)} each" : "None on the market board";
+            return way.Works ? $"Market board, {Gil(way.Spend / Math.Max(1, way.Needs.Sum(n => n.Need)))} each" : "None on the market board";
         }
 
-        var steps = way.Route.Count == 0 ? "No crossing" : way.Steps == 1 ? "One step" : $"{HeaderWords.Capital(HeaderWords.Spelled(way.Steps))} steps";
-        return way.Unpriced > 0 ? $"{steps}, {Kinds(way.Unpriced)} not for sale"
-            : way.Route.Count == 0 && aim.Crops ? $"{steps}, grown from bought seeds"
-            : way.Gathers > 0 ? $"{steps}, {Kinds(way.Gathers)} to gather"
-            : way.ToGet == 0 ? $"{steps}, all materials owned"
-            : steps;
+        if (way.Unpriced > 0)
+        {
+            return $"{HeaderWords.Capital(Kinds(way.Unpriced))} not for sale";
+        }
+
+        if (way.Kind is CrossWayKind.Cheapest or CrossWayKind.Fastest)
+        {
+            var other = choice[CrossWayKind.Balanced];
+            if (other.Strategy.Key == way.Strategy.Key)
+            {
+                return $"The same as {NameOf(CrossWayKind.Balanced)}";
+            }
+
+            if (way.Strategy.Crosses.Count > 0)
+            {
+                var (days, gil) = (way.Dates!.Middle - other.Dates!.Middle, way.Spend - other.Spend);
+                List<string> says = [];
+                says.AddRange(Math.Abs(days.TotalDays) < Same ? [] : [$"{Days(days.Duration())} {(days > TimeSpan.Zero ? "later" : "sooner")}"]);
+                says.AddRange(gil == 0 ? [] : [$"{About(Math.Abs(gil))} {(gil < 0 ? "less" : "more")}"]);
+                if (says.Count > 0)
+                {
+                    return HeaderWords.Capital(string.Join(", ", says));
+                }
+            }
+        }
+
+        return way.Strategy.Crosses.Count == 0 ? "From bought seeds" : $"{HeaderWords.Capital(Gardens(way))}, {Often(way)}";
     }
 
-    /// <summary>Gets why a way is recommended, and what to do in a hurry, or nothing.</summary>
+    /// <summary>Gets why a way is recommended, and what to do in a hurry, or nothing. When none is, it says what would help.</summary>
     /// <param name="choice">The ways.</param>
     /// <param name="aim">What the player wants.</param>
     public static (string Why, string Hurry) Advice(CrossChoice choice, CrossAim aim)
@@ -212,59 +267,166 @@ public static class CrossPage
         ArgumentNullException.ThrowIfNull(aim);
         if (choice.Best is not { } best)
         {
-            return (string.Empty, string.Empty);
+            return choice.All.Where(w => w.Works).MinBy(w => w.Spend) is { } least && least.Spend > choice.Purse
+                ? ($"the least it takes is {Gil(least.Spend)} gil, and you have {Gil(choice.Purse)}.", aim.Wanted == 1 ? string.Empty : "Ask for fewer, or come back with more gil.")
+                : (string.Empty, string.Empty);
         }
 
         var buy = choice[CrossWayKind.Buy];
-        var (it, them) = aim.Wanted == 1 ? ("one", "it") : (HeaderWords.Spelled(aim.Wanted), "them");
+        var them = aim.Wanted == 1 ? "it" : "them";
+        if (choice.All.Count == 1)
+        {
+            return ("they can't be grown from available seeds.", string.Empty);
+        }
+
+        var (cheapest, fastest, grown) = (choice[CrossWayKind.Cheapest], choice[CrossWayKind.Fastest], choice[CrossWayKind.Balanced]);
         if (best.Kind == CrossWayKind.Buy)
         {
-            if (choice.All.Count == 1)
-            {
-                return ("they can't be grown from available seeds.", string.Empty);
-            }
-
-            var saves = choice[CrossWayKind.Cheapest] is var cheap && buy.Full > cheap.Full;
-            return ($"growing {them} yourself {(saves ? $"saves only {About(buy.Full - cheap.Full)} gil" : $"costs {About(cheap.Full - buy.Full)} gil more")} and takes {Days(cheap.Dates!.Middle - cheap.From)}.", string.Empty);
+            var saves = buy.Spend > grown.Spend;
+            return ($"growing {them} yourself {(saves ? $"saves only {About(buy.Spend - grown.Spend)} gil" : $"costs {About(grown.Spend - buy.Spend)} gil more")} and takes {Days(grown.Dates!.Middle - grown.From)}.", string.Empty);
         }
 
         List<string> why = [];
-        if (buy.Works)
+        var (later, more) = (cheapest.Dates!.Middle - best.Dates!.Middle, best.Spend - cheapest.Spend);
+        if (later.TotalDays >= Same)
         {
-            why.Add($"it costs about {About(buy.Full - best.Full)} gil less than buying {it}");
+            why.Add($"{Days(later)} sooner than the cheapest way{(more > 0 ? $", for about {About(more)} gil more" : string.Empty)}");
         }
 
-        var (cheapest, supplies, fastest) = (choice[CrossWayKind.Cheapest], choice[CrossWayKind.Supplies], choice[CrossWayKind.Fastest]);
-        if (best.Kind == CrossWayKind.Fastest)
+        if (buy.Works && buy.Spend > best.Spend)
         {
-            why.Add($"is ready {Days(cheapest.Dates!.Middle - best.Dates!.Middle)} before {NameOf(CrossWayKind.Cheapest)}");
-        }
-        else if (supplies.Dates!.Middle - best.Dates!.Middle is { TotalDays: >= Same } later)
-        {
-            why.Add($"is ready {Days(later)} before {NameOf(CrossWayKind.Supplies)}");
+            why.Add($"about {About(buy.Spend - best.Spend)} gil less than buying {them}");
         }
         else if (!buy.Works)
         {
-            why.Add("it costs the least, and there are none on the market board");
-        }
-
-        if (!buy.Works && why is [var only] && only.StartsWith("is ", StringComparison.Ordinal))
-        {
-            why[0] = $"it {only}";
+            why.Add(why.Count == 0 ? "it costs the least, and there are none on the market board" : "there are none on the market board");
         }
 
         // Faster than the recommended way: buying, unless growing from bought seeds saves something worth the days.
         var hurry = string.Empty;
-        if (buy.Works && fastest.Full > best.Full && fastest.Full >= buy.Full * 0.9)
+        if (buy.Works && fastest.Spend > best.Spend && fastest.Spend >= buy.Spend * 0.9)
         {
-            hurry = $"Buying is fastest: {NameOf(CrossWayKind.Fastest)} {(fastest.Full < buy.Full ? $"saves only {About(buy.Full - fastest.Full)} gil" : "costs even more")} and takes {Days(fastest.Dates!.Middle - fastest.From)}.";
+            hurry = $"Buying is fastest: {NameOf(CrossWayKind.Fastest)} {(fastest.Spend < buy.Spend ? $"saves only {About(buy.Spend - fastest.Spend)} gil" : "costs even more")} and takes {Days(fastest.Dates!.Middle - fastest.From)}.";
         }
-        else if (best.Kind != CrossWayKind.Fastest && best.Dates!.Middle - fastest.Dates!.Middle is { TotalDays: >= Same } sooner)
+        else if (best.Dates.Middle - fastest.Dates!.Middle is { TotalDays: >= Same } sooner)
         {
-            hurry = $"{NameOf(CrossWayKind.Fastest)} is ready {Days(sooner)} sooner, for {About(fastest.Full - best.Full)} gil more.";
+            hurry = $"{NameOf(CrossWayKind.Fastest)} is ready {Days(sooner)} sooner, for {About(fastest.Spend - best.Spend)} gil more.";
         }
 
-        return ($"{string.Join(", and ", why)}.", hurry);
+        return ($"{string.Join("; ", why)}.", hurry);
+    }
+
+    /// <summary>Gets what a plan says when a cross does poorly or another way would be better: what to call it, one line, and all there is to know.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="names">What the game calls its crops.</param>
+    public static (string Title, string Line, string Text) Fork(CrossUse use, CropNames names)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        ArgumentNullException.ThrowIfNull(names);
+        if (use.Fork is not { } fork || Crops.Find(fork.Gives) is not { } crop)
+        {
+            return (string.Empty, string.Empty, string.Empty);
+        }
+
+        // The seeds a plan is for are counted like any others.
+        var seeds = names.Seeds(crop);
+        var gave = fork.Tried == 0 ? string.Empty : $"{fork.Got} of {fork.Tried} crosses gave one.";
+        var usual = Math.Round(fork.Tried * CrossOutlook.Even(new(fork.One, fork.Other, use.Strategy.Crosses.GetValueOrDefault(fork.Gives)?.Gives ?? [fork.Gives]), fork.Soil, fork.Gives));
+        var normally = usual > fork.Got ? $" Normally about {usual:0} would have." : string.Empty;
+        if (!fork.Stops)
+        {
+            var what = fork.Best switch { CrossOnward.Pair => "Another pair", CrossOnward.Route => "Another route", _ => "Buying the rest" };
+            return ("A better way from here", $"{gave} {what} would be better now.".Trim(), $"{gave}{normally} The plan goes on as before until you choose.".Trim());
+        }
+
+        var stopped = "Planting and buying for this cross have stopped. Your other crops are still cared for.";
+        return (fork.Got == 0 ? $"No {seeds} yet" : $"Too few {seeds}", $"{gave} Choose how this plan goes on.", $"{gave}{normally} {stopped}");
+    }
+
+    /// <summary>Gets what a way on is called.</summary>
+    /// <param name="kind">The way.</param>
+    public static string NameOf(CrossOnward kind) => kind switch
+    {
+        CrossOnward.Pair => "Cross another pair",
+        CrossOnward.Route => "Take another route",
+        CrossOnward.Buy => "Buy the missing seeds",
+        _ => "Repeat the same cross",
+    };
+
+    /// <summary>Gets what a way on is called for a plan. Without any cross left it's the crops themselves that are bought.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="way">The way.</param>
+    public static string NameOf(CrossUse use, CrossOption way)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        ArgumentNullException.ThrowIfNull(way);
+        return way.Kind == CrossOnward.Buy && way.Strategy.Crosses.Count == 0 && way.Strategy.BuysLast > 0 && use.Crops ? "Buy the missing crops" : NameOf(way.Kind);
+    }
+
+    /// <summary>Gets what a way on means: what's crossed or bought, what it costs from here on, when it's done, and what the player hasn't allowed.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="way">The way.</param>
+    /// <param name="names">What the game calls its crops.</param>
+    /// <param name="itemName">What the game calls an item.</param>
+    /// <param name="clock">The time now.</param>
+    /// <param name="behind">How much later than expected it goes on by now, because it has waited for the answer.</param>
+    public static string About(CrossUse use, CrossOption way, CropNames names, Func<uint, string> itemName, GardenClock clock, TimeSpan behind = default)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        ArgumentNullException.ThrowIfNull(way);
+        ArgumentNullException.ThrowIfNull(names);
+        ArgumentNullException.ThrowIfNull(itemName);
+        ArgumentNullException.ThrowIfNull(clock);
+        var gives = use.Fork?.Gives ?? use.Target;
+        if (way.Lacks != 0)
+        {
+            return $"Nobody sells {itemName(way.Lacks)} right now.";
+        }
+
+        string Two(CrossRule? rule) => rule is null || Crops.Find(rule.One) is not { } one || Crops.Find(rule.Other) is not { } other ? string.Empty : $"{names.One(one)} and {names.One(other)}";
+        var what = way.Kind switch
+        {
+            CrossOnward.Pair => $"{Two(way.Strategy.Crosses.GetValueOrDefault(gives))}, for the same seeds.",
+            CrossOnward.Route => $"{Two(way.Strategy.Crosses.GetValueOrDefault(use.Target))} also give {(Crops.Find(use.Target) is { } target ? names.Seeds(target) : "the seeds")}.",
+            CrossOnward.Buy => Crops.Find(gives) is not { } crop ? string.Empty
+                : $"{way.Buys} {(way.Strategy.Crosses.Count == 0 && way.Strategy.BuysLast > 0 && use.Crops ? way.Buys == 1 ? names.One(crop) : names.Many(crop) : names.Seeds(crop))}.",
+            _ => $"{Two(way.Strategy.Crosses.GetValueOrDefault(gives))}.",
+        };
+        var when = way.DoneBy <= clock.Now ? "ready today" : $"ready {clock.Between(way.Early + behind, way.DoneBy + behind)}";
+        List<string> beyond = [];
+        if (use.Limits is { } limits)
+        {
+            var asks = limits.Beyond(way);
+            beyond.AddRange(asks.Contains(CrossAsk.Gil) ? [$"{Near(way.Gil - limits.Gil, up: true)} over the limit."] : asks.Contains(CrossAsk.Dear) ? [$"Something in it costs {Gil(way.Dearest)}, over the limit for one."] : []);
+            beyond.AddRange(asks.Contains(CrossAsk.Date) ? [$"Later than {clock.Date(limits.DoneBy)}, your last day."] : []);
+            beyond.AddRange(asks.Contains(CrossAsk.Plan) ? ["Takes what another plan needs."] : []);
+        }
+
+        return string.Join(" ", new[] { what, $"{Near(way.Left)} gil, {when}." }.Concat(beyond));
+    }
+
+    /// <summary>Gets what's under the ways on: what was spent, or why none of them is recommended and what would help.</summary>
+    /// <param name="use">The plan.</param>
+    public static string Foot(CrossUse use)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        if (use.Fork is not { } fork)
+        {
+            return string.Empty;
+        }
+
+        var spent = $"Spent so far: {Near(fork.Spent)}{(use.Limits is { Gil: < long.MaxValue } most ? $" of {Near(most.Gil)}" : string.Empty)} gil. These are the costs from here on.";
+        if (fork.Best is not null || use.Limits is not { } limits)
+        {
+            return spent;
+        }
+
+        var works = fork.Ways.Where(w => w.Lacks == 0).ToList();
+        var over = works.Where(w => w.Gil > limits.Gil).MinBy(w => w.Gil);
+        return works.Count == 0 ? "None of them is possible right now. A seed on the market board would help, or one you gather."
+            : fork.Ways.TrueForAll(w => w.Kind == CrossOnward.Same) ? $"Other ways are compared once their prices are known. {spent}"
+            : works.TrueForAll(w => w.Gil > limits.Gil) ? $"Every way goes over the limit, so none is recommended. The smallest step is {Near(over!.Gil - limits.Gil, up: true)} gil more. {spent}"
+            : $"Every way goes beyond what you allowed, so none is recommended. {spent}";
     }
 
     /// <summary>Gets who goes first when plans need the same things and there aren't enough for all of them.</summary>
@@ -455,7 +617,7 @@ public static class CrossPage
         var mine = (log?.Crosses ?? []).Where(c => (c.One, c.Other) == (Math.Min(pair.One, pair.Other), Math.Max(pair.One, pair.Other))).ToList();
         var (tried, gave) = (mine.Sum(c => c.Tried), mine.Sum(c => c.Gave.GetValueOrDefault(gives.Id)));
         var also = pair.Gives.Where(g => g != gives.Id).Select(Crops.Find).OfType<Crop>().Select(names.One).ToList();
-        var likely = beds * (log ?? new()).Chance(soil)(pair, gives.Id);
+        var likely = beds * (log ?? new()).Odds()(pair, soil.Item, gives.Id);
         return
         [
             ("Any crossbred seed", $"{soil.CrossesIn100}%"),
@@ -484,11 +646,28 @@ public static class CrossPage
     // Nobody compares ways to the last gil.
     private static string About(long gil)
     {
-        var step = (long)Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(Math.Max(1, Math.Abs(gil)))) - 1));
+        // Two figures, or three from a hundred thousand up: rounding a million to one hundred thousand is worth a whole plan.
+        var step = (long)Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(Math.Max(1, Math.Abs(gil)))) - (Math.Abs(gil) < 100_000 ? 1 : 2)));
         return Gil((long)Math.Round((double)gil / step) * step);
     }
 
+    // What's likely to be spent, to the nearest thousand when it's more than ten of them.
+    private static string Near(long gil, bool up = false) => Gil(gil < 10_000 ? gil : (gil + (up ? 999 : 500)) / 1_000 * 1_000);
+
     private static string Gil(long gil) => gil.ToString("N0", CultureInfo.InvariantCulture);
+
+    private static string Gardens(CrossWay way)
+    {
+        var count = way.Dates!.Growths.Select(g => g.Patch.Home?.Id).Distinct().Count();
+        return count <= 1 ? "one garden" : $"{HeaderWords.Spelled(count)} gardens";
+    }
+
+    // How often the player has to be at one of the gardens.
+    private static string Often(CrossWay way)
+    {
+        var homes = Math.Max(1, way.Dates!.Growths.Select(g => g.Patch.Home?.Id).Distinct().Count());
+        return (way.Dates.Visits / homes / Math.Max(1, way.Dates.Days)) switch { >= 0.75 => "a visit a day", >= 0.4 => "a visit every other day", _ => $"{way.Visits} visits" };
+    }
 
     private static string Kinds(int count) => count == 1 ? "one kind" : $"{HeaderWords.Spelled(count)} kinds";
 }

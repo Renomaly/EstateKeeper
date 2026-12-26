@@ -168,9 +168,28 @@ public sealed class Planter
         }
 
         bed.Plant(crop, soil, now);
-        var near = Garden.Beside(Kind, number);
-        var others = Beds.Where(b => near.Contains(b.Number) && b.Crop != 0 && b.Crop != crop.Id && b.Look is BedLook.Well or BedLook.Wilting or BedLook.Ready).Select(b => b.Crop).Distinct().ToList();
-        bed.Beside = others.Count == 1 ? others[0] : 0;
+        bed.Beside = BesideOf(bed, now);
+    }
+
+    /// <summary>It turns out when the crop in one of its beds was planted, and in what. Nobody had seen that.</summary>
+    /// <param name="number">The bed's number.</param>
+    /// <param name="soil">The soil item.</param>
+    /// <param name="planted">When it was planted.</param>
+    public void PlantedAfterAll(int number, uint soil, DateTimeOffset planted)
+    {
+        if (Beds.Find(b => b.Number == number) is { } bed)
+        {
+            bed.PlantedAfterAll(soil, planted);
+            bed.Beside = BesideOf(bed, planted);
+        }
+    }
+
+    // The one other crop that stood beside a bed when it was planted, or 0 for none or more than one.
+    private int BesideOf(Bed bed, DateTimeOffset planted)
+    {
+        var near = Garden.Beside(Kind, bed.Number);
+        var others = Beds.Where(b => near.Contains(b.Number) && b.Crop != 0 && b.Crop != bed.Crop && b.Look is BedLook.Well or BedLook.Wilting or BedLook.Ready && !(b.PlantedAt > planted)).Select(b => b.Crop).Distinct().ToList();
+        return others.Count == 1 ? others[0] : 0;
     }
 }
 
@@ -246,6 +265,10 @@ public sealed class Bed
     /// <summary>Gets or sets since when it's known to be empty, or null while something grows in it.</summary>
     public DateTimeOffset? EmptySince { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a plan leaves its crop there once it's ripe, to cross more beside it (<see cref="CrossShares.Mark"/>).</summary>
+    [JsonIgnore]
+    public bool Stays { get; set; }
+
     /// <summary>Gets what the crop needs, or null when it's empty or the crop isn't known.</summary>
     [JsonIgnore]
     public Crop? Growing => Crops.Find(Crop);
@@ -264,7 +287,7 @@ public sealed class Bed
     /// <summary>It turns out when the crop in it was planted, and in what. Nobody had seen that.</summary>
     /// <param name="soil">The soil item.</param>
     /// <param name="planted">When it was planted.</param>
-    public void PlantedAfterAll(uint soil, DateTimeOffset planted)
+    internal void PlantedAfterAll(uint soil, DateTimeOffset planted)
     {
         (Soil, PlantedAt, WateredAt) = (soil, planted, WateredAt ?? planted);
         ReadyAt = Look == BedLook.Ready ? ReadyAt : planted + Growing?.Grows ?? ReadyAt;

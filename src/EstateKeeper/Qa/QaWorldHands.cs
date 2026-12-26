@@ -69,7 +69,7 @@ internal class QaWorldHands(GardenWorld world, QaWorldGardens gardens, EstateDat
         var fits = step.Job switch
         {
             TendJob.Look => true,
-            TendJob.Plant => look == WorldLook.Empty,
+            TendJob.Plant or TendJob.Lend => look == WorldLook.Empty,
             TendJob.Harvest => look == WorldLook.Ripe && same,
             _ => look is WorldLook.Well or WorldLook.Wilting && same,
         };
@@ -94,7 +94,10 @@ internal class QaWorldHands(GardenWorld world, QaWorldGardens gardens, EstateDat
                 (data.Harvests ??= new()).Add(home.Id, step.Planter, step.Bed, fruit, Crops.OfSeed(seed)?.Id ?? 0, world.Now);
                 step.Bed.Clear(world.Now);
                 break;
-            case TendJob.Plant:
+            case TendJob.Remove:
+                step.Bed.Clear(world.Now);
+                break;
+            case TendJob.Plant or TendJob.Lend:
                 step.Planter.Plant(step.Bed.Number, step.Crop!, step.Soil, world.Now);
                 break;
             default:
@@ -115,7 +118,8 @@ internal class QaWorldHands(GardenWorld world, QaWorldGardens gardens, EstateDat
     {
         TendJob.Water => (world.Water(Who, at), 0, 0),
         TendJob.Harvest => world.Harvest(Who, at),
-        TendJob.Plant => (world.Plant(Who, at, step.Crop!.Seed, step.Soil), 0, 0),
+        TendJob.Plant or TendJob.Lend => (world.Plant(Who, at, step.Crop!.Seed, step.Soil), 0, 0),
+        TendJob.Remove => (world.Remove(Who, at), 0, 0),
         TendJob.Fertilize => (world.Fertilize(Who, at), 0, 0),
         _ => (WorldReply.Done, 0, 0),
     };

@@ -27,9 +27,8 @@ public class CrossWaysTests
         [Seed(Onion)] = new(0, 122_000),
         [Soils.Best.Item] = new(0, 1_190),
         [Soils.Potting] = new(14, 200, true),
+        [Crops.Find(Onion)!.Item] = new(0, 127_000),
     };
-
-    private long? onions = 127_000;
 
     private static uint Seed(int crop) => Crops.Find(crop)!.Seed;
 
@@ -39,106 +38,209 @@ public class CrossWaysTests
 
     private int Held(uint item) => Offer(item).Owned;
 
-    private CrossChoice Ways(CrossAim aim, params CrossUse[] others)
+    private CrossAsking Asking(CrossAim aim, long purse = long.MaxValue, params CrossUse[] others) =>
+        new CrossCourse(others, [deluxe.Home!, oblong.Home!], Held, null, Now).Asking(Table, aim, [deluxe, oblong], Offer, purse);
+
+    private CrossChoice Ways(CrossAim aim, long purse = long.MaxValue, params CrossUse[] others) => CrossWays.Of(Asking(aim, purse, others));
+
+    private long? Onions
     {
-        CrossCourse course = new(others, [deluxe.Home!, oblong.Home!], Held, null, Now);
-        return CrossWays.Of(Table, aim, [deluxe, oblong], course.Knowing(Table.Crossed, Held), Offer, onions, new HarvestLog().Chance(Soils.Best), Now);
+        set => offers[Crops.Find(Onion)!.Item] = new(0, value);
     }
 
     [Fact]
     public void ThereAreFourWaysAndOneToGoFor()
     {
         var ways = Ways(TenOnions);
-        Assert.Equal([CrossWayKind.Cheapest, CrossWayKind.Supplies, CrossWayKind.Fastest, CrossWayKind.Buy], ways.All.Select(w => w.Kind));
-        Assert.Equal(["Cheapest overall", "Use my supplies", "Fastest to grow", "Buy instead"], ways.All.Select(w => CrossPage.NameOf(w.Kind)));
+        Assert.Equal([CrossWayKind.Balanced, CrossWayKind.Cheapest, CrossWayKind.Fastest, CrossWayKind.Buy], ways.All.Select(w => w.Kind));
+        Assert.Equal(["Balanced", "Cheapest", "Fastest to grow", "Buy instead"], ways.All.Select(w => CrossPage.NameOf(w.Kind)));
+        var (best, cheapest, fastest, buy) = (ways[CrossWayKind.Balanced], ways[CrossWayKind.Cheapest], ways[CrossWayKind.Fastest], ways[CrossWayKind.Buy]);
+        Assert.Equal(best, ways.Best);
+        Assert.InRange(best.Spend, 100_000, 200_000);
 
-        var (cheapest, fastest, buy) = (ways[CrossWayKind.Cheapest], ways[CrossWayKind.Fastest], ways[CrossWayKind.Buy]);
-        Assert.Equal(cheapest, ways.Best);
-        Assert.InRange(cheapest.Spend, 100_000, 300_000);
-
-        // Gathered seeds cost nothing. The soil in the bags does, but it's no spending.
-        Assert.Equal(3, cheapest.Gathers);
-        Assert.Equal(cheapest.Needs.Where(n => n.Item == Seed(Krakka) || n.Item == Soils.Best.Item).Sum(n => n.ToGet * n.Offer.Price!.Value) + (cheapest.Needs.Single(n => n.Item == Soils.Potting).ToGet * 200), cheapest.Spend);
-        Assert.Equal(cheapest.Needs.Single(n => n.Item == Soils.Potting).Have * 200, cheapest.Supplies);
+        // The cheapest way is no more than that, and takes longer.
+        Assert.True(cheapest.Spend <= best.Spend && cheapest.Dates!.Middle >= best.Dates!.Middle);
         Assert.Equal(cheapest.Spend + cheapest.Supplies, cheapest.Full);
-        Assert.EndsWith("steps, three kinds to gather", CrossPage.About(cheapest, TenOnions), StringComparison.Ordinal);
 
-        // Bought onion seeds grow at once, and take ten days.
-        Assert.Empty(fastest.Route);
+        // Bought onion seeds grow at once, and take ten days. The soil in the bags is worth something, but it's no spending.
+        Assert.Empty(fastest.Strategy.Crosses);
         Assert.Equal((1_220_000, 2_000), (fastest.Spend, fastest.Supplies));
-        Assert.Equal("No crossing, grown from bought seeds", CrossPage.About(fastest, TenOnions));
+        Assert.Equal("From bought seeds", CrossPage.About(fastest, TenOnions, ways));
         Assert.Equal("Tue 12 Jan", CrossPage.Range(fastest.Dates!, Clock));
-        Assert.Equal((1_270_000, "Market board, 127,000 each"), (buy.Full, CrossPage.About(buy, TenOnions)));
+        Assert.Equal((1_270_000, "Market board, 127,000 each"), (buy.Full, CrossPage.About(buy, TenOnions, ways)));
+        Assert.Equal("Two gardens, a visit a day", CrossPage.About(best, TenOnions, ways));
+        Assert.Matches("^([A-Z].+ later, )?([\\d,]+ less|The same as Balanced)$", CrossPage.About(cheapest, TenOnions, ways).Replace("[\\d,]+ less", "less", StringComparison.Ordinal));
 
         var (why, hurry) = CrossPage.Advice(ways, TenOnions);
-        Assert.Matches("^it costs about 1,[01]\\d0,000 gil less than buying ten\\.$", why);
-        Assert.Equal("Buying is fastest: Fastest to grow saves only 48,000 gil and takes ten days.", hurry);
-        Assert.Equal("Starts now in Amberdome.", CrossPage.Starts(cheapest.Dates!, Clock));
+        Assert.Matches("about 1,[12]\\d0,000 gil less than buying them\\.$", why);
+        Assert.Equal("Buying is fastest: Fastest to grow saves only 50,000 gil and takes ten days.", hurry);
+        Assert.Matches("^Starts now in (Amberdome|Frostlantern)( and (Amberdome|Frostlantern))?\\.$", CrossPage.Starts(cheapest.Dates!, Clock));
     }
 
     [Fact]
-    public void WhatThePlayerHasMakesItsOwnWay()
+    public void EveryWayComesFromTheSameCalculation()
     {
-        // Gourd and Kukuru seeds in the bags shorten it. They're worth a lot, so using them isn't the cheapest.
+        var asking = Asking(TenOnions);
+        var ways = CrossWays.Of(asking);
+        foreach (var way in ways.All.Where(w => w.Kind != CrossWayKind.Buy))
+        {
+            // A strategy says all there is to know: who made it is none of it.
+            var own = way.Strategy.Copy();
+            (own.Name, own.Custom) = ("Mine", true);
+            var again = CrossWays.Of(asking, own)!;
+            Assert.Equal((way.Spend, way.Supplies, way.Steps, way.Dates!.Middle, way.Visits), (again.Spend, again.Supplies, again.Steps, again.Dates!.Middle, again.Visits));
+        }
+    }
+
+    [Fact]
+    public void NoneOfTheOthersIsBetterThanTheOneToGoFor()
+    {
+        foreach (var (target, crops) in new[] { (Onion, true), (Onion, false), (Kukuru, false), (Mimett, true) })
+        {
+            CrossSearch search = new(Asking(new(target, 10, crops)));
+            var ways = CrossWays.Of(search);
+            var tried = search.Tried(ways[CrossWayKind.Balanced].Strategy, CrossOutlook.Tries)!;
+            double Weighed(CrossRated way) => CrossWays.Score(way.Spend, way.Days, way.Visits, ways.Day);
+
+            // All it looked at, with luck, and everything one step from the best that it may have missed.
+            var others = search.All.OrderBy(Weighed).Take(60).Select(w => w.Strategy).Concat(search.Beside(tried.Strategy)).DistinctBy(s => s.Key).ToList();
+            var best = others.Select(s => search.Rate(s) is null ? null : search.Tried(s, CrossOutlook.Tries)).OfType<CrossRated>().Min(Weighed);
+            Assert.True(Weighed(tried) <= best * 1.02, $"{target}: {Weighed(tried):N0} is more than {best:N0}");
+            Assert.All(ways.All.Where(w => w.Dates is not null), w => Assert.True(ways[CrossWayKind.Cheapest].Spend <= w.Spend * 1.02, $"{target}: {w.Kind} costs {w.Spend:N0}"));
+            Assert.All(ways.All.Where(w => w.Dates is not null), w => Assert.True(ways[CrossWayKind.Fastest].Dates!.Days <= w.Dates!.Days * 1.02, $"{target}: {w.Kind} takes {w.Dates!.Days}"));
+        }
+    }
+
+    [Fact]
+    public void WhatThePlayerHasIsUsedFirst()
+    {
+        // Gourd and Kukuru seeds in the bags save days and gil, and what they're worth is said apart from that.
+        var before = Ways(TenOnions).Best!;
         offers[Seed(Mimett)] = new(9, 40_000);
         offers[Seed(Kukuru)] = new(9, 40_000);
-        offers[Seed(Onion)] = new(7, 122_000);
         var ways = Ways(TenOnions);
-        var (cheapest, supplies) = (ways[CrossWayKind.Cheapest], ways[CrossWayKind.Supplies]);
-        Assert.True(supplies.Supplies > 7 * 122_000);
-        Assert.True(supplies.Spend <= cheapest.Spend);
-        Assert.True(cheapest.Full <= supplies.Full);
-        Assert.Equal(ways[CrossWayKind.Buy], ways.Best);
+        Assert.True(ways.Best!.Spend < before.Spend && ways.Best.Dates!.Middle < before.Dates!.Middle);
+        Assert.True(ways.Best.Supplies >= 8 * 40_000);
+
+        // With seven onion seeds there are only three to come by.
+        offers[Seed(Onion)] = new(7, 122_000);
+        Assert.True(Ways(TenOnions).Best!.Spend < ways.Best.Spend);
     }
 
     [Fact]
-    public void BuyingIsTheWayWhenGrowingSavesNothing()
+    public void BuyingIsTheWayWhenGrowingSavesTooLittle()
     {
-        onions = 9_000;
+        Onions = 9_000;
         var ways = Ways(TenOnions);
         Assert.Equal(ways[CrossWayKind.Buy], ways.Best);
         Assert.Matches("^growing them yourself (saves only|costs) [\\d,]+ gil( more)? and takes ", CrossPage.Advice(ways, TenOnions).Why);
 
         // Nobody sells them, and then there's nothing to compare with.
-        onions = null;
+        Onions = null;
         ways = Ways(TenOnions);
         Assert.False(ways[CrossWayKind.Buy].Works);
-        Assert.Equal(CrossWayKind.Cheapest, ways.Best!.Kind);
-        Assert.Equal("None on the market board", CrossPage.About(ways[CrossWayKind.Buy], TenOnions));
-        Assert.StartsWith("it costs the least", CrossPage.Advice(ways, TenOnions).Why, StringComparison.Ordinal);
+        Assert.Equal(CrossWayKind.Balanced, ways.Best!.Kind);
+        Assert.Equal("None on the market board", CrossPage.About(ways[CrossWayKind.Buy], TenOnions, ways));
+        Assert.Contains("there are none on the market board", CrossPage.Advice(ways, TenOnions).Why, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void SeedsNobodySellsAreSaidAndCostAWayItsPlace()
+    public void AWayThePlayerCantPayForIsNeverTheOneToGoFor()
     {
-        offers[Seed(Fig)] = new();
-        var ways = Ways(new(Onion, 10));
-        Assert.Equal(1, ways[CrossWayKind.Cheapest].Unpriced);
-        Assert.EndsWith("one kind not for sale", CrossPage.About(ways[CrossWayKind.Cheapest], new(Onion, 10)), StringComparison.Ordinal);
+        Cheaply();
+        var rich = Ways(TenOnions);
+        var (best, cheapest) = (rich.Best!, rich[CrossWayKind.Cheapest]);
+        Assert.True(best.Spend > cheapest.Spend);
 
-        // For the onions themselves their own seeds are for sale, so that comes first.
-        Assert.Empty(Ways(TenOnions)[CrossWayKind.Cheapest].Route);
+        // Too little for the balanced one, and enough for the cheapest.
+        var purse = (best.Spend + cheapest.Spend) / 2;
+        var less = Ways(TenOnions, purse);
+        Assert.True(less.Best!.Spend <= purse, $"{less.Best.Spend} is more than {purse}");
+        Assert.Equal(CrossWayKind.Balanced, less.Best.Kind);
+        Assert.NotEqual(best.Strategy.Key, less.Best.Strategy.Key);
+
+        // Not even that. The ways are still shown, and it says what's missing.
+        var poor = Ways(TenOnions, 1_000);
+        Assert.Null(poor.Best);
+        Assert.Equal(4, poor.All.Count);
+        var (why, hurry) = CrossPage.Advice(poor, TenOnions);
+        Assert.Matches("^the least it takes is [\\d,]+ gil, and you have 1,000\\.$", why);
+        Assert.Equal("Ask for fewer, or come back with more gil.", hurry);
+        Assert.Null(Ways(new(Krakka, 5), 499).Best);
+    }
+
+    // Bought gourd seeds save a round of crossing for a few thousand gil.
+    private void Cheaply()
+    {
+        offers[Seed(Mimett)] = new(0, 900);
+        offers[Seed(Kukuru)] = new(0, 900);
+        offers[Seed(Krakka)] = new(0, 100, true);
+        offers[Seed(Cabbage)] = offers[Seed(Apple)] = offers[Seed(Fig)] = new(0, 50, true);
+    }
+
+    [Fact]
+    public void AFasterWayWinsOverOneThatsALittleCheaper()
+    {
+        Cheaply();
+        var ways = Ways(TenOnions);
+        var (best, cheapest) = (ways.Best!, ways[CrossWayKind.Cheapest]);
+        Assert.Equal(CrossWayKind.Balanced, best.Kind);
+        Assert.True(best.Dates!.Middle < cheapest.Dates!.Middle && best.Spend > cheapest.Spend);
+        Assert.Matches("^[a-z0-9 ]+ sooner than the cheapest way, for about [\\d,]+ gil more; ", CrossPage.Advice(ways, TenOnions).Why);
+        Assert.Matches("^[A-Z0-9][a-z0-9 ]+ later, [\\d,]+ less$", CrossPage.About(cheapest, TenOnions, ways));
+    }
+
+    [Fact]
+    public void SeedsNobodySellsAreCrossedOrDoWithout()
+    {
+        // No figs, so no Kukurus and no onion seeds: only the onions themselves are left to grow, from bought seeds.
+        offers[Seed(Fig)] = new();
+        Assert.Equal([CrossWayKind.Buy], Ways(new(Onion, 10)).All.Select(w => w.Kind));
+        Assert.All(Ways(TenOnions).All, w => Assert.Empty(w.Strategy.Crosses));
+
+        // The player's own strategy is played all the same, and it's said what's missing.
+        var way = CrossWays.Of(Asking(TenOnions), CrossStrategy.Of(new Dictionary<int, CrossPair> { [Onion] = Table.For(Onion)[0], [Mimett] = Table.For(Mimett)[0], [Kukuru] = Table.For(Kukuru)[0] }))!;
+        Assert.Equal((1, false), (way.Unpriced, way.Works));
+        Assert.Equal("One kind not for sale", CrossPage.About(way, TenOnions, new([way], null)));
     }
 
     [Fact]
     public void WithoutAWayOnlyBuyingIsLeft()
     {
-        var krakka = Ways(new(Krakka, 5));
+        CrossAim krakkas = new(Krakka, 5);
+        var krakka = Ways(krakkas);
         Assert.Equal([CrossWayKind.Buy], krakka.All.Select(w => w.Kind));
-        Assert.Equal("they can't be grown from available seeds.", CrossPage.Advice(krakka, new(Krakka, 5)).Why);
-        onions = null;
-        Assert.Null(Ways(new(Krakka, 5)).Best);
+        Assert.Equal("they can't be grown from available seeds.", CrossPage.Advice(krakka, krakkas).Why);
+        offers[Seed(Krakka)] = new();
+        Assert.Null(Ways(krakkas).Best);
     }
 
     [Fact]
     public void AnotherPlansPatchesComeLater()
     {
-        CrossUse first = new() { Target = Mimett, Wanted = 5, StartedAt = Now, Route = new() { [Mimett] = Table.For(Mimett)[0] } };
+        CrossUse first = new() { Target = Mimett, Wanted = 5, StartedAt = Now, Strategy = CrossStrategy.Of(new Dictionary<int, CrossPair> { [Mimett] = Table.For(Mimett)[0] }) };
         deluxe.Home!.Garden = new();
         deluxe.Home.Garden.Planter(PlanterKind.Deluxe, 1).Beds.ForEach(b => b.Clear(Now));
-        var after = Ways(new(Onion, 10), first)[CrossWayKind.Cheapest].Dates!;
+        var asking = Asking(new(Onion, 10), long.MaxValue, first);
+        Assert.True(asking.Patches.Single(p => p.Kind == PlanterKind.Deluxe).FreeAt > Now.AddDays(5));
+        var after = CrossWays.Of(asking)[CrossWayKind.Cheapest].Dates!;
         Assert.Equal("Frostlantern", after.Growths[0].Patch.Home!.Nickname);
-        Assert.True(after.Middle > Ways(new(Onion, 10))[CrossWayKind.Cheapest].Dates!.Middle);
+        Assert.True(CrossWays.Of(asking)[CrossWayKind.Fastest].Dates!.Middle > Ways(new(Onion, 10))[CrossWayKind.Fastest].Dates!.Middle);
+    }
+
+    /// <summary>A strategy can name its layout. Four and four, and five beside three with partners that stay, are played with the same luck.</summary>
+    [Fact]
+    public void FourAndFourAndFiveBesideThreeAreHeldAgainstEachOther()
+    {
+        var asking = Asking(new(Kukuru, 20));
+        CrossStrategy turns = CrossStrategy.Of(new Dictionary<int, CrossPair> { [Kukuru] = Table.For(Kukuru)[0] }), stays = turns.Copy();
+        stays.Crosses[Kukuru].Layout = CrossLayout.OtherStays;
+        var (one, other) = (CrossWays.Of(asking, turns)!, CrossWays.Of(asking, stays)!);
+        Assert.NotEqual(one.Dates!.Days, other.Dates!.Days);
+
+        // Partners that stay take fewer seeds and less soil for each cross.
+        Assert.True(other.Needs.Single(n => n.Crop?.Id == Fig).Need < one.Needs.Single(n => n.Crop?.Id == Fig).Need);
+        Assert.Equal(CrossLayout.OtherStays, stays.Copy().Crosses[Kukuru].Layout);
     }
 
     [Fact]

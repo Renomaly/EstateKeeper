@@ -160,7 +160,7 @@ internal sealed partial class MainWindow
         });
         var missing = shares.ToGet;
         var count = missing.Sum(k => k.Missing);
-        List<WindowFrame.Button> buttons = count == 0 ? [] : [ShopButton("Growing plans", [.. missing.Select(k => (k.Item, k.Plans.Sum(p => p.Takes)))], count, small)];
+        List<WindowFrame.Button> buttons = count == 0 ? [] : [ShopButton("Growing plans", [.. missing.Select(k => (k.Item, k.Need))], count, small)];
         DrawPlanFoot("plans", count == 0 ? "You have everything these plans still take." : small ? $"{count:N0} to get" : "A bed, seed or soil belongs to one plan at a time. Free beds never take them.", buttons, foot, small);
     }
 
@@ -207,7 +207,7 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Strong, end - dates, middle - 10.5f, 21, ink, when);
             var room = end - dates - 12 - From;
             pen.Write(fonts.Strong, From, middle - 20.5f, 21, Theme.Text, pen.Fit(fonts.Strong, [CrossPage.TitleOf(use, plugin.Crops.Names), CrossPage.TitleOf(use, plugin.Crops.Names, number: true), CrossPage.Thing(new(use.Target, use.Wanted, use.Crops), plugin.Crops.Names)], room));
-            pen.Write(fonts.Note, From, middle + 1, 18.9f, use.Asks is null ? Theme.Muted : Theme.Attention, pen.Fit(fonts.Note, StandsAmong(use, progress, clock), room));
+            pen.Write(fonts.Note, From, middle + 1, 18.9f, NeedsOk(use) ? Theme.Attention : Theme.Muted, pen.Fit(fonts.Note, StandsAmong(use, progress, clock), room));
             if (clicked)
             {
                 openPlan = use;

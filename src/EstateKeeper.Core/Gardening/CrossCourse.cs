@@ -44,12 +44,17 @@ public sealed class CrossNews
 
     /// <summary>Gets or sets a value indicating whether the player has closed it.</summary>
     public bool Seen { get; set; }
+
+    /// <summary>Gets a value indicating whether it gave fewer than was to be expected.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Poor => Got is { } got && got < Math.Floor(Likely);
 }
 
 /// <summary>Counts the steps of a plan: patches planted one beside the other share a step, and a patch that's planted again begins the next one.</summary>
 public sealed class CrossSteps
 {
     private readonly HashSet<(Guid?, int)> planted = [];
+    private (Guid?, int, DateTimeOffset)? last;
 
     /// <summary>Initializes a new instance of the <see cref="CrossSteps"/> class.</summary>
     /// <param name="before">What the plan has planted already.</param>
@@ -70,11 +75,18 @@ public sealed class CrossSteps
     /// <summary>Gets the step it's at, or 0 before the first patch.</summary>
     public int Step { get; private set; }
 
-    /// <summary>Gets the step of the next patch.</summary>
+    /// <summary>Gets the step of the next planting. The two crops of a cross are planted at the same time, and share it.</summary>
     /// <param name="home">Its home.</param>
     /// <param name="patch">Its number there.</param>
-    public int Next(Guid? home, int patch)
+    /// <param name="from">When it's planted.</param>
+    public int Next(Guid? home, int patch, DateTimeOffset from)
     {
+        if (last == (home, patch, from))
+        {
+            return Step;
+        }
+
+        last = (home, patch, from);
         if (Step == 0 || !planted.Add((home, patch)))
         {
             planted.Clear();
@@ -86,21 +98,71 @@ public sealed class CrossSteps
     }
 }
 
+/// <summary>What a plan does next, as it was worked out from its last harvest. It's written into the plan on the game's own time (<see cref="Apply"/>).</summary>
+/// <param name="Use">The plan.</param>
+public sealed record CrossPlanned(CrossUse Use)
+{
+    /// <summary>Gets when it's done, or null while it isn't.</summary>
+    public DateTimeOffset? DoneAt { get; init; }
+
+    /// <summary>Gets how it goes on.</summary>
+    public required CrossStrategy Strategy { get; init; }
+
+    /// <summary>Gets what it plants next.</summary>
+    public IReadOnlyList<CrossPlanting> Plantings { get; init; } = [];
+
+    /// <summary>Gets until when the crops stay that are left standing for others.</summary>
+    public IReadOnlyList<(CrossPlanting Planting, DateTimeOffset To)> Stays { get; init; } = [];
+
+    /// <summary>Gets when it's done at the earliest.</summary>
+    public DateTimeOffset? Early { get; init; }
+
+    /// <summary>Gets when it's done at the latest.</summary>
+    public DateTimeOffset? Late { get; init; }
+
+    /// <summary>Gets what it's likely to cost in all.</summary>
+    public long? Costs { get; init; }
+
+    /// <summary>Gets what the last harvest changed.</summary>
+    public CrossNews? News { get; init; }
+
+    /// <summary>Gets what it may do by itself.</summary>
+    public CrossLimits? Limits { get; init; }
+
+    /// <summary>Gets a change that waits for the player's OK, or null.</summary>
+    public CrossAsked? Asks { get; init; }
+
+    /// <summary>Gets the ways on that the player can choose from, or null.</summary>
+    public CrossFork? Fork { get; init; }
+
+    /// <summary>Writes it into the plan.</summary>
+    public void Apply()
+    {
+        Use.Plantings.RemoveAll(p => p.PlantedAt is null);
+        Use.Plantings.AddRange(Plantings);
+        foreach (var (planting, to) in Stays)
+        {
+            planting.To = to;
+        }
+
+        (Use.Strategy, Use.DoneAt, Use.Early, Use.Late, Use.Costs, Use.News, Use.Limits, Use.Asks, Use.Fork) = (Strategy, DoneAt, Early, Late, Costs, News, Limits, Asks, Fork);
+    }
+}
+
 /// <summary>
 /// How the plans in use go on from here. A cross doesn't always take, so what comes next is worked out again after every
 /// harvest, from the seeds that really came out ("even when harvests don't go according to plan", Renomaly, 2026-12-26).
-/// All it needs is read when it's made, so the dates can be worked out beside the game.
+/// Everything it needs is read when it's made. So it can be worked out beside the game, and the game never waits for it.
 /// </summary>
 public sealed class CrossCourse
 {
     // Another garden is only worth a question when the plan is done this much sooner with it.
     private static readonly TimeSpan Matters = TimeSpan.FromDays(3);
 
-    private readonly List<(CrossUse Use, CrossProgress Progress, CrossTurn? Turn)> plans = [];
+    private readonly List<Case> cases = [];
     private readonly Dictionary<int, int> seeds = [];
-    private readonly IReadOnlyCollection<Estate> homes;
     private readonly Func<uint, int> held;
-    private readonly HarvestLog? log;
+    private readonly CrossOdds odds;
     private readonly DateTimeOffset now;
 
     /// <summary>Initializes a new instance of the <see cref="CrossCourse"/> class.</summary>
@@ -114,51 +176,50 @@ public sealed class CrossCourse
         ArgumentNullException.ThrowIfNull(uses);
         ArgumentNullException.ThrowIfNull(homes);
         ArgumentNullException.ThrowIfNull(held);
-        (this.homes, this.held, this.log, this.now) = (homes, held, log, now);
+        (this.held, this.now) = (held, now);
+        odds = (log ?? new()).Odds();
         foreach (var use in uses)
         {
-            CrossProgress progress = new(use, homes, now);
-            plans.Add((use, progress, use.DoneAt is null ? TurnOf(use, progress, homes, log, now) : null));
-            foreach (var crop in use.Route.Keys)
-            {
-                seeds.TryAdd(crop, held(Crops.Find(crop)!.Seed));
-            }
+            cases.Add(new(use, homes, held, log, odds, now));
+            Knowing(use.Strategy.Crosses.Keys);
         }
 
         // Beds that were left bare for want of a soil still get their seeds.
-        foreach (var crop in plans.SelectMany(p => p.Progress.Growing.SelectMany(g => p.Progress.Bare(g).Select(b => g.CropOf(b.Number)!.Id))).Where(seeds.ContainsKey))
+        foreach (var crop in cases.SelectMany(c => c.Bare).Where(seeds.ContainsKey))
         {
             seeds[crop] = Math.Max(0, seeds[crop] - 1);
         }
     }
 
     /// <summary>Gets the turns of the plans that aren't done, in their order, for one more plan that comes after or before them.</summary>
-    public IReadOnlyList<CrossTurn> Turns => [.. plans.Select(p => p.Turn).OfType<CrossTurn>()];
+    public IReadOnlyList<CrossTurn> Turns => [.. cases.Select(c => c.Turn).OfType<CrossTurn>()];
+
+    /// <summary>Gets how often a cross gives a crop, with the player's own harvests counted.</summary>
+    public CrossOdds Odds => odds;
 
     /// <summary>
     /// Gets everything the plans were worked out from, so that it's done again only when something of it has changed: the
     /// seeds, what grows, which patches are free and what the player chose.
     /// </summary>
-    public string Basis => string.Join(";", plans.Where(p => p.Turn is not null).Select(p =>
+    public string Basis => string.Join(";", cases.Where(c => c.Turn is not null).Select(c => string.Join("|", new[]
     {
+        string.Create(CultureInfo.InvariantCulture, $"{c.Aim.Target}x{c.Aim.Wanted}{(c.Aim.Crops ? "c" : "s")}{c.Turn!.Grown}{(c.Turn.Rests is null ? string.Empty : c.Turn.Rests.Patches.Count > 0 ? "k" : "p")}"),
+        c.Strategy.Key,
+
         // Seeds in the ground count as seeds, so planting them alone changes nothing.
-        var ground = p.Progress.Growing.SelectMany(g => p.Progress.Standing(g)).ToLookup(b => b.Crop);
-        return string.Join("|", new[]
-        {
-            string.Create(CultureInfo.InvariantCulture, $"{p.Use.Target}x{p.Use.Wanted}{(p.Use.Crops ? "c" : "s")}{p.Use.Grown}{(p.Use.Paused ? p.Use.KeepsBeds ? "k" : "p" : string.Empty)}"),
-            string.Join(",", p.Use.Route.Keys.Order().Select(c => $"{c}:{seeds[c] + ground[c].Count()}")),
-            string.Join(",", p.Progress.Growing.Select(g => $"{g.Home:N}{g.Patch}:{p.Progress.Standing(g).Count + p.Progress.Bare(g).Count}")),
-            string.Join(",", p.Turn!.Plan.Patches.Select(f => $"{f.Home?.Id:N}{f.Number}:{f.FreeAt?.ToUnixTimeSeconds() / 3600}")),
-        });
-    }));
+        string.Join(",", c.Strategy.Crosses.Keys.Order().Select(s => $"{s}:{held(Crops.Find(s)!.Seed) + c.Ground.GetValueOrDefault(s)}")),
+        string.Join(",", c.Buys.OrderBy(b => b.Key).Select(b => $"{b.Key}:{b.Value}")) + $"+{c.Last}",
+        string.Join(",", c.Turn.Growing.Select(g => $"{g.Patch.Home?.Id:N}{g.Patch.Number}:{g.Crop}x{g.Beds.Count}")),
+        string.Join(",", c.Turn.Plan.Patches.Select(f => $"{f.Home?.Id:N}{f.Number}:{f.FreeAt?.ToUnixTimeSeconds() / 3600}")),
+    })));
 
     /// <summary>Works out how each plan is likely to go, with null for one that's done, paused or can't get there.</summary>
     /// <param name="luck">For which plans to try out how far luck moves the end, or null for all of them. That takes a while.</param>
     public IReadOnlyList<CrossDates?> Dates(Func<CrossUse, bool>? luck = null)
     {
-        var going = plans.Where(p => p.Turn is not null).ToList();
-        var dates = CrossQueue.Dates([.. going.Select(p => p.Turn! with { Luck = luck?.Invoke(p.Use) != false })], now, SeedsOf);
-        return [.. plans.Select(p => going.FindIndex(g => g.Use == p.Use) is >= 0 and var n ? dates[n] : null)];
+        var going = cases.Where(c => c.Turn is not null).ToList();
+        var dates = CrossQueue.Dates([.. going.Select(c => c.Turn! with { Tries = luck?.Invoke(c.Use) != false ? CrossOutlook.Tries : 0 })], now, SeedsOf);
+        return [.. cases.Select(c => going.IndexOf(c) is >= 0 and var n ? dates[n] : null)];
     }
 
     /// <summary>Works out how one more plan would go.</summary>
@@ -168,251 +229,331 @@ public sealed class CrossCourse
     /// <returns>Its dates, and those of the others in their order.</returns>
     public (CrossDates? Dates, IReadOnlyList<CrossDates?> Others) With(CrossOutlook plan, bool first = false, bool luck = true)
     {
-        CrossTurn turn = new(plan, []) { Luck = luck };
-        var others = Turns.Select(t => t with { Luck = luck && first }).ToList();
+        ArgumentNullException.ThrowIfNull(plan);
+        CrossTurn turn = new(plan, []) { Tries = luck ? CrossOutlook.Tries : 0, Buys = plan.Strategy.Starts };
+        var others = Turns.Select(t => t with { Tries = luck && first ? CrossOutlook.Tries : 0 }).ToList();
         var dates = CrossQueue.Dates(first ? [turn, .. others] : [.. others, turn], now, SeedsOf);
         return first ? (dates[0], [.. dates.Skip(1)]) : (dates[^1], [.. dates.SkipLast(1)]);
+    }
+
+    /// <summary>Gets what the ways to a crop follow from, for one more plan that comes after all others: it gets the patches, seeds and soils that they leave.</summary>
+    /// <param name="table">What crosses give.</param>
+    /// <param name="aim">What the player wants.</param>
+    /// <param name="patches">The patches it may use.</param>
+    /// <param name="offers">What a seed, a soil or a crop costs, and how many of them no other plan needs.</param>
+    /// <param name="purse">How much gil there is for it.</param>
+    public CrossAsking Asking(CrossTable table, CrossAim aim, IReadOnlyList<CrossPatch> patches, Func<uint, SeedOffer> offers, long purse = long.MaxValue)
+    {
+        ArgumentNullException.ThrowIfNull(offers);
+        var others = CrossQueue.Dates([.. Turns.Select(t => t with { Tries = 0 })], now, SeedsOf).SelectMany(d => d?.Growths ?? []).Concat(Turns.SelectMany(t => t.Growing)).ToList();
+        return new(table, aim, CrossOutlook.Behind(patches, others), new(now, c => offers(Crops.Find(c)!.Seed).Owned, []), offers, odds) { Purse = purse };
     }
 
     /// <summary>Gets how many seeds of a crop there are for the plans.</summary>
     /// <param name="crop">The crop.</param>
     public int SeedsOf(int crop) => seeds.GetValueOrDefault(crop);
 
-    /// <summary>Has the seeds of more crops counted, for a plan that isn't in use yet.</summary>
+    /// <summary>Has the seeds of more crops counted, for a plan that isn't in use yet or one that may go on in another way.</summary>
     /// <param name="crops">The crops.</param>
-    /// <param name="held">How many of an item are in the player's bags.</param>
-    public CrossCourse Knowing(IEnumerable<int> crops, Func<uint, int> held)
+    public CrossCourse Knowing(IEnumerable<int> crops)
     {
         ArgumentNullException.ThrowIfNull(crops);
-        ArgumentNullException.ThrowIfNull(held);
-        foreach (var crop in crops)
+        foreach (var crop in crops.Where(c => !seeds.ContainsKey(c)))
         {
-            seeds.TryAdd(crop, held(Crops.Find(crop)!.Seed));
+            seeds[crop] = held(Crops.Find(crop)!.Seed);
         }
 
         return this;
     }
 
     /// <summary>
-    /// Writes down what each plan plants next. A plan whose patch was just harvested also says what came out and what that
-    /// changes, and waits for the player when it's more than they allowed.
+    /// Works out what each plan does next. A plan whose patch was just harvested also says what came out and what that changes,
+    /// waits for the player when it's more than they allowed, and asks them when a cross keeps failing. This only reads what
+    /// was there when the course was made, so it can run beside the game.
     /// </summary>
     /// <param name="harvested">What was harvested for which plan since the last time.</param>
-    /// <param name="offers">What seeds and soils cost, and how many are kept for the plan.</param>
-    public void Renew(IReadOnlyCollection<(CrossUse Use, CrossPlanting Planting)> harvested, Func<uint, SeedOffer> offers)
+    /// <param name="offers">What seeds and soils cost, and how many the player has. It must not ask the game.</param>
+    /// <param name="table">What crosses give.</param>
+    /// <param name="purse">How much gil the player has.</param>
+    /// <param name="priced">Whether the prices have been looked up. Without them no way is held against another.</param>
+    public IReadOnlyList<CrossPlanned> Work(IReadOnlyCollection<(CrossUse Use, CrossSowing Sowing)> harvested, Func<uint, SeedOffer> offers, CrossTable table, long purse = long.MaxValue, bool priced = true)
     {
         ArgumentNullException.ThrowIfNull(harvested);
         ArgumentNullException.ThrowIfNull(offers);
-        var dates = Dates(use => harvested.Any(h => h.Use == use) || use.Late is null || use.Asks is not null);
-        var kept = Kept();
-        for (var n = 0; n < plans.Count; n++)
+        ArgumentNullException.ThrowIfNull(table);
+        List<CrossPlanned> all = [];
+        List<CrossGrowth> before = [];
+        Dictionary<uint, int> used = [];
+        var needs = cases.ConvertAll(c => c.Takes);
+        for (var n = 0; n < cases.Count; n++)
         {
-            var (use, progress, turn) = plans[n];
-            if (turn is null || turn.Rests is not null)
+            var own = cases[n];
+            if (own.Turn is not { } turn)
             {
                 continue;
             }
 
-            if (turn.Plan.Done(new(now, SeedsOf, turn.Growing, turn.Grown)))
+            if (turn.Rests is { } rests)
             {
-                (use.DoneAt, use.Asks) = (now, null);
-                use.Plantings.RemoveAll(p => p.PlantedAt is null);
+                // Nobody knows when it goes on.
+                before.AddRange(rests.Patches.Select(p => new CrossGrowth(p, 0, 0, 0, BedSet.All(p.Kind), now, DateTimeOffset.MaxValue, 0)));
+                Use(needs[n]);
                 continue;
             }
 
-            var before = progress.Later;
-            use.Plantings.RemoveAll(p => p.PlantedAt is null);
-            CrossSteps steps = new(use.Plantings);
-            use.Plantings.AddRange((dates[n]?.Growths ?? []).Select(g => new CrossPlanting
-            {
-                Step = steps.Next(g.Patch.Home?.Id, g.Patch.Number),
-                Home = g.Patch.Home!.Id,
-                Patch = g.Patch.Number,
-                One = g.Pair?.One ?? g.Gives,
-                Other = g.Pair?.Other ?? g.Gives,
-                Gives = g.Gives,
-                Beds = g.Beds == g.Patch.Beds ? 0 : g.Beds,
-                From = g.From,
-                To = g.To,
-                Likely = Math.Round(g.Likely, 2),
-            }));
+            // What the plans before it use up isn't there for this one, and it waits for what grows for the others.
+            SeedOffer Offer(uint item) => offers(item) is var offer && used.TryGetValue(item, out var gone) ? offer with { Owned = Math.Max(0, offer.Owned - gone) } : offer;
+            IReadOnlyList<CrossGrowth> others = [.. before, .. cases.Where(c => c != own).SelectMany(c => c.Turn?.Growing ?? [])];
+            CrossStand stand = new(now, c => Math.Max(0, SeedsOf(c) - used.GetValueOrDefault(Crops.Find(c)!.Seed)), turn.Growing, turn.Grown);
+            CrossNext next = new(own, new(table, own.Aim, CrossOutlook.Behind(turn.Plan.Patches, others), stand, Offer, odds), CrossOutlook.Behind(own.Elsewhere, others), harvested.LastOrDefault(h => h.Use == own.Use).Sowing, SeedsOf, Taken) { Purse = purse, Priced = priced };
+            var found = next.Work();
+            all.Add(found);
+            before.AddRange(next.Growths);
+            needs[n] = own.TakesWith(found.Plantings);
+            Use(needs[n]);
 
-            var late = use.Late;
-            if (dates[n] is not { } found)
+            // What the plans after this one lose, because it needs more than before and goes first.
+            List<CrossTake> Taken(IReadOnlyList<CrossPlanting> plantings)
             {
-                continue;
+                var after = needs.ToList();
+                after[n] = own.TakesWith(plantings);
+                var (was, then) = (Kept(needs), Kept(after));
+                return
+                [
+                    .. from m in Enumerable.Range(n + 1, cases.Count - n - 1)
+                       from item in was[m]
+                       let left = then[m].GetValueOrDefault(item.Key)
+                       where left < item.Value
+                       select new CrossTake { Item = item.Key, Count = item.Value - left, From = cases[m].Aim.Target },
+                ];
             }
+        }
 
-            // The player has just started it, or changed something about it.
-            if (late is null)
+        return all;
+
+        void Use(IReadOnlyDictionary<uint, int> items)
+        {
+            foreach (var (item, count) in items)
             {
-                (use.Early, use.Late) = (found.Early, found.Late);
-                continue;
+                used[item] = used.GetValueOrDefault(item) + count;
             }
+        }
 
-            // Whatever changed, it may not go beyond what they allowed. While a patch is only half harvested, nobody knows
-            // yet whether it has to: the plan stays as it is until the rest is in.
-            var last = harvested.LastOrDefault(h => h.Use == use).Planting;
-            var change = Change(use, found, offers);
-            change.Takes = Taken(use, kept, Kept());
-            if (last is null && use.Asks is null)
+        List<Dictionary<uint, int>> Kept(IReadOnlyList<IReadOnlyDictionary<uint, int>> plans)
+        {
+            Dictionary<uint, int> left = [];
+            List<Dictionary<uint, int>> kept = [];
+            foreach (var plan in plans)
             {
-                if (use.Limits is not { } limits || limits.Beyond(change).Count == 0)
+                Dictionary<uint, int> mine = [];
+                foreach (var (item, need) in plan)
                 {
-                    continue;
+                    var have = left.TryGetValue(item, out var rest) ? rest : offers(item).Owned;
+                    mine[item] = Math.Min(have, need);
+                    left[item] = have - mine[item];
                 }
 
-                if (progress.Growing.Any(progress.Halved))
-                {
-                    use.Plantings.RemoveAll(p => p.PlantedAt is null);
-                    use.Plantings.AddRange(before);
-                    continue;
-                }
+                kept.Add(mine);
             }
 
-            (use.Early, use.Late) = (found.Early, found.Late);
-            use.News = last is null ? use.News : News(progress, last, before, late, change.Gil);
-            CrossLimits.Try(use, change);
-            if (use.Asks is not null && found.Late > use.Limits!.DoneBy)
-            {
-                use.Asks = Faster(use, change, offers) ?? change;
-            }
+            return kept;
         }
     }
 
-    /// <summary>Gets what a plan costs, where it grows and when it's done.</summary>
-    /// <param name="use">The plan, with what it plants next.</param>
-    /// <param name="dates">How it's likely to go.</param>
-    /// <param name="offers">What seeds and soils cost, and how many are kept for the plan.</param>
-    public CrossAsked Change(CrossUse use, CrossDates dates, Func<uint, SeedOffer> offers)
+    /// <summary>Works everything out and writes it into the plans at once.</summary>
+    /// <param name="harvested">What was harvested for which plan since the last time.</param>
+    /// <param name="offers">What seeds and soils cost, and how many the player has.</param>
+    /// <param name="table">What crosses give.</param>
+    public void Renew(IReadOnlyCollection<(CrossUse Use, CrossSowing Sowing)> harvested, Func<uint, SeedOffer> offers, CrossTable table)
     {
-        ArgumentNullException.ThrowIfNull(use);
-        ArgumentNullException.ThrowIfNull(dates);
-        ArgumentNullException.ThrowIfNull(offers);
-        var (_, progress, turn) = plans.Find(p => p.Use == use);
-        var outlook = turn!.Plan;
-
-        // What was planted before counts too: a plan that goes wrong again and again gets dearer each time.
-        var planted = use.Plantings.Where(p => p.PlantedAt is not null).Select(p => GrowthOf(p, progress, outlook, whole: true)).OfType<CrossGrowth>();
-        SeedOffer Of(int crop) => offers(Crops.Find(crop)!.Seed);
-        var all = outlook.Needs([.. planted, .. dates.Growths], Of, offers, Soils.Best);
-        var next = outlook.Needs(dates.Growths, Of, offers, Soils.Best);
-        return new()
+        foreach (var next in Work(harvested, offers, table))
         {
-            Gil = all.Sum(n => Math.Max(0, n.Need - use.Had.GetValueOrDefault(n.Item)) * (n.Offer.Costs ?? 0)),
-            Dearest = next.Where(n => n.ToGet > 0).Select(n => n.Offer.Costs ?? 0).DefaultIfEmpty(0).Max(),
-            Homes = [.. use.Plantings.Select(p => p.Home).Distinct()],
-            Early = dates.Early,
-            DoneBy = dates.Late,
-        };
+            next.Apply();
+        }
     }
 
-    // The same plan with a garden that isn't its own yet, when that makes it a good deal faster.
-    private CrossAsked? Faster(CrossUse use, CrossAsked slower, Func<uint, SeedOffer> offers)
+    /// <summary>One plan as it was when the course was made. Nothing in it changes while it's worked with.</summary>
+    internal sealed class Case
     {
-        var own = use.Limits!.Homes;
-        var more = homes.Where(h => !own.Contains(h.Id) && TendRules.Plants(h)).Select(h => h.Id).ToList();
-        if (more.Count == 0)
+        /// <summary>Initializes a new instance of the <see cref="Case"/> class.</summary>
+        public Case(CrossUse use, IReadOnlyCollection<Estate> homes, Func<uint, int> held, HarvestLog? log, CrossOdds odds, DateTimeOffset now)
         {
-            return null;
+            CrossProgress progress = new(use, homes, now);
+            (Use, Aim, Now, Way, DayWorth) = (use, use.Aim, now, use.Way, use.DayWorth);
+            (Early, Late, Costs, News, Asks, Fork) = (use.Early, use.Late, use.Costs, use.News, use.Asks, use.Fork);
+            Limits = use.Limits is { } limits ? new() { Gil = limits.Gil, Each = limits.Each, Homes = [.. limits.Homes], DoneBy = limits.DoneBy } : null;
+            Whole = use.Strategy.Copy();
+            (Had, Planted, Later) = (new(use.Had), [.. use.Plantings.Where(p => p.PlantedAt is not null)], [.. use.Plantings.Where(p => p.PlantedAt is null)]);
+            Halved = progress.Growing.Any(progress.Halved);
+            Records = use.Strategy.Crosses.Keys.ToDictionary(c => c, c => CrossRecord.Of(use, c));
+            (Buys, Last) = progress.Buys(held, log);
+            Gave = progress.Gave(log);
+
+            // The strategy from here on: with the seeds that are still to be bought, and not those that were.
+            Strategy = use.Strategy.Copy();
+            Strategy.Starts = Buys.Where(b => b.Value > 0).ToDictionary(b => b.Key, b => b.Value);
+            Strategy.BuysLast = use.Crops ? use.Strategy.BuysLast : 0;
+            Takes = progress.Takes;
+            Owned = Takes.Keys.ToDictionary(i => i, held);
+            var growing = use.Plantings.FindAll(p => p.PlantedAt is not null);
+            Bare = [.. growing.SelectMany(p => progress.Bare(p).Select(_ => p.Crop))];
+            Ground = growing.GroupBy(p => p.Crop).ToDictionary(g => g.Key, g => g.Sum(p => progress.Standing(p).Count));
+            BareItems = [.. growing.SelectMany(p => progress.Bare(p).SelectMany(b => new[] { Crops.Find(p.Crop)!.Seed, p.SoilOf(b.Number) }))];
+            if (use.DoneAt is not null)
+            {
+                return;
+            }
+
+            bool Own(Estate home, Planter planter, Bed bed) => progress.Owns(home.Id, planter.Number, bed);
+            CrossOutlook outlook = new(use.Aim, Strategy, CrossPatch.Of(homes.Where(h => use.Limits is null || use.Limits.Homes.Contains(h.Id)), now, Own), odds);
+            Elsewhere = use.Limits is null ? [] : CrossPatch.Of(homes.Where(h => !use.Limits.Homes.Contains(h.Id) && TendRules.Plants(h)), now, Own);
+            var stands = growing.Select(p => (Planting: p, Growth: GrowthOf(p, progress, outlook))).Where(g => g.Growth is not null).ToList();
+            Standing = [.. stands.Select(s => (s.Planting, s.Growth!))];
+            CrossRest? rests = null;
+            if (use.Paused)
+            {
+                var later = progress.Later;
+                rests = new(new Dictionary<int, int>(), use.KeepsBeds ? [.. later.Where(s => progress.PlanterOf(s.Home, s.Patch) is not null).DistinctBy(s => (s.Home, s.Patch)).Select(s => new CrossPatch(progress.HomeOf(s.Home), progress.PlanterOf(s.Home, s.Patch)!.Kind, s.Patch))] : []);
+                rests = rests with { Seeds = Takes.Select(t => (Crop: Crops.All.FirstOrDefault(c => c.Seed == t.Key), t.Value)).Where(t => t.Crop is not null).ToDictionary(t => t.Crop!.Id, t => t.Value) };
+            }
+
+            Turn = new(outlook, [.. stands.Select(s => s.Growth!)], use.Grown) { Rests = rests, Buys = Buys };
         }
 
-        try
+        /// <summary>Gets the plan. Only to say which one it is.</summary>
+        public CrossUse Use { get; }
+
+        public CrossAim Aim { get; }
+
+        public DateTimeOffset Now { get; }
+
+        public CrossWayKind Way { get; }
+
+        public double DayWorth { get; }
+
+        public DateTimeOffset? Early { get; }
+
+        public DateTimeOffset? Late { get; }
+
+        public long? Costs { get; }
+
+        public CrossNews? News { get; }
+
+        public CrossAsked? Asks { get; }
+
+        public CrossFork? Fork { get; }
+
+        public CrossLimits? Limits { get; }
+
+        /// <summary>Gets the strategy as it's saved, from the start of the plan.</summary>
+        public CrossStrategy Whole { get; }
+
+        /// <summary>Gets what's left of it.</summary>
+        public CrossStrategy Strategy { get; }
+
+        /// <summary>Gets the seeds that are still to be bought of the crops it also crosses, and how many of the wanted crops.</summary>
+        public IReadOnlyDictionary<int, int> Buys { get; }
+
+        public int Last { get; }
+
+        /// <summary>Gets how many seeds of each crop its harvests gave.</summary>
+        public IReadOnlyDictionary<int, int> Gave { get; }
+
+        public Dictionary<uint, int> Had { get; }
+
+        /// <summary>Gets everything it has planted.</summary>
+        public IReadOnlyList<CrossPlanting> Planted { get; }
+
+        /// <summary>Gets what it was going to plant.</summary>
+        public IReadOnlyList<CrossPlanting> Later { get; }
+
+        /// <summary>Gets what grows for it.</summary>
+        public IReadOnlyList<(CrossPlanting Planting, CrossGrowth Growth)> Standing { get; } = [];
+
+        public bool Halved { get; }
+
+        /// <summary>Gets how each of its crosses has done.</summary>
+        public IReadOnlyDictionary<int, CrossRecord> Records { get; }
+
+        /// <summary>Gets what it was going to take, and how much of that there is.</summary>
+        public IReadOnlyDictionary<uint, int> Takes { get; }
+
+        public IReadOnlyDictionary<uint, int> Owned { get; }
+
+        /// <summary>Gets the crops of beds that still lack their seed or soil.</summary>
+        public IReadOnlyList<int> Bare { get; }
+
+        /// <summary>Gets how many of each crop stand in the ground.</summary>
+        public IReadOnlyDictionary<int, int> Ground { get; }
+
+        /// <summary>Gets the patches of the player's other gardens.</summary>
+        public IReadOnlyList<CrossPatch> Elsewhere { get; } = [];
+
+        public CrossTurn? Turn { get; }
+
+        private IReadOnlyList<uint> BareItems { get; }
+
+        /// <summary>Gets how many seeds of a crop were bought or found for it by now.</summary>
+        /// <param name="crop">The crop.</param>
+        /// <param name="left">How many there are, without those that bare beds are about to get.</param>
+        public int Bought(int crop, int left) =>
+            Math.Max(0, left + Planted.Where(p => p.Crop == crop).Sum(p => p.Beds.Count + p.Temporary.Count) - Had.GetValueOrDefault(Crops.Find(crop)!.Seed) - Gave.GetValueOrDefault(crop));
+
+        /// <summary>Gets what it takes when these are its next plantings.</summary>
+        public IReadOnlyDictionary<uint, int> TakesWith(IReadOnlyList<CrossPlanting> plantings)
         {
-            use.Limits.Homes = [.. own, .. more];
-            CrossCourse wider = new([.. plans.Select(p => p.Use)], homes, held, log, now);
-            if (wider.Dates(u => u == use)[plans.FindIndex(p => p.Use == use)] is not { } dates || slower.DoneBy - dates.Late < Matters)
+            Dictionary<uint, int> takes = [];
+            foreach (var item in BareItems)
+            {
+                Add(item, 1);
+            }
+
+            foreach (var planting in plantings)
+            {
+                Add(Crops.Find(planting.Crop)!.Seed, planting.Beds.Count + planting.Temporary.Count);
+                Add(planting.Soil, planting.Beds.Count - planting.Alone.Count);
+                Add(Soils.Potting, planting.Alone.Count + planting.Temporary.Count);
+            }
+
+            if (!Aim.Crops)
+            {
+                Add(Crops.Find(Aim.Target)!.Seed, Aim.Wanted);
+            }
+
+            return takes;
+
+            void Add(uint item, int count)
+            {
+                if (count > 0)
+                {
+                    takes[item] = takes.GetValueOrDefault(item) + count;
+                }
+            }
+        }
+
+        // What grows in a patch, as the outlook knows it: only the beds that still stand, and those that get their seeds later.
+        private static CrossGrowth? GrowthOf(CrossPlanting planting, CrossProgress progress, CrossOutlook outlook)
+        {
+            if (progress.PlanterOf(planting.Home, planting.Patch) is not { } planter || Crops.Find(planting.Crop) is not { } crop)
             {
                 return null;
             }
 
-            var change = wider.Change(use, dates, offers);
-            change.Homes = [.. own.Union(dates.Growths.Select(g => g.Patch.Home!.Id))];
-            (change.Takes, change.Slower) = (slower.Takes, slower);
-            return change;
+            var (stands, bare) = (progress.Standing(planting), progress.Bare(planting));
+            if (stands.Count + bare.Count == 0)
+            {
+                return null;
+            }
+
+            // The soil and what stood beside a bed say whether it can cross. When nobody saw that, it's as it was planned.
+            var alone = stands.Where(b => b.Soil != 0 ? b.Beside == 0 || b.Soil == Soils.Potting : planting.Alone.Contains(b.Number)).Concat(bare.Where(b => planting.Alone.Contains(b.Number)));
+            var to = (stands.Max(b => b.ReadyAt) ?? (planting.PlantedAt + crop.Grows)) + CrossOutlook.Waits;
+            CrossGrowth growth = new(new(progress.HomeOf(planting.Home), planter.Kind, planter.Number), planting.Crop, planting.Beside, planting.Gives, BedSet.Of(stands.Concat(bare).Select(b => b.Number)), planting.PlantedAt!.Value, to > progress.Now ? to.Value : progress.Now, 0)
+            {
+                Alone = planting.Grows ? default : BedSet.Of(alone.Select(b => b.Number)),
+                Stays = planting.Stays,
+            };
+            return growth with { Likely = planting.Grows ? growth.Beds.Count * crop.YieldIn(planting.Soil) : growth.Crosses * outlook.Chance(planting.Crop, planting.Beside, planting.Gives) };
         }
-        finally
-        {
-            use.Limits.Homes = own;
-        }
-    }
-
-    private IReadOnlyList<CrossKept> Kept() => new CrossShares([.. plans.Select(p => p.Use)], homes, held, now).Kept;
-
-    // What the plans after this one lose, because it needs more than before and goes first.
-    private List<CrossTake> Taken(CrossUse use, IReadOnlyList<CrossKept> before, IReadOnlyList<CrossKept> after)
-    {
-        List<CrossTake> taken = [];
-        for (var n = plans.FindIndex(p => p.Use == use) + 1; n < plans.Count; n++)
-        {
-            taken.AddRange(
-                from was in before
-                let left = after.FirstOrDefault(k => k.Item == was.Item)?.Plans[n].Kept ?? 0
-                where left < was.Plans[n].Kept
-                select new CrossTake { Item = was.Item, Count = was.Plans[n].Kept - left, From = plans[n].Use.Target });
-        }
-
-        return taken;
-    }
-
-    private static CrossNews News(CrossProgress progress, CrossPlanting last, IReadOnlyList<CrossPlanting> before, DateTimeOffset? late, long gil)
-    {
-        var next = progress.Later.FirstOrDefault(p => p.Gives == last.Gives && p.Grows == last.Grows);
-        var upTo = progress.PlanterOf(last) is { } planter ? last.UpTo(planter.Kind) : 0;
-        return new()
-        {
-            At = last.HarvestedAt!.Value,
-            Home = last.Home,
-            Gives = last.Gives,
-            Crops = last.Grows,
-            Got = last.Got,
-            UpTo = upTo,
-            Likely = last.Likely,
-            More = progress.Later.Count - before.Count,
-            NextHome = next?.Home,
-            NextAt = next?.From,
-            Gil = gil,
-            LateBefore = late,
-        };
-    }
-
-    private static CrossTurn TurnOf(CrossUse use, CrossProgress progress, IReadOnlyCollection<Estate> homes, HarvestLog? log, DateTimeOffset now)
-    {
-        // The odds are read now: a harvest may change them while the dates are worked out.
-        var odds = (log ?? new()).Chance(Soils.Best);
-        var known = use.Route.Values.SelectMany(p => p.Gives.Select(g => (Pair: p, Gives: g))).ToDictionary(c => (Key(c.Pair), c.Gives), c => odds(c.Pair, c.Gives));
-        CrossOutlook outlook = new(
-            use.Aim,
-            new Dictionary<int, CrossPair>(use.Route),
-            CrossPatch.Of(homes.Where(h => use.Limits is null || use.Limits.Homes.Contains(h.Id)), now),
-            (pair, gives) => known.GetValueOrDefault((Key(pair), gives)));
-        var growing = progress.Growing.Select(p => GrowthOf(p, progress, outlook, whole: false)).OfType<CrossGrowth>().Select(g => g with { To = g.To > now ? g.To : now }).ToList();
-        CrossRest? rests = null;
-        if (use.Paused)
-        {
-            var later = progress.Later.Select(p => GrowthOf(p, progress, outlook, whole: true)).OfType<CrossGrowth>().ToList();
-            rests = new(outlook.Uses(later), use.KeepsBeds ? [.. later.Select(g => g.Patch).DistinctBy(p => (p.Home?.Id, p.Number))] : []);
-        }
-
-        return new(outlook, growing, use.Grown) { Rests = rests };
-
-        static (int, int) Key(CrossPair pair) => (Math.Min(pair.One, pair.Other), Math.Max(pair.One, pair.Other));
-    }
-
-    // What grows in a patch, as the outlook knows it: all of its beds, or only those that still stand.
-    private static CrossGrowth? GrowthOf(CrossPlanting planting, CrossProgress progress, CrossOutlook outlook, bool whole)
-    {
-        if (progress.PlanterOf(planting) is not { } planter || Crops.Find(planting.One) is not { } one || Crops.Find(planting.Other) is not { } other)
-        {
-            return null;
-        }
-
-        var from = planting.PlantedAt ?? planting.From;
-        List<Bed> left = whole ? [] : [.. progress.Standing(planting), .. progress.Bare(planting)];
-        var beds = whole ? planting.BedsOf(planter.Kind) : left.Count;
-        var to = progress.ReadyAt(planting) ?? (from + (one.Grows > other.Grows ? one.Grows : other.Grows));
-        CrossPatch patch = new(progress.HomeOf(planting), planter.Kind, planter.Number);
-        CrossGrowth growth = new(patch, planting.Grows ? null : outlook.PairOf(planting), planting.Gives, beds, from, to + CrossOutlook.Waits, 0) { First = whole || left.Exists(b => b.Number == 1) };
-        return growth with { Likely = growth.Pair is { } pair ? growth.UpTo * outlook.Chance(pair, planting.Gives) : beds };
     }
 }

@@ -45,6 +45,8 @@ internal sealed class WorldPlant(WorldCrop crop, uint soil, string planter, uint
 
     public uint Soil => soil;
 
+    public int Yield => GardenRules.YieldIn(crop, soil);
+
     public string Planter => planter;
 
     /// <summary>Gets the seed it gives beside its fruit, or 0. That's settled the moment it's planted.</summary>
@@ -63,7 +65,7 @@ internal sealed class WorldPlant(WorldCrop crop, uint soil, string planter, uint
     // Wilting doesn't stop it from growing. Whatever comes first counts for good.
     public WorldLook At(DateTimeOffset time)
     {
-        var wilts = WateredAt.AddHours(crop.Wilts);
+        var wilts = crop.Wilts is { } hours ? WateredAt.AddHours(hours) : DateTimeOffset.MaxValue.AddDays(-9);
         var withers = wilts.AddHours(GardenRules.HoursWilting);
         return RipeAt <= withers && RipeAt <= time ? WorldLook.Ripe
             : withers <= time ? WorldLook.Withered
@@ -145,6 +147,26 @@ public sealed class WorldHome
 /// </summary>
 public sealed class GardenWorld
 {
+    // What seeds, crops and soils cost, by item.
+    private static readonly (uint Item, long Each)[] Prices =
+    [
+        (7715, 1), (4785, 86), (7716, 1), (4777, 150), (7717, 55), (4778, 67), (7718, 190), (4782, 170), (7719, 20),
+        (4804, 170), (7720, 90), (4787, 400), (7721, 4), (4821, 110), (7722, 150), (4788, 140), (7723, 50), (4789, 45),
+        (7724, 54), (6148, 31), (7725, 2), (4809, 40), (7726, 13), (4808, 3_100), (7727, 66), (4810, 97), (7728, 5),
+        (4811, 230), (7729, 36), (4812, 150), (7730, 600), (4814, 72), (7731, 60), (6146, 100), (7732, 130), (4815, 100),
+        (7733, 2_000), (6147, 54), (7734, 750), (4816, 180), (7735, 5), (4829, 340), (7736, 1), (5539, 470), (7737, 50),
+        (4830, 460), (7738, 500), (4835, 600), (7739, 5), (4836, 180), (7740, 210), (5542, 79), (7741, 200), (5346, 210),
+        (7742, 5_000), (4837, 76), (7743, 1_100), (5543, 36), (7744, 1_900), (4842, 110), (7745, 59_000), (7768, 38), (7746, 7_500),
+        (7769, 360), (7747, 27_000), (7770, 320), (7748, 4_000), (7602, 1), (7749, 1_400), (7603, 44), (7750, 60_000), (7604, 20),
+        (7751, 510), (7592, 150), (7752, 290), (7593, 130), (7753, 900), (7591, 69), (7754, 68_000), (7773, 500), (7755, 45_000),
+        (7774, 10_000), (7756, 28_000), (7775, 10_000), (7757, 28_000), (7776, 520), (8169, 72_000), (7894, 160), (8170, 8_000), (7895, 560),
+        (8171, 24_000), (7897, 600), (8172, 59_000), (7898, 140), (8173, 60_000), (7900, 440), (8165, 230), (8183, 95_000), (8166, 120_000),
+        (8184, 8_500), (8192, 3_700), (8185, 59_000), (8193, 4_500), (8186, 29_000), (8194, 3_000), (8187, 49_000), (8195, 90), (8188, 110_000),
+        (8196, 13_000), (8167, 9_000), (8023, 11), (8572, 1_000), (4868, 170), (13765, 700), (12896, 37), (13766, 1_000), (12884, 440),
+        (13767, 60), (12877, 400), (13768, 80), (12882, 300), (13755, 18_000), (13754, 450), (20792, 1_100), (20791, 1_300), (20794, 33_000),
+        (20793, 260), (30364, 380), (30873, 90), (7761, 150), (7762, 500), (7763, 1_400), (7764, 200), (7765, 220), (GardenRules.BestSoil, 2_100),
+    ];
+
     /// <summary>Someone else who may use the player's gardens. What they plant is theirs.</summary>
     public const string Neighbour = "a neighbour";
 
@@ -207,8 +229,8 @@ public sealed class GardenWorld
     public DateTimeOffset? NextChange => (from bed in Beds
                                           where bed.Plant is not null
                                           let plant = bed.Plant
-                                          let dry = plant.WateredAt.AddHours(plant.Crop.Wilts)
-                                          from at in new[] { plant.RipeAt, dry, dry.AddHours(GardenRules.HoursWilting) }
+                                          let dry = plant.Crop.Wilts is { } hours ? plant.WateredAt.AddHours(hours) : plant.RipeAt
+                                          from at in plant.Crop.Wilts is null ? [plant.RipeAt] : new[] { plant.RipeAt, dry, dry.AddHours(GardenRules.HoursWilting) }
                                           let shows = Shows(at)
                                           where shows > Now && plant.At(at) != plant.At(at.AddTicks(-1))
                                           orderby shows
@@ -217,7 +239,7 @@ public sealed class GardenWorld
     /// <summary>Opens the shops, with about what things cost in North America on 26 December 2026. A merchant has the Krakka Root seeds and the Potting Soil.</summary>
     public void OpenShops()
     {
-        foreach (var (item, each) in new (uint, long)[] { (7723, 50), (7731, 60), (13765, 700), (7728, 5), (8572, 1_000), (13767, 60), (7753, 900), (13768, 80), (8183, 95_000), (7750, 60_000), (8171, 24_000), (8170, 8_000), (8167, 9_000), (GardenRules.BestSoil, 2_100), (8166, 120_000) })
+        foreach (var (item, each) in Prices)
         {
             Shops[item] = new WorldOffer(each);
         }
@@ -372,7 +394,7 @@ public sealed class GardenWorld
         }
 
         var plant = bed.Plant!;
-        List<(uint Item, int Count)> gives = [(plant.Crop.Fruit, plant.Crop.Yield), .. plant.Crossed == 0 ? Array.Empty<(uint, int)>() : [(plant.Crossed, 1)]];
+        List<(uint Item, int Count)> gives = [(plant.Crop.Fruit, plant.Yield), .. plant.Crossed == 0 ? Array.Empty<(uint, int)>() : [(plant.Crossed, 1)]];
         if (intoBags && gives.Count(g => !bags.ContainsKey(g.Item)) > Room)
         {
             return (WorldReply.BagsFull, 0, 0);
@@ -385,7 +407,7 @@ public sealed class GardenWorld
 
         bed.Plant = null;
         Write(who, WorldDeed.Harvested, bed, gave: intoBags ? [.. gives] : [], note: plant.Planter == Neighbour && who != Neighbour ? $"{plant.Crop.Name} of {Neighbour}" : string.Empty);
-        return (WorldReply.Done, plant.Crop.Yield, plant.Crossed);
+        return (WorldReply.Done, plant.Yield, plant.Crossed);
     }
 
     /// <summary>Pulls a crop out.</summary>

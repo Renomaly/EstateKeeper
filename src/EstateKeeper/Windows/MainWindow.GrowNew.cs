@@ -101,6 +101,9 @@ internal sealed partial class MainWindow
         var aim = GrowAim;
         var choice = GrowWays(aim, now);
         var way = growWay is { } picked ? choice?.All.FirstOrDefault(w => w.Kind == picked && w.Works) ?? choice?.Best : choice?.Best;
+
+        // When the player can't pay for any of them, the cheapest is opened, and the words under the ways say what's missing.
+        way ??= choice?.All.Where(w => w.Works).MinBy(w => w.Spend);
         var foot = small ? TendFoot : 58f;
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (foot * scale);
         DrawScroll("##grow", bottom, () =>
@@ -128,7 +131,7 @@ internal sealed partial class MainWindow
             {
                 Space(18);
                 DrawGrowRoute(way, aim, width);
-                if (way.Route.Count > 0)
+                if (way.Strategy.Crosses.Count > 0)
                 {
                     Space(14);
                     DrawCrossCredit();
@@ -137,7 +140,7 @@ internal sealed partial class MainWindow
 
             Space(16);
         });
-        DrawGrowFoot(way, aim, foot, small, now);
+        DrawGrowFoot(way, choice?.Day ?? 0, aim, foot, small, now);
         DrawStartPlan(now);
         DrawUndo();
     }
@@ -376,9 +379,8 @@ internal sealed partial class MainWindow
             }
 
             Widgets.Rule(pen.At(from, line), (to - from) * scale);
-            var same = way.Kind is CrossWayKind.Supplies or CrossWayKind.Fastest && choice.All.First(w => w.Route.Count == way.Route.Count && w.Route.All(p => way.Route.TryGetValue(p.Key, out var pair) && pair == p.Value)) is var twin && twin.Kind != way.Kind ? twin : null;
-            var about = same is null ? CrossPage.About(way, aim) : $"Same plan as {CrossPage.NameOf(same.Kind)}";
-            var fits = pen.Fit(fonts.Note, same is null ? [about, about.Split(", ")[0]] : [about, "Same plan"], to - from);
+            var about = CrossPage.About(way, aim, choice);
+            var fits = pen.Fit(fonts.Note, [about, about.Split(", ")[0]], to - from);
             pen.Write(fonts.Note, from, line + 2, 25, Theme.Text, fits);
             if (hovered && fits != about)
             {
@@ -398,7 +400,8 @@ internal sealed partial class MainWindow
 
     private void DrawGrowAdvice(CrossChoice choice, CrossAim aim, float width)
     {
-        if (choice.Best is not { } best)
+        var (why, hurry) = CrossPage.Advice(choice, aim);
+        if (why.Length == 0)
         {
             return;
         }
@@ -406,8 +409,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        var (why, hurry) = CrossPage.Advice(choice, aim);
-        var title = $"Why {CrossPage.NameOf(best.Kind)}: ";
+        var title = choice.Best is { } best ? $"Why {CrossPage.NameOf(best.Kind)}: " : "None recommended: ";
         var y = 0f;
 
         // The words after the title go on behind it.
@@ -445,11 +447,11 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>A crop on the way: what it's crossed from, or null for seeds that are bought or gathered.</summary>
-    private sealed class RouteStep(int crop, CrossPair? pair, bool grows)
+    private sealed class RouteStep(int crop, CrossRule? rule, bool grows)
     {
         public int Crop => crop;
 
-        public CrossPair? Pair => pair;
+        public CrossRule? Rule => rule;
 
         /// <summary>Gets a value indicating whether the wanted crop itself grows from the seeds before it.</summary>
         public bool Grows => grows;
@@ -478,14 +480,14 @@ internal sealed partial class MainWindow
         RouteStep Of(int crop)
         {
             // What's crossed for two others is shown with the first.
-            if (!way.Route.TryGetValue(crop, out var pair) || !seen.Add(crop))
+            if (!way.Strategy.Crosses.TryGetValue(crop, out var rule) || !seen.Add(crop))
             {
                 return new(crop, null, grows: false);
             }
 
-            RouteStep step = new(crop, pair, grows: false);
-            step.From.Add(Of(pair.One));
-            step.From.Add(Of(pair.Other));
+            RouteStep step = new(crop, rule, grows: false);
+            step.From.Add(Of(rule.One));
+            step.From.Add(Of(rule.Other));
             return step;
         }
     }
@@ -500,7 +502,7 @@ internal sealed partial class MainWindow
         var names = plugin.Crops.Names;
         var last = RouteOf(way, aim);
         var after = pen.Write(fonts.Stat, 0, 0, 22.5f, Theme.Pale, "How it gets there") + 11;
-        var says = $"from seeds you can get to {HeaderWords.Spelled(aim.Wanted)} {CrossPage.Thing(aim, names)}";
+        var says = CrossPage.LeadsTo(way, aim, names);
         pen.Stand(fonts.Note, after, pen.Foot(fonts.Stat, 22.5f), Theme.Muted, pen.Fit(fonts.Note, says, width - after));
         const float Top = 32;
         var columns = last.Depth;
@@ -543,7 +545,7 @@ internal sealed partial class MainWindow
                 }
 
                 var middle = middles.Average();
-                DrawRouteCard(pen, step, aim, x, middle, card, whole);
+                DrawRouteCard(pen, step, way, aim, x, middle, card, whole);
                 var ink = ImGui.GetColorU32(Theme.Middle);
                 var draw = ImGui.GetWindowDrawList();
                 var (left, right) = (x - Arrow + 8, x - 8);
@@ -588,7 +590,7 @@ internal sealed partial class MainWindow
     private (FontAwesomeIcon Icon, string[] Ways) RouteSource(int crop, CrossWay way)
     {
         var seed = Crops.Find(crop)!.Seed;
-        if (way.Route.ContainsKey(crop))
+        if (way.Strategy.Crosses.TryGetValue(crop, out var rule) && rule.One != crop && rule.Other != crop)
         {
             return (FontAwesomeIcon.Seedling, ["Crossed on the way"]);
         }
@@ -628,16 +630,20 @@ internal sealed partial class MainWindow
     }
 
     // How long it grows, and how much a patch gives.
-    private string RouteWords(RouteStep step)
+    private string RouteWords(RouteStep step, CrossWay way)
     {
         if (step.Grows)
         {
-            return $"{Math.Ceiling(Crops.Find(step.Crop)!.Grows.TotalDays):0} days, 1 a bed";
+            return $"{Math.Ceiling(Crops.Find(step.Crop)!.Grows.TotalDays):0} days, {Crops.Find(step.Crop)!.YieldIn(way.Strategy.LastSoil)} a bed";
         }
 
-        var chance = (plugin.Store.Data.Harvests ?? new()).Chance(Soils.Best);
-        var beds = plugin.CrossPlans.Patches(plugin.GardenTime.Now).Max(p => p.UpTo);
-        return $"{Math.Ceiling(CrossPlanner.Grows(step.Pair!).TotalDays):0} days, {CrossPage.Likely(beds * chance(step.Pair!, step.Crop)).Replace(" seeds", string.Empty, StringComparison.Ordinal).Replace(" seed", string.Empty, StringComparison.Ordinal)} a patch";
+        // The biggest patch it may use, with all of its beds planted.
+        var rule = step.Rule!;
+        var kind = plugin.CrossPlans.Patches(plugin.GardenTime.Now).MaxBy(p => p.Beds)!.Kind;
+        var beds = CrossBeds.Fill(kind, rule.Layout, default, default, BedSet.All(kind), (8, 8), 8, rule.Temporary).Crosses;
+        var chance = (plugin.Store.Data.Harvests ?? new()).Odds()(rule.Pair, rule.Soil, step.Crop);
+        var grows = Math.Max(Crops.Find(rule.One)!.GrowHours, Crops.Find(rule.Other)!.GrowHours) / 24.0;
+        return $"{Math.Ceiling(grows):0} days, {CrossPage.Likely(beds * chance).Replace(" seeds", string.Empty, StringComparison.Ordinal).Replace(" seed", string.Empty, StringComparison.Ordinal)} a patch";
     }
 
     private string RouteName(RouteStep step, CrossAim aim) =>
@@ -648,7 +654,7 @@ internal sealed partial class MainWindow
     // The room for words on a card, beside its picture.
     private static float RouteCardRoom(float width) => width - 9 - RouteCardPicture - 10 - 9;
 
-    private void DrawRouteCard(Lettering pen, RouteStep step, CrossAim aim, float x, float middle, float width, bool whole)
+    private void DrawRouteCard(Lettering pen, RouteStep step, CrossWay way, CrossAim aim, float x, float middle, float width, bool whole)
     {
         const float Tall = 58, Picture = RouteCardPicture;
         var scale = ImGuiHelpers.GlobalScale;
@@ -656,7 +662,7 @@ internal sealed partial class MainWindow
         ImGui.GetWindowDrawList().AddRectFilled(pen.At(x, middle - (Tall / 2)), pen.At(x + width, middle + (Tall / 2)), ImGui.GetColorU32(Theme.Surface), 12 * scale);
         Widgets.PiecePicture(plugin.Crops.Icon(Crops.Find(step.Crop)!), pen.At(x + 9, middle - (Picture / 2)), Picture * scale);
         var (from, room) = (x + 9 + Picture + 10, RouteCardRoom(width));
-        var (name, says) = (RouteName(step, aim), RouteWords(step));
+        var (name, says) = (RouteName(step, aim), RouteWords(step, way));
         var brief = plugin.Crops.Name(Crops.Find(step.Crop)!);
         string[] names = step.Grows ? [name, $"{aim.Wanted} {CrossPage.Thing(aim, plugin.Crops.Names)}", brief] : whole ? [name, brief] : [brief];
         var (first, second) = (pen.Fit(fonts.Strong, names, room), pen.Fit(fonts.Note, says, room));
@@ -694,12 +700,12 @@ internal sealed partial class MainWindow
         Widgets.PiecePicture(plugin.Crops.Icon(Crops.Find(step.Crop)!), pen.At(x, middle - (Picture / 2)), Picture * scale);
         x += Picture + 11;
         pen.Write(fonts.Strong, x, middle - 19.5f, 19.5f, Theme.Text, pen.Fit(fonts.Strong, RouteName(step, aim), width - x - 10));
-        pen.Write(fonts.Note, x, middle, 18.9f, Theme.Muted, pen.Fit(fonts.Note, RouteWords(step), width - x - 10));
+        pen.Write(fonts.Note, x, middle, 18.9f, Theme.Muted, pen.Fit(fonts.Note, RouteWords(step, way), width - x - 10));
         return Tall;
     }
 
     /// <summary>When it starts, what's missing, and the button that starts it.</summary>
-    private void DrawGrowFoot(CrossWay? way, CrossAim aim, float tall, bool small, DateTimeOffset now)
+    private void DrawGrowFoot(CrossWay? way, double day, CrossAim aim, float tall, bool small, DateTimeOffset now)
     {
         var clock = new GardenClock(now, TimeZoneInfo.Local);
         List<WindowFrame.Button> buttons = [];
@@ -714,7 +720,7 @@ internal sealed partial class MainWindow
             var grows = way.Dates!.Growths.All(g => g.Patch.Home is not null);
             says = !grows ? "Shown for a deluxe patch. To start it you need a garden patch where EstateKeeper may plant."
                 : $"{CrossPage.Starts(way.Dates!, clock)}{(way.Dates!.Early.Date == way.Dates.Late.Date ? string.Empty : " The dates are likely ones: not every seed crosses.")}";
-            buttons.Add(new("start", "Start plan", () => AskToStart(way, aim, now), $"{TendPage.Press} then plants each step when its patch is free, with seeds and soil from your bags.", FontAwesomeIcon.Seedling, Main: true, On: grows));
+            buttons.Add(new("start", "Start plan", () => AskToStart(way, day, aim, now), $"{TendPage.Press} then plants each step when its patch is free, with seeds and soil from your bags.", FontAwesomeIcon.Seedling, Main: true, On: grows));
             if (way.ToGet > 0)
             {
                 buttons.Add(new("shop", small ? $"Add {Figure(way.ToGet)}" : $"Add {Figure(way.ToGet)} to Shopping", () => ShopFor($"{plugin.Crops.Name(Crops.Find(aim.Target)!)} plan", [.. way.Needs.Where(n => n.ToGet > 0).Select(n => (n.Item, n.Need))]), "Puts the seeds and soils you don't have on a shopping list of their own.", FontAwesomeIcon.ShoppingCart));

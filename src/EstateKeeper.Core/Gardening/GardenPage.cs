@@ -145,6 +145,11 @@ public sealed class GardenPage
                 return (BedState.Dead, new StatusText(Spots.Any(s => s.Reading is { State: BedState.Dead, Seen: true }) ? crops : $"{crops} may be dead", Tone.Lost, Short: crops));
             }
 
+            if (next.Count == 0 && Spots.Count(s => s.Reading.State == BedState.Stays) is > 0 and var kept)
+            {
+                return (BedState.Stays, new StatusText($"{HeaderWords.Counted(kept, "ripe crop")} kept for the next cross", Tone.Plain, Short: $"{kept} kept"));
+            }
+
             if (next.Count == 0)
             {
                 return Counts.Unknown > 0
@@ -198,6 +203,8 @@ public sealed class GardenPage
                 return new("Empty", Tone.Plain);
             case BedState.Ready:
                 return new("Ready", Tone.Good);
+            case BedState.Stays:
+                return new("Kept", Tone.Plain);
             case BedState.Dead:
                 return new(bed.Seen ? "Dead" : "Dead?", Tone.Lost);
             case BedState.Wilting:
@@ -233,6 +240,7 @@ public sealed class GardenPage
             Add(beds.Count(b => b.State == BedState.Growing), "growing", Tone.Plain);
         }
 
+        Add(beds.Count(b => b.State == BedState.Stays), "kept", Tone.Plain);
         Add(beds.Count(b => b.State == BedState.Empty), "empty", Tone.Plain);
         Add(beds.Count(b => b.State == BedState.Unknown), "not seen", Tone.Plain);
         return (says[0], string.Join(", ", says.Skip(1).Take(2).Select(s => s.Words)));
@@ -278,9 +286,14 @@ public sealed class GardenPage
             Add("Crop", reading.Seen ? "Dead, and only fit to be removed" : "May be dead: nobody was seen watering it in time", Tone.Lost);
         }
 
-        if (reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting or BedState.Ready)
+        if (reading.State is BedState.Stays)
         {
-            Add("Ready", reading.State == BedState.Ready ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : $"about {clock.When(clock.Ripe(ready)).Replace("at ", string.Empty, StringComparison.Ordinal)}") : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain);
+            Add("Plan", "Kept: more seeds are crossed beside it");
+        }
+
+        if (reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting or BedState.Ready or BedState.Stays)
+        {
+            Add("Ready", reading.State is BedState.Ready or BedState.Stays ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : $"about {clock.When(clock.Ripe(ready)).Replace("at ", string.Empty, StringComparison.Ordinal)}") : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain);
             var last = LastWatering.Of(bed);
             facts.Add(new("Last watered", new(last.At is { } watered ? last.How == Certainty.Seen ? clock.Past(watered) : $"after {clock.Past(watered)}" : "not known", Tone.Plain), last.How));
             Add("Planted", bed.PlantedAt is { } planted ? clock.Past(planted) : "not seen");
@@ -459,6 +472,7 @@ public sealed class GardenPage
             }
         }
 
+        Add(BedState.Stays, Spots.Count(s => s.Reading.State == BedState.Stays), "Kept for crossing", "Kept", Tone.Plain);
         Add(BedState.Dead, Counts.Dead, "Dead", "Dead", Tone.Lost);
         Add(BedState.Empty, Counts.Empty, "Empty", "Empty", Tone.Plain);
         Add(BedState.Unknown, Counts.Unknown, "Not seen yet", "Not seen", Tone.Plain);
@@ -576,6 +590,7 @@ public sealed class GardenPage
     private StatusText ReadyText(BedSpot spot) => spot.Reading switch
     {
         { State: BedState.Ready } => new("Ready", Tone.Good),
+        { State: BedState.Stays } => new("Kept for crossing", Tone.Plain),
         { State: BedState.Dead } or { ReadyAt: null } => new(string.Empty, Tone.Plain),
         { ReadyAt: { } at, ReadyByThen: var limit } when clock.Ripe(at) is var ripe =>
             new(HeaderWords.Capital(limit ? clock.By(ripe) : clock.Days(ripe) <= 0 ? $"{clock.Today}, {clock.Time(ripe)}" : clock.When(ripe)), Tone.Plain),

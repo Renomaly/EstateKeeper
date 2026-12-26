@@ -81,7 +81,7 @@ public sealed class TendReport(TendRun run, GardenPage page, Func<uint, string> 
                 return result.Why;
             }
 
-            var planted = run.Items.Where(i => i.Stand == TendStand.Done && i.Step is { Job: TendJob.Plant, Crop: not null }).Select(i => i.Step).ToList();
+            var planted = run.Items.Where(i => i.Stand == TendStand.Done && i.Step is { Job: TendJob.Plant or TendJob.Lend, Crop: not null }).Select(i => i.Step).ToList();
             var used = planted.GroupBy(s => s.Crop!.Seed).Concat(planted.GroupBy(s => s.Soil)).Select(g => $"{g.Count()} {nameOf(g.Key)}").ToList();
             return used.Count == 0 ? string.Empty : $"Used {GoalWords.Listed(used)}.";
         }

@@ -575,7 +575,7 @@ internal sealed partial class MainWindow
         }
 
         var note = plugin.Fonts.Note;
-        var words = pen.Fit(note, $"Plan: {PlanStands(use, plan.Progress, all.Homes[0].Page.Clock)}", room);
+        var words = pen.Fit(note, $"Plan: {CrossPage.Now(use, plan.Progress, all.Homes[0].Page.Clock)}", room);
         ImGui.SetCursorScreenPos(pen.At(0, 6));
         var clicked = ImGui.InvisibleButton("##quick-plan", new Vector2(pen.Width(note, words), QuickFoot - 12) * ImGuiHelpers.GlobalScale);
 #if TEST_COMMANDS

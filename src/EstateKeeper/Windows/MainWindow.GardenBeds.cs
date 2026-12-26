@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
         BedState.WaterSoon => FontAwesomeIcon.Tint,
         BedState.Ready => FontAwesomeIcon.Check,
         BedState.Dead => FontAwesomeIcon.Times,
+        BedState.Stays => FontAwesomeIcon.Link,
         BedState.Growing => bed.WaterBy is null ? FontAwesomeIcon.Clock : FontAwesomeIcon.Tint,
         _ => null,
     };

@@ -99,21 +99,22 @@ public sealed class TendRun
 
     private readonly IGardenHands hands;
     private readonly List<TendItem> items;
-    private readonly Func<IReadOnlyList<TendStep>>? then;
+    private readonly Func<IReadOnlyList<TendStep>?>? then;
     private int asks;
+    private bool asking;
     private DateTimeOffset since;
 
     /// <summary>Initializes a new instance of the <see cref="TendRun"/> class.</summary>
     /// <param name="hands">What does the work.</param>
     /// <param name="steps">What there is to do, in order.</param>
-    /// <param name="then">Asked once, when all of that is done or only planting that awaits it is left (<see cref="TendStep.Awaits"/>): what can be planted now, with the seeds that were just harvested. Asked twice when beds are looked at first, because only that tells what there is to do.</param>
-    public TendRun(IGardenHands hands, IReadOnlyList<TendStep> steps, Func<IReadOnlyList<TendStep>>? then = null)
+    /// <param name="then">Asked when all of that is done or only what awaits it is left (<see cref="TendStep.Awaits"/>): what there is to do now, with the seeds that were just harvested. Null while nobody knows yet, and then the work waits. It's asked again when that gave more to do: beds that were looked at first may have crops to harvest, and those that stayed beside them come last.</param>
+    public TendRun(IGardenHands hands, IReadOnlyList<TendStep> steps, Func<IReadOnlyList<TendStep>?>? then = null)
     {
         ArgumentNullException.ThrowIfNull(hands);
         ArgumentNullException.ThrowIfNull(steps);
         this.hands = hands;
         this.then = then;
-        asks = then is null ? 0 : steps.Any(s => s.Job == TendJob.Look) ? 2 : 1;
+        asks = then is null ? 0 : steps.Any(s => s.Job == TendJob.Look) ? 3 : 2;
         items = [.. steps.Select(s => new TendItem(s))];
     }
 
@@ -146,7 +147,7 @@ public sealed class TendRun
             return;
         }
 
-        if (Current is not { } item)
+        if (!asking && Current is null)
         {
             Finish(TendEnd.Done, now);
             return;
@@ -158,8 +159,17 @@ public sealed class TendRun
             return;
         }
 
-        // Nothing is planted in a bed that turned out to be another than expected.
-        if (item.Step.Job == TendJob.Plant && Items.Any(i => i.Step.Bed == item.Step.Bed && i.Stand == TendStand.LeftAlone))
+        if (asking)
+        {
+            Ask(now);
+            return;
+        }
+
+        // Nothing is planted in a bed that turned out to be another than expected. Only a seed that this very work planted
+        // for a moment is pulled out.
+        var item = Current!;
+        if ((item.Step.Job is TendJob.Plant or TendJob.Lend or TendJob.Remove && Items.Any(i => i.Step.Bed == item.Step.Bed && i.Stand == TendStand.LeftAlone))
+            || (item.Step.Job == TendJob.Remove && !Items.Any(i => i.Step.Bed == item.Step.Bed && i is { Step.Job: TendJob.Lend, Stand: TendStand.Done })))
         {
             Next(TendStand.LeftAlone);
             return;
@@ -192,20 +202,42 @@ public sealed class TendRun
         {
             item.Stand = stand;
             hands.LetGo();
+            since = now;
+            Ask(now);
+        }
+    }
 
-            // What waited for the harvest is decided now.
-            while (Current is null or { Step.Awaits: true } && asks > 0)
+    // What waited for the harvest is decided now.
+    private void Ask(DateTimeOffset now)
+    {
+        asking = false;
+        while (Current is null or { Step.Awaits: true } && asks > 0)
+        {
+            if (then!() is not { } more)
             {
-                asks--;
-                var more = then!();
-                items.RemoveAll(i => i.Stand == TendStand.Waiting && (i.Step.Job == TendJob.Plant || more.Any(s => s.Bed == i.Step.Bed && s.Job == i.Step.Job)));
-                items.AddRange(more.Where(s => items.All(i => i.Step.Bed != s.Bed || i.Stand != TendStand.LeftAlone)).Select(s => new TendItem(s)));
+                asking = now - since <= Patience;
+                if (asking)
+                {
+                    return;
+                }
+
+                // Without an answer it leaves the rest as it is.
+                more = [];
+                asks = 1;
             }
 
-            if (Current is null)
+            asks--;
+            items.RemoveAll(i => i.Stand == TendStand.Waiting && (i.Step.Awaits || i.Step.Job is TendJob.Plant or TendJob.Lend or TendJob.Remove || more.Any(s => s.Bed == i.Step.Bed && s.Job == i.Step.Job)));
+            items.AddRange(more.Where(s => items.All(i => i.Step.Bed != s.Bed || i.Stand != TendStand.LeftAlone)).Select(s => new TendItem(s)));
+            if (more.Count == 0)
             {
-                Finish(TendEnd.Done, now);
+                break;
             }
+        }
+
+        if (Current is null)
+        {
+            Finish(TendEnd.Done, now);
         }
     }
 
@@ -233,7 +265,7 @@ public sealed class TendRun
             item.Stand = TendStand.Waiting;
         }
 
-        (End, EndedAt, Pausing) = (end, now, false);
+        (End, EndedAt, Pausing, asking) = (end, now, false, false);
         hands.LetGo();
     }
 }

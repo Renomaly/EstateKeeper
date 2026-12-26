@@ -103,7 +103,7 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
             }
 
             List<TendDeed> jobs = [];
-            foreach (var group in run.Items.Where(i => i.Stand == TendStand.Done).GroupBy(i => i.Step.Job))
+            foreach (var group in run.Items.Where(i => i.Stand == TendStand.Done && !(i.Step.Job is TendJob.Lend or TendJob.Remove && Planted(i.Step.Bed))).GroupBy(i => i.Step.Job))
             {
                 var beds = group.Select(i => i.Step).ToList();
                 jobs.Add(new(beds[0].Crop, $"{HeaderWords.Capital(Did(group.Key))} {WhereOf(beds)}", CropsOf(beds), Tone.Plain));
@@ -129,6 +129,9 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
         }
     }
 
+    // A temporary seed is part of planting its bed, and isn't worth a line once that's done.
+    private bool Planted(Bed bed) => run.Items.Any(i => i.Step.Bed == bed && i is { Step.Job: TendJob.Plant, Stand: TendStand.Done });
+
     private List<TendStep> Alone => [.. run.Items.Where(i => i.Stand == TendStand.LeftAlone).Select(i => i.Step).DistinctBy(s => s.Bed)];
 
     /// <summary>Gets a bed's step while it's worked on or just done, or null.</summary>
@@ -141,16 +144,16 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
             .LastOrDefault();
     }
 
-    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", TendJob.Look => "Looking at", _ => "Fertilising" };
+    private static string Doing(TendJob job) => job switch { TendJob.Water => "Watering", TendJob.Harvest => "Harvesting", TendJob.Plant => "Planting", TendJob.Lend => "Planting a temporary seed in", TendJob.Remove => "Removing the temporary seed from", TendJob.Look => "Looking at", _ => "Fertilising" };
 
-    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", TendJob.Look => "Look at", _ => "Fertilise" };
+    private static string Order(TendJob job) => job switch { TendJob.Water => "Water", TendJob.Harvest => "Harvest", TendJob.Plant => "Plant", TendJob.Lend => "Plant a temporary seed", TendJob.Remove => "Remove the temporary seed", TendJob.Look => "Look at", _ => "Fertilise" };
 
-    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", TendJob.Look => "looked at", _ => "fertilised" };
+    private static string Did(TendJob job) => job switch { TendJob.Water => "watered", TendJob.Harvest => "harvested", TendJob.Plant => "planted", TendJob.Lend => "planted a temporary seed in", TendJob.Remove => "removed the temporary seed from", TendJob.Look => "looked at", _ => "fertilised" };
 
     private static string Word(TendItem item) => item.Stand switch
     {
         TendStand.Now => "now",
-        TendStand.Done => Did(item.Step.Job),
+        TendStand.Done => item.Step.Job switch { TendJob.Lend => "planted", TendJob.Remove => "removed", var job => Did(job) },
         TendStand.LeftAlone => "left alone",
         _ => string.Empty,
     };

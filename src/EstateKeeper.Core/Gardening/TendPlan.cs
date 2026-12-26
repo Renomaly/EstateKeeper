@@ -30,6 +30,12 @@ public enum TendJob
 
     /// <summary>It's only looked at, because the last round there was interrupted.</summary>
     Look = 4,
+
+    /// <summary>A temporary seed is planted in it, so that the seeds beside it have something to cross with.</summary>
+    Lend = 5,
+
+    /// <summary>The temporary seed is pulled out again. That's the only living crop EstateKeeper ever removes.</summary>
+    Remove = 6,
 }
 
 /// <summary>What the player lets EstateKeeper do in the garden.</summary>
@@ -59,7 +65,7 @@ public sealed record TendStep(Planter Planter, Bed Bed, TendJob Job, Crop? Crop,
 
 /// <summary>
 /// What there is to do where the player stands, in the order it's done: the crop closest to dying first. It never removes
-/// a crop (Renomaly approved the plan, 2026-12-24).
+/// a crop (Renomaly approved the plan, 2026-12-24), except the temporary seed it has just planted for a cross.
 /// </summary>
 public static class TendPlan
 {
@@ -117,7 +123,7 @@ public static class TendPlan
 
         // A bed that's harvested on the way is free by then. A crossbreeding plan has its patches to itself. What grows in a
         // flowerpot is up to the player.
-        steps.AddRange((indoors ? null : crosses)?.Steps.Where(s => !Held(s.Bed) && TendRules.Allow(TendJob.Plant, garden, s.Bed, inPlan: true, choices)) ?? []);
+        steps.AddRange((indoors ? null : crosses)?.Steps.Where(s => !Held(s.Bed) && TendRules.Allow(s.Job, garden, s.Bed, inPlan: true, choices)) ?? []);
         foreach (var at in beds.Where(b => !indoors && !InPlan(b.Planter) && !Held(b.Bed) && Allowed(b, TendJob.Plant) && (b.Reading.State == BedState.Empty || (Ripe(b) && Allowed(b, TendJob.Harvest)))))
         {
             var (crop, soil) = at.Bed.Then is { } own ? (Crops.Find(own), at.Bed.ThenSoil) : garden.Fills(at.Bed) ? (planting?.Crop, planting?.Soil ?? 0) : (null, 0);
@@ -166,7 +172,8 @@ public static class TendPlan
     public static string Promise(IReadOnlyList<TendStep> steps)
     {
         ArgumentNullException.ThrowIfNull(steps);
-        var words = string.Join(", ", steps.GroupBy(s => s.Job).OrderBy(g => g.Key).Select(g => $"{Verb(g.Key)} {g.Count()}"));
+        // A temporary seed is part of planting its bed.
+        var words = string.Join(", ", steps.Where(s => s.Job is not (TendJob.Lend or TendJob.Remove)).GroupBy(s => s.Job).OrderBy(g => g.Key).Select(g => $"{Verb(g.Key)} {g.Count()}"));
         return words.Length == 0 ? string.Empty : HeaderWords.Capital(words);
 
         static string Verb(TendJob job) => job switch { TendJob.Water => "waters", TendJob.Harvest => "harvests", TendJob.Plant => "plants", TendJob.Look => "looks at", _ => "fertilises" };

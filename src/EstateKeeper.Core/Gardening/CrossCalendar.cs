@@ -24,7 +24,7 @@ public enum CrossSpanKind
 /// <param name="Plantings">What's planted in that time, one after the other. Empty for time that's only used if needed.</param>
 /// <param name="From">When it begins.</param>
 /// <param name="To">When it ends.</param>
-public sealed record CrossSpan(CrossUse Use, CrossSpanKind Kind, IReadOnlyList<CrossPlanting> Plantings, DateTimeOffset From, DateTimeOffset To)
+public sealed record CrossSpan(CrossUse Use, CrossSpanKind Kind, IReadOnlyList<CrossSowing> Plantings, DateTimeOffset From, DateTimeOffset To)
 {
     /// <summary>Gets a value indicating whether the wanted crop itself grows then, and nothing is crossed.</summary>
     public bool Crops => Plantings.Count > 0 && Plantings[^1].Grows;
@@ -64,16 +64,16 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
         ArgumentNullException.ThrowIfNull(plans);
         ArgumentNullException.ThrowIfNull(homes);
         Dictionary<(Guid Home, int Patch), List<CrossSpan>> found = [];
-        List<CrossSpan> LaneOf(CrossPlanting planting)
+        List<CrossSpan> LaneOf(CrossSowing planting)
         {
             var key = (planting.Home, planting.Patch);
             return found.TryGetValue(key, out var lane) ? lane : found[key] = [];
         }
 
         // What was, what grows, and only then what comes: a patch isn't free before that.
-        foreach (var (use, _) in plans.Where(_ => past))
+        foreach (var (use, progress) in plans.Where(_ => past))
         {
-            foreach (var planting in use.Plantings.Where(p => p is { PlantedAt: not null, HarvestedAt: not null }))
+            foreach (var planting in progress.Sowings.Where(p => p is { PlantedAt: not null, HarvestedAt: not null }))
             {
                 LaneOf(planting).Add(new(use, CrossSpanKind.Harvested, [planting], planting.PlantedAt!.Value, planting.HarvestedAt!.Value));
             }
@@ -81,7 +81,7 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
 
         foreach (var (use, progress) in plans)
         {
-            foreach (var planting in progress.Growing)
+            foreach (var planting in progress.Growing.Where(p => p.HarvestedAt is null))
             {
                 var ready = progress.ReadyAt(planting) ?? planting.To;
                 LaneOf(planting).Add(new(use, CrossSpanKind.Grows, [planting], planting.PlantedAt!.Value, ready > now ? ready : now));
@@ -201,10 +201,9 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
 
     /// <summary>Gets what a stretch says, the shorter ways last.</summary>
     /// <param name="span">The stretch.</param>
-    /// <param name="kind">What the patch is.</param>
     /// <param name="names">What the game calls its crops.</param>
     /// <param name="clock">The time now.</param>
-    public static string[] WordsOf(CrossSpan span, PlanterKind kind, CropNames names, GardenClock clock)
+    public static string[] WordsOf(CrossSpan span, CropNames names, GardenClock clock)
     {
         ArgumentNullException.ThrowIfNull(span);
         ArgumentNullException.ThrowIfNull(names);
@@ -220,7 +219,7 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
         if (span.Kind == CrossSpanKind.Harvested)
         {
             return span.Plantings.All(p => p.Got is not null && p.Gives == last.Gives)
-                ? [$"{span.Plantings.Sum(p => p.Got)} of {span.Plantings.Sum(p => p.UpTo(kind))}"]
+                ? [$"{span.Plantings.Sum(p => p.Got)} of {span.Plantings.Sum(p => p.UpTo)}"]
                 : [steps, brief];
         }
 
@@ -231,7 +230,7 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
 
         if (last.Grows)
         {
-            var count = span.Plantings.Sum(p => p.BedsOf(kind));
+            var count = span.Plantings.Sum(p => p.UpTo);
             return [$"Grow {count} {(Gardening.Crops.Find(last.Gives) is { } crop ? (count == 1 ? names.One : names.Many)(crop) : "crops")}", $"Grow {count}"];
         }
 

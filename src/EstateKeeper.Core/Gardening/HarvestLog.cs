@@ -47,6 +47,7 @@ public sealed class HarvestLog
 
         harvest.At = now;
         harvest.Beds++;
+        harvest.Each.Add(new() { Bed = bed.Number, Crop = crop.Id, Beside = bed.Beside, Soil = bed.Soil, Crops = crops, Seed = seed });
         Count(harvest.Crops, crop.Id, crops);
         var tally = Crops.Find(c => c.Crop == crop.Id);
         if (tally is null)
@@ -84,22 +85,22 @@ public sealed class HarvestLog
     /// Gets how often a cross gives a crop, from 0 to 1. Without any harvests of it that's what other players measured, and
     /// the more the player has of their own the more those count.
     /// </summary>
-    /// <param name="soil">The soil it's planted in.</param>
-    public Func<CrossPair, int, double> Chance(Soil soil)
+    public CrossOdds Odds()
     {
-        ArgumentNullException.ThrowIfNull(soil);
-
         // Others' numbers count like this many crosses of the player's own.
         const double Known = 14;
-        var even = CrossOutlook.Even(soil);
 
         // Read now: a harvest may add to them while a plan is worked out beside the game.
-        var own = Crosses.Where(c => c.Soil == soil.Item).GroupBy(c => (c.One, c.Other)).ToDictionary(
+        var own = Crosses.GroupBy(c => (c.One, c.Other, c.Soil)).ToDictionary(
             c => c.Key,
             c => (Tried: c.Sum(t => t.Tried), Gave: c.SelectMany(t => t.Gave).GroupBy(g => g.Key).ToDictionary(g => g.Key, g => g.Sum(t => t.Value))));
-        return (pair, gives) => own.TryGetValue((Math.Min(pair.One, pair.Other), Math.Max(pair.One, pair.Other)), out var mine)
-            ? ((Known * even(pair, gives)) + mine.Gave.GetValueOrDefault(gives)) / (Known + mine.Tried)
-            : even(pair, gives);
+        return (pair, soil, gives) =>
+        {
+            var even = CrossOutlook.Even(pair, soil, gives);
+            return own.TryGetValue((Math.Min(pair.One, pair.Other), Math.Max(pair.One, pair.Other), soil), out var mine)
+                ? ((Known * even) + mine.Gave.GetValueOrDefault(gives)) / (Known + mine.Tried)
+                : even;
+        };
     }
 
     private static void Count(Dictionary<int, int> counts, int what, int more) => counts[what] = counts.GetValueOrDefault(what) + more;
@@ -128,6 +129,35 @@ public sealed class Harvest
 
     /// <summary>Gets or sets how many seeds of each crop it gave.</summary>
     public Dictionary<int, int> Seeds { get; set; } = [];
+
+    /// <summary>Gets or sets what each bed gave.</summary>
+    public List<BedHarvest> Each { get; set; } = [];
+}
+
+/// <summary>What one bed gave. Saved.</summary>
+public sealed class BedHarvest
+{
+    /// <summary>Gets or sets the bed's number.</summary>
+    public int Bed { get; set; } = 1;
+
+    /// <summary>Gets or sets the crop that grew in it.</summary>
+    public int Crop { get; set; }
+
+    /// <summary>Gets or sets the crop beside it when it was planted, or 0 when there was none, or more than one.</summary>
+    public int Beside { get; set; }
+
+    /// <summary>Gets or sets its soil, or 0 when nobody knows.</summary>
+    public uint Soil { get; set; }
+
+    /// <summary>Gets or sets how many crops it gave.</summary>
+    public int Crops { get; set; }
+
+    /// <summary>Gets or sets the crop whose seed it gave, or 0 for none.</summary>
+    public int Seed { get; set; }
+
+    /// <summary>Gets a value indicating whether it could cross: it had one other crop beside it, and a soil for that.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Crosses => Beside > 0 && Soils.ForCrossing.Any(s => s.Item == Soil);
 }
 
 /// <summary>What one crop gave in all. Saved.</summary>

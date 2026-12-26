@@ -124,7 +124,7 @@ internal sealed partial class MainWindow
                 break;
         }
 
-        var says = CrossCalendar.WordsOf(span, lane.Patch.Kind, plugin.Crops.Names, clock);
+        var says = CrossCalendar.WordsOf(span, plugin.Crops.Names, clock);
         var crop = span.Plantings.Count == 0 ? null : Crops.Find(span.Plantings[^1].Gives);
         var (font, words) = (span.Kind == CrossSpanKind.Grows ? fonts.NoteStrong : fonts.Note, span.Kind is CrossSpanKind.Harvested or CrossSpanKind.IfNeeded ? Theme.Muted : Theme.Text);
         var room = width - (2 * (width < 70 ? 4 : Pad));
@@ -196,8 +196,8 @@ internal sealed partial class MainWindow
         foreach (var planting in span.Plantings.Take(6))
         {
             var name = Crops.Find(planting.Gives) is not { } gives ? "Crops" : planting.Grows ? plugin.Crops.Names.Many(gives) : plugin.Crops.Name(gives.Seed);
-            var gave = planting.HarvestedAt is null ? null : planting.Got is { } got ? $"{got} of {planting.UpTo(lane.Patch.Kind)}" : "harvested";
-            var most = planting.Grows ? $"{planting.BedsOf(lane.Patch.Kind)}" : CrossPage.Likely(planting.Likely);
+            var gave = planting.HarvestedAt is null ? null : planting.Got is { } got ? $"{got} of {planting.UpTo}" : "harvested";
+            var most = planting.Grows ? $"{planting.UpTo}" : CrossPage.Likely(planting.Likely);
             lines.Add($"{(planting.Grows ? string.Empty : $"Step {planting.Step}: ")}{name}, {gave ?? most}");
         }
 

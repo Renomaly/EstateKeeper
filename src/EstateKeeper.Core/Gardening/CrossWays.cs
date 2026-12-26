@@ -1,34 +1,94 @@
-using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 
 namespace EstateKeeper.Core.Gardening;
 
+/// <summary>How a player can come by a seed or a soil, apart from crossing it.</summary>
+/// <param name="Owned">How many they have.</param>
+/// <param name="Price">What one costs, or null when none is known to be for sale.</param>
+/// <param name="Findable">Whether it can be gathered, or bought from a merchant.</param>
+/// <param name="Gathered">Whether it can be gathered.</param>
+public sealed record SeedOffer(int Owned = 0, long? Price = null, bool Findable = false, bool Gathered = false)
+{
+    /// <summary>Gets what it costs to get one, or null when nobody knows. What can be gathered too counts at its price: gathering takes the player's time.</summary>
+    public long? Costs => Price ?? (Gathered ? 0 : null);
+
+    /// <summary>Gets whether more can be had than the player has.</summary>
+    public bool CanGet => Findable || Price is not null;
+}
+
+/// <summary>A garden patch that a plan may use.</summary>
+/// <param name="Home">The home it belongs to, or null for a patch the player doesn't have yet.</param>
+/// <param name="Kind">Its kind. Crops in flowerpots have no neighbours, so those can't cross.</param>
+/// <param name="Number">Its number in the garden.</param>
+/// <param name="FreeAt">When its last crop is ready, or null when it's empty.</param>
+public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, DateTimeOffset? FreeAt = null)
+{
+    /// <summary>Gets how many beds it has.</summary>
+    public int Beds => Garden.BedsIn(Kind);
+
+    /// <summary>Gets the patches of homes, as they're planted now. Nobody knows when a crop that hasn't been recognised is ready, so those patches count as free. Nor when someone else harvests a crop of theirs: until then a patch comes free the day after tomorrow at the earliest.</summary>
+    /// <param name="homes">The homes.</param>
+    /// <param name="now">The time now.</param>
+    /// <param name="own">Whether a bed's crop is one of the plan's own, so its patch isn't taken by it.</param>
+    public static IReadOnlyList<CrossPatch> Of(IEnumerable<Estate> homes, DateTimeOffset now, Func<Estate, Planter, Bed, bool>? own = null)
+    {
+        ArgumentNullException.ThrowIfNull(homes);
+        return
+        [
+            .. from home in homes
+               from planter in home.Garden?.Planters ?? []
+               where planter.Kind != PlanterKind.Flowerpot
+               let others = planter.Beds.Where(b => own?.Invoke(home, planter, b) != true).ToList()
+               let theirs = others.Exists(b => b.ByOthers) ? new DateTimeOffset(now.UtcDateTime.Date.AddDays(2), TimeSpan.Zero) : (DateTimeOffset?)null
+               let ready = others.Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Select(b => b.ReadyAt).Append(theirs).Max()
+               select new CrossPatch(home, planter.Kind, planter.Number, ready > now ? ready : null),
+        ];
+    }
+}
+
+/// <summary>A seed, a soil or a crop that a plan needs.</summary>
+/// <param name="Crop">The crop of the seed, or null for a soil.</param>
+/// <param name="Item">The item.</param>
+/// <param name="Need">How many it takes.</param>
+/// <param name="Offer">How the player can come by it.</param>
+public sealed record CrossNeed(Crop? Crop, uint Item, int Need, SeedOffer Offer)
+{
+    /// <summary>Gets how many of them the player has, and never more than it takes.</summary>
+    public int Have => Math.Min(Need, Offer.Owned);
+
+    /// <summary>Gets how many are to be found or bought.</summary>
+    public int ToGet => Need - Have;
+}
+
 /// <summary>One of the ways to what the player wants. Saved as a number: never renumber them.</summary>
 public enum CrossWayKind
 {
-    /// <summary>It costs the least, with the player's own supplies counted.</summary>
-    Cheapest = 0,
+    /// <summary>The best of cost, time and visits together.</summary>
+    Balanced = 0,
 
-    /// <summary>The player spends the least, because it uses what they have.</summary>
-    Supplies = 1,
+    /// <summary>The player spends the least.</summary>
+    Cheapest = 1,
 
     /// <summary>It's done the soonest.</summary>
     Fastest = 2,
 
     /// <summary>The market board has it today.</summary>
     Buy = 3,
+
+    /// <summary>The player made it.</summary>
+    Own = 4,
 }
 
 /// <summary>A way to what the player wants, with what it costs and when it's done.</summary>
 /// <param name="Kind">What it's best at.</param>
-/// <param name="Route">Which two crops are crossed for each crop on the way. Empty when nothing has to be crossed.</param>
+/// <param name="Strategy">How it gets there. It crosses nothing when the crops grow from bought seeds, or are bought.</param>
 /// <param name="Dates">How it's likely to go, or null for buying it.</param>
-/// <param name="Needs">The seeds and soils it takes, without those it crosses itself.</param>
+/// <param name="Needs">What it takes, without the seeds it crosses itself.</param>
 /// <param name="Spend">What the player spends.</param>
 /// <param name="Supplies">What the seeds and soils are worth that they have already.</param>
 /// <param name="Unpriced">How many of the things to buy nobody is known to sell.</param>
 /// <param name="Steps">How many steps it has until only the wanted crops are left to grow.</param>
-public sealed record CrossWay(CrossWayKind Kind, IReadOnlyDictionary<int, CrossPair> Route, CrossDates? Dates, IReadOnlyList<CrossNeed> Needs, long Spend, long Supplies, int Unpriced, int Steps)
+public sealed record CrossWay(CrossWayKind Kind, CrossStrategy Strategy, CrossDates? Dates, IReadOnlyList<CrossNeed> Needs, long Spend, long Supplies, int Unpriced, int Steps)
 {
     /// <summary>Gets what it costs in all: "the ways must show gil to spend and full cost" (Renomaly, 2026-12-26).</summary>
     public long Full => Spend + Supplies;
@@ -36,134 +96,656 @@ public sealed record CrossWay(CrossWayKind Kind, IReadOnlyDictionary<int, CrossP
     /// <summary>Gets when its first patch is planted.</summary>
     public DateTimeOffset From => Dates?.Growths is [var first, ..] ? first.From : DateTimeOffset.MinValue;
 
+    /// <summary>Gets how many visits to a garden it takes.</summary>
+    public int Visits => (int)Math.Round(Dates?.Visits ?? 0);
+
     /// <summary>Gets how many kinds of seeds are to be gathered.</summary>
-    public int Gathers => Needs.Count(n => n.ToGet > 0 && n.Offer.Gathered);
+    public int Gathers => Needs.Count(n => n.ToGet > 0 && n.Offer is { Gathered: true, Price: null });
 
     /// <summary>Gets how many seeds and soils are to be found or bought.</summary>
     public int ToGet => Needs.Sum(n => n.ToGet);
 
-    /// <summary>Gets a value indicating whether it can be done: it has dates, or somebody sells it.</summary>
-    public bool Works => Dates is not null || (Kind == CrossWayKind.Buy && Unpriced == 0);
+    /// <summary>Gets a value indicating whether it can be done: everything it takes can be had.</summary>
+    public bool Works => Unpriced == 0 && (Dates is not null || Kind == CrossWayKind.Buy);
 }
 
 /// <summary>What there is to choose from.</summary>
 /// <param name="All">The four ways, in the order they're shown.</param>
-/// <param name="Best">The one to go for, or null when none of them works.</param>
+/// <param name="Best">The one to go for, or null when none of them works or the player can't pay for any.</param>
 public sealed record CrossChoice(IReadOnlyList<CrossWay> All, CrossWay? Best)
 {
+    /// <summary>Gets what a day less is worth, in gil.</summary>
+    public double Day { get; init; }
+
+    /// <summary>Gets how much gil there was for it.</summary>
+    public long Purse { get; init; } = long.MaxValue;
+
     /// <summary>Gets one of the ways.</summary>
     /// <param name="kind">Which one.</param>
     public CrossWay this[CrossWayKind kind] => All.First(w => w.Kind == kind);
 }
 
-/// <summary>Compares the ways to what a player wants.</summary>
+/// <summary>What the ways to a crop follow from.</summary>
+/// <param name="Table">What crosses give.</param>
+/// <param name="Aim">What the player wants.</param>
+/// <param name="Patches">The patches it may use, after what other plans still grow there.</param>
+/// <param name="Stand">What there is to start from, without the seeds that other plans need.</param>
+/// <param name="Offers">What a seed, a soil or a crop costs, and how many of them no other plan needs.</param>
+/// <param name="Odds">How often a cross gives a crop.</param>
+public sealed record CrossAsking(CrossTable Table, CrossAim Aim, IReadOnlyList<CrossPatch> Patches, CrossStand Stand, Func<uint, SeedOffer> Offers, CrossOdds Odds)
+{
+    /// <summary>Gets how much gil there is for it.</summary>
+    public long Purse { get; init; } = long.MaxValue;
+}
+
+/// <summary>
+/// Finds the ways to what a player wants and weighs them. Every way is a strategy that's played through, so all of them
+/// come from the same calculation: which pairs to cross and in which soil and layout, which gardens to use, how many seeds
+/// to start with and how many of the last crop to buy.
+/// </summary>
 public static class CrossWays
 {
-    // Buying it or growing it faster is worth a tenth more.
-    private const double Little = 1.1;
+    /// <summary>What a visit to a garden is worth, in gil.</summary>
+    public const double VisitWorth = 1000;
 
-    // Nobody chooses another way for fewer days than this.
-    private static readonly TimeSpan Sooner = TimeSpan.FromDays(3);
+    /// <summary>A day is worth this part of what the cheapest way saves on each of its days against buying.</summary>
+    public const double DayShare = 0.25;
 
     /// <summary>Gets the four ways, and the one to go for.</summary>
-    /// <param name="table">What crosses give.</param>
-    /// <param name="aim">What the player wants.</param>
-    /// <param name="patches">The patches it may use.</param>
-    /// <param name="course">The plans that go before it.</param>
-    /// <param name="offers">What a seed or a soil costs, and how many of them no other plan needs.</param>
-    /// <param name="finished">What one of the wanted costs on the market board.</param>
-    /// <param name="chance">How often a cross gives a crop.</param>
-    /// <param name="now">The time now.</param>
-    public static CrossChoice Of(CrossTable table, CrossAim aim, IReadOnlyList<CrossPatch> patches, CrossCourse course, Func<uint, SeedOffer> offers, long? finished, Func<CrossPair, int, double> chance, DateTimeOffset now)
+    /// <param name="asking">What they follow from.</param>
+    public static CrossChoice Of(CrossAsking asking)
     {
-        ArgumentNullException.ThrowIfNull(table);
-        ArgumentNullException.ThrowIfNull(aim);
-        ArgumentNullException.ThrowIfNull(course);
-        ArgumentNullException.ThrowIfNull(offers);
-        SeedOffer Seed(int crop) => offers(Crops.Find(crop)!.Seed);
-        List<CrossWay> found = [];
-        foreach (var route in Routes(table, aim, patches, Seed, offers, now))
-        {
-            CrossOutlook outlook = new(aim, route, patches, chance);
-            if (course.With(outlook, luck: false).Dates is { } dates)
-            {
-                found.Add(Cost(outlook, route, dates));
-            }
-        }
-
-        CrossWay buy = new(CrossWayKind.Buy, new Dictionary<int, CrossPair>(), null, [], (finished ?? 0) * aim.Wanted, 0, finished is null ? 1 : 0, 0);
-        if (found.Count == 0)
-        {
-            return new([buy], buy.Works ? buy : null);
-        }
-
-        // Two ways are often the same, and then their dates are tried out once.
-        Dictionary<CrossWay, CrossDates?> tried = [];
-        CrossWay Best(CrossWayKind kind, IEnumerable<CrossWay> order)
-        {
-            var best = order.First();
-            if (!tried.TryGetValue(best, out var dates))
-            {
-                tried[best] = dates = course.With(new(aim, best.Route, patches, chance)).Dates;
-            }
-
-            return best with { Kind = kind, Dates = dates ?? best.Dates };
-        }
-
-        var cheapest = Best(CrossWayKind.Cheapest, found.OrderBy(w => w.Unpriced).ThenBy(w => w.Full).ThenBy(w => w.Dates!.Middle));
-        var supplies = Best(CrossWayKind.Supplies, found.OrderBy(w => w.Unpriced).ThenBy(w => w.Spend).ThenBy(w => w.Dates!.Middle));
-        var fastest = Best(CrossWayKind.Fastest, found.OrderBy(w => w.Dates!.Middle).ThenBy(w => w.Unpriced).ThenBy(w => w.Full));
-        return new([cheapest, supplies, fastest, buy], Advise(cheapest, fastest, buy));
-
-        CrossWay Cost(CrossOutlook outlook, IReadOnlyDictionary<int, CrossPair> route, CrossDates dates)
-        {
-            var needs = outlook.Needs(dates.Growths, Seed, offers, Soils.Best);
-
-            // Seeds that are crossed on the way may be in the bags already.
-            var own = outlook.Uses(dates.Growths).Sum(u => Math.Min(u.Value, Seed(u.Key).Owned) * (Seed(u.Key).Price ?? 0));
-            CrossSteps steps = new();
-            var last = dates.Growths.Where(g => g.Pair is not null).Select(g => steps.Next(g.Patch.Home?.Id, g.Patch.Number)).DefaultIfEmpty(1).Max();
-            return new(
-                CrossWayKind.Cheapest,
-                route,
-                dates,
-                needs,
-                needs.Sum(n => n.ToGet * (n.Offer.Costs ?? 0)),
-                needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own,
-                needs.Count(n => n.ToGet > 0 && n.Offer.Costs is null),
-                last);
-        }
+        ArgumentNullException.ThrowIfNull(asking);
+        return Of(new CrossSearch(asking));
     }
 
-    // Buying is worth a little more than growing, and so are days: the cheapest way isn't always the one to go for.
-    private static CrossWay Advise(CrossWay cheapest, CrossWay fastest, CrossWay buy) =>
-        buy.Works && buy.Full <= cheapest.Full * Little ? buy
-        : fastest.Unpriced <= cheapest.Unpriced && fastest.Full <= cheapest.Full * Little && cheapest.Dates!.Middle - fastest.Dates!.Middle >= Sooner ? fastest
-        : cheapest;
-
-    // The routes worth a look: the best ones with and without what's in the bags, and growing the crops from bought seeds.
-    private static IEnumerable<IReadOnlyDictionary<int, CrossPair>> Routes(CrossTable table, CrossAim aim, IReadOnlyList<CrossPatch> patches, Func<int, SeedOffer> seed, Func<uint, SeedOffer> soil, DateTimeOffset now)
+    /// <summary>Gets the four ways, and the one to go for, by a search of one's own.</summary>
+    /// <param name="search">The search.</param>
+    public static CrossChoice Of(CrossSearch search)
     {
-        List<IReadOnlyDictionary<int, CrossPair>> routes = [];
-        if (aim.Crops && (seed(aim.Target).CanGet || seed(aim.Target).Owned >= aim.Wanted))
+        ArgumentNullException.ThrowIfNull(search);
+        var asking = search.Asking;
+        var buy = Buying(asking);
+        bool Payable(CrossRated way) => Math.Round(way.Spend) <= asking.Purse;
+        if (search.Best(Costs) is not { } cheapest)
         {
-            routes.Add(new Dictionary<int, CrossPair>());
+            return new([buy], buy.Works && buy.Spend <= asking.Purse ? buy : null) { Purse = asking.Purse };
         }
 
-        // What's gathered costs nothing, and what's in the bags could be sold.
-        SeedOffer Free(int crop) => seed(crop) is var offer ? offer with { Price = offer.Costs } : new();
-        SeedOffer Full(int crop) => Free(crop) is var offer ? offer with { Owned = offer.CanGet ? 0 : offer.Owned } : new();
-        foreach (var goal in Enum.GetValues<CrossGoal>())
+        var day = Day(cheapest, buy);
+        double Weighed(CrossRated way) => Score(way.Spend, way.Days, way.Visits, day);
+        static double Days(CrossRated way) => way.Days + (way.Spend * 1e-9);
+        static double Costs(CrossRated way) => way.Spend + (way.Days * 0.01);
+        search.Best(Days);
+        var balanced = search.Best(Weighed) ?? cheapest;
+
+        // What's found for one of them can be good for another too.
+        (cheapest, var fastest) = (search.Among(Costs) ?? cheapest, search.Among(Days) ?? cheapest);
+        day = Day(cheapest, buy);
+        balanced = search.Among(Weighed) ?? balanced;
+
+        // What the player can't pay for is never the one to go for.
+        if (!Payable(balanced))
         {
-            foreach (var offers in new[] { Free, Full })
+            search.Best(w => Payable(w) ? Weighed(w) : 1e12 + w.Spend);
+            balanced = search.Among(w => Payable(w) ? Weighed(w) : 1e12 + w.Spend) is { } less && Payable(less) ? less : balanced;
+        }
+
+        var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced);
+        var best = buy.Works && buy.Spend <= asking.Purse && !(Payable(balanced) && Weighed(balanced) < buy.Spend) ? buy : Payable(balanced) ? grown : null;
+        return new([grown!, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!, buy], best) { Day = day, Purse = asking.Purse };
+    }
+
+    /// <summary>Gets what a way costs with its days and visits counted as gil. The lowest one is recommended.</summary>
+    /// <param name="spend">What the player spends.</param>
+    /// <param name="days">How many days it takes.</param>
+    /// <param name="visits">How many visits.</param>
+    /// <param name="day">What a day is worth.</param>
+    public static double Score(double spend, double days, double visits, double day) => spend + (days * day) + (visits * VisitWorth);
+
+    /// <summary>Plays a strategy with luck, and gets it as a way with its costs and dates, or null when it doesn't get there.</summary>
+    /// <param name="asking">What it follows from.</param>
+    /// <param name="strategy">The strategy.</param>
+    /// <param name="kind">What it's called.</param>
+    public static CrossWay? Of(CrossAsking asking, CrossStrategy strategy, CrossWayKind kind = CrossWayKind.Own) => new CrossSearch(asking).Whole(strategy, kind);
+
+    /// <summary>Gets buying all of it.</summary>
+    /// <param name="asking">What it follows from.</param>
+    public static CrossWay Buying(CrossAsking asking)
+    {
+        ArgumentNullException.ThrowIfNull(asking);
+        var crop = Crops.Find(asking.Aim.Target)!;
+        var left = Math.Max(0, asking.Aim.Wanted - asking.Stand.Grown);
+        var offer = asking.Offers(asking.Aim.Crops ? crop.Item : crop.Seed) with { Owned = 0 };
+        return new(CrossWayKind.Buy, new() { BuysLast = left }, null, [new(asking.Aim.Crops ? null : crop, asking.Aim.Crops ? crop.Item : crop.Seed, left, offer)], (offer.Price ?? 0) * left, 0, offer.Price is null ? 1 : 0, 0);
+    }
+
+    // Without a price to hold it against, a day counts as much as a visit.
+    private static double Day(CrossRated cheapest, CrossWay buy) =>
+        buy.Works && buy.Spend > cheapest.Spend ? DayShare * (buy.Spend - cheapest.Spend) / Math.Max(1, cheapest.Days) : VisitWorth;
+}
+
+/// <summary>A strategy and how it goes.</summary>
+/// <param name="Strategy">The strategy.</param>
+/// <param name="Spend">What the player spends.</param>
+/// <param name="Days">How many days it takes.</param>
+/// <param name="Visits">How many visits to a garden.</param>
+public sealed record CrossRated(CrossStrategy Strategy, double Spend, double Days, double Visits);
+
+/// <summary>
+/// Looks for the strategy that's best at something. It begins with the routes that are cheapest when a bed's day costs
+/// nothing, a little or a lot, and changes one thing after another for as long as that makes it better.
+/// </summary>
+/// <param name="asking">What the ways follow from.</param>
+public sealed class CrossSearch(CrossAsking asking)
+{
+    // What a bed's day costs, in gil, to find routes from the slow and cheap to the fast and dear.
+    private static readonly double[] BedDays = [0, 60, 250, 900, 3000, 12000];
+
+    // How many of the best routes are changed once more with luck, how often each change is tried out, and how many of those
+    // are tried out thoroughly.
+    private const int Polishes = 2, QuickTries = 24, Finalists = 6;
+
+    private readonly Dictionary<string, CrossRated?> rated = [];
+    private readonly Dictionary<(string, int), CrossRated?> lucky = [];
+    private readonly Dictionary<int, SeedOffer> seeds = Crops.All.ToDictionary(c => c.Id, c => asking.Offers(c.Seed));
+    private Worths[]? values;
+
+    // What one seed of a crop comes to, and the pair that gives it, or null when it's bought.
+    private sealed record Made(double Costs, CrossRule? Rule);
+
+    // The same for every crop, when a bed's day has a price.
+    private sealed record Worths(double BedDay, Dictionary<int, Made> Of);
+
+    /// <summary>Gets how many of the pairs that give a crop are worth a try.</summary>
+    public int Pairs { get; init; } = 12;
+
+    /// <summary>Gets from how many beginnings to look.</summary>
+    public int Beginnings { get; init; } = 60;
+
+    /// <summary>Gets how many of the best ways are tried out with luck, and how often each.</summary>
+    public IReadOnlyList<(int Ways, int Tries)> Rounds { get; init; } = [(200, 40), (40, 120), (8, CrossOutlook.Tries)];
+
+    /// <summary>Gets what it looks for ways to.</summary>
+    public CrossAsking Asking => asking;
+
+    /// <summary>Gets how many strategies were played.</summary>
+    public int Played => rated.Count;
+
+    /// <summary>Gets all that were played and that get there.</summary>
+    public IEnumerable<CrossRated> All => rated.Values.OfType<CrossRated>();
+
+    private Worths[] Values => values ??= [.. BedDays.Select(Worth)];
+
+    /// <summary>Gets the strategy that's best at something, or null when there's no way at all.</summary>
+    /// <param name="score">What it's to be low in.</param>
+    public CrossRated? Best(Func<CrossRated, double> score)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+        var begins = First().Select(Rate).OfType<CrossRated>().Concat(All).DistinctBy(w => w.Strategy.Key).OrderBy(score).ToList();
+        foreach (var begin in begins.DistinctBy(RouteOf).Take(Beginnings).ToList())
+        {
+            for (var at = begin; at is not null;)
             {
-                if (table.For(aim.Target).Count > 0 && CrossPlanner.Route(table, new(aim.Target, aim.Wanted, goal, patches, offers, soil, now)) is { } route)
+                var next = Beside(at.Strategy).Select(Rate).OfType<CrossRated>().MinBy(score);
+                at = next is not null && score(next) < score(at) - 1e-6 ? next : null;
+            }
+        }
+
+        // Average harvests flatter some ways by a seed that just makes it, so the best ones are tried out with luck, and
+        // the fewer are left the more often.
+        var left = All.OrderBy(score).ToList();
+        foreach (var (count, tries) in Rounds)
+        {
+            left = [.. left.Take(count).Select(w => Tried(w.Strategy, tries)).OfType<CrossRated>().OrderBy(score)];
+        }
+
+        // Average harvests mislead about some ways by a few parts in a hundred. So the best ones are changed a thing at a time
+        // once more, now with luck, and what comes out best is tried out thoroughly.
+        var best = left.FirstOrDefault();
+        foreach (var way in left.DistinctBy(RouteOf).Take(Polishes).ToList())
+        {
+            var at = way.Strategy;
+            while (Beside(at).MinBy(Quick) is { } next && Quick(next) < Quick(at) - 1)
+            {
+                at = next;
+            }
+
+            foreach (var tried in Beside(at).Append(at).DistinctBy(s => s.Key).OrderBy(Quick).Take(Finalists).ToList().Select(s => Tried(s, CrossOutlook.Tries)).OfType<CrossRated>())
+            {
+                best = score(tried) < score(best!) - 1e-6 ? tried : best;
+            }
+        }
+
+        return best;
+
+        static string RouteOf(CrossRated way) => string.Join(" ", way.Strategy.Crosses.OrderBy(c => c.Key).Select(c => $"{c.Key}:{c.Value.One}+{c.Value.Other}"));
+
+        double Quick(CrossStrategy strategy) =>
+            Rate(strategy) is { } average && score(average) < double.PositiveInfinity && Tried(strategy, QuickTries) is { } way ? score(way) : double.PositiveInfinity;
+    }
+
+    /// <summary>Gets the best of all that were tried out thoroughly, whatever they were found for.</summary>
+    /// <param name="score">What it's to be low in.</param>
+    internal CrossRated? Among(Func<CrossRated, double> score) => lucky.Where(w => w.Key.Item2 == CrossOutlook.Tries).Select(w => w.Value).OfType<CrossRated>().MinBy(score);
+
+    /// <summary>Plays a strategy so often with luck, and gets how it goes on average. Null when it doesn't get there.</summary>
+    /// <param name="strategy">The strategy.</param>
+    /// <param name="tries">How often.</param>
+    public CrossRated? Tried(CrossStrategy strategy, int tries)
+    {
+        ArgumentNullException.ThrowIfNull(strategy);
+        if (lucky.TryGetValue((strategy.Key, tries), out var known))
+        {
+            return known;
+        }
+
+        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds);
+        return lucky[(strategy.Key, tries)] = outlook.Dates(StandOf(strategy), tries, t => Spend(strategy, t, out _)) is { } dates ? new(strategy, dates.Spend, dates.Days, dates.Visits) : null;
+    }
+
+    /// <summary>Plays a strategy with average harvests, or gets how it went before. Null when it doesn't get there, or takes something nobody sells.</summary>
+    /// <param name="strategy">The strategy.</param>
+    public CrossRated? Rate(CrossStrategy strategy)
+    {
+        ArgumentNullException.ThrowIfNull(strategy);
+        var key = strategy.Key;
+        if (rated.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        CrossRated? found = null;
+        if ((asking.Aim.Crops || strategy.Crosses.ContainsKey(asking.Aim.Target)) && strategy.BuysLast < Math.Max(1, asking.Aim.Wanted - asking.Stand.Grown))
+        {
+            CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds);
+            var unpriced = false;
+            if (outlook.Dates(StandOf(strategy), 0, t => Spend(strategy, t, out unpriced)) is { } dates && !unpriced)
+            {
+                found = new(strategy, dates.Spend, dates.Days, dates.Visits);
+            }
+        }
+
+        return rated[key] = found;
+    }
+
+    /// <summary>Plays a strategy with luck, and gets it with all it takes, or null when it doesn't get there.</summary>
+    /// <param name="strategy">The strategy.</param>
+    /// <param name="kind">What it's best at.</param>
+    public CrossWay? Whole(CrossStrategy strategy, CrossWayKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(strategy);
+        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds);
+        if (outlook.Dates(StandOf(strategy), CrossOutlook.Tries, t => Spend(strategy, t, out _)) is not { } dates)
+        {
+            return null;
+        }
+
+        var needs = outlook.Needs(dates.Growths, c => seeds[c], asking.Offers, strategy.Starts);
+        var crop = Crops.Find(asking.Aim.Target)!;
+        if (strategy.BuysLast > 0)
+        {
+            var item = asking.Aim.Crops ? crop.Item : crop.Seed;
+            needs = [.. needs, new(asking.Aim.Crops ? null : crop, item, strategy.BuysLast, asking.Offers(item) with { Owned = 0 })];
+        }
+
+        // Seeds that are crossed on the way may be in the bags already.
+        var own = outlook.Uses(dates.Growths).Sum(u => Math.Min(u.Value, asking.Stand.Seeds(u.Key)) * (seeds[u.Key].Price ?? 0));
+        CrossSteps steps = new();
+        var last = dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g.Patch.Home?.Id, g.Patch.Number, g.From)).DefaultIfEmpty(1).Max();
+        return new(kind, strategy, dates, needs, (long)Math.Round(dates.Spend), needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own, needs.Count(n => n.ToGet > 0 && n.Offer.Costs is null), last);
+    }
+
+    /// <summary>Gets every strategy that differs from one in a single thing.</summary>
+    /// <param name="strategy">The strategy.</param>
+    public IEnumerable<CrossStrategy> Beside(CrossStrategy strategy)
+    {
+        ArgumentNullException.ThrowIfNull(strategy);
+        foreach (var (crop, rule) in strategy.Crosses)
+        {
+            foreach (var soil in Soils.ForCrossing.Where(s => s.Item != rule.Soil))
+            {
+                yield return With(crop, r => r.Soil = soil.Item);
+            }
+
+            foreach (var layout in Enum.GetValues<CrossLayout>().Where(l => l != rule.Layout))
+            {
+                yield return With(crop, r => r.Layout = layout);
+            }
+
+            yield return With(crop, r => r.Temporary = !r.Temporary);
+            foreach (var values in Values)
+            {
+                foreach (var other in PairsFor(crop, values, Pairs))
                 {
-                    routes.Add(route);
+                    if (!rule.Crosses(other.One, other.Other))
+                    {
+                        var changed = strategy.Copy();
+                        var next = other.Copy();
+                        (next.Layout, next.Temporary) = (rule.Layout, rule.Temporary);
+                        changed.Crosses[crop] = next;
+                        if (Finish(changed, values) is { } done)
+                        {
+                            yield return done;
+                        }
+                    }
+                }
+            }
+
+            if (crop != asking.Aim.Target && seeds[crop].CanGet)
+            {
+                var bought = strategy.Copy();
+                bought.Crosses.Remove(crop);
+                if (Finish(bought, null) is { } done)
+                {
+                    yield return done;
+                }
+            }
+
+            // Seeds to start with, of what's crossed on the way or gives itself back.
+            if ((crop != asking.Aim.Target || rule.One == crop || rule.Other == crop) && seeds[crop].CanGet)
+            {
+                foreach (var count in new[] { 0, 1, 2, 3, 4, 5, 8 }.Where(n => n != strategy.Starts.GetValueOrDefault(crop)))
+                {
+                    var starts = strategy.Copy();
+                    starts.Starts[crop] = count;
+                    yield return starts;
                 }
             }
         }
 
-        return routes.DistinctBy(r => string.Join(" ", r.OrderBy(p => p.Key).Select(p => $"{p.Key}:{p.Value.One}+{p.Value.Other}")));
+        // Crossing what it buys.
+        foreach (var crop in strategy.Crosses.Values.SelectMany(r => new[] { r.One, r.Other }).Append(asking.Aim.Target).Distinct().Where(c => !strategy.Crosses.ContainsKey(c)).ToList())
+        {
+            foreach (var values in Values)
+            {
+                foreach (var rule in PairsFor(crop, values, 2))
+                {
+                    var crossed = strategy.Copy();
+                    crossed.Crosses[crop] = rule.Copy();
+                    if (Finish(crossed, values) is { } done)
+                    {
+                        yield return done;
+                    }
+                }
+            }
+        }
+
+        var homes = asking.Patches.Where(p => p.Home is not null).Select(p => p.Home!.Id).Distinct().ToList();
+        foreach (var home in homes.Count > 1 ? homes : [])
+        {
+            var used = strategy.Homes.Count == 0 ? homes : strategy.Homes;
+            List<Guid> others = used.Contains(home) ? [.. used.Where(h => h != home)] : [.. used, home];
+            if (others.Count > 0)
+            {
+                var elsewhere = strategy.Copy();
+                elsewhere.Homes = others.Count == homes.Count ? [] : others;
+                yield return elsewhere;
+            }
+        }
+
+        var target = Crops.Find(asking.Aim.Target)!;
+        if (asking.Offers(asking.Aim.Crops ? target.Item : target.Seed).Price is not null)
+        {
+            foreach (var last in new[] { 0, 1, strategy.BuysLast - 1, strategy.BuysLast + 1, strategy.BuysLast + 3, asking.Aim.Wanted / 2 }.Distinct().Where(n => n >= 0 && n < asking.Aim.Wanted && n != strategy.BuysLast))
+            {
+                var bought = strategy.Copy();
+                bought.BuysLast = last;
+                yield return bought;
+            }
+        }
+
+        foreach (var soil in asking.Aim.Crops && target.Yields[^1] > target.Yields[0] ? Soils.ForCrops.Prepend(Soils.Potting) : [])
+        {
+            if (soil != strategy.LastSoil)
+            {
+                var richer = strategy.Copy();
+                richer.LastSoil = soil;
+                yield return richer;
+            }
+        }
+
+        // Some things only help together.
+        foreach (var temporary in new[] { true, false })
+        {
+            yield return All(r => r.Temporary = temporary);
+        }
+
+        foreach (var soil in Soils.ForCrossing)
+        {
+            yield return All(r => r.Soil = soil.Item);
+        }
+
+        CrossStrategy With(int crop, Action<CrossRule> change)
+        {
+            var other = strategy.Copy();
+            change(other.Crosses[crop]);
+            return other;
+        }
+
+        CrossStrategy All(Action<CrossRule> change)
+        {
+            var other = strategy.Copy();
+            foreach (var rule in other.Crosses.Values)
+            {
+                change(rule);
+            }
+
+            return other;
+        }
+    }
+
+    /// <summary>Gets what one go at a strategy costs.</summary>
+    /// <param name="strategy">The strategy.</param>
+    /// <param name="takes">What it used up.</param>
+    /// <param name="unpriced">Whether it takes something nobody sells.</param>
+    private double Spend(CrossStrategy strategy, CrossTakes takes, out bool unpriced)
+    {
+        double gil = 0;
+        var missing = false;
+        foreach (var (crop, count) in takes.Seeds)
+        {
+            if (!strategy.Crosses.ContainsKey(crop) && crop != asking.Aim.Target)
+            {
+                Pay(seeds[crop], count);
+            }
+        }
+
+        // Without a cross for it, the wanted crop grows from bought seeds.
+        if (!strategy.Crosses.ContainsKey(asking.Aim.Target) && takes.Seeds.TryGetValue(asking.Aim.Target, out var sown))
+        {
+            Pay(seeds[asking.Aim.Target], sown);
+        }
+
+        foreach (var (crop, count) in strategy.Starts.Concat(takes.Lost))
+        {
+            Pay(seeds[crop] with { Owned = 0 }, count);
+        }
+
+        foreach (var (soil, count) in takes.Soils)
+        {
+            Pay(asking.Offers(soil), count);
+        }
+
+        if (strategy.BuysLast > 0)
+        {
+            var crop = Crops.Find(asking.Aim.Target)!;
+            Pay(asking.Offers(asking.Aim.Crops ? crop.Item : crop.Seed) with { Owned = 0 }, strategy.BuysLast);
+        }
+
+        unpriced = missing;
+        return gil;
+
+        void Pay(SeedOffer offer, int count)
+        {
+            var buys = Math.Max(0, count - offer.Owned);
+            missing |= buys > 0 && offer.Costs is null;
+            gil += buys * (offer.Costs ?? 0);
+        }
+    }
+
+    /// <summary>Gets what there is to start from, with the seeds that are bought for it.</summary>
+    /// <param name="strategy">The strategy.</param>
+    internal CrossStand StandOf(CrossStrategy strategy) =>
+        asking.Stand with { Seeds = c => strategy.Crosses.ContainsKey(c) ? asking.Stand.Seeds(c) + strategy.Starts.GetValueOrDefault(c) : 9999 };
+
+    // The strategies to begin with.
+    private IEnumerable<CrossStrategy> First()
+    {
+        if (asking.Aim.Crops && (seeds[asking.Aim.Target].CanGet || seeds[asking.Aim.Target].Owned > 0))
+        {
+            yield return new();
+        }
+
+        foreach (var values in Values)
+        {
+            foreach (var rule in PairsFor(asking.Aim.Target, values, Pairs))
+            {
+                CrossStrategy strategy = new() { Crosses = { [asking.Aim.Target] = rule.Copy() } };
+                if (rule.One == asking.Aim.Target || rule.Other == asking.Aim.Target)
+                {
+                    strategy.Starts[asking.Aim.Target] = asking.Stand.Seeds(asking.Aim.Target) > 0 ? 0 : 1;
+                }
+
+                if (Finish(strategy, values) is { } done)
+                {
+                    yield return done;
+                }
+            }
+        }
+    }
+
+    // Adds how to cross what it needs, and leaves out what it no longer does. Gets null when it would need itself, or something that can't be had.
+    private CrossStrategy? Finish(CrossStrategy strategy, Worths? values)
+    {
+        HashSet<int> used = [];
+        List<int> way = [];
+        if (!Use(asking.Aim.Target))
+        {
+            return null;
+        }
+
+        foreach (var crop in strategy.Crosses.Keys.Where(c => !used.Contains(c)).ToList())
+        {
+            strategy.Crosses.Remove(crop);
+        }
+
+        foreach (var crop in strategy.Starts.Keys.Where(c => !strategy.Crosses.ContainsKey(c)).ToList())
+        {
+            strategy.Starts.Remove(crop);
+        }
+
+        return strategy;
+
+        bool Use(int crop)
+        {
+            if (!strategy.Crosses.TryGetValue(crop, out var rule))
+            {
+                if (values?.Of.GetValueOrDefault(crop)?.Rule is not { } made)
+                {
+                    return seeds[crop].CanGet || seeds[crop].Owned > 0 || (crop == asking.Aim.Target && asking.Aim.Crops);
+                }
+
+                strategy.Crosses[crop] = rule = made.Copy();
+            }
+
+            if (!used.Add(crop))
+            {
+                return !way.Contains(crop);
+            }
+
+            way.Add(crop);
+            foreach (var parent in new[] { rule.One, rule.Other })
+            {
+                if (parent != crop && !Use(parent))
+                {
+                    return false;
+                }
+            }
+
+            way.Remove(crop);
+            return true;
+        }
+    }
+
+    // The pairs that give a crop for the least.
+    private IEnumerable<CrossRule> PairsFor(int crop, Worths values, int count) =>
+        asking.Table.For(crop)
+            .Select(p => Costs(p, crop, values))
+            .Where(m => m is not null)
+            .OrderBy(m => m!.Costs)
+            .Take(count)
+            .Select(m => m!.Rule!);
+
+    // What a seed of a crop comes to when a pair is crossed for it, in the soil that's best for that.
+    private Made? Costs(CrossPair pair, int crop, Worths values)
+    {
+        var loops = pair.One == crop || pair.Other == crop;
+        if ((loops && !seeds[crop].CanGet && asking.Stand.Seeds(crop) == 0)
+            || !values.Of.TryGetValue(pair.One == crop ? pair.Other : pair.One, out var one)
+            || !values.Of.TryGetValue(pair.Other == crop ? pair.One : pair.Other, out var other))
+        {
+            return null;
+        }
+
+        Made? best = null;
+        foreach (var soil in Soils.ForCrossing)
+        {
+            var offer = asking.Offers(soil.Item);
+            if (offer.Costs is not { } price && offer.Owned == 0)
+            {
+                continue;
+            }
+
+            // Every bed takes a seed, on average half of each kind. A pair that gives itself back takes some of what it gives.
+            var gives = asking.Odds(pair, soil.Item, crop) - (loops ? 0.5 : 0);
+            var days = Math.Max(Crops.Find(pair.One)!.GrowHours, Crops.Find(pair.Other)!.GrowHours) / 24;
+            var costs = ((loops ? one.Costs / 2 : (one.Costs + other.Costs) / 2) + (offer.Costs ?? 0) + (values.BedDay * (days + 0.5))) / gives;
+            if (gives > 0 && (best is null || costs < best.Costs))
+            {
+                // The cheaper one goes into the bed that may not cross.
+                var turned = one.Costs > other.Costs && !loops;
+                var rule = CrossRule.Of(turned ? new(pair.Other, pair.One, pair.Gives) : pair);
+                rule.Soil = soil.Item;
+                best = new(costs, rule);
+            }
+        }
+
+        return best;
+    }
+
+    // What every seed comes to at the least, bought or crossed, when a bed's day has this price.
+    private Worths Worth(double bedDay)
+    {
+        Worths values = new(bedDay, []);
+        foreach (var crop in Crops.All.Where(c => !c.PotOnly))
+        {
+            if (seeds[crop.Id].Costs is { } price)
+            {
+                values.Of[crop.Id] = new(price, null);
+            }
+            else if (seeds[crop.Id] is { CanGet: true } or { Owned: >= 4 })
+            {
+                values.Of[crop.Id] = new(0, null);
+            }
+        }
+
+        for (var better = true; better;)
+        {
+            better = false;
+            foreach (var crop in asking.Table.Crossed)
+            {
+                foreach (var pair in asking.Table.For(crop))
+                {
+                    if (pair.One != crop && pair.Other != crop && Costs(pair, crop, values) is { } made && (!values.Of.TryGetValue(crop, out var known) || made.Costs < known.Costs - 1e-6))
+                    {
+                        values.Of[crop] = made;
+                        better = true;
+                    }
+                }
+            }
+        }
+
+        return values;
     }
 }

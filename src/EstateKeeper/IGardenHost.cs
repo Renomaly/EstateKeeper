@@ -34,6 +34,12 @@ internal interface IGardenHost
     /// <summary>Gets a value indicating whether the player is on the way somewhere.</summary>
     bool Travelling { get; }
 
+    /// <summary>Gets a value indicating whether everything waits while the plans are worked out. Only a pretend world does, so that its days always end the same. The game never waits.</summary>
+    bool Waits { get; }
+
+    /// <summary>Gets the player's gil, or null when it isn't known.</summary>
+    long? Gil { get; }
+
     /// <summary>Saves <see cref="Data"/>.</summary>
     /// <returns>Whether that worked.</returns>
     bool Save();
@@ -102,6 +108,12 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
 
     /// <inheritdoc/>
     public bool Travelling => LifestreamTravel.Travelling;
+
+    /// <inheritdoc/>
+    public bool Waits => false;
+
+    /// <inheritdoc/>
+    public long? Gil => Plugin.PlayerState.IsLoaded ? plugin.Store.Data.Gil.Find(g => g.CharacterId == Plugin.PlayerState.ContentId)?.Gil : null;
 
     /// <inheritdoc/>
     public bool Save() => plugin.Store.Save();

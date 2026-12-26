@@ -569,10 +569,9 @@ internal sealed partial class MainWindow
         pen.Write(fonts.Strong, x, y + 20, 21, Theme.Text, pen.Fit(fonts.Strong, CrossPage.TitleOf(use, plugin.Crops.Names), room));
         if (all.Plans.Plans.FirstOrDefault(p => p.Use == use).Progress is { } progress)
         {
-            pen.Write(fonts.Note, x, y + 42, 18.9f, Theme.Muted, pen.Fit(fonts.Note, PlanStands(use, progress, all.Homes[0].Page.Clock), room));
+            var stands = CrossPage.Now(use, progress, all.Homes[0].Page.Clock);
+            var asks = NeedsOk(use);
+            pen.Write(fonts.Note, x, y + 42, 18.9f, asks ? Theme.Attention : Theme.Muted, pen.Fit(fonts.Note, asks ? [stands, "Needs your OK"] : [stands], room));
         }
     }
-
-    private static string PlanStands(CrossUse use, CrossProgress progress, GardenClock clock) =>
-        CrossPage.Now(use, progress, clock);
 }

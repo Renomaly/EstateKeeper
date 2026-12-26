@@ -169,7 +169,7 @@ public static class GardenReminders
         return when == HarvestReminder.EachCrop
             ? ready.Where(r => !r.Spot.Reading.Seen)
             : ready.GroupBy(r => r.Spot.Planter)
-                .Where(p => p.Any(r => !r.Spot.Reading.Seen) && page.Spots.Where(s => s.Planter == p.Key).All(s => s.Reading.State is BedState.Ready or BedState.Empty or BedState.Dead))
+                .Where(p => p.Any(r => !r.Spot.Reading.Seen) && page.Spots.Where(s => s.Planter == p.Key).All(s => s.Reading.State is BedState.Ready or BedState.Stays or BedState.Empty or BedState.Dead))
                 .SelectMany(p => p.Select(r => (r.Spot, p.Max(o => o.At))));
     }
 

@@ -53,6 +53,12 @@ public static class TendRules
         ArgumentNullException.ThrowIfNull(bed);
         ArgumentNullException.ThrowIfNull(choices);
 
+        // A temporary seed is the plan's own from the first moment to the last.
+        if (job is TendJob.Lend or TendJob.Remove)
+        {
+            return inPlan && bed.Rule != TendRule.LeaveAlone;
+        }
+
         // Looking at a bed changes nothing in it.
         if (job == TendJob.Look)
         {

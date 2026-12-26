@@ -76,7 +76,7 @@ internal sealed partial class MainWindow
         pen.Icon(FontAwesomeIcon.Times, width - 10, 10, 15, ImGui.IsItemHovered() ? Theme.Text : Theme.Muted);
         Widgets.Outline(pen.At(width - 22, -2), pen.At(width + 2, 22), 6 * scale);
         y = none ? 47.4f + 10 : Picture + 12;
-        if (spot.Reading is { Grown: { } grown, State: not BedState.Ready })
+        if (spot.Reading is { Grown: { } grown, State: not (BedState.Ready or BedState.Stays) })
         {
             DrawMeter(pen, 0, y, width, 8, grown, Theme.Surface, Theme.Pale);
             pen.Write(fonts.Note, 0, y + 13, 18.9f, Theme.Muted, $"{(int)(grown * 100)}% grown");

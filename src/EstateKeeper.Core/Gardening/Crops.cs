@@ -46,6 +46,28 @@ public sealed record Crop(int Id, uint Seed, uint Item, double GrowHours, int? W
 
     /// <summary>Gets how long it does well after a watering, or null when it's ready before it could wilt.</summary>
     public TimeSpan? Wilts => WiltHours is { } hours ? TimeSpan.FromHours(hours) : null;
+
+    /// <summary>
+    /// Gets how many crops one bed gives, in a plain soil and in the Shroud's topsoils from grade 1 to 3. Those are
+    /// players' measurements too, from the seed pages of FFXIV Gardening, read on 26 December 2026.
+    /// </summary>
+    public IReadOnlyList<int> Yields => Id switch
+    {
+        <= 30 or 57 => [12, 15, 18, 24],
+        (>= 31 and <= 33) or (>= 40 and <= 43) or (>= 50 and <= 56) or 69 or 94 => [1, 1, 1, 1],
+        (>= 34 and <= 39) or 81 => [5, 6, 7, 10],
+        >= 44 and <= 49 => [9, 11, 13, 18],
+        >= 58 and <= 63 => [18, 23, 27, 36],
+        65 or 67 or 68 => [3, 3, 4, 6],
+        66 => [2, 2, 3, 4],
+        >= 71 and <= 76 => [50, 65, 75, 100],
+        77 or 78 => [2, 2, 3, 3],
+        _ => [1, 1, 1, 2],
+    };
+
+    /// <summary>Gets how many crops one bed gives in a soil.</summary>
+    /// <param name="soil">The soil item.</param>
+    public int YieldIn(uint soil) => Yields[soil is >= 7761 and <= 7763 ? (int)(soil - 7760) : 0];
 }
 
 /// <summary>

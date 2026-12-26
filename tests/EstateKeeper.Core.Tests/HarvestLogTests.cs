@@ -65,6 +65,10 @@ public class HarvestLogTests
 
         var harvest = Assert.Single(log.Latest);
         Assert.Equal((4, 10, 18, 2), (harvest.Beds, harvest.Crops[Kukuru], harvest.Crops[Mimett], harvest.Seeds[Onion]));
+
+        // Each bed on its own: what stood beside it, its soil, what came out, and whether it could cross.
+        Assert.Equal(["1 36+0: 5 crops", "2 46+36: 9 crops, 50", "3 36+46: 5 crops, 50", "4 46+36: 9 crops"], harvest.Each.Select(e => $"{e.Bed} {e.Crop}+{e.Beside}: {e.Crops} crops{(e.Seed == 0 ? string.Empty : $", {e.Seed}")}"));
+        Assert.Equal([false, true, true, true], harvest.Each.Select(e => e.Crosses));
         Assert.Equal([(Kukuru, 2, 10), (Mimett, 2, 18)], log.Crops.Select(c => (c.Crop, c.Beds, c.Gave)));
 
         // The first bed couldn't cross, so it isn't one of the tries.
@@ -77,6 +81,7 @@ public class HarvestLogTests
 
         var read = JsonSerializer.Deserialize<HarvestLog>(JsonSerializer.Serialize(log))!;
         Assert.Equal((2, 3, 2), (read.Latest.Count, read.Crops.Count, read.Crosses[0].Gave[Onion]));
+        Assert.Equal(harvest.Each.Select(e => (e.Bed, e.Crop, e.Beside, e.Soil, e.Seed)), read.Latest[1].Each.Select(e => (e.Bed, e.Crop, e.Beside, e.Soil, e.Seed)));
     }
 
     [Fact]
@@ -97,13 +102,17 @@ public class HarvestLogTests
     public void OwnHarvestsCountMoreAndMore()
     {
         var log = new HarvestLog();
-        Assert.Equal(0.445, log.Chance(Soils.Best)(Pair, Onion), 6);
+        Assert.Equal(0.445, log.Odds()(Pair, Soils.Best.Item, Onion), 6);
         log.Crosses.Add(new() { One = Kukuru, Other = Mimett, Soil = Soils.Best.Item, Tried = 14, Gave = new() { [Onion] = 7 } });
-        Assert.Equal((0.445 + 0.5) / 2, log.Chance(Soils.Best)(Pair with { One = Mimett, Other = Kukuru }, Onion), 6);
-        Assert.Equal(0.355, log.Chance(Soils.ForCrossing[1])(Pair, Onion), 6);
+        Assert.Equal((0.445 + 0.5) / 2, log.Odds()(Pair with { One = Mimett, Other = Kukuru }, Soils.Best.Item, Onion), 6);
+        Assert.Equal(0.355, log.Odds()(Pair, Soils.ForCrossing[1].Item, Onion), 6);
+
+        // What it was asked before stays as it was, so it can be asked beside the game.
+        var before = log.Odds();
         log.Crosses[0].Tried = 1400;
         log.Crosses[0].Gave[Onion] = 700;
-        Assert.InRange(log.Chance(Soils.Best)(Pair, Onion), 0.499, 0.5);
+        Assert.InRange(log.Odds()(Pair, Soils.Best.Item, Onion), 0.499, 0.5);
+        Assert.Equal((0.445 + 0.5) / 2, before(Pair, Soils.Best.Item, Onion), 6);
     }
 
     [Fact]
@@ -132,7 +141,7 @@ public class HarvestLogTests
         Assert.Equal(string.Empty, Jobs(true, all));
         Assert.True(TendRules.Allow(TendJob.Look, garden, bed, false, all));
 
-        string Jobs(bool inPlan, TendChoices choices) => string.Join(", ", Enum.GetValues<TendJob>().Where(j => j != TendJob.Look && TendRules.Allow(j, garden, bed, inPlan, choices)));
+        string Jobs(bool inPlan, TendChoices choices) => string.Join(", ", Enum.GetValues<TendJob>().Where(j => j is not (TendJob.Look or TendJob.Lend or TendJob.Remove) && TendRules.Allow(j, garden, bed, inPlan, choices)));
     }
 
     [Fact]

@@ -13,9 +13,25 @@ internal sealed class CrossPlans(GardenWork work)
     // How often it's looked at how far they are, and how often while EstateKeeper is at work.
     private static readonly TimeSpan LooksEvery = TimeSpan.FromSeconds(1), LooksAtWork = TimeSpan.FromSeconds(0.25);
 
+    // How long the ways on from a cross that failed are worth something: prices change. And how soon it's tried again after an error.
+    private static readonly TimeSpan WaysLast = TimeSpan.FromHours(6), TriesAgain = TimeSpan.FromMinutes(1);
+
+    private static readonly uint[] Supplies = [.. CropBook.Supplies];
+
+    // What the wanted crops of the plans cost.
+    private readonly IGardenPrices planPrices = work.Host.NewPrices();
+
+    // What was harvested for them since they were last worked out.
+    private readonly List<(CrossUse Use, CrossSowing Sowing)> harvested = [];
+
     // Everything the plans were last worked out from.
     private string basis = string.Empty;
-    private DateTimeOffset lookedAt;
+    private DateTimeOffset lookedAt, workedAt, failedAt;
+
+    // What's worked out now, beside the game: from what, and with how many of the harvests. What the player changes in the
+    // meantime counts, so then it's done again.
+    private (string Basis, int Changes, int Harvests, Task<IReadOnlyList<CrossPlanned>> Work)? thinking;
+    private int changes;
 
     /// <summary>Raised when a plan has given all that's wanted.</summary>
     public event Action<CrossUse>? Done;
@@ -48,45 +64,111 @@ internal sealed class CrossPlans(GardenWork work)
 
     /// <summary>Gets the beds, seeds and soils that are kept for each plan, with everything the player owns counted.</summary>
     /// <param name="now">The time now.</param>
-    public CrossShares Shares(DateTimeOffset now) => new(All, Homes, Owned, now);
+    public CrossShares Shares(DateTimeOffset now) => new(All, Homes, Owned, now, work.Host.Data.Harvests);
 
     /// <summary>Gets how the plans go on from here.</summary>
     /// <param name="now">The time now.</param>
     /// <param name="order">Another order for them, or null.</param>
     public CrossCourse Course(DateTimeOffset now, IReadOnlyList<CrossUse>? order = null) => new([.. order ?? All], Homes, Owned, work.Host.Data.Harvests, now);
 
+    /// <summary>Gets a value indicating whether something came out that the plans haven't been worked out with yet. Until then nothing is planted for them.</summary>
+    public bool Thinking => thinking is not null || harvested.Count > 0;
+
     /// <summary>Follows what was planted and harvested. Called every frame.</summary>
     /// <param name="now">The time now.</param>
-    /// <param name="atOnce">Whether something is about to be planted, so it can't wait.</param>
+    /// <param name="atOnce">Whether something is about to be planted, so it can't wait for the next look.</param>
     public void Follow(DateTimeOffset now, bool atOnce = false)
     {
         if (All.Count == 0)
         {
-            basis = string.Empty;
+            // Crops that stayed for a plan that's gone are harvested like all others.
+            if (atOnce || basis.Length > 0 || Thinking)
+            {
+                (basis, thinking) = (string.Empty, null);
+                harvested.Clear();
+                CrossShares.Mark(Homes, []);
+            }
+
             return;
         }
 
+        Finish(now);
         if (!atOnce && now - lookedAt < (work.Gardener.Working ? LooksAtWork : LooksEvery) && now >= lookedAt)
         {
             return;
         }
 
         lookedAt = now;
-        var (planted, harvested) = Shares(now).Observe(work.Host.Data.Harvests);
-        var course = Course(now);
-        if (harvested.Count == 0 && course.Basis == basis)
+        var going = All.Where(u => u.DoneAt is null).ToList();
+        if (going.Count > 0)
         {
-            if (planted)
-            {
-                work.Host.Save();
-            }
+            Prices.Want(Supplies);
+            planPrices.Want([.. going.Select(u => Crops.Find(u.Target)!.Item).Distinct().Order()]);
+        }
 
+        var (news, over) = Shares(now).Observe(work.Host.Data.Harvests);
+        harvested.AddRange(over);
+        if (news)
+        {
+            work.Host.Save();
+        }
+
+        if (thinking is null && !(now - failedAt < TriesAgain && now >= failedAt))
+        {
+            Begin(now);
+        }
+    }
+
+    // Reads everything the plans follow from, on the game's own time, and has them worked out beside it.
+    private void Begin(DateTimeOffset now)
+    {
+        var course = Course(now).Knowing(work.Host.Crosses.Crossed);
+        var from = BasisOf(course);
+        var old = now - workedAt > WaysLast && All.Any(u => u is { Paused: false, DoneAt: null, Fork.Stops: true });
+        if (harvested.Count == 0 && from == basis && !old)
+        {
             return;
         }
 
+        workedAt = now;
+        var offers = Supplies.Concat(All.Select(u => Crops.Find(u.Target)!.Item)).Distinct().ToDictionary(item => item, item => Offer(item, Owned(item)));
+        (var over, var purse, var table) = (harvested.ToList(), work.Host.Gil ?? long.MaxValue, work.Host.Crosses);
+        var priced = Priced;
+        IReadOnlyList<CrossPlanned> Work() => course.Work(over, item => offers.GetValueOrDefault(item) ?? new(), table, purse, priced);
+        thinking = (from, changes, over.Count, work.Host.Waits ? Task.FromResult(Work()) : Task.Run(Work));
+        Finish(now);
+    }
+
+    // Writes what was worked out into the plans, unless something changed in the meantime.
+    private void Finish(DateTimeOffset now)
+    {
+        if (thinking is not { Work.IsCompleted: true } done)
+        {
+            return;
+        }
+
+        thinking = null;
+        if (!done.Work.IsCompletedSuccessfully)
+        {
+            failedAt = now;
+            Plugin.Log.Error(done.Work.Exception!, "Couldn't work out how the growing plans go on");
+            return;
+        }
+
+        if (done.Changes != changes || BasisOf(Course(now)) != done.Basis)
+        {
+            return;
+        }
+
+        harvested.RemoveRange(0, done.Harvests);
         var going = All.Where(u => u.DoneAt is null).ToList();
-        course.Renew(harvested, item => Offer(item, Owned(item)));
-        basis = Course(now).Basis;
+        foreach (var next in done.Work.Result)
+        {
+            next.Apply();
+        }
+
+        Shares(now).Mark();
+        basis = BasisOf(Course(now));
         work.Host.Save();
         foreach (var use in going.Where(u => u.DoneAt is not null))
         {
@@ -94,12 +176,17 @@ internal sealed class CrossPlans(GardenWork work)
         }
     }
 
+    // The ways on are only held against each other once the prices are there.
+    private string BasisOf(CrossCourse course) => $"{course.Basis};{Priced}";
+
+    private bool Priced => Supplies.All(i => Prices.Of(i).Known) && All.All(u => planPrices.Of(Crops.Find(u.Target)!.Item).Known);
+
     /// <summary>Gets what every seed and soil costs, and how many of each no plan needs.</summary>
     /// <param name="now">The time now.</param>
     public IReadOnlyDictionary<uint, SeedOffer> Offers(DateTimeOffset now)
     {
         var shares = Shares(now);
-        return CropBook.Supplies.ToDictionary(item => item, item => Offer(item, Spare(shares, item)));
+        return Supplies.ToDictionary(item => item, item => Offer(item, Math.Max(0, shares.Free(item))));
     }
 
     /// <summary>Gets the patches a new plan may use: those of the gardens where EstateKeeper may plant. Without one it's worked out for a deluxe patch.</summary>
@@ -114,20 +201,39 @@ internal sealed class CrossPlans(GardenWork work)
     /// <param name="now">The time now.</param>
     public (string From, Func<CrossChoice> Ways) Ask(CrossAim aim, DateTimeOffset now)
     {
-        var (patches, offers, table) = (Patches(now), Offers(now), work.Host.Crosses);
-        var course = Course(now).Knowing(table.Crossed, Owned);
-        var price = CropPrices.Of(Crops.Find(aim.Target)!.Item).ToBuy;
-        var chance = (work.Host.Data.Harvests ?? new()).Chance(Soils.Best);
-        var from = string.Join(";", [$"{aim}", $"{now.Ticks / TimeSpan.TicksPerHour}", course.Basis, $"{price}", .. offers.Select(o => $"{o.Key}:{o.Value.Owned}:{o.Value.Price}"), .. patches.Select(p => $"{p.Home?.Id}{p.Number}{p.Kind}{p.FreeAt?.ToUnixTimeSeconds() / 3600}")]);
-        return (from, () => CrossWays.Of(table, aim, patches, course, i => offers.GetValueOrDefault(i) ?? new(), price, chance, now));
+        var (patches, offers) = (Patches(now), Offers(now).ToDictionary());
+        var crop = Crops.Find(aim.Target)!.Item;
+        offers[crop] = new(0, CropPrices.Of(crop).ToBuy);
+        var (course, purse) = (Course(now), Rounded(work.Host.Gil));
+        var asking = course.Asking(work.Host.Crosses, aim, patches, i => offers.GetValueOrDefault(i) ?? new(), purse);
+        var from = string.Join(";", [$"{aim}", $"{now.Ticks / TimeSpan.TicksPerHour}", $"{purse}", course.Basis, .. offers.Select(o => $"{o.Key}:{o.Value.Owned}:{o.Value.Price}"), .. patches.Select(p => $"{p.Home?.Id}{p.Number}{p.Kind}{p.FreeAt?.ToUnixTimeSeconds() / 3600}")]);
+        return (from, () => CrossWays.Of(asking));
     }
 
-    /// <summary>Gets a plan as it starts. What it may do by itself is known once its dates are (<see cref="Start"/>).</summary>
+    // Every gil the player earns would have it all worked out again, so only the first two figures count.
+    private static long Rounded(long? gil)
+    {
+        if (gil is not { } have)
+        {
+            return long.MaxValue;
+        }
+
+        long step = 1;
+        while (have / step >= 100)
+        {
+            step *= 10;
+        }
+
+        return have / step * step;
+    }
+
+    /// <summary>Gets a plan as it starts. What it may do by itself is known once it has been worked out (<see cref="CrossUse.Limits"/>).</summary>
     /// <param name="way">The way the player chose.</param>
+    /// <param name="day">What a day less was worth when they chose it (<see cref="CrossChoice.Day"/>).</param>
     /// <param name="aim">What they want.</param>
     /// <param name="homes">The homes it may grow in.</param>
     /// <param name="now">The time now.</param>
-    public CrossUse New(CrossWay way, CrossAim aim, IReadOnlyList<Estate> homes, DateTimeOffset now)
+    public CrossUse New(CrossWay way, double day, CrossAim aim, IReadOnlyList<Estate> homes, DateTimeOffset now)
     {
         var shares = Shares(now);
         return new()
@@ -136,45 +242,23 @@ internal sealed class CrossPlans(GardenWork work)
             Wanted = aim.Wanted,
             Crops = aim.Crops,
             Way = way.Kind,
+            DayWorth = day,
             StartedAt = now,
-            Route = new(way.Route),
-            Had = CropBook.Supplies.Select(item => (Item: item, Spare: Spare(shares, item))).Where(s => s.Spare > 0).ToDictionary(s => s.Item, s => s.Spare),
+            Strategy = way.Strategy.Copy(),
+            Had = Supplies.Append(Crops.Find(aim.Target)!.Item).Select(item => (Item: item, Spare: Math.Max(0, shares.Free(item)))).Where(s => s.Spare > 0).ToDictionary(s => s.Item, s => s.Spare),
             Limits = new() { Gil = long.MaxValue, Each = long.MaxValue, Homes = [.. homes.Select(h => h.Id)], DoneBy = DateTimeOffset.MaxValue },
         };
     }
 
-    // Any of the crossing soils will do.
-    private static int Spare(CrossShares shares, uint item) =>
-        (item == Soils.Best.Item ? Soils.ForCrossing.Select(s => s.Item) : [item]).Sum(i => Math.Max(0, shares.Free(i)));
-
-    /// <summary>Starts a plan.</summary>
+    /// <summary>Starts a plan. What it may do by itself follows from how it's likely to go, until the player says something else.</summary>
     /// <param name="use">The plan.</param>
     /// <param name="place">Where it stands among the others, from 0.</param>
     /// <param name="now">The time now.</param>
     public void Start(CrossUse use, int place, DateTimeOffset now)
     {
         List<CrossUse> uses = [.. All];
-        var at = Math.Clamp(place, 0, uses.Count);
-        uses.Insert(at, use);
+        uses.Insert(Math.Clamp(place, 0, uses.Count), use);
         Put(uses, now);
-
-        // What it may do by itself follows from how it's likely to go, until the player says something else.
-        var course = Course(now);
-        if (use is { Early: { } early, Late: { } late } && course.Dates(_ => false)[at] is { } dates)
-        {
-            use.Limits = CrossLimits.For(course.Change(use, dates with { Early = early, Late = late }, item => Offer(item, Owned(item))));
-            work.Host.Save();
-        }
-    }
-
-    /// <summary>Gets what a plan is likely to cost in all, or null when it can't go on.</summary>
-    /// <param name="use">The plan.</param>
-    /// <param name="now">The time now.</param>
-    public long? Costs(CrossUse use, DateTimeOffset now)
-    {
-        var course = Course(now);
-        var at = All.ToList().IndexOf(use);
-        return at >= 0 && course.Dates(_ => false)[at] is { } dates ? course.Change(use, dates, item => Offer(item, Owned(item))).Gil : null;
     }
 
     /// <summary>Has other plans, or the same ones in another order. When they're done is worked out again.</summary>
@@ -188,9 +272,32 @@ internal sealed class CrossPlans(GardenWork work)
             use.Late = null;
         }
 
-        basis = string.Empty;
+        // What's worked out right now doesn't know of it.
+        changes++;
+        (basis, failedAt) = (string.Empty, default);
+        harvested.RemoveAll(h => !uses.Contains(h.Use));
         Follow(now, atOnce: true);
         work.Host.Save();
+    }
+
+    /// <summary>The player says how a plan goes on whose cross keeps failing, or for which there's a better way now.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="way">The way on they chose.</param>
+    /// <param name="now">The time now.</param>
+    public void GoOn(CrossUse use, CrossOption way, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        ArgumentNullException.ThrowIfNull(way);
+        if (use.Fork is { Stops: false } fork && way.Kind == CrossOnward.Same)
+        {
+            // It never stopped, so nothing has to be worked out again.
+            fork.Seen = true;
+            work.Host.Save();
+            return;
+        }
+
+        CrossFork.Choose(use, way, now, new CrossProgress(use, Homes, now).Behind);
+        Changed(now);
     }
 
     /// <summary>The player changed something about a plan.</summary>

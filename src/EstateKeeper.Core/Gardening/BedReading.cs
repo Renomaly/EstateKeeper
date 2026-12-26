@@ -23,6 +23,9 @@ public enum BedState
 
     /// <summary>It died and can only be removed.</summary>
     Dead,
+
+    /// <summary>It's ripe, and a plan leaves it in its bed: more crops are crossed beside it. There's nothing to do.</summary>
+    Stays,
 }
 
 /// <summary>
@@ -71,7 +74,7 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
             case BedLook.Dead:
                 return new(BedState.Dead, true, null, null, null, false, null);
             case BedLook.Ready:
-                return new(BedState.Ready, true, null, null, bed.ReadyAt, bed.PlantedAt is null, 1);
+                return new(bed.Stays ? BedState.Stays : BedState.Ready, true, null, null, bed.ReadyAt, bed.PlantedAt is null, 1);
         }
 
         var ready = bed.ReadyAt;
@@ -82,7 +85,7 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
         // Wilting doesn't stop a crop from growing, and one that got ready stays ready.
         if (ready <= now && !(late < ready))
         {
-            return new(BedState.Ready, false, null, null, ready, bed.PlantedAt is null, 1);
+            return new(bed.Stays ? BedState.Stays : BedState.Ready, false, null, null, ready, bed.PlantedAt is null, 1);
         }
 
         if (late <= now)

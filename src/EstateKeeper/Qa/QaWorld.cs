@@ -175,6 +175,15 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 limit = p.Limits?.Gil,
                 doneBy = p.Limits?.DoneBy,
                 asks = p.Asks is { } asks && p.Limits is { } limits ? limits.Beyond(asks).Select(b => b.ToString()) : null,
+                likely = p.Costs,
+                crosses = p.Strategy.Crosses.Select(c => new { gives = nameOf(Crops.Find(c.Key)!), one = nameOf(Crops.Find(c.Value.One)!), other = nameOf(Crops.Find(c.Value.Other)!), soil = c.Value.Soil, layout = c.Value.Layout.ToString(), temporary = c.Value.Temporary }),
+
+                // A cross that keeps failing, or a way that has become better, and the ways on from there.
+                question = p.Fork is { } fork ? new
+                {
+                    gives = nameOf(Crops.Find(fork.Gives)!), stops = fork.Stops, seen = fork.Seen, tried = fork.Tried, got = fork.Got, harvests = fork.Harvests, spent = fork.Spent, best = fork.Best?.ToString(),
+                    ways = fork.Ways.Select(w => new { way = w.Kind.ToString(), costs = w.Left, works = w.Lacks == 0, early = w.Early, doneBy = w.DoneBy }),
+                } : null,
                 paused = p.Paused,
                 done = p.DoneAt,
                 plantings = p.Plantings.Select(a => new { step = a.Step, home = gardens.Homes.Select((h, n) => (h, n)).FirstOrDefault(h => h.h.Id == a.Home).n + 1, patch = a.Patch, gives = nameOf(Crops.Find(a.Gives)!), from = a.From, planted = a.PlantedAt, harvested = a.HarvestedAt, got = a.Got }),

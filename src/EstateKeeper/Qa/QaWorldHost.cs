@@ -69,6 +69,12 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
     public void Stand(Estate? home, bool outside = true) => (trip, stands) = (null, home is null ? null : (home, outside));
 
     /// <inheritdoc/>
+    public bool Waits => true;
+
+    /// <inheritdoc/>
+    public long? Gil => world.Gil;
+
+    /// <inheritdoc/>
     public bool Save() => save();
 
     /// <inheritdoc/>

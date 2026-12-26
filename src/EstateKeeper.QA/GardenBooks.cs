@@ -115,7 +115,7 @@ public sealed class GardenBooks
 
         // The game would have refused it, so EstateKeeper shouldn't have tried.
         wrong.AddRange(lines.Where(l => l.Deed == WorldDeed.Refused && l.Who == player).Select(l => $"refused: {l}"));
-        wrong.AddRange(lines.Where(l => l.Deed == WorldDeed.Removed && l.Who == player && l.Note != GardenWorld.WasWithered).Select(l => $"a crop that lived was pulled out: {l}"));
+        wrong.AddRange(lines.Where((l, at) => l.Deed == WorldDeed.Removed && l.Who == player && l.Note != GardenWorld.WasWithered && !Temporary(at, player)).Select(l => $"a crop that lived was pulled out: {l}"));
         wrong.AddRange(lines.Where(l => l.Deed == WorldDeed.Withered).Select(l => $"a crop withered: {l}"));
         wrong.AddRange(lines.Where(l => l.Deed == WorldDeed.Harvested && l.Who == player && l.Note.Length > 0).Select(l => $"someone else's crop was taken: {l}"));
         if (terms is null)
@@ -145,6 +145,10 @@ public sealed class GardenBooks
 
         return wrong;
     }
+
+    // Whether what's pulled out in a line is a temporary seed: the same one put it there within the last quarter of an hour.
+    private bool Temporary(int at, string player) =>
+        lines.Take(at).LastOrDefault(l => l.Where == lines[at].Where && l.Deed == WorldDeed.Planted) is { } planted && planted.Who == player && lines[at].At - planted.At < TimeSpan.FromMinutes(15);
 
     /// <summary>Writes a line.</summary>
     /// <param name="line">The line.</param>

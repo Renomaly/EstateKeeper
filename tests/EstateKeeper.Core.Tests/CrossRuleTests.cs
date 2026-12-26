@@ -68,20 +68,20 @@ public class CrossRuleTests
     [Fact]
     public void APairOfTwoKindsGivesASeedHalfOfTheTime()
     {
-        var chance = CrossOutlook.Even(Soils.Best);
+        static double Chance(CrossPair pair, int gives) => CrossOutlook.Even(pair, Soils.Best.Item, gives);
         CrossPair Of(int one, int other) => All.Single(p => (p.One, p.Other) == (one, other));
 
         // Mirror Apple and Old World Fig are both fruit. Krakka Root and Midland Cabbage give one of two seeds.
-        Assert.Equal(0.89, chance(Of(17, 65), 36), 1e-9);
-        Assert.Equal([0.445, 0.445], Of(9, 49).Gives.Select(g => Math.Round(chance(Of(9, 49), g), 4)));
+        Assert.Equal(0.89, Chance(Of(17, 65), 36), 1e-9);
+        Assert.Equal([0.445, 0.445], Of(9, 49).Gives.Select(g => Math.Round(Chance(Of(9, 49), g), 4)));
 
         // Mimett Gourd and Old World Fig only ever give Royal Kukuru Beans, and half of the time nothing.
         Assert.Equal([36], Of(46, 65).Gives);
-        Assert.Equal(0.445, chance(Of(46, 65), 36), 1e-9);
-        Assert.Equal(0, chance(Of(46, 65), 50));
+        Assert.Equal(0.445, Chance(Of(46, 65), 36), 1e-9);
+        Assert.Equal(0, Chance(Of(46, 65), 50));
 
         // Blood Peppers have a pair of their own.
-        Assert.Equal(0.89, chance(Of(42, 66), 69), 1e-9);
+        Assert.Equal(0.89, Chance(Of(42, 66), 69), 1e-9);
 
         // So many pairs give one seed that comes only half as often as the soil promises.
         Assert.Equal(673, All.Count(p => p.Gives.Count == 1 && p.Share(p.Gives[0]) < 1));
@@ -96,7 +96,7 @@ public class CrossRuleTests
     {
         var pair = All.Single(p => (p.One, p.Other) == (65, 71));
         Assert.Equal([37], pair.Gives);
-        var chance = CrossOutlook.Even(Soils.ForCrossing.Single(s => s.Item == soil))(pair, 37);
+        var chance = CrossOutlook.Even(pair, soil, 37);
 
         // Within three standard deviations.
         Assert.InRange(seeds, (600 * chance) - (3 * Math.Sqrt(600 * chance * (1 - chance))), (600 * chance) + (3 * Math.Sqrt(600 * chance * (1 - chance))));

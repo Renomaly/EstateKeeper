@@ -18,6 +18,9 @@ public class GardenWorldTests
 
         world.Give(GardenRules.PottingSoil, 99);
         world.Give(GardenRules.BestSoil, 99);
+
+        // A seed of every crop takes more room than any bags have.
+        world.Room = 50;
         return world;
     }
 
