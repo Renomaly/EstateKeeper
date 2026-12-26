@@ -9,11 +9,12 @@ namespace EstateKeeper.Core.Gardening;
 public sealed record CrossPair(int One, int Other, IReadOnlyList<int> Gives);
 
 /// <summary>
-/// Which crops give which when crossed. The game's own data doesn't say, so this comes from a list that players put
-/// together, and the rules work with any such list.
+/// Which crops give which when crossed. The game's own data doesn't say, so this comes from what players found out
+/// (<see cref="Known"/>), and the rules work with any such list.
 /// </summary>
 public sealed class CrossTable
 {
+    private static readonly Lazy<CrossTable> Built = new(ReadKnown);
     private readonly Dictionary<int, CrossPair[]> pairs;
 
     /// <summary>Initializes a new instance of the <see cref="CrossTable"/> class.</summary>
@@ -33,6 +34,12 @@ public sealed class CrossTable
 
     /// <summary>Gets a table without any cross.</summary>
     public static CrossTable Empty { get; } = new([]);
+
+    /// <summary>
+    /// Gets the crosses found out by FFXIV Gardening (www.ffxivgardening.com), who let EstateKeeper use them: their
+    /// seed pages as they were on 26 December 2026.
+    /// </summary>
+    public static CrossTable Known => Built.Value;
 
     /// <summary>Gets the crops that can be crossed, in the game's order.</summary>
     public IEnumerable<int> Crossed => pairs.Keys.Order();
@@ -75,6 +82,13 @@ public sealed class CrossTable
 
     /// <summary>Gets the pairs that can give a crop, or none when it can't be crossed.</summary>
     public IReadOnlyList<CrossPair> For(int crop) => pairs.TryGetValue(crop, out var known) ? known : [];
+
+    private static CrossTable ReadKnown()
+    {
+        using var stream = typeof(CrossTable).Assembly.GetManifestResourceStream("Crosses.txt") ?? throw new FileNotFoundException("The crosses aren't inside the plugin", "Crosses.txt");
+        using var reader = new StreamReader(stream);
+        return Read(reader);
+    }
 
     private static int Id(string text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && Crops.Find(id) is not null ? id : throw new FormatException($"Not a crop: {text}");

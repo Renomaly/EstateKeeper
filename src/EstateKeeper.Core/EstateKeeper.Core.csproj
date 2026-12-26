@@ -9,5 +9,8 @@
   <ItemGroup>
     <!-- What older stable builds knew of the saved data, so what they dropped can be restored (see SavedModel). -->
     <EmbeddedResource Include="Storage\Models\*.txt" />
+
+    <!-- Which crops give which when crossed, with who found it out and the licence it's under (see CrossTable). -->
+    <EmbeddedResource Include="Gardening\Crosses.txt" LogicalName="Crosses.txt" />
   </ItemGroup>
 </Project>

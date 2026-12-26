@@ -16,8 +16,8 @@ internal sealed class CropBook
     /// <summary>Gets every seed and soil that crossing them takes: those are remembered in bags and at retainers.</summary>
     public static IReadOnlySet<uint> Supplies { get; } = Crops.All.Where(c => !c.PotOnly).Select(c => c.Seed).Concat(Soils.ForCrossing.Select(s => s.Item)).Append(Soils.Potting).ToHashSet();
 
-    /// <summary>Gets which crops give which when crossed. Empty until there's a list EstateKeeper may use.</summary>
-    public CrossTable Crosses { get; private set; } = CrossTable.Empty;
+    /// <summary>Gets which crops give which when crossed.</summary>
+    public CrossTable Crosses { get; private set; } = CrossTable.Known;
 
     /// <summary>Gets what the game calls its crops: one of them, more of them, and their seeds.</summary>
     public CropNames Names => names ??= new(Name, Many, c => Name(c.Seed));

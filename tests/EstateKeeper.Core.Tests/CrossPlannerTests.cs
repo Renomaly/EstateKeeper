@@ -215,6 +215,38 @@ public class CrossPlannerTests
         Assert.Throws<FormatException>(() => CrossTable.Read(new StringReader("46: 9+999")));
     }
 
+    [Fact]
+    public void KnowsTheCrossesPlayersFoundOut()
+    {
+        var known = CrossTable.Known;
+        Assert.Equal(49, known.Crossed.Count());
+        Assert.Contains(known.For(Mimett), p => (p.One, p.Other) == (Cabbage, Krakka));
+        Assert.Contains(known.For(Kukuru), p => (p.One, p.Other) == (Apple, Fig));
+        Assert.Equal([37, Onion], known.For(Onion).Single(p => (p.One, p.Other) == (Kukuru, Mimett)).Gives);
+
+        // Their own example: Broombush and Curiel Root give Shroud Tea or Thavnairian Onion. Curiel Root and Mimett Gourd,
+        // which another list has as parents of the onion, give nothing they know of.
+        Assert.Equal([39, Onion], known.For(Onion).Single(p => (p.One, p.Other) == (43, 44)).Gives);
+        Assert.DoesNotContain(known.Crossed.SelectMany(known.For), p => (p.One, p.Other) == (44, Mimett));
+
+        // Pots don't cross, and no pair gives more than two crops.
+        Assert.All(known.Crossed.SelectMany(known.For), p =>
+        {
+            Assert.InRange(p.Gives.Count, 1, 2);
+            Assert.All([p.One, p.Other, .. p.Gives], c => Assert.False(Crops.Find(c)!.PotOnly));
+        });
+    }
+
+    /// <summary>Who found the crosses out has to go with them.</summary>
+    [Fact]
+    public void TheCrossesSayWhoTheyAreFrom()
+    {
+        using var text = new StreamReader(typeof(CrossTable).Assembly.GetManifestResourceStream("Crosses.txt")!);
+        var above = string.Join('\n', text.ReadToEnd().Split('\n').TakeWhile(l => l.StartsWith('#')));
+        Assert.Contains("https://www.ffxivgardening.com", above, StringComparison.Ordinal);
+        Assert.Contains("used with their permission", above, StringComparison.Ordinal);
+    }
+
     /// <summary>Any table gives a plan that holds together, whatever is in it.</summary>
     [Fact]
     public void PlansFromAnyTableHoldTogether()
