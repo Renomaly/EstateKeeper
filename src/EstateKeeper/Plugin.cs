@@ -321,6 +321,8 @@ public sealed class Plugin : IDisposable
         Buttons = [new AlertButton("Open Address Book", OpenAddressBook, Primary: true)],
         Duration = TimeSpan.FromSeconds(8),
         Key = $"address-book-{house.Id}",
+        Prop = Core.Look.Props.AlertProp.PopUpBook,
+        District = house.District,
     });
 
     /// <summary>Opens EstateKeeper at what an alert is about.</summary>

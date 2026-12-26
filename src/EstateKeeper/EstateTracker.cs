@@ -254,6 +254,9 @@ internal sealed unsafe class EstateTracker
             {
                 Buttons = home.IsHouse ? DeadlineNotifier.WithTravel(plugin, open, Trip.For(home)) : [open],
                 Duration = TimeSpan.FromSeconds(20),
+                Prop = Core.Look.Props.AlertProp.PopUpBook,
+                District = home.District,
+                Display = plugin.Configuration.LookOf(home.Look).Display,
             });
         }
     }

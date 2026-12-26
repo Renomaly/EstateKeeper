@@ -25,6 +25,9 @@ internal sealed partial class AlertToasts
     private const float FreeFloor = 22;
     private const float FreeAboveButtons = 12;
 
+    // How tall a thing is that hangs on the wall.
+    private const float HangingTall = 86;
+
     // The lamp's own colour, before it takes some of what the card means.
     private static readonly Vector4 Lamp = new(1, 0.86f, 0.58f, 1);
 
@@ -111,9 +114,13 @@ internal sealed partial class AlertToasts
         var room = new Room(draw, origin, size.X, floor, size.Y);
         var lamp = Theme.Moving ? left : 1;
         room.Draw(palette, (new Vector2(Room.Middle, floor - 48), 150, Theme.WithAlpha(light, 0.1f + (0.3f * lamp))));
-        room.DrawLamplight(lamp, light);
+        var hangs = PropScene.OnWall(prop);
+        room.DrawLamplight(lamp, light, shadow: !hangs);
         var time = Theme.Moving ? live.Age : PropScene.Still(prop);
-        new PropStage(draw, origin + (new Vector2(Room.Middle - 37, floor - 118) * scale)).Draw(PropScene.At(prop, time, Theme.Moving ? left : 0.6f, about));
+
+        // What hangs on the wall stays near the ceiling when long words make the wall taller. The rest stands on the floor.
+        var top = hangs ? Room.Top + MathF.Min(12, (floor - Room.Top - 7 - HangingTall) / 2) - 4 : floor - 118;
+        new PropStage(draw, origin + (new Vector2(Room.Middle - 37, top) * scale)).Draw(PropScene.At(prop, time, Theme.Moving ? left : 0.6f, about));
         if (!Theme.Moving && live.Toast.Duration is not null)
         {
             DrawTimeLeft(left, light);
