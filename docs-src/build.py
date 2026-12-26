@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import html
 import json
 import re
@@ -32,6 +33,10 @@ REPO_URL = "https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/plu
 GITHUB = "https://github.com/Renomaly/EstateKeeper"
 DISCORD = "https://discord.gg/eW2m95krF"
 SEARCH_CONSOLE = "Aw44gr8KCATRowmZ6jPGvoa1oatY7ihUMeQi4YjX40o"
+
+# Discord and others keep a link preview's picture by its address, so the address changes whenever the picture does.
+SHARE_SOURCE = "img/social.png"
+SHARE_IMAGE = f"img/social-{hashlib.sha256((SRC / 'assets' / SHARE_SOURCE).read_bytes()).hexdigest()[:8]}.png"
 
 NAV = [("Features", "features/"), ("Guides", "guides/"), ("FAQ", "faq/"), ("Changelog", "changelog/")]
 
@@ -216,7 +221,7 @@ def head(page: Page, ctx: dict) -> str:
             "description": "A free Dalamud plugin for Final Fantasy XIV housing: find plots with live entry counts and estimated chances, track lottery entries on every character, avoid demolition, plan budgets, and decorate homes and projects with smart shopping.",
             "url": SITE_URL, "codeRepository": GITHUB, "license": "https://www.gnu.org/licenses/agpl-3.0.html",
             "softwareVersion": ctx["version"] or None, "author": {"@type": "Person", "name": "Renomaly", "url": "https://github.com/Renomaly"},
-            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "image": SITE_URL + "img/social.png",
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "image": SITE_URL + SHARE_IMAGE,
         }) + "</script>"
     if "faq" in ctx and page.url in ("", "faq/"):
         ld += '<script type="application/ld+json">' + json.dumps({
@@ -238,7 +243,7 @@ def head(page: Page, ctx: dict) -> str:
 <meta property="og:title" content="{html.escape(m.get('og_title', title))}">
 <meta property="og:description" content="{html.escape(desc)}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{SITE_URL}img/social.png">
+<meta property="og:image" content="{SITE_URL}{SHARE_IMAGE}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -348,6 +353,7 @@ def build(out: Path, preview: bool) -> None:
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(SRC / "assets", out)
+    shutil.copy(out / SHARE_SOURCE, out / SHARE_IMAGE)  # the plain name stays too, for links shared before
     (out / "img").mkdir(exist_ok=True)
     (out / ".nojekyll").write_text("")
     shots = Shots(out, preview)
