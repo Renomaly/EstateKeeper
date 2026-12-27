@@ -13,6 +13,7 @@ public sealed record FurnishingCount(Dictionary<uint, int> Items, Dictionary<ulo
 /// Chooses what to believe about the pieces placed inside a home. The game's furnishing list is empty until the player opens
 /// it, but the game also keeps a table of every piece it puts in the rooms. In a company house the two agreed on all 297
 /// pieces and their dyes, with the list open and without it (DalamudQA, 2026-12-27), so a home can be counted by walking in.
+/// A yard has such a table too, see <see cref="YardSlots"/>.
 /// </summary>
 public static class PlacedRead
 {
@@ -38,5 +39,27 @@ public static class PlacedRead
         }
 
         return list is null ? null : (list, false);
+    }
+
+    /// <summary>
+    /// Adds the kinds that a yard's table has none of, as they were remembered. The game leaves some pieces out of it, such
+    /// as the Moogle Letter Box and the Chocobo Stable (DalamudQA, 2026-12-27), and nothing in the game's data says which.
+    /// So a kind that's missing altogether is only forgotten once the furnishing list says so.
+    /// </summary>
+    /// <param name="table">What the yard's table holds.</param>
+    /// <param name="remembered">What is remembered there, or null for nothing.</param>
+    /// <returns>What to count.</returns>
+    public static FurnishingCount WithUntold(FurnishingCount table, FurnishingStock? remembered)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        if (remembered is null)
+        {
+            return table;
+        }
+
+        var untold = remembered.Items.Where(kv => kv.Value > 0 && !table.Items.ContainsKey(kv.Key)).ToDictionary();
+        return new FurnishingCount(
+            table.Items.Concat(untold).ToDictionary(),
+            table.Dyed.Concat((remembered.Dyed ?? []).Where(kv => untold.ContainsKey((uint)(kv.Key >> 32)))).ToDictionary());
     }
 }

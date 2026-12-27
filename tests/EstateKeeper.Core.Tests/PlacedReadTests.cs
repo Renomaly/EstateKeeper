@@ -53,4 +53,23 @@ public class PlacedReadTests
         Assert.False(gate.AcceptList(stocks, Key, fewer.Items, sure, t.AddMinutes(6)));
         Assert.True(gate.AcceptList(stocks, Key, fewer.Items, sure, t.AddMinutes(6).AddSeconds(5)));
     }
+
+    [Fact]
+    public void AYardKeepsTheKindsItsTableLeavesOut()
+    {
+        const uint LetterBox = 6475, Lamp = 5, Bench = 6;
+        var remembered = new FurnishingStock
+        {
+            Key = "yard",
+            Items = new() { [LetterBox] = 1, [Lamp] = 3, [Bench] = 2 },
+            Dyed = new() { [FurnishingInventory.DyedKey(LetterBox, 7)] = 1, [FurnishingInventory.DyedKey(Lamp, 7)] = 3 },
+        };
+        var table = new FurnishingCount(new() { [Lamp] = 2, [Bench] = 4 }, new() { [FurnishingInventory.DyedKey(Lamp, 9)] = 1 });
+
+        var read = PlacedRead.WithUntold(table, remembered);
+
+        Assert.Equal(new() { [LetterBox] = 1, [Lamp] = 2, [Bench] = 4 }, read.Items);
+        Assert.Equal(new() { [FurnishingInventory.DyedKey(LetterBox, 7)] = 1, [FurnishingInventory.DyedKey(Lamp, 9)] = 1 }, read.Dyed);
+        Assert.Same(table, PlacedRead.WithUntold(table, null));
+    }
 }
