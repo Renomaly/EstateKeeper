@@ -424,10 +424,14 @@ internal sealed partial class MainWindow
 
         HousingGoals.AdoptLooseItems(goals, plugin.Store.Data.Wishlist);
         GoalsChanged();
-        openGoal = created.Id;
+
+        // The entry plans below are for the goal that was just added. An opened goal would push them out of sight, so a house
+        // stays closed. An apartment has none, and opens.
+        openGoal = created.IsHouse ? null : created.Id;
+        entriesGoal = created.IsHouse ? created.Id : entriesGoal;
         if (page == MainTab.Planner)
         {
-            Navigate(NavTarget.Goal(created.Id));
+            Navigate(new NavTarget(MainTab.Planner, NavTarget.GoalKey(created.Id)));
         }
     }
 

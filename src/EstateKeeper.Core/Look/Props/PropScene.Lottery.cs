@@ -268,7 +268,8 @@ public static partial class PropScene
             p.Words("ENTERED", 33, 58, 9.5f, Red, turn: -7, tall: 0.7f);
         }
 
+        // It goes up and aside again, and stays clear of the words beside it (DalamudQA on PR 151).
         var down = Step(time, 0.7f, 0.35f) - Step(time, 1.25f, 0.5f);
-        p.Part(Ticket[1], x: 34 * aside, y: -30 + (46 * down) + (24 * Step(time, 1.6f, 0.5f)), turn: 14 * aside);
+        p.Part(Ticket[1], x: 21 * aside, y: -30 + (46 * down) + (4 * Step(time, 1.6f, 0.5f)), turn: 8 * aside);
     }
 }

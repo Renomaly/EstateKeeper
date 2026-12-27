@@ -58,7 +58,6 @@ internal sealed partial class AlertToasts
         var height = 0f;
         if (ImGui.Begin($"##estatekeeper-alert-{live.Id}", flags))
         {
-            height = ImGui.GetWindowHeight();
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
             live.Age += delta;
             live.Elapsed += hovered ? 0 : delta;
@@ -94,6 +93,8 @@ internal sealed partial class AlertToasts
                     plugin.OpenAt(toast.Target);
                 }
             }
+
+            height = HeightNow();
         }
 
         ImGui.End();
@@ -174,7 +175,7 @@ internal sealed partial class AlertToasts
         var scale = ImGuiHelpers.GlobalScale;
         var toast = live.Toast;
         var start = origin + (new Vector2(Pad.X, floor) * scale);
-        var more = toast.Plot is not null || toast.Items.Count > 0 || toast.Image is not null || toast.Summary is not null;
+        var more = toast.Plot is not null || toast.Items.Count > 0 || toast.Image is not null || toast.Summary is not null || toast.Status is not null;
         if (more)
         {
             ImGui.SetCursorScreenPos(start + new Vector2(0, FreeFloor * scale));

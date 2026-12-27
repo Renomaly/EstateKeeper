@@ -10,6 +10,7 @@ using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Look.Props;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Notifications;
 
 namespace EstateKeeper.Windows;
 
@@ -27,6 +28,9 @@ internal enum AlertTone
 
     /// <summary>Everything else.</summary>
     Info,
+
+    /// <summary>Something the player waited for is done.</summary>
+    Ready,
 }
 
 /// <summary>What the colours of alerts mean.</summary>
@@ -35,7 +39,7 @@ internal static class AlertTones
     /// <summary>Gets what an alert's colour says.</summary>
     public static Tone Meaning(this AlertTone tone) => tone switch
     {
-        AlertTone.Opportunity => Tone.Good,
+        AlertTone.Opportunity or AlertTone.Ready => Tone.Good,
         AlertTone.Deadline => Tone.Attention,
         AlertTone.Risk => Tone.Lost,
         _ => Tone.Plain,
@@ -157,6 +161,15 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
 
     /// <summary>Gets a grey line under the item strips, such as "and 1 more", or null.</summary>
     public string? ItemsMore { get; init; }
+
+    /// <summary>Gets a line under the strips in the colour of what it means, such as when a crop dies, or null.</summary>
+    public StatusText? Status { get; init; }
+
+    /// <summary>
+    /// Gets how the alert reads by now, or null when what it asked for is done: then it goes, and one that is snoozed doesn't
+    /// come back. Null for an alert that stays as it is.
+    /// </summary>
+    public Func<AlertToast?>? Again { get; init; }
 }
 
 /// <summary>The login summary inside an alert card: the lottery line, up to five rows, and "+N more".</summary>
@@ -173,8 +186,6 @@ internal sealed record SummaryCard(LoginSummary Summary, Action<SummaryRow> Open
 /// </summary>
 internal sealed partial class AlertToasts
 {
-    private const int MaxShown = 3;
-
     // The card's corners, and the room between what's on it and its edge.
     private const float Corner = 14;
     private static readonly Vector2 Pad = new(18, 14);
@@ -226,6 +237,27 @@ internal sealed partial class AlertToasts
         snoozed.RemoveAll(s => s.Toast.Key == key);
     }
 
+    /// <summary>Has the alerts say how things are by now, and closes those that are done.</summary>
+    public void Refresh()
+    {
+        for (var i = shown.Count - 1; i >= 0; i--)
+        {
+            if (shown[i].Toast.Again is not { } again)
+            {
+                continue;
+            }
+
+            if (again() is { } still)
+            {
+                shown[i].Toast = still;
+            }
+            else
+            {
+                shown.RemoveAt(i);
+            }
+        }
+    }
+
     /// <summary>Draws the stack. Called from the UI draw loop.</summary>
     public void Draw()
     {
@@ -234,8 +266,12 @@ internal sealed partial class AlertToasts
         {
             if (snoozed[i].At <= now)
             {
-                Add(snoozed[i].Toast);
+                var toast = snoozed[i].Toast;
                 snoozed.RemoveAt(i);
+                if ((toast.Again is null ? toast : toast.Again()) is { } still)
+                {
+                    Add(still);
+                }
             }
         }
 
@@ -257,7 +293,10 @@ internal sealed partial class AlertToasts
         var y = bottom ? viewport.WorkPos.Y + viewport.WorkSize.Y - margin : viewport.WorkPos.Y + margin;
         var delta = (float)ImGui.GetIO().DeltaTime;
 
-        foreach (var live in shown.Take(MaxShown).ToList())
+        // Only as many as fit on the screen (DalamudQA on PR 151): the top one of three had its title above the edge.
+        // Those that wait keep all of their time.
+        var showing = AlertStack.Showing(shown.Select(l => l.HeightAt(scale)), viewport.WorkSize.Y - (2 * margin), gap);
+        foreach (var live in shown.Take(showing).ToList())
         {
             ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             var width = live.Toast.Width * scale;
@@ -270,9 +309,18 @@ internal sealed partial class AlertToasts
                 { Prop: { } prop } when (live.Toast.Display ?? Theme.Settings.Display) != DisplayOption.Minimal => DrawRoom(live, prop, delta),
                 _ => DrawOne(live, delta),
             };
+            live.Measured = height > 0 ? (height, scale) : null;
             y += (bottom ? -1 : 1) * (height + gap);
         }
     }
+
+    /// <summary>
+    /// How tall the window that is being drawn is, asked after the last thing in it. ImGui keeps a window that sizes itself
+    /// hidden for its first frame, and only knows its height after that.
+    /// </summary>
+    private static float HeightNow() => ImGui.IsWindowAppearing()
+        ? ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + ImGui.GetStyle().WindowPadding.Y
+        : ImGui.GetWindowHeight();
 
     private float DrawOne(Live live, float delta)
     {
@@ -292,7 +340,6 @@ internal sealed partial class AlertToasts
         var height = 0f;
         if (ImGui.Begin($"##estatekeeper-alert-{live.Id}", flags))
         {
-            height = ImGui.GetWindowHeight();
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
             if (toast.Duration is { } duration)
             {
@@ -332,6 +379,8 @@ internal sealed partial class AlertToasts
                     plugin.OpenAt(toast.Target);
                 }
             }
+
+            height = HeightNow();
         }
 
         ImGui.End();
@@ -416,6 +465,11 @@ internal sealed partial class AlertToasts
         if (toast.ItemsMore is { } more)
         {
             Widgets.Note(more);
+        }
+
+        if (toast.Status is { } status)
+        {
+            DrawStatus(status);
         }
     }
 
@@ -591,6 +645,19 @@ internal sealed partial class AlertToasts
         pen.Stand(font, x, foot, Theme.Muted, pen.Fit(font, plot.Detail, room));
     }
 
+    /// <summary>A line that says how things stand, after a sign when it's pressing.</summary>
+    private void DrawStatus(StatusText status)
+    {
+        using var note = (status.Tone == Tone.Plain ? plugin.Fonts.Note : plugin.Fonts.NoteStrong).Push();
+        if (status.Tone == Tone.Lost)
+        {
+            Widgets.Icon(FontAwesomeIcon.ExclamationTriangle, Theme.Lost);
+            ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+        }
+
+        Widgets.WrappedText(Theme.Quiet(status.Tone), status.Words);
+    }
+
     /// <summary>A piece: its picture, its title over its details, and the figure over its note at the right.</summary>
     private void DrawItem(AlertItemRow row)
     {
@@ -703,6 +770,8 @@ internal sealed partial class AlertToasts
         SummaryRowKind.RecordResult => FontAwesomeIcon.PenSquare,
         SummaryRowKind.Home => FontAwesomeIcon.Home,
         SummaryRowKind.Chore => FontAwesomeIcon.Tasks,
+        SummaryRowKind.Water => FontAwesomeIcon.Tint,
+        SummaryRowKind.Harvest => FontAwesomeIcon.Check,
         SummaryRowKind.WatchOpened => FontAwesomeIcon.Ticket,
         SummaryRowKind.WatchBusier => FontAwesomeIcon.ArrowTrendUp,
         SummaryRowKind.WatchSold => FontAwesomeIcon.Tag,
@@ -722,7 +791,7 @@ internal sealed partial class AlertToasts
 
     private sealed class Live(AlertToast toast, long id)
     {
-        public AlertToast Toast { get; } = toast;
+        public AlertToast Toast { get; set; } = toast;
 
         public long Id { get; } = id;
 
@@ -731,5 +800,11 @@ internal sealed partial class AlertToasts
 
         /// <summary>Gets or sets how long it has shown, in seconds.</summary>
         public float Age { get; set; }
+
+        /// <summary>Gets or sets how tall it was when it was last drawn, and the scale it was drawn at.</summary>
+        public (float Height, float Scale)? Measured { get; set; }
+
+        /// <summary>Gets how tall it is, or null when it hasn't been drawn at this scale yet.</summary>
+        public float? HeightAt(float scale) => Measured is { } drawn && drawn.Scale == scale ? drawn.Height : null;
     }
 }

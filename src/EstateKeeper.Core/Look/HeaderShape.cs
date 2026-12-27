@@ -52,6 +52,9 @@ public enum HeaderKind
 
     /// <summary>The way back to the page this one was opened from, then a title and a line about it.</summary>
     Behind,
+
+    /// <summary>A title with a line beside it, over the place's pages, for a page that needs the room.</summary>
+    PagesAndLowTitle,
 }
 
 /// <summary>How wide the window is, which decides how much fits on a line.</summary>
@@ -148,7 +151,7 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
     private static float StripOf(HeaderKind kind, DisplayOption option) => (kind, option) switch
     {
         (_, DisplayOption.Minimal) => 0,
-        (HeaderKind.PagesAndTitle or HeaderKind.PagesAndLine or HeaderKind.Countdown or HeaderKind.LowCountdown or HeaderKind.Islands, _) => option == DisplayOption.Compact ? 34 : 40,
+        (HeaderKind.PagesAndTitle or HeaderKind.PagesAndLowTitle or HeaderKind.PagesAndLine or HeaderKind.Countdown or HeaderKind.LowCountdown or HeaderKind.Islands, _) => option == DisplayOption.Compact ? 34 : 40,
         _ => 0,
     };
 
@@ -170,6 +173,7 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Countdown, DisplayOption.Immersive) => (300, 246, 128),
         (HeaderKind.LowCountdown, DisplayOption.Immersive) => (246, 246, 128),
         (HeaderKind.PagesAndTitle, DisplayOption.Immersive) => (212, 146, 138),
+        (HeaderKind.PagesAndLowTitle, DisplayOption.Immersive) => (124, 114, 110),
         (HeaderKind.Behind, DisplayOption.Immersive) => (212, 150, 128),
         (HeaderKind.Behind or HeaderKind.Plot, DisplayOption.Compact) => (128, 108, 102),
         (HeaderKind.Plot, DisplayOption.Immersive) => (212, 206, 190),
@@ -194,6 +198,7 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
     {
         (HeaderKind.Title, WindowWidth.Wide) => 152,
         (HeaderKind.Title, _) => 108,
+        (HeaderKind.PagesAndLowTitle, _) => float.MaxValue,
         (HeaderKind.PagesAndTitle, WindowWidth.Wide) => 178,
         (HeaderKind.PagesAndTitle, _) => 137,
         (HeaderKind.Behind, WindowWidth.Wide) => 178,

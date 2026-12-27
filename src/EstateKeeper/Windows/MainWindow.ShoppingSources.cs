@@ -93,7 +93,7 @@ internal sealed partial class MainWindow
         var row = new SideRow(
             $"{key.Kind}-{key.Id}",
             source.Name,
-            items.Count == 0 ? "Empty" : pieces == 0 ? "Nothing left to buy" : list ? "Your own list" : project is null ? "Not in a project" : home?.Label ?? "No home yet",
+            project?.PlanId is not null ? pieces == 0 ? "Growing plan, nothing to buy" : "Growing plan" : items.Count == 0 ? "Empty" : pieces == 0 ? "Nothing left to buy" : list ? "Your own list" : project is null ? "Not in a project" : home?.Label ?? "No home yet",
             pieces > 0 && home is not null ? InWard(home) : null,
             pieces.ToString("N0", CultureInfo.InvariantCulture),
             gil > 0 ? ShortGil(gil) + Lettering.Coin : null,
@@ -156,8 +156,32 @@ internal sealed partial class MainWindow
             return;
         }
 
-        DrawRenameItem(source.Project!);
-        DrawDeleteItem(source.Project!);
+        if (!DrawPlanItem(source.Project!))
+        {
+            DrawRenameItem(source.Project!);
+            DrawDeleteItem(source.Project!);
+        }
+    }
+
+    /// <summary>A growing plan writes its list, names it and lets go of it. So its menu only leads to the plan. Returns whether it's one of those.</summary>
+    private bool DrawPlanItem(DecorProject list)
+    {
+        if (list.PlanId is null)
+        {
+            return false;
+        }
+
+        var open = ImGui.Selectable("Open the plan");
+#if TEST_COMMANDS
+        Qa.TestHook.MenuLine("list-menu.plan", ref open);
+#endif
+        if (open && plugin.Supplies.PlanOf(list.Id) is { } use)
+        {
+            OpenPlan(use);
+            sidePicked = true;
+        }
+
+        return true;
     }
 
     private void DrawRenameItem(DecorProject list)
