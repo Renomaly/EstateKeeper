@@ -203,9 +203,9 @@ internal sealed partial class ShoppingRun
         }
 
         // The saved report of a run that is over catches up with the answer (follow-up review, 2026-12-15).
-        if (book != ledger)
+        if (book != ledger && UpdateRecord(book, entry))
         {
-            UpdateRecord(book, entry);
+            game.Print($"{entry.Name} counts as bought now ({entry.Got} for {entry.Paid:N0} {entry.CurrencyName ?? "gil"}). The run's report has it.", "EstateKeeper");
         }
 
         RunLedgers.DropSettled(host.Data);

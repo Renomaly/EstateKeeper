@@ -241,6 +241,7 @@ public sealed class SimulatedRunTests
         var t = Run("purchase-uncertain");
         t.Run.Stop();
         var asked = Assert.Single(t.Run.Unresolved);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("1 purchase is in doubt and not counted yet", StringComparison.Ordinal));
 
         // Another character logs in and shops.
         t.Run.Unload("you logged out");
@@ -259,6 +260,7 @@ public sealed class SimulatedRunTests
         t.Run.Start(Plan("Adamantoise"), cap: 10, goHome: true, keepAtLeast: 100_000);
         Assert.False(t.Run.Running);
         t.Run.Resolve(asked, bought: true);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("Hempen Camise counts as bought now (3 for", StringComparison.Ordinal));
         Assert.Equal([3, 3], t.Host.Data.ShoppingHistory.Select(r => r.Bought));
     }
 
