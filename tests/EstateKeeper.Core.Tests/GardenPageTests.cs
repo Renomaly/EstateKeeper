@@ -170,6 +170,26 @@ public class GardenPageTests
         Assert.Equal(string.Empty, page.LeftOf(page.Spots[6]));
     }
 
+    // "Also show time left until harvest on crops" (Renomaly, 2026-12-27).
+    [Fact]
+    public void ATileSaysHowLongUntilTheHarvest()
+    {
+        var page = Page(Amberdome());
+        Assert.Equal(["1d", "1d", "1d 19h", "1d 19h", null, "5d 18h", null, "1d 19h", "14h", "14h"], page.Spots.Select(page.HarvestIn));
+
+        // The bar under it is as full as the crop is far.
+        Assert.All(page.Spots.Where(s => page.HarvestIn(s) is not null), s => Assert.InRange(s.Reading.Grown!.Value, 0.01f, 0.99f));
+
+        // Nobody saw it planted, so it's ready by then at the latest.
+        var garden = Planted(PlanterKind.Round, KrakkaRoot, 1, 1);
+        var bed = garden.Planters[0].Beds[0];
+        bed.Clear(Ago(1));
+        bed.See(BedLook.Well, Crops.Find(ThavnairianOnion), Ago(0));
+        Assert.StartsWith("~", Page(garden) is var seen ? seen.HarvestIn(seen.Spots[0]) : null, StringComparison.Ordinal);
+        bed.See(BedLook.Dead, null, Now);
+        Assert.Null(Page(garden) is var dead ? dead.HarvestIn(dead.Spots[0]) : string.Empty);
+    }
+
     [Fact]
     public void BedsAreNamedByTheirPatch()
     {

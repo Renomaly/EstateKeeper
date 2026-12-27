@@ -226,6 +226,15 @@ public sealed class GardenPage
         return new((water < ripe || ripe is null ? water : ripe) is { } next ? clock.Shortest(next) : "Growing", Tone.Plain);
     }
 
+    /// <summary>Gets how long a growing crop still needs until its harvest, as short as it can be, or null when it doesn't grow or that can't be told.</summary>
+    /// <param name="spot">The bed.</param>
+    public string? HarvestIn(BedSpot spot)
+    {
+        var bed = spot.Reading;
+        return bed.State is not (BedState.Growing or BedState.WaterSoon or BedState.Wilting) || bed.ReadyAt - clock.Now is not { Ticks: > 0 } left ? null
+            : $"{(bed.ReadyByThen ? "~" : string.Empty)}{(left is { TotalDays: >= 1, Hours: 0 } ? $"{(int)left.TotalDays}d" : PlaceNotes.Left(left))}";
+    }
+
     /// <summary>Gets what stands in the middle of a patch on the page with all gardens, such as "4 to water" and "1 ready, 1 empty".</summary>
     /// <param name="planter">The patch.</param>
     public (StatusText First, string Then) MiddleOf(Planter planter)

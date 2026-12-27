@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
@@ -439,7 +440,7 @@ internal sealed partial class MainWindow
         var sign = tile.Sign;
         if (flat)
         {
-            DrawFlatTile(page, spot, tile, pen, x, y, width, tall, ink);
+            DrawFlatTile(page, spot, tile, day, pen, x, y, width, tall, ink);
         }
         else if (tile.Empty || (tile.Crop is null && spot.Reading.State == BedState.Unknown && day is null))
         {
@@ -453,6 +454,10 @@ internal sealed partial class MainWindow
 
             words = pen.Fit(fonts.Note, [words, "?"], width - 6);
             pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, words) / 2), y + (tall / 2) + (kept && tile.Empty ? 1 : -9.5f), 18.9f, tone, words);
+        }
+        else if (day is null && !tile.Busy && page.HarvestIn(spot) is { } harvest)
+        {
+            DrawGrowingTile(spot, tile, harvest, pen, x, y, width, tall, dying, ink);
         }
         else
         {
@@ -486,8 +491,62 @@ internal sealed partial class MainWindow
         }
     }
 
-    // A flowerpot: its picture, and the crop over when it needs the player.
-    private void DrawFlatTile(GardenPage page, BedSpot spot, TileWords tile, Lettering pen, float x, float y, float width, float tall, Vector4 ink)
+    // A crop that grows: how long until its harvest, over a bar that fills up until then, and until when it needs water once
+    // that's soon. On a low tile the words stand beside the picture.
+    private void DrawGrowingTile(BedSpot spot, TileWords tile, string harvest, Lettering pen, float x, float y, float width, float tall, bool dying, Vector4 ink)
+    {
+        const float Line = 17, Sign = 14, Low = 66;
+        var fonts = plugin.Fonts;
+        var beside = tall < Low;
+        var lines = tile.Tone == Tone.Plain ? 1 : 2;
+        DrawGrown(spot, pen, x + 10, x + width - 10, y + tall - (beside ? 5 : 11), dying);
+        tall -= beside ? 3 : 10;
+
+        var picture = beside ? 26 : MathF.Min(42, tall - 14 - (lines * Line));
+        var top = beside ? y + ((tall - (lines * Line)) / 2) : y + ((tall - picture - 3 - (lines * Line)) / 2) + picture + 3;
+        var at = beside ? pen.At(x + 7, y + ((tall - picture) / 2)) : pen.At(x + ((width - picture) / 2), top - picture - 3);
+        Widgets.PiecePicture(tile.Crop is { } crop ? plugin.Crops.Icon(crop) : 0, at, picture * ImGuiHelpers.GlobalScale);
+        var (from, room) = beside ? (x + 7 + picture + 4, width - picture - 15) : (x + 4, width - 8);
+        Put(harvest, null, fonts.NoteStrong, Theme.Text, top);
+        if (lines > 1)
+        {
+            Put(tile.Words, tile.Sign, tile.Acts ? fonts.NoteStrong : fonts.Note, ink, top + Line);
+        }
+
+        void Put(string words, FontAwesomeIcon? sign, IFontHandle font, Vector4 tone, float line)
+        {
+            // The words matter more than the sign, and the first part of a time more than the rest.
+            sign = Sign + pen.Width(font, words) <= room ? sign : null;
+            var left = room - (sign is null ? 0 : Sign);
+            words = pen.Fit(font, [words, words.Split(' ')[0]], left);
+            var start = beside ? from : from + ((left - pen.Width(font, words)) / 2);
+            if (sign is { } icon)
+            {
+                pen.Icon(icon, start + 5, line + (Line / 2) + 0.5f, 10, tone);
+                start += Sign;
+            }
+
+            pen.Write(font, start, line, Line, tone, words);
+        }
+    }
+
+    // How far a crop has grown: a bar that's full on the day of its harvest.
+    private static void DrawGrown(BedSpot spot, Lettering pen, float left, float right, float y, bool dying)
+    {
+        const float Thick = 4;
+        if (spot.Reading.Grown is not { } grown)
+        {
+            return;
+        }
+
+        var draw = ImGui.GetWindowDrawList();
+        var round = Thick / 2 * ImGuiHelpers.GlobalScale;
+        draw.AddRectFilled(pen.At(left, y), pen.At(right, y + Thick), ImGui.GetColorU32(dying ? new Vector4(0, 0, 0, 0.3f) : Theme.Surface3), round);
+        draw.AddRectFilled(pen.At(left, y), pen.At(left + MathF.Max(Thick, (right - left) * grown), y + Thick), ImGui.GetColorU32(dying ? Theme.Text : Theme.Good), round);
+    }
+
+    // A flowerpot: its picture, and the crop over when it needs the player, or when it's ready.
+    private void DrawFlatTile(GardenPage page, BedSpot spot, TileWords tile, BedDay? day, Lettering pen, float x, float y, float width, float tall, Vector4 ink)
     {
         var fonts = plugin.Fonts;
         if (tile.Empty || (tile.Crop is null && spot.Reading.State == BedState.Unknown))
@@ -501,8 +560,24 @@ internal sealed partial class MainWindow
         Widgets.PiecePicture(tile.Crop is { } crop ? plugin.Crops.Icon(crop) : 0, pen.At(x + 9, y + 8), picture * ImGuiHelpers.GlobalScale);
         var (from, end) = (x + 9 + picture + 9, x + width - 6);
         var name = tile.Crop is { } grows ? page.NameOf(grows) : "Unknown crop";
-        var top = y + ((tall - 34) / 2);
+        var harvest = day is null && !tile.Busy ? page.HarvestIn(spot) : null;
+        var top = y + ((tall - 34) / 2) - (harvest is null ? 0 : 5);
         pen.Write(fonts.NoteStrong, from, top, 17, Theme.Text, pen.Fit(fonts.NoteStrong, [name, name.Split(' ')[^1]], end - from));
+        if (harvest is not null)
+        {
+            DrawGrown(spot, pen, x + tall + 2, x + width - 12, y + tall - 9, dying: false);
+            var due = tile.Tone != Tone.Plain;
+            if (!due || pen.Width(fonts.NoteStrong, harvest) + 24 + pen.Width(fonts.Note, tile.Words) <= end - from)
+            {
+                from = pen.Write(fonts.NoteStrong, from, top + 17, 17, Theme.Text, harvest) + 9;
+            }
+
+            if (!due)
+            {
+                return;
+            }
+        }
+
         if (tile.Sign is { } sign)
         {
             pen.Icon(sign, from + 5, top + 17 + 8.5f, 10, ink);
