@@ -31,6 +31,9 @@ internal sealed partial class MainWindow
     private CrossWayKind? growWay;
     private string crossSearch = string.Empty;
 
+    // Whether something has changed since the shown ways were worked out, such as a bed or a price, and new ones are on their way.
+    private bool GrowsAnew => growing is { } now && grown is { } last && now.For != last.For;
+
     private static HeaderWords GrowNewWords => new("Create growing plan", "Choose a crop and how to grow it", "Choose a crop");
 
     /// <summary>
@@ -107,6 +110,17 @@ internal sealed partial class MainWindow
 
         growing = (from, aim, Task.Run(ways));
         return known;
+    }
+
+    // Starts what the player has seen, unless something has changed in the moment before. Then the new figures come first.
+    private void StartGrowing(CrossWay way, double day, GrowWish wish, DateTimeOffset now)
+    {
+        growLookedAt = Environment.TickCount64 - GrowAgainMs;
+        GrowWays(wish, now);
+        if (!GrowsAnew)
+        {
+            AskToStart(way, day, wish with { Limit = GrowLimitOf(way) }, now);
+        }
     }
 
     private void DrawGrowNew(DateTimeOffset now)
@@ -742,9 +756,10 @@ internal sealed partial class MainWindow
         else if (way is not null)
         {
             var grows = way.Dates!.Growths.All(g => g.Patch.Home is not null);
-            says = !grows ? "The dates count from the day you plant."
+            says = GrowsAnew ? "Something has changed. Working out the new figures…"
+                : !grows ? "The dates count from the day you plant."
                 : $"{(way.From > clock.Now ? $"{CrossPage.Starts(way.Dates!, clock)} " : string.Empty)}Nothing is bought or planted before you start the plan.";
-            buttons.Add(new("start", "Start plan", () => AskToStart(way, day, wish with { Limit = GrowLimitOf(way) }, clock.Now), grows ? "Keeps the beds for it, and shows you what to do first." : "You need a garden patch first.", FontAwesomeIcon.Seedling, Main: true, On: grows));
+            buttons.Add(new("start", "Start plan", () => StartGrowing(way, day, wish, clock.Now), !grows ? "You need a garden patch first." : GrowsAnew ? "The figures on this page are being worked out again." : "Keeps the beds for it, and shows you what to do first.", FontAwesomeIcon.Seedling, Main: true, On: grows && !GrowsAnew));
         }
 
         DrawPlanFoot("cross", says, buttons, tall, small);

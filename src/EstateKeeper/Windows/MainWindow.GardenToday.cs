@@ -495,12 +495,15 @@ internal sealed partial class MainWindow
     // that's soon. On a low tile the words stand beside the picture.
     private void DrawGrowingTile(BedSpot spot, TileWords tile, string harvest, Lettering pen, float x, float y, float width, float tall, bool dying, Vector4 ink)
     {
-        const float Line = 17, Sign = 14, Low = 66;
+        const float Line = 17, Sign = 14, Low = 66, Least = 24;
         var fonts = plugin.Fonts;
-        var beside = tall < Low;
         var lines = tile.Tone == Tone.Plain ? 1 : 2;
-        DrawGrown(spot, pen, x + 10, x + width - 10, y + tall - (beside ? 5 : 11), dying);
-        tall -= beside ? 3 : 10;
+
+        // Two lines leave a picture over them too little room on tiles that are a bit higher as well (DalamudQA on PR 161).
+        var low = tall < Low;
+        var beside = low || tall - 24 - (lines * Line) < Least;
+        DrawGrown(spot, pen, x + 10, x + width - 10, y + tall - (low ? 5 : 11), dying);
+        tall -= low ? 3 : 10;
 
         var picture = beside ? 26 : MathF.Min(42, tall - 14 - (lines * Line));
         var top = beside ? y + ((tall - (lines * Line)) / 2) : y + ((tall - picture - 3 - (lines * Line)) / 2) + picture + 3;

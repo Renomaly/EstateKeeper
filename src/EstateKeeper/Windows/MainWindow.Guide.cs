@@ -93,7 +93,7 @@ internal sealed partial class MainWindow
             }
 
             var at = ImGui.GetCursorScreenPos();
-            var left = part == GuidePart.Topics ? 290 : width - 380 - Gap;
+            var left = part == GuidePart.Topics ? Math.Clamp(width * 0.27f, 304, 330) : width - 380 - Gap;
             ImGui.BeginGroup();
             if (part == GuidePart.Topics)
             {

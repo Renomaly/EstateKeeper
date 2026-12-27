@@ -246,6 +246,15 @@ public class GardenPageTests
         Assert.Equal(("Due now: 4 to water, 5 to harvest", "4 to water, 5 to harvest"), Words(two));
         Assert.Equal("Nothing due now, 4 crops growing", Words([Page(Planted(PlanterKind.Round, KrakkaRoot, 1, 1))]).Line);
 
+        // Nobody knows yet whether something grows in a new garden.
+        var fresh = new Garden();
+        fresh.Planter(PlanterKind.Deluxe, 1);
+        Assert.Equal(("Not seen yet", "Not seen yet"), Words([Page(fresh)]));
+        fresh.Planters[0].Beds[2].Notice(Crops.Find(KrakkaRoot), Now);
+        Assert.Equal(("Crops not looked at yet", "Not looked at"), Words([Page(fresh)]));
+        fresh.Planters[0].Beds.ForEach(b => b.Clear(Now));
+        Assert.Equal("Nothing planted", Words([Page(fresh)]).Line);
+
         (string Line, string Short) Words(GardenPage[] pages) => GardenPage.Heading(pages) is var words ? (words.Line, words.Short) : default;
     }
 

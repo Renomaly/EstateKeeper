@@ -406,6 +406,7 @@ public sealed class GardenPage
             (> 0, _) => new(Title, $"Due now: {water} to water", $"{water} to water now"),
             (_, > 0) => new(Title, $"Due now: {ready} to harvest", $"{ready} to harvest now"),
             _ when growing > 0 => new(Title, $"Nothing due now, {HeaderWords.Counted(growing, "crop")} growing", $"{growing} growing"),
+            _ when gardens.Any(g => g.Counts.Unknown > 0) => gardens.Any(g => g.Spots.Any(s => s.Bed.Taken && s.Reading.State == BedState.Unknown)) ? new(Title, "Crops not looked at yet", "Not looked at") : new(Title, "Not seen yet", "Not seen yet"),
             _ => new(Title, "Nothing planted", "Nothing planted"),
         };
     }
