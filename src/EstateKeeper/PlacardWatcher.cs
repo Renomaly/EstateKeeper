@@ -49,6 +49,9 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     private SignboardDetails? signboard;
     private bool signboardNew;
 
+    // The plot whose placard is open, or was last: a deposit only comes back at its own plot's placard.
+    private Core.Entries.PlacardVisit? visit;
+
     private long nextAddressScan;
 
     private delegate void ReadSignboardDelegate(nint agent, nint packet);
@@ -194,12 +197,19 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             {
                 placardAddress = TravelAddress.Copyable(owned.District, owned.Ward, owned.Plot);
                 placardHouse = (OwnedPlacardWorld(owned), owned.District, owned.Ward, owned.Plot);
+                Visit(owned.District, owned.Ward, owned.Plot);
             }
         }
 
         if (placardAddress is not { } address)
         {
             return;
+        }
+
+        // Still open: the deposit can be collected however long the player reads.
+        if (visit is not null)
+        {
+            visit = visit with { At = DateTimeOffset.UtcNow };
         }
 
         // The game keeps the for-sale page and the owned one, hides one of them, and leaves the hidden one's text as it was.
@@ -474,12 +484,14 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             {
                 placardAddress = TravelAddress.Copyable(owned.District, owned.Ward, owned.Plot);
                 placardHouse = (OwnedPlacardWorld(owned), owned.District, owned.Ward, owned.Plot);
+                Visit(owned.District, owned.Ward, owned.Plot);
             }
 
             return;
         }
 
         placardHouse = null;
+        Visit(info.District, info.Ward, info.Plot);
 
         var characterId = Plugin.PlayerState.ContentId;
         if (Last is { } last && last.Info == info && last.CharacterId == characterId)
@@ -505,6 +517,9 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         announced = true;
         PlacardRead?.Invoke(Last, beside);
     }
+
+    private void Visit(ResidentialDistrict district, int ward, int plot) =>
+        visit = new Core.Entries.PlacardVisit(Plugin.PlayerState.ContentId, district, ward, plot, DateTimeOffset.UtcNow);
 
     /// <summary>The world an owned placard's house is on: from the game's house id when it matches, else where you are.</summary>
     private string OwnedPlacardWorld((ResidentialDistrict District, int Ward, int Plot) owned)
@@ -539,28 +554,17 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     /// <param name="text">Its text.</param>
     internal void Said(int kind, string text)
     {
-        // The refund's real amount follows log message 1258 as "You obtain N gil." The placard's price after the draw
-        // can differ from the deposit paid (Renomaly's capture: 7,346,661 shown, 47,500,000 returned).
-        if (kind == 62 && lastRefund is { } refund && DateTimeOffset.UtcNow - refund.At < TimeSpan.FromSeconds(10)
-            && PlacardReader.ParseGilObtained(text) is { } gil
-            && plugin.Store.Entries.Find(refund.Entry) is { } refunded)
+        if (kind == 62)
         {
-            refunded.Deposit = gil;
-            plugin.Store.Save();
-            lastRefund = null;
-            return;
-        }
+            if (PlacardReader.ParseGilObtained(text) is { } gil)
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (plugin.Store.Entries.RefundCandidate(Plugin.PlayerState.ContentId, visit, gil, now) is { } refunded)
+                {
+                    RefundEntry(refunded, gil);
+                }
+            }
 
-        // Fallback when log message 1258 wasn't seen (QA on PR 68, 2026-12-21): exactly this entry's deposit came back
-        // within two minutes of reading its plot's placard, after results were out.
-        if (kind == 62 && lastRefund is null
-            && Last is { } seen && seen.CharacterId == Plugin.PlayerState.ContentId && DateTimeOffset.UtcNow - seen.SeenAt < TimeSpan.FromMinutes(2)
-            && PlacardReader.ParseGilObtained(text) is { } back
-            && plugin.Store.Entries.RefundCandidate(seen.CharacterId, (seen.Info.District, seen.Info.Ward, seen.Info.Plot), DateTimeOffset.UtcNow) is { } match
-            && match.Deposit == back && match.District == seen.Info.District && match.Ward == seen.Info.Ward && match.Plot == seen.Info.Plot)
-        {
-            RefundEntry(match, DateTimeOffset.UtcNow);
-            lastRefund = null;
             return;
         }
 
@@ -585,38 +589,14 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
     }
 
-    private void OnDepositReturned()
+    /// <summary>Marks an entry refunded (through Lost if it was still waiting) with the amount that came back, and says so.</summary>
+    private void RefundEntry(Core.Entries.LotteryEntry entry, long gil)
     {
-        var now = DateTimeOffset.UtcNow;
-        var ledger = plugin.Store.Entries;
-        var characterId = Plugin.PlayerState.ContentId;
-        var entry = lastLoss is { } loss && now - loss.At < TimeSpan.FromMinutes(10) ? ledger.Find(loss.Entry) : null;
-        if (entry is not { Outcome: Core.Entries.EntryOutcome.Lost })
-        {
-            // A loss marked earlier (or by hand), or an entry whose result prompt EstateKeeper missed, whose deposit is
-            // collected now: the entry at the placard just read, or the character's only deposit that can come back.
-            var placard = Last is { } last && last.CharacterId == characterId && now - last.SeenAt < TimeSpan.FromMinutes(5)
-                ? (last.Info.District, last.Info.Ward, last.Info.Plot)
-                : ((ResidentialDistrict, int, int)?)null;
-            entry = ledger.RefundCandidate(characterId, placard, now);
-        }
-
-        if (entry is not { Outcome: Core.Entries.EntryOutcome.Lost or Core.Entries.EntryOutcome.Entered })
-        {
-            Plugin.Log.Information("A lottery deposit came back, but EstateKeeper couldn't tell which entry; mark it collected on This cycle or under Past lotteries.");
-            return;
-        }
-
-        RefundEntry(entry, now);
-    }
-
-    /// <summary>Marks an entry refunded (through Lost if it was still waiting) and says so.</summary>
-    private void RefundEntry(Core.Entries.LotteryEntry entry, DateTimeOffset now)
-    {
+        // What the placard shows after the draw can differ from the deposit (Renomaly's capture: 7,346,661 shown,
+        // 47,500,000 returned), so the amount is the one the game says came back.
+        entry.Deposit = gil;
         plugin.Store.Entries.MarkRefunded(entry.Id);
         plugin.Store.Save();
-        lastLoss = null;
-        lastRefund = (entry.Id, now);
         plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, FontAwesomeIcon.CheckCircle, "Lottery", "Deposit collected",
             $"Your deposit for Ward {entry.Ward}, Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview))
         {
@@ -682,15 +662,6 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             Number = number,
         });
     }
-
-    // "You obtain N gil." right after collecting a losing deposit at the placard (log message 1258, Renomaly's capture).
-    private const uint DepositReturnedMessage = 1258;
-
-    /// <summary>The entry the placard just showed a result for, while its deposit may still come back.</summary>
-    private (Guid Entry, DateTimeOffset At)? lastLoss;
-
-    /// <summary>The entry just marked refunded, waiting for the "You obtain N gil." line with the real amount.</summary>
-    private (Guid Entry, DateTimeOffset At)? lastRefund;
 
     /// <summary>Who the last lottery deposit prompt was for, and when: the entry is recorded for that buyer.</summary>
     private (BuyerType Buyer, DateTimeOffset At)? depositBuyer;
@@ -809,7 +780,6 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
         ledger.SetOutcome(entry.Id, isWin ? Core.Entries.EntryOutcome.Won : Core.Entries.EntryOutcome.Lost);
         plugin.Store.Save();
-        lastLoss = isWin ? null : (entry.Id, now);
 
         var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview);
         var yours = entry.LotteryNumber is { } n ? $" Yours was {n}." : string.Empty;
@@ -900,7 +870,6 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
 
         plugin.Store.Save();
-        lastLoss = null;
         var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview);
         plugin.Toasts.Add(new Windows.AlertToast(
             Windows.AlertTone.Opportunity,
@@ -921,12 +890,6 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     /// <summary>Handles one of the game's numbered messages.</summary>
     internal void Logged(uint id)
     {
-        if (id == DepositReturnedMessage)
-        {
-            OnDepositReturned();
-            return;
-        }
-
         if (id != AlreadyEnteredMessage || Last is not { } last || last.CharacterId != Plugin.PlayerState.ContentId)
         {
             return;
