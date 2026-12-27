@@ -15,7 +15,8 @@ public enum SavedFile
 /// <param name="Body">The pop-up text.</param>
 /// <param name="IsError">True for a failure, false when saving works again.</param>
 /// <param name="Solved">True when it ends a failure the player was told about.</param>
-public sealed record SaveNotice(string Title, string Body, bool IsError, bool Solved = false);
+/// <param name="Short">What fits on the one line a small notification has, or null to show the start of the text there.</param>
+public sealed record SaveNotice(string Title, string Body, bool IsError, bool Solved = false, string? Short = null);
 
 /// <summary>What a failed save means for the player.</summary>
 public enum SaveFailure
@@ -150,7 +151,7 @@ public sealed class SaveHealth
         {
             if (failures.Remove(file, out var failure) && failure.Announced)
             {
-                pending.Enqueue(new SaveNotice("EstateKeeper is saving again", $"Nothing was lost. {Capitalise(NameOf(file))} saved successfully.", false, Solved: true));
+                pending.Enqueue(new SaveNotice("EstateKeeper is saving again", $"Nothing was lost. {Capitalise(NameOf(file))} saved successfully.", false, Solved: true, Short: "Nothing was lost."));
             }
         }
     }

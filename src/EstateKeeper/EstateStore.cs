@@ -75,10 +75,17 @@ internal sealed class EstateStore : IDisposable
         if (result.FinishedLastSave)
         {
             Plugin.Log.Information($"The last save couldn't replace the file before EstateKeeper closed; it was finished now ({System.Diagnostics.Stopwatch.GetElapsedTime(loadStarted).TotalMilliseconds:F0} ms to load the data).");
-            SaveHealth.Tell(new SaveNotice(
-                "EstateKeeper kept your last changes",
-                "Nothing was lost. The last save is finished now: another program was holding the file when EstateKeeper closed.",
-                false));
+
+            // While the file is still held, saving fails again in a moment, and "nothing was lost" would be followed by a
+            // warning (DalamudQA's in-game check of PR 164). That warning, or the save that works, says how it stands.
+            if (!result.StillHeld)
+            {
+                SaveHealth.Tell(new SaveNotice(
+                    "EstateKeeper kept your last changes",
+                    "Nothing was lost. The last save is finished now: another program was holding the file when EstateKeeper closed.",
+                    false,
+                    Short: "Nothing was lost."));
+            }
         }
 
         if (result.Restored.Count > 0)

@@ -32,6 +32,7 @@ public class SaveHealthTests
         var recovered = health.Next(Now.AddMinutes(32));
         Assert.False(recovered!.IsError);
         Assert.True(recovered.Solved);
+        Assert.Equal("Nothing was lost.", recovered.Short);
         Assert.Null(health.Next(Now.AddHours(5)));
     }
 

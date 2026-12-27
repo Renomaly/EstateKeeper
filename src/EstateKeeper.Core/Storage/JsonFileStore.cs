@@ -96,8 +96,8 @@ public sealed class JsonFileStore<T>
         Exception? blocked = null;
         if (UnfinishedSave() is { } last && Read(last) is { } lastValue)
         {
-            PutLastSaveInPlace();
-            return new LoadResult(lastValue, null) { FinishedLastSave = true, SavedBy = SavedByIn(last) };
+            var held = !PutLastSaveInPlace();
+            return new LoadResult(lastValue, null) { FinishedLastSave = true, StillHeld = held, SavedBy = SavedByIn(last) };
         }
 
         if (File.Exists(Path))
@@ -164,8 +164,9 @@ public sealed class JsonFileStore<T>
     }
 
     // Two renames, so nothing is copied. If the game stops between them the file is missing, and the safety copy, which
-    // is the same save, is loaded. While the file is still held neither works: the next save replaces it and keeps it.
-    private void PutLastSaveInPlace()
+    // is the same save, is loaded. While the file is still held neither works: the next save replaces it and keeps it,
+    // and this returns false.
+    private bool PutLastSaveInPlace()
     {
         var kept = $"{Path}.{UnfinishedKind}-{Now()}";
         try
@@ -175,7 +176,7 @@ public sealed class JsonFileStore<T>
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             keepBeforeSaving = kept;
-            return;
+            return false;
         }
 
         PruneAside(UnfinishedKind, kept);
@@ -187,6 +188,8 @@ public sealed class JsonFileStore<T>
         {
             // The safety copy holds the same save, and the next save writes the file.
         }
+
+        return true;
     }
 
     // The stamp of a saved document, without building its tree.
@@ -581,6 +584,9 @@ public sealed class JsonFileStore<T>
 
         /// <summary>Gets a value indicating whether the last save had not taken the file's place, and was finished by this load.</summary>
         public bool FinishedLastSave { get; init; }
+
+        /// <summary>Gets a value indicating whether another program still holds the file, so the finished save isn't in place yet.</summary>
+        public bool StillHeld { get; init; }
 
         /// <summary>Gets the JSON paths filled back in from the safety copy after an older version saved the file.</summary>
         public IReadOnlyList<string> Restored { get; init; } = [];
