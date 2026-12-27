@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
         (BuyFilter.All, "All", "Everything that is still to get."),
         (BuyFilter.Market, "Market", "From the market board."),
         (BuyFilter.Merchants, "Merchants", "From a merchant, for gil."),
-        (BuyFilter.Exchanges, "Exchanges", "At an exchange, for Poetics or scrips."),
+        (BuyFilter.Exchanges, "Exchanges", "At an exchange, for Poetics, scrips, hunt seals, gemstones or another currency."),
         (BuyFilter.NotBought, "Not bought", "You craft them, get them another way, or they have no price right now."),
         (BuyFilter.Cheaper, "Cheaper", "Cheaper now than the price in your list."),
         (BuyFilter.Done, "Done", "You have them all."),

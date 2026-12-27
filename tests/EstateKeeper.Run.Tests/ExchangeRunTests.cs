@@ -3,6 +3,7 @@ using System.Reflection;
 using Dalamud.Plugin.Services;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Shopping;
 using EstateKeeper.Qa;
 
 namespace EstateKeeper.Run.Tests;
@@ -16,6 +17,7 @@ public sealed class ExchangeRunTests
 {
     private const uint Poetics = 28;
     private const uint PurpleCrafters = 33913;
+    private const uint NamazuKoban = 22525;
     private const uint Bracelet = 23000;
     private const uint Choker = 23001;
     private const uint Materia = 41000;
@@ -190,6 +192,19 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void Seals_gemstones_and_society_currencies_each_pay_at_their_own_exchange()
+    {
+        var t = Run("exchange-seals-and-gemstones", (Bracelet, 2), (Materia, 3), (Choker, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((2, 3, 1), (t.Sim.Held(Bracelet), t.Sim.Held(Materia), t.Sim.Held(Choker)));
+        Assert.Equal((0L, 350L, 10L), (t.Sim.CurrencyCount(ExchangeCurrencies.BicolorGemstone), t.Sim.CurrencyCount(ExchangeCurrencies.AlliedSeal), t.Sim.CurrencyCount(NamazuKoban)));
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.Equal(new Dictionary<string, long> { ["Bicolor Gemstones"] = 700, ["Allied Seals"] = 150, ["Namazu Koban"] = 30 }, t.Run.CurrencySpentThisRun);
+        Assert.Equal("not enough Namazu Koban: you have 10, one costs 30", t.Run.Report!.Single(l => l.Name == $"Item {Choker}").Problem);
+    }
+
+    [Fact]
     public void A_refused_exchange_spends_nothing()
     {
         var t = Run("exchange-refused", (Bracelet, 1));
@@ -220,7 +235,7 @@ public sealed class ExchangeRunTests
             }
 
             var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, merchant.NpcId, merchant.Y);
-            var name = merchant.Currency switch { Poetics => "Poetics", PurpleCrafters => "Purple Crafters' Scrips", _ => null };
+            var name = merchant.Currency == 0 ? null : ExchangeCurrencies.Short(merchant.Currency, "Purple Crafters' Scrip");
             (merchant.Currency == 0 ? merchants : exchanges).Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId, merchant.Currency, name, merchant.Inclusion is { Length: 2 } page ? (page[0], page[1]) : null), needs));
         }
 

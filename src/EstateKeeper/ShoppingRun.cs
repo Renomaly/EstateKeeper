@@ -410,7 +410,7 @@ internal sealed partial class ShoppingRun
                         marketCost[need] = part.Cost ?? 0;
                         stale |= item.PriceFetchedAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromHours(1);
                         break;
-                    // Shopping tab lists exchange Poetics and scrips (general shopping step 3); Decorate keeps them by hand.
+                    // Shopping tab lists pay at exchanges (general shopping step 3); Decorate keeps them by hand.
                     case SourceKind.SpecialCurrency when plugin.ShoppingQuality(item) is not null
                         && sources.ReachableCurrencyOffers(item.ItemId).FirstOrDefault() is { } offer:
                         // No stop for an exchange the balance can't pay for one piece at (owner, 2026-12-18).
@@ -530,6 +530,11 @@ internal sealed partial class ShoppingRun
     /// <summary>Says how to get an item the run can't buy: special currency, crafting, or nothing known.</summary>
     private string HowToGet(uint itemId)
     {
+        if (plugin.Sources.ExchangeLockedBy(itemId) is { } locked)
+        {
+            return $"an exchange has it {locked.When}";
+        }
+
         if (plugin.Sources.SpecialCost(itemId) is { Length: > 0 } cost)
         {
             return $"trade {cost} at a scrip or token merchant";
@@ -2511,7 +2516,7 @@ internal sealed partial class ShoppingRun
             }
 
             if (text.Contains(need.Name, StringComparison.OrdinalIgnoreCase) || text.Contains("gil", StringComparison.OrdinalIgnoreCase)
-                || (stop.Vendor.CurrencyName is { } paidIn && text.Contains(paidIn.TrimEnd('s'), StringComparison.OrdinalIgnoreCase)))
+                || (stop.Vendor.CurrencyName is { } paidIn && (text.Contains(paidIn, StringComparison.OrdinalIgnoreCase) || text.Contains(paidIn.TrimEnd('s'), StringComparison.OrdinalIgnoreCase))))
             {
                 game.FireCallbackInt("SelectYesno", 0);
                 return;

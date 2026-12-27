@@ -8,16 +8,58 @@ public sealed class ExchangeCurrencyTests
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 4, 0, 0, TimeSpan.Zero);
 
     [Theory]
-    [InlineData("Allagan Tomestone of Poetics", true)]
-    [InlineData("Purple Crafters' Scrip", true)]
-    [InlineData("Orange Gatherers' Scrip", true)]
-    [InlineData("Allagan Tomestone of Heliometry", false)]
-    [InlineData("Bicolor Gemstone", false)]
-    [InlineData("Gil", false)]
-    [InlineData(null, false)]
-    public void Only_poetics_and_scrips_are_spent(string? name, bool supported)
+    [InlineData(28u, true)] // Poetics
+    [InlineData(33913u, true)] // Purple Crafters' Scrip
+    [InlineData(41785u, true)] // Orange Gatherers' Scrip
+    [InlineData(27u, true)] // Allied Seal
+    [InlineData(10307u, true)] // Centurio Seal
+    [InlineData(26533u, true)] // Sack of Nuts
+    [InlineData(26807u, true)] // Bicolor Gemstone
+    [InlineData(21073u, true)] // Ixali Oaknot
+    [InlineData(48084u, true)] // Mamool Ja Nanook
+    [InlineData(48u, false)] // a newer tomestone
+    [InlineData(29u, false)] // MGP
+    [InlineData(1u, false)] // gil
+    [InlineData(28063u, false)] // Skybuilders' Scrip
+    public void Only_known_currencies_are_spent(uint currency, bool supported)
     {
-        Assert.Equal(supported, ExchangeCurrencies.Supported(name));
+        Assert.Equal(supported, ExchangeCurrencies.Supported(currency));
+    }
+
+    [Theory]
+    [InlineData(28u, "Poetics")]
+    [InlineData(33913u, "scrips")]
+    [InlineData(27u, "seals")]
+    [InlineData(10307u, "seals")]
+    [InlineData(26533u, "nuts")]
+    [InlineData(26807u, "gemstones")]
+    [InlineData(22525u, "tokens")]
+    public void Narrow_columns_get_one_word(uint currency, string word)
+    {
+        Assert.Equal(word, ExchangeCurrencies.Tiny(currency));
+    }
+
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(82u, true)] // a shared FATE rank
+    [InlineData(68089u, false)] // a quest
+    public void A_rank_is_told_from_a_quest(uint quest, bool rank)
+    {
+        Assert.Equal(rank, ExchangeCurrencies.NeedsMoreThanAQuest(quest));
+    }
+
+    [Fact]
+    public void The_elite_gear_of_a_company_is_for_its_members()
+    {
+        Assert.Equal([0u, 1u, 2u, 3u, 0u], new uint[] { 1769513, 1769514, 1769515, 1769516, 1769517 }.Select(ExchangeCurrencies.CompanyOf));
+    }
+
+    [Fact]
+    public void Each_shadowbringers_trader_has_a_shop_of_their_own()
+    {
+        uint[] traders = [1027385, 1027497, 1027538, 1027665, 1027709, 1027766, 1027892, 1027998];
+        Assert.Equal(Enumerable.Range(1769957, 8).Select(i => (uint?)i), traders.Select(ExchangeCurrencies.GemstoneShopOf).Order());
+        Assert.Null(ExchangeCurrencies.GemstoneShopOf(1037055));
     }
 
     [Theory]
@@ -43,8 +85,10 @@ public sealed class ExchangeCurrencyTests
     [Fact]
     public void Short_names_are_plural()
     {
-        Assert.Equal("Poetics", ExchangeCurrencies.Short("Allagan Tomestone of Poetics"));
-        Assert.Equal("Purple Crafters' Scrips", ExchangeCurrencies.Short("Purple Crafters' Scrip"));
+        Assert.Equal("Poetics", ExchangeCurrencies.Short(28, "Allagan Tomestone of Poetics"));
+        Assert.Equal("Purple Crafters' Scrips", ExchangeCurrencies.Short(33913, "Purple Crafters' Scrip"));
+        Assert.Equal("Sacks of Nuts", ExchangeCurrencies.Short(26533, "Sack of Nuts"));
+        Assert.Equal("Fae Fancies", ExchangeCurrencies.Short(28186, "Fae Fancy"));
     }
 
     [Theory]
