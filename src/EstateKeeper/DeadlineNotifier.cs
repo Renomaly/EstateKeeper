@@ -8,6 +8,7 @@ using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Look.Props;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Notifications;
 using EstateKeeper.Core.Planning;
@@ -106,6 +107,7 @@ internal sealed class DeadlineNotifier
             Buttons = [new AlertButton("Open Settings", () => plugin.OpenNotificationSettings(tab), Primary: true)],
             Duration = TimeSpan.FromSeconds(15),
             Key = $"came-on-{tab}",
+            Prop = AlertProp.Bell,
         });
     }
 
@@ -194,6 +196,12 @@ internal sealed class DeadlineNotifier
             {
                 Buttons = [new AlertButton("Open House Hunt", () => open(target), Primary: true, Closes: false)],
                 Snooze = alert.Kind == DeadlineKind.EntryCloses,
+                Prop = alert.Kind switch
+                {
+                    DeadlineKind.EntryOpens => AlertProp.RaffleDrum,
+                    DeadlineKind.ResultsOpen => AlertProp.Letter,
+                    _ => AlertProp.Hourglass,
+                },
                 Due = alert.DueAt,
             }, QuietHours.For(alert));
         }
@@ -209,6 +217,12 @@ internal sealed class DeadlineNotifier
                 Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{entry.Size}, {name}"),
                 Buttons = WithTravel(plugin, new AlertButton("Open entry", () => open(target), Primary: true, Closes: false), Trip.For(entry)),
                 Duration = reminder.Kind == EntryReminderKind.ClaimDeadline ? null : TimeSpan.FromSeconds(15),
+                Prop = reminder.Kind switch
+                {
+                    EntryReminderKind.ClaimDeadline => AlertProp.KeyAndCandle,
+                    EntryReminderKind.RefundExpiring => AlertProp.RattlingJar,
+                    _ => AlertProp.Letter,
+                },
             });
         }
 
@@ -229,6 +243,8 @@ internal sealed class DeadlineNotifier
                 },
                 Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(status)),
                 Duration = null,
+                Prop = AlertProp.StormyWindow,
+                Display = configuration.LookOf(estate.Look).Display,
             }, QuietPass.HomeAtRisk);
         }
 
@@ -238,6 +254,9 @@ internal sealed class DeadlineNotifier
             Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {HomeText.Name(estate, brief: false)}.", target)
             {
                 Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
+                Prop = AlertProp.Broom,
+                District = estate.District,
+                Display = configuration.LookOf(estate.Look).Display,
             });
         }
 
@@ -391,6 +410,14 @@ internal sealed class DeadlineNotifier
             Show(new AlertToast(rose ? AlertTone.Deadline : AlertTone.Opportunity, rose ? FontAwesomeIcon.ArrowTrendUp : FontAwesomeIcon.ArrowTrendDown, "Plot opportunity", alert.Title, alert.Body, target)
             {
                 Plot = o is null ? null : OpportunityStrip(o),
+                District = watch?.District,
+                Prop = alert.Kind switch
+                {
+                    OpportunityAlertKind.CompetitionRose => AlertProp.NotesPinnedOn,
+                    OpportunityAlertKind.BetterMatch => AlertProp.Telescope,
+                    OpportunityAlertKind.NowOpen => AlertProp.RaffleDrum,
+                    _ => AlertProp.NotesBlownAway,
+                },
                 Buttons = buttons,
                 Duration = TimeSpan.FromSeconds(15),
             });
@@ -477,6 +504,7 @@ internal sealed class DeadlineNotifier
                 {
                     Plot = opportunity is null ? AlertPlot.ForSale(ToPlacard(plot)) : OpportunityStrip(opportunity),
                     Buttons = buttons,
+                    Prop = AlertProp.Telescope,
                     Duration = TimeSpan.FromSeconds(15),
                     ChatText = $"{SavedSearchAlerts.Short(plot, manyWorlds)} ({plot.Size}, {Gil.Short(plot.Price)}), {when}{entries}.",
                 });
@@ -496,6 +524,8 @@ internal sealed class DeadlineNotifier
                         new AlertButton("Not now", () => { }),
                     ],
                     Duration = TimeSpan.FromSeconds(15),
+                    Prop = AlertProp.Telescope,
+                    District = plots[0].District,
                 });
             }
         }
@@ -663,6 +693,8 @@ internal sealed class DeadlineNotifier
             Duration = summary.HasNews ? null : TimeSpan.FromSeconds(8),
             Width = 440,
             Key = "login-summary",
+            Prop = AlertProp.Curtains,
+            District = store.Estates.All.FirstOrDefault()?.District,
         });
     }
 

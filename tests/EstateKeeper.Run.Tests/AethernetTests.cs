@@ -76,6 +76,22 @@ public sealed class AethernetTests
     }
 
     [Fact]
+    public void The_nearest_exchange_is_the_first_known_when_none_can_be_reached()
+    {
+        var (run, game) = Create();
+        game.Territory = LowerDecks;
+        game.CanChangeWorld = false;
+        var (shardOnly, unknown, city) = (Vendor(Thal, 151f, -20f), Vendor(0, 0f, 0f), Vendor(Nald, 0f, 0f));
+        Assert.Null(run.Reach(shardOnly));
+        Assert.Null(run.Reach(unknown));
+
+        // The Shopping page asks for this in every frame, and an exception there takes the window down.
+        Assert.Same(shardOnly, ShoppingRun.Nearest([shardOnly, unknown], run.Reach));
+        Assert.Same(city, ShoppingRun.Nearest([shardOnly, unknown, city], run.Reach));
+        Assert.Null(ShoppingRun.Nearest([], run.Reach));
+    }
+
+    [Fact]
     public void Beside_the_aetheryte_a_far_merchant_in_the_same_zone_is_reached_by_shard()
     {
         var (run, game) = Create(g => g.AetheryteRows.Add(new AetheryteRow(42, LowerDecks, false, 1) { Position = new Vector2(150f, 140f) }));

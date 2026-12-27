@@ -120,8 +120,14 @@ public class GuideTests
     [Fact]
     public void EmptyBedsAreSuggestedAfterTwoDays()
     {
+        // Two of them were in use until now.
         var home = Home("Hanami House", PlanterKind.Round);
+        var used = Beds(home).Take(2).ToList();
+        used.ForEach(b => Plant(b, Orange, 1));
         Assert.Empty(Weighed(Facts([home])));
+        Assert.Equal(2, Assert.Single(Weighed(Facts([home], at: Now.AddDays(1.5)))).Count);
+
+        used.ForEach(b => b.Clear(Now.AddDays(-1)));
         var later = Now.AddDays(1.5);
         var advice = Assert.Single(Weighed(Facts([home], at: later)));
         Assert.Equal((AdviceKind.Beds, 4, 2, true), (advice.Kind, advice.Count, advice.Days, advice.Whole));
@@ -129,6 +135,25 @@ public class GuideTests
         Assert.Equal("Use the four empty beds in Hanami House", says.Title);
         Assert.Equal("Nothing has grown there for two days. A growing plan finds a crop for them, with its seeds and soil.", says.Why);
         Assert.Equal(("4 more beds", "Create growing plan"), (says.Gain, says.Does));
+    }
+
+    [Fact]
+    public void AGardenWhereNothingGrowsIsSuggestedAtOnce()
+    {
+        var home = Home("Hanami House", PlanterKind.Deluxe);
+        foreach (var bed in Beds(home))
+        {
+            bed.EmptySince = Now;
+        }
+
+        var advice = Assert.Single(Weighed(Facts([home])));
+        Assert.Equal((AdviceKind.Beds, 8, 0, true), (advice.Kind, advice.Count, advice.Days, advice.Whole));
+        Assert.StartsWith("Nothing grows there now. A growing plan", GuidePage.Says(advice, Names, ItemName).Why, StringComparison.Ordinal);
+
+        // A flowerpot in use doesn't change that for the patch.
+        home.Garden!.Planter(PlanterKind.Flowerpot, 1);
+        Plant(Beds(home).Last(), Orange, 1);
+        Assert.StartsWith("They're empty. A growing plan", GuidePage.Says(Assert.Single(Weighed(Facts([home]))), Names, ItemName).Why, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -454,6 +479,37 @@ public class GuideTests
         // How much sooner a crop is ready comes from the same sum as the plans'.
         Assert.Equal(3.5, GardenAdvices.SoonerBy(Of(Orange), CrossFeeding.Daily), 0.3);
         Assert.Equal(12, GardenAdvices.SoonerBy(Of(Onion), CrossFeeding.Daily), 0.5);
+    }
+
+    [Fact]
+    public void OnlyBedsThatWereLookedAtAreInGoodUse()
+    {
+        Assert.Contains("doesn't know a garden of yours", GuidePage.Nothing([new Estate()]), StringComparison.Ordinal);
+        var used = Home("Known", PlanterKind.Round);
+        Assert.Equal("Nothing to suggest right now.", GuidePage.Nothing([used]));
+        foreach (var bed in Beds(used))
+        {
+            Plant(bed, Orange, 1);
+        }
+
+        Assert.Equal("Nothing to suggest. Your gardens are in good use.", GuidePage.Nothing([used]));
+
+        // Nobody has seen its beds.
+        var unseen = new Estate { Garden = new() };
+        var patch = unseen.Garden.Planter(PlanterKind.Round, 1);
+        Assert.StartsWith("EstateKeeper hasn't seen what grows in your garden yet.", GuidePage.Nothing([unseen]), StringComparison.Ordinal);
+
+        // The game has shown a crop, but not how it's doing.
+        patch.Beds[0].Crop = Onion;
+        Assert.Contains("how your crops are doing", GuidePage.Nothing([unseen]), StringComparison.Ordinal);
+
+        // The yard was seen, but which crops they are isn't known yet.
+        (patch.Beds[0].Crop, unseen.Garden.YardSeenAt) = (0, Now);
+        Assert.Contains("how your crops are doing", GuidePage.Nothing([unseen]), StringComparison.Ordinal);
+
+        // Some of them are known.
+        patch.Beds[1].Clear(Now);
+        Assert.StartsWith("Nothing to suggest so far.", GuidePage.Nothing([unseen]), StringComparison.Ordinal);
     }
 
     [Theory]

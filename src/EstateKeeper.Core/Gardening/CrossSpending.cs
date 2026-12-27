@@ -24,11 +24,23 @@ internal sealed class CrossSpending(CrossCourse.Case own, Func<uint, SeedOffer> 
         .Where(t => !own.Whole.Crosses.Keys.Any(c => Crops.Find(c)!.Seed == t.Key))
         .Select(t => (t.Key, Math.Min(t.Value, own.Owned.GetValueOrDefault(t.Key))))));
 
+    // What each item comes to by itself, and what's taken of it, while a way is counted.
+    private readonly Dictionary<uint, Known> known = [];
+    private readonly Dictionary<uint, int> taken = [];
+    private long? spent;
+
+    // How many of an item count already, how many are there for the plan, how many it had at the start, how many of those it also
+    // grows were bought, and what the trips paid for how many.
+    private sealed record Known(int Was, int There, int Had, int Also, int Bought, long Gil, long Price)
+    {
+        public long With(int takes) => Gil + (Math.Max(0, Math.Max(0, Was + Math.Max(takes, There) - Had) + Also - Bought) * Price);
+    }
+
     /// <summary>Gets the item the plan is for.</summary>
     public uint Wanted => Crops.Find(own.Aim.Target) is { } crop ? own.Aim.Crops ? crop.Item : crop.Seed : 0;
 
     /// <summary>Gets what has been spent so far. What the player had at the start doesn't count.</summary>
-    public long Spent => With([]);
+    public long Spent => spent ??= planted.Value.Keys.Union(ready.Value.Keys).Union(extras.Value.Keys).Union(own.Paid.Keys).Sum(i => Of(i).With(0));
 
     // What was bought although the plan also grows it: seeds to start with, and the last crops.
     private readonly Lazy<Dictionary<uint, int>> extras = new(() => Count(own.Whole.Crosses.Keys
@@ -41,19 +53,37 @@ internal sealed class CrossSpending(CrossCourse.Case own, Func<uint, SeedOffer> 
 
     /// <summary>Gets what something costs, however it's paid for.</summary>
     /// <param name="item">The item.</param>
-    public long Price(uint item) => offers(item).Costs ?? 0;
+    public long Price(uint item) => Of(item).Price;
 
     /// <summary>Gets what it has cost in all once it also takes this. What's in the bags for it and is no longer needed was spent all the same.</summary>
     /// <param name="more">What it still takes.</param>
     public long With(IEnumerable<(uint Item, int Count)> more)
     {
-        var (was, there, takes, also) = (planted.Value, ready.Value, Count(more), extras.Value);
-        return was.Keys.Union(there.Keys).Union(takes.Keys).Union(also.Keys).Union(own.Paid.Keys).Sum(i =>
+        taken.Clear();
+        foreach (var (item, count) in more)
         {
-            var units = Math.Max(0, was.GetValueOrDefault(i) + Math.Max(takes.GetValueOrDefault(i), there.GetValueOrDefault(i)) - own.Had.GetValueOrDefault(i)) + also.GetValueOrDefault(i);
-            var (bought, gil) = own.Paid.GetValueOrDefault(i);
-            return gil + (Math.Max(0, units - bought) * Price(i));
-        });
+            taken[item] = taken.GetValueOrDefault(item) + count;
+        }
+
+        // Each go at a plan is counted, and only what it takes differs from one to the next.
+        var all = Spent;
+        foreach (var (item, count) in taken)
+        {
+            all += item == 0 ? 0 : Of(item).With(count) - Of(item).With(0);
+        }
+
+        return all;
+    }
+
+    private Known Of(uint item)
+    {
+        if (!known.TryGetValue(item, out var found))
+        {
+            var (bought, gil) = own.Paid.GetValueOrDefault(item);
+            known[item] = found = new(planted.Value.GetValueOrDefault(item), ready.Value.GetValueOrDefault(item), own.Had.GetValueOrDefault(item), extras.Value.GetValueOrDefault(item), bought, gil, offers(item).Costs ?? 0);
+        }
+
+        return found;
     }
 
     private static int StartsOf(CrossCourse.Case own, int crop) => own.Whole.Starts.GetValueOrDefault(crop) + (crop == own.Aim.Target && !own.Aim.Crops ? own.Whole.BuysLast : 0);

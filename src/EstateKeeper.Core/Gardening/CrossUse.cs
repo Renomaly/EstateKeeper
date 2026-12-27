@@ -426,7 +426,54 @@ public sealed record CrossSowing(IReadOnlyList<CrossPlanting> Parts)
     /// </summary>
     /// <param name="plantings">The plantings, in order.</param>
     internal static IReadOnlyList<CrossSowing> Of(IEnumerable<CrossPlanting> plantings) =>
-        [.. plantings.GroupBy(p => (p.Step, p.Home, p.Patch, p.Half, Crop: p.PlantedAt is null || p.Pace == CrossPace.Whole ? 0 : p.Crop)).Select(g => new CrossSowing([.. g]))];
+        [.. plantings.GroupBy(TogetherBy).Select(g => new CrossSowing([.. g]))];
+
+    /// <summary>Gets what's the same for all that's planted together.</summary>
+    /// <param name="planting">One of the plantings.</param>
+    internal static (int Step, Guid Home, int Patch, int Half, int Crop) TogetherBy(CrossPlanting planting) =>
+        (planting.Step, planting.Home, planting.Patch, planting.Half, planting.PlantedAt is null || planting.Pace == CrossPace.Whole ? 0 : planting.Crop);
 
     private CrossPlanting? PartOf(int bed) => Parts.FirstOrDefault(p => p.Beds.Contains(bed));
+}
+
+/// <summary>
+/// Puts a plan's plantings together (<see cref="CrossSowing.Of"/>) and remembers it until one of them changes. That's asked for
+/// many times each time a plan is looked at, and one that keeps growing has hundreds of them after some months.
+/// </summary>
+internal sealed class CrossSowings
+{
+    private readonly List<(CrossPlanting Planting, (int Step, Guid Home, int Patch, int Half, int Crop) By)> of = [];
+    private IReadOnlyList<CrossSowing> sowings = [];
+
+    /// <summary>Gets what's planted together.</summary>
+    /// <param name="plantings">The plantings, in order.</param>
+    public IReadOnlyList<CrossSowing> Of(List<CrossPlanting> plantings)
+    {
+        if (!Same(plantings))
+        {
+            of.Clear();
+            of.AddRange(plantings.Select(p => (p, CrossSowing.TogetherBy(p))));
+            sowings = CrossSowing.Of(plantings);
+        }
+
+        return sowings;
+    }
+
+    private bool Same(List<CrossPlanting> plantings)
+    {
+        if (of.Count != plantings.Count)
+        {
+            return false;
+        }
+
+        for (var n = 0; n < of.Count; n++)
+        {
+            if (of[n].Planting != plantings[n] || of[n].By != CrossSowing.TogetherBy(plantings[n]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

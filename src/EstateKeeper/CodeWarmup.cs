@@ -33,7 +33,8 @@ internal sealed class CodeWarmup : IDisposable
 
     public CodeWarmup()
     {
-        warmer = new CodeWarmer(["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility."], stop.Token);
+        // The table of the game's own windows is so large that naming it for the first time takes 20 ms.
+        warmer = new CodeWarmer(["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility.", "FFXIVClientStructs.FFXIV.Client.UI.Agent."], stop.Token);
         thread = Start(Run, ThreadPriority.Lowest);
     }
 
@@ -143,6 +144,6 @@ internal sealed class CodeWarmup : IDisposable
             .Concat([typeof(EstateTracker), typeof(FurnishingWatcher)])
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look"))
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core").Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector")))
-            .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore), typeof(DeadlineNotifier)]);
+            .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore), typeof(DeadlineNotifier), typeof(GardenWatcher), typeof(GardenWork)]);
     }
 }

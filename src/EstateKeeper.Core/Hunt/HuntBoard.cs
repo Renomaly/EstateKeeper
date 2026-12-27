@@ -87,6 +87,19 @@ public sealed record HuntPlot(string World, ResidentialDistrict District, int Wa
     public string Key => $"{World.ToUpperInvariant()}|{(int)District}|{Ward}|{Number}";
 }
 
+/// <summary>Why the plot EstateKeeper would pick goes before the others that fit.</summary>
+public enum PickReason
+{
+    /// <summary>It's the best one left.</summary>
+    Best,
+
+    /// <summary>It's one of the player's favourites. Those count double, so another plot can have a better chance.</summary>
+    Favourite,
+
+    /// <summary>The character can pay for it. A plot they can't pay for has a better chance.</summary>
+    Affordable,
+}
+
 /// <summary>One character on the board.</summary>
 public sealed record HuntRow
 {
@@ -113,6 +126,9 @@ public sealed record HuntRow
 
     /// <summary>Gets a value indicating whether the plot is EstateKeeper's idea, and nobody has chosen it.</summary>
     public bool Suggested { get; init; }
+
+    /// <summary>Gets why a suggested plot goes before the others.</summary>
+    public PickReason Reason { get; init; }
 
     /// <summary>Gets a value indicating whether the player is logged in with this character.</summary>
     public bool Playing { get; init; }
@@ -425,8 +441,9 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
 
             foreach (var (goal, character) in open.OrderBy(o => o.Goal is null ? int.MaxValue : goals.IndexOf(o.Goal)))
             {
-                var plot = Ranked(goal, character).FirstOrDefault();
-                Put(goal, NewRow(character, HuntStep.NoPlot, plot) with { Suggested = plot is not null });
+                var offers = Offers(goal, character).ToList();
+                var plot = offers.Count > 0 ? HuntPlot.Of(offers[0].Plot) : null;
+                Put(goal, NewRow(character, HuntStep.NoPlot, plot) with { Suggested = plot is not null, Reason = ReasonFor(offers, character) });
             }
         }
 
@@ -516,23 +533,35 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
 
         // First the plot where one more entry adds the most to the chance of a win, the same way the plan shares entries out
         // (EntryWays). A plot the character can pay for goes before one they can't.
-        public IEnumerable<HuntPlot> Ranked(Budget? goal, TrackedCharacter character)
-        {
-            var gil = from.Gil.FirstOrDefault(g => g.CharacterId == character.ContentId)?.Total;
-            return from.Plots
+        public IEnumerable<HuntPlot> Ranked(Budget? goal, TrackedCharacter character) =>
+            Offers(goal, character).Select(o => HuntPlot.Of(o.Plot));
+
+        private IEnumerable<Opportunity> Offers(Budget? goal, TrackedCharacter character) =>
+            from.Plots
                 .Where(o => o.Open && o.Eligibility.Status != EligibilityStatus.Ineligible && SameWorld(o.Plot.World, character.HomeWorldName))
                 .Where(o => goal is null ? o.Plot.AllowsPersonal : HousingGoals.Wants(goal, o.Plot))
-                .Select(o => (Plot: HuntPlot.Of(o.Plot), Gain: Gain(o)))
-                .OrderByDescending(p => gil is not { } have || p.Plot.Price <= have)
-                .ThenByDescending(p => p.Gain)
-                .ThenBy(p => p.Plot.Price)
-                .Select(p => p.Plot);
-        }
+                .OrderByDescending(o => CanPay(character, o))
+                .ThenByDescending(Gain)
+                .ThenBy(o => o.Plot.Price);
+
+        // Without their gil every plot counts as one they can pay for.
+        private bool CanPay(TrackedCharacter character, Opportunity o) =>
+            from.Gil.FirstOrDefault(g => g.CharacterId == character.ContentId) is not { } gil || o.Plot.Price <= gil.Total;
+
+        private PickReason ReasonFor(List<Opportunity> offers, TrackedCharacter character) =>
+            offers.Count == 0 ? PickReason.Best
+                : from.Weight(offers[0].Plot) > 1 ? PickReason.Favourite
+                : offers.Any(o => !CanPay(character, o) && Chance(o) > Chance(offers[0])) && CanPay(character, offers[0]) ? PickReason.Affordable
+                : PickReason.Best;
+
+        // The chance the page shows and Plan goes by, so that the best plot has the best chance on the page:
+        // Opportunity.RankingChance is lower for an unsure one, which only Plots says.
+        private static double Chance(Opportunity o) => o.Outlook?.ProjectedChance ?? o.Outlook?.CurrentChance ?? 0;
 
         private double Gain(Opportunity o)
         {
             // The chance is for the entries already counted on for that plot, or for one when there are none.
-            var chance = o.RankingChance ?? o.Outlook?.CurrentChance ?? 0;
+            var chance = Chance(o);
             return chance <= 0 ? 0
                 : LotteryStrategy.Gain((o.Outlook?.OddsEntries ?? 1) * (1 - chance) / chance, mine.GetValueOrDefault(HuntPlot.Of(o.Plot).Key), 1, from.Weight(o.Plot));
         }

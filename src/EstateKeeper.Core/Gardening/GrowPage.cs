@@ -84,7 +84,7 @@ public static class GrowPage
         List<GrowFigure> figures =
         [
             way.Dates is { } dates ? new("Estimated completion", CrossPage.Range(dates, clock), Tone.Estimate) : new("Ready", "Today"),
-            new("Estimated cost", CrossPage.Near(way.Spend), Gil: true),
+            way.Spend == 0 && way.Needs.Any(n => n.ToGet > 0 && !n.Offer.ByHand && n.Offer.Price is null) ? new("Estimated cost", "No price known") : new("Estimated cost", CrossPage.Near(way.Spend), Gil: true),
         ];
         if (way.Kind != CrossWayKind.Buy)
         {
@@ -395,8 +395,8 @@ public static class GrowPage
         var pieces = buys.Sum(b => b.Count);
         return gets.Count == 0 ? "You have everything for the first."
             : pieces == 0 ? "Nothing has to be bought for the first."
-            : buys.Exists(b => b.Offer.Costs is null) ? $"The first is {HeaderWords.Counted(pieces, "piece")}."
-            : $"The first is {HeaderWords.Counted(pieces, "piece")} for about {CrossPage.Nearly(buys.Sum(b => b.Count * b.Offer.Costs!.Value))} gil.";
+            : buys.Exists(b => b.Offer.Price is null) ? $"The first is {HeaderWords.Counted(pieces, "piece")}."
+            : $"The first is {HeaderWords.Counted(pieces, "piece")} for about {CrossPage.Nearly(buys.Sum(b => b.Count * b.Offer.Price!.Value))} gil.";
     }
 
     /// <summary>Gets how much of a plan can be gathered and what that's worth, or nothing when no way needs anything that can be.</summary>

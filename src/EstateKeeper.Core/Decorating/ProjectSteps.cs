@@ -93,6 +93,21 @@ public static class ProjectSteps
         };
     }
 
+    /// <summary>
+    /// Says a step's name and words on their own, for pointing at it where there's no room for the words. "of 1,268" stands
+    /// under a number on the page, so here the number comes with it (DalamudQA on PR 137: "Placed: of 4").
+    /// </summary>
+    /// <param name="step">The step.</param>
+    /// <param name="project">The project's pieces.</param>
+    /// <param name="note">Its words, from <see cref="Note"/>.</param>
+    /// <returns>The words, such as "Placed: 1,144 of 1,268".</returns>
+    public static string Hint(ProjectStep step, ProjectBreakdown project, string note)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var number = step == ProjectStep.Placed ? project.At(step).ToString("N0", CultureInfo.InvariantCulture) + " " : string.Empty;
+        return $"{Name(step)}: {number}{note}";
+    }
+
     /// <summary>Names who holds something, up to three: "Mira, Tobin, storeroom" or "Mira, Tobin and 3 more".</summary>
     /// <param name="holders">The names.</param>
     /// <returns>The words.</returns>
