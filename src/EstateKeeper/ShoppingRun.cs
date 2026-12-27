@@ -225,11 +225,12 @@ internal sealed partial class ShoppingRun
     /// Gets the exchange a run would visit for a shop: the nearest one it can reach, else the first known, so a list row
     /// names the same town as the planner's stop (DalamudQA recheck of PR 30, 2026-12-18).
     /// </summary>
-    public ItemSources.Vendor? NearestExchange(uint shopId)
-    {
-        var vendors = plugin.Sources.CurrencyVendors(shopId).Select(v => (v.Vendor, Reach: Reach(v.Vendor))).ToList();
-        return vendors.Where(v => v.Reach is not null).MinBy(v => v.Reach).Vendor ?? vendors.FirstOrDefault().Vendor;
-    }
+    public ItemSources.Vendor? NearestExchange(uint shopId) => Nearest(plugin.Sources.CurrencyVendors(shopId).Select(v => v.Vendor), Reach);
+
+    // Those out of reach come last, in the order they're known. MinBy would throw when there's none within reach, which
+    // took the whole window down (DalamudQA, 2026-12-27).
+    internal static ItemSources.Vendor? Nearest(IEnumerable<ItemSources.Vendor> vendors, Func<ItemSources.Vendor, int?> reach) =>
+        vendors.OrderBy(v => reach(v) ?? int.MaxValue).FirstOrDefault();
 
     /// <summary>
     /// Gets how hard EstateKeeper finds it to reach a merchant: 0 here already, 1 a housing district, 2 a zone
