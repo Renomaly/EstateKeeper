@@ -2,6 +2,8 @@ using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Chat;
 using EstateKeeper.Core.Estates;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 
 namespace EstateKeeper;
 
@@ -34,6 +36,12 @@ internal sealed class HouseworkWatcher : IDisposable
     /// <summary>Raised when the player has done something for one or more of their homes.</summary>
     public event Action<HouseworkSeen>? Seen;
 
+    /// <summary>Raised every few seconds with what the character has done since the daily reset.</summary>
+    public event Action<DayCount>? Counted;
+
+    /// <summary>Gets the last such count, or null before the first.</summary>
+    public DayCount? Today { get; private set; }
+
     public void Dispose()
     {
         Plugin.ChatGui.LogMessage -= OnLogMessage;
@@ -50,6 +58,12 @@ internal sealed class HouseworkWatcher : IDisposable
         }
 
         nextLook = now + LookEvery;
+        if (ReadDay(now) is { } count && GameDay.Trust(Today, count))
+        {
+            Today = count;
+            Counted?.Invoke(count);
+        }
+
         var home = EstateTracker.HomeInside() is { } at ? plugin.Store.Estates.HomeAt(at.World, at.Address) : null;
         if (home?.Id == inside)
         {
@@ -71,10 +85,38 @@ internal sealed class HouseworkWatcher : IDisposable
         }
 
         IReadOnlyList<Estate> homes = HouseworkSigns.AtHome(work) ? here is null ? [] : [here] : [.. plugin.Store.Estates.HomesOf(me)];
-        if (homes.Count > 0)
+        if (homes.Count > 0 || !HouseworkSigns.AtHome(work))
         {
             Seen?.Invoke(new HouseworkSeen(work, homes, DateTimeOffset.UtcNow));
         }
+    }
+
+    /// <summary>Reads the game's own counts of the day's roulettes and society quests.</summary>
+    private static unsafe DayCount? ReadDay(DateTimeOffset now)
+    {
+        var instances = UIState.Instance();
+        var quests = QuestManager.Instance();
+        if (instances is null || quests is null || !Plugin.PlayerState.IsLoaded || Plugin.PlayerState.ContentId is not (> 0 and var me))
+        {
+            return null;
+        }
+
+        List<byte> done = [];
+        foreach (var (id, _) in GameDay.Roulettes)
+        {
+            if (instances->InstanceContent.IsRouletteComplete(id))
+            {
+                done.Add(id);
+            }
+        }
+
+        var finished = 0;
+        foreach (ref readonly var quest in quests->DailyQuests)
+        {
+            finished += quest.QuestId != 0 && quest.IsCompleted ? 1 : 0;
+        }
+
+        return new DayCount(me, done, finished, now);
     }
 
     private static Estate? Here(EstateBook estates)

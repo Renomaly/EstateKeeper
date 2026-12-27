@@ -37,6 +37,12 @@ public sealed class EstateData
     /// </summary>
     public List<Estate>? SharedHomes { get; set; }
 
+    /// <summary>
+    /// Gets or sets the chores, or null before they were kept apart from the homes (Renomaly, 2026-12-27: "the Chores list
+    /// shouldn't be locked to a home").
+    /// </summary>
+    public List<Chore>? Chores { get; set; }
+
     /// <summary>Gets or sets the auto-demolition suspensions the player recorded.</summary>
     public List<DemolitionPause> DemolitionPauses { get; set; } = [];
 

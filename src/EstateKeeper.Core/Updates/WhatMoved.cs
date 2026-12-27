@@ -25,7 +25,7 @@ public static class WhatMoved
         new("Overview, Lottery", "This cycle", "Past lotteries and all dates open from the end of it", MainTab.Overview),
         new("Plots", "Plots", "Your watchlist is called Watching, beside the two cycles", MainTab.Plots),
         new("Planner", "Plan", "Your goals, the gil for them and who enters where", MainTab.Planner),
-        new("Estates", "A page for each home", "Visits, chores and notes are under Upkeep and notes", MainTab.Estates),
+        new("Estates", "A page for each home", "Visits and notes are under Upkeep and notes, and one list has the chores of them all", MainTab.Estates),
         new("Decorate", "A page for each project", "With the home it's for. Retrieval is now To retrieve", MainTab.Decorate),
         new("Furnishings you own", "Everything you own", "At the end of the list in Homes", MainTab.Owned),
         new("Address Book", "Address Book", "At the end of the list in Homes", MainTab.AddressBook),

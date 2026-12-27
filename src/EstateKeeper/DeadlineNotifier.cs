@@ -146,7 +146,7 @@ internal sealed class DeadlineNotifier
                 _ => configuration.DemolitionWarn44,
             }).ToList()
             : [];
-        var chores = store.Estates.DueChores(since, now);
+        var chores = ChoreTicks.CameDue(store.Chores, since, now);
 
         // The first check after login: when the login summary will show, the alerts missed while offline that it
         // covers are folded into it instead of arriving as a stack of "While you were away" cards.
@@ -222,12 +222,14 @@ internal sealed class DeadlineNotifier
             }, QuietPass.HomeAtRisk);
         }
 
-        foreach (var (estate, chore) in chores)
+        foreach (var chore in chores)
         {
-            var target = NavTarget.Estate(estate.Id);
-            Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {HomeText.Name(estate, brief: false)}.", target)
+            var home = chore.HomeId is { } id ? store.Estates.Find(id) : null;
+            var target = NavTarget.Open(MainTab.Estates);
+            var main = new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false);
+            Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Chores", chore.Title, home is null ? "Due now." : $"Due now at {HomeText.Name(home, brief: false)}.", target)
             {
-                Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
+                Buttons = home is null ? [main] : WithTravel(plugin, main, Trip.For(home)),
             });
         }
 
@@ -495,7 +497,7 @@ internal sealed class DeadlineNotifier
 
         if (sections.HasFlag(SummarySections.Homes))
         {
-            rows.AddRange(LoginSummaries.Homes(store.Estates.Statuses(now), store.Estates.All, now));
+            rows.AddRange(LoginSummaries.Homes(store.Estates.Statuses(now), store.Chores, store.Estates.Find, now));
         }
 
         bool Taking(Core.Live.LivePlot p) => store.Status(p, now).Status == Core.Live.PlotAvailabilityStatus.TakingEntries;

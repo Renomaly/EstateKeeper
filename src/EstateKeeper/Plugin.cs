@@ -746,6 +746,9 @@ public sealed class Plugin : IDisposable
         return run;
     }
 
+    /// <summary>Gets what the character has done since the game's daily reset, or null before it's known.</summary>
+    internal Core.Estates.DayCount? Today => housework?.Today;
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -1521,8 +1524,9 @@ public sealed class Plugin : IDisposable
                 placards.TakeName(house.World, new Core.Estates.HouseAddress(0, at.District, at.Ward, at.Plot, 0, false, false), called);
                 return null;
             case "chore" when Enum.TryParse<Core.Estates.Housework>(text, out var work):
-                // As if the player had just done it, at the first home that has a chore for it.
-                housework.Did(work, Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault(h => h.Chores.Exists(c => ((Core.Estates.ChoreTicks.WorkOf(c) | Core.Estates.ChoreTicks.SoundsLike(c.Title)) & work) != 0)));
+                // As if the player had just done it, at the home a chore of it is for, or else at the first.
+                var only = Store.Chores.Find(c => c.HomeId is not null && ((Core.Estates.ChoreTicks.WorkOf(c) | Core.Estates.ChoreTicks.SoundsLike(c.Title)) & work) != 0)?.HomeId;
+                housework.Did(work, only is { } id0 ? Store.Estates.Find(id0) : Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault());
                 return null;
             case "log" when uint.TryParse(text, out var id):
                 placards.Logged(id);

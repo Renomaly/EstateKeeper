@@ -104,12 +104,6 @@ public class EstateBookTests
         chore.LastDoneAt = Now;
         Assert.False(chore.IsDue(Now.AddHours(23)));
         Assert.True(chore.IsDue(Now.AddHours(24)));
-
-        var book = new EstateBook([]);
-        var house = book.Add(House(), Now);
-        house.Chores.Add(chore);
-        Assert.Single(book.DueChores(Now.AddHours(23), Now.AddHours(25)));
-        Assert.Empty(book.DueChores(Now.AddHours(25), Now.AddHours(26)));
     }
 }
 

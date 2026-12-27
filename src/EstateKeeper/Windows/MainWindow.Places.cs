@@ -184,7 +184,7 @@ internal sealed partial class MainWindow
                 MainPlace.HouseHunt => PlaceNotes.HouseHunt(state, entries.ActionItems(now), toEnter, TimeZoneInfo.Local),
                 MainPlace.Homes => PlaceNotes.Homes(
                     estates.Statuses(now),
-                    estates.All.Sum(e => e.Chores.Count(c => c.Remind && c.IsDue(now))),
+                    plugin.Store.Chores.Count(c => c.Remind && c.IsDue(now)),
                     toReview,
                     now,
                     TimeZoneInfo.Local,

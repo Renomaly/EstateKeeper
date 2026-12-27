@@ -189,16 +189,6 @@ public class SharedHomeTests
     }
 
     [Fact]
-    public void ChoresOfASharedHomeAreRemindedOf()
-    {
-        var book = new EstateBook([], shared: []);
-        var home = book.ReconcileShared(Kai, Listed, Now)[0];
-        home.Chores.Add(new Chore { Title = "Tend the garden", Every = TimeSpan.FromHours(1), LastDoneAt = Now, Remind = true });
-
-        Assert.Same(home, Assert.Single(book.DueChores(Now, Now.AddHours(2))).Estate);
-    }
-
-    [Fact]
     public void RemovingWorksForBoth()
     {
         var book = new EstateBook([], shared: []);

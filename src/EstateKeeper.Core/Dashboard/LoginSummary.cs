@@ -364,10 +364,15 @@ public static class LoginSummaries
     }
 
     /// <summary>Rows for homes at risk and chores that are due.</summary>
-    public static IEnumerable<SummaryRow> Homes(IEnumerable<DemolitionStatus> statuses, IEnumerable<Estate> estates, DateTimeOffset now)
+    /// <param name="statuses">The homes' visit timers.</param>
+    /// <param name="chores">The chores.</param>
+    /// <param name="find">Finds the home a chore is for.</param>
+    /// <param name="now">The time now.</param>
+    public static IEnumerable<SummaryRow> Homes(IEnumerable<DemolitionStatus> statuses, IEnumerable<Chore> chores, Func<Guid, Estate?> find, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(statuses);
-        ArgumentNullException.ThrowIfNull(estates);
+        ArgumentNullException.ThrowIfNull(chores);
+        ArgumentNullException.ThrowIfNull(find);
         foreach (var status in statuses.Where(s => s.NeedsAttention))
         {
             var estate = status.Estate;
@@ -389,15 +394,13 @@ public static class LoginSummaries
             };
         }
 
-        foreach (var estate in estates)
+        foreach (var chore in chores.Where(c => c.Remind && c.IsDue(now)))
         {
-            foreach (var chore in estate.Chores.Where(c => c.Remind && c.IsDue(now)))
+            var home = chore.HomeId is { } id && find(id) is { } only ? HomeText.Name(only, brief: false) : string.Empty;
+            yield return new SummaryRow(SummaryRowKind.Chore, DigestTone.Chore, chore.Title, home, null, chore.DueAt(now))
             {
-                yield return new SummaryRow(SummaryRowKind.Chore, DigestTone.Chore, chore.Title, HomeText.Name(estate, brief: false), null, chore.DueAt(now))
-                {
-                    Target = NavTarget.Estate(estate.Id),
-                };
-            }
+                Target = NavTarget.Open(MainTab.Estates),
+            };
         }
     }
 

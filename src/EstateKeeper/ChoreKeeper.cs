@@ -12,13 +12,26 @@ internal sealed class ChoreKeeper : IDisposable
     {
         (this.plugin, this.housework) = (plugin, housework);
         housework.Seen += OnSeen;
+        housework.Counted += OnCounted;
     }
 
-    public void Dispose() => housework.Seen -= OnSeen;
+    public void Dispose()
+    {
+        housework.Seen -= OnSeen;
+        housework.Counted -= OnCounted;
+    }
+
+    private void OnCounted(DayCount count)
+    {
+        if (ChoreTicks.Counted(plugin.Store.Chores, count, count.At))
+        {
+            plugin.Store.Save();
+        }
+    }
 
     private void OnSeen(HouseworkSeen seen)
     {
-        if (ChoreTicks.Seen(seen))
+        if (ChoreTicks.Seen(plugin.Store.Chores, seen))
         {
             Plugin.Log.Information($"Chores: saw {seen.Work}, and noted it.");
             plugin.Store.Save();

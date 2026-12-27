@@ -24,11 +24,17 @@ public enum Housework
 
     /// <summary>Going inside the home.</summary>
     Visit = 32,
+
+    /// <summary>Finishing the day's roulettes. The game counts them for each character.</summary>
+    Roulettes = 64,
+
+    /// <summary>Doing the day's allied society quests, once called tribal quests. The game counts them too.</summary>
+    SocietyQuests = 128,
 }
 
 /// <summary>Something the player was seen doing.</summary>
 /// <param name="Work">What it was.</param>
-/// <param name="Homes">The homes it was done for: the one they were at, or all of the character's.</param>
+/// <param name="Homes">The homes it was done for: the one they were at, or all of the character's, which may be none.</param>
 /// <param name="At">When.</param>
 public sealed record HouseworkSeen(Housework Work, IReadOnlyList<Estate> Homes, DateTimeOffset At);
 

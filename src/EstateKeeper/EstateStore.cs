@@ -114,6 +114,7 @@ internal sealed class EstateStore : IDisposable
         ViewingChecklist.Ensure(Data);
         Data.LiveWorlds ??= [];
         Estates = new EstateBook(Data.Estates ??= [], Data.DemolitionPauses ??= [], Data.SharedHomes ??= []);
+        var gathered = ChoreTicks.Gather(Data.Chores ??= [], [.. Data.Estates, .. Data.SharedHomes]);
         Data.PlotFilter ??= new PlotFilter();
         Data.PlotPresets ??= [];
         Data.Gil ??= [];
@@ -167,6 +168,13 @@ internal sealed class EstateStore : IDisposable
         Choices.DropBefore(cycleStart);
         Data.PlanFilter ??= new PlotFilter { Buyer = BuyerFilter.Personal };
 
+        // An older version that saved in between has its homes' chores with the homes again: they're taken in every time.
+        if (gathered)
+        {
+            Plugin.Log.Information($"The homes' chores are in one list now: {Data.Chores.Count}.");
+            Save();
+        }
+
         // Save what was restored now, and mark the file with this version, so neither happens again at the next start.
         if ((result.Restored.Count > 0 || versionChanged) && File.Exists(file.Path))
         {
@@ -188,6 +196,9 @@ internal sealed class EstateStore : IDisposable
     public LotteryClock Clock { get; }
 
     public EntryLedger Entries { get; }
+
+    /// <summary>Gets the chores, one list for all homes and characters.</summary>
+    public List<Chore> Chores => Data.Chores ??= [];
 
     /// <summary>Gets the plots picked for the player's characters.</summary>
     public PlotChoices Choices { get; }

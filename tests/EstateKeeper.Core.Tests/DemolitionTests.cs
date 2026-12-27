@@ -293,7 +293,7 @@ public class DemolitionTests
         var house = new Estate { Kind = EstateKind.PersonalHouse, AddedAt = Now, LastVisitAt = Now, LastVisitSource = VisitSource.Assumed, Ward = 1, Plot = 1 };
         var later = Now.AddHours(hours);
         var status = new EstateBook([house]).Status(house, later);
-        var row = Assert.Single(LoginSummaries.Homes([status], [house], later));
+        var row = Assert.Single(LoginSummaries.Homes([status], [], _ => null, later));
         Assert.Equal((left, chat), (row.Value, row.ChatValue));
         if (hours < 1080)
         {
@@ -308,7 +308,7 @@ public class DemolitionTests
         var house = new Estate { Kind = EstateKind.PersonalHouse, AddedAt = Now, LastVisitAt = Now, LastVisitSource = VisitSource.Seen, Ward = 1, Plot = 1 };
         var status = DemolitionClock.StatusOf(house, [new DemolitionPause { From = Now.AddDays(35) }], Now.AddDays(36));
         Assert.Null(DemolitionText.Left(status, Now.AddDays(36)));
-        Assert.Null(Assert.Single(LoginSummaries.Homes([status], [house], Now.AddDays(36))).ChatValue);
+        Assert.Null(Assert.Single(LoginSummaries.Homes([status], [], _ => null, Now.AddDays(36))).ChatValue);
     }
 }
 

@@ -135,6 +135,22 @@ public static class ChoreText
         }
     }
 
+    /// <summary>The same for a chore the game counts by the day: "1 of 3 done", and which roulettes are left.</summary>
+    public static (ChoreState State, string Words, string About) Counted((int Done, int Of, IReadOnlyList<string> Left) progress, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var (done, of, left) = progress;
+        var reset = TimeZoneInfo.ConvertTime(GameDay.After(now), zone).ToString("h:mm tt", CultureInfo.InvariantCulture);
+        return done >= of ? (ChoreState.Done, "done today", $"Automatic, starts over at {reset}")
+            : (ChoreState.Due, $"{done} of {of} done", left.Count == 0 ? $"Automatic, until {reset}" : $"Automatic, {And(left)} left");
+    }
+
+    private static string And(IReadOnlyList<string> names) => names.Count switch
+    {
+        1 => names[0],
+        > 3 => $"{names[0]}, {names[1]} and {names.Count - 2} more",
+        _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}",
+    };
+
     private static string Did(Housework work) => work switch
     {
         Housework.Garden => "You tended a crop",

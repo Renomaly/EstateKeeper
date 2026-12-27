@@ -553,13 +553,6 @@ public sealed class EstateBook
         return due;
     }
 
-    /// <summary>Chores with reminders on that became due in (<paramref name="since"/>, <paramref name="now"/>].</summary>
-    public IReadOnlyList<(Estate Estate, Chore Chore)> DueChores(DateTimeOffset since, DateTimeOffset now) =>
-        estates.Concat(shared)
-            .SelectMany(e => e.Chores.Select(c => (Estate: e, Chore: c)))
-            .Where(x => x.Chore.Remind && x.Chore.LastDoneAt is not null && x.Chore.DueAt(now) > since && x.Chore.DueAt(now) <= now)
-            .ToList();
-
     private static void AddMember(Estate estate, ulong characterId)
     {
         if (estate.Kind == EstateKind.FreeCompanyHouse && characterId != 0 && !estate.Members.Contains(characterId))

@@ -57,7 +57,7 @@ public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId =
     /// <summary>Gets the target for a lottery entry that is still open or has something left to do, on This cycle.</summary>
     public static NavTarget Entry(Guid entryId) => new(MainTab.Overview, EntryKey(entryId));
 
-    /// <summary>Gets the target for a home that wants a look: its own page, with its last visit and its chores.</summary>
+    /// <summary>Gets the target for a home that wants a look: its own page, with its last visit.</summary>
     public static NavTarget Estate(Guid estateId) => new(MainTab.Decorate, EstateKey(estateId), HomeId: estateId);
 
     /// <summary>Gets the target for a plot, on the Plots page, with its details open.</summary>

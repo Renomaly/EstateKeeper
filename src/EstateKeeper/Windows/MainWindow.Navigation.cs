@@ -42,7 +42,7 @@ internal sealed partial class MainWindow
 
         if (target.HomeId is { } home)
         {
-            // Its visit timer and chores: what an alert about a home is for.
+            // Its visit timer: what an alert about a home is for.
             OpenHome(home);
             upkeepOpen = true;
         }

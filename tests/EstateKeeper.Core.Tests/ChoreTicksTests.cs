@@ -7,9 +7,10 @@ public class ChoreTicksTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 28, 9, 0, 0, TimeSpan.Zero);
 
-    private static Estate Home(params Chore[] chores) => new() { Kind = EstateKind.Apartment, Chores = [.. chores] };
+    private static readonly Estate House = new() { Nickname = "Amberdome" };
+    private static readonly Estate Room = new() { Kind = EstateKind.Apartment, Nickname = "Harbour loft" };
 
-    private static Estate House(params Chore[] chores) => new() { Chores = [.. chores] };
+    private static HouseworkSeen At(Housework work, DateTimeOffset now, params Estate[] homes) => new(work, homes, now);
 
     private static Chore Daily(string title, Housework? ticksOn = null) => new() { Title = title, Every = TimeSpan.FromDays(1), TicksOn = ticksOn };
 
@@ -31,7 +32,7 @@ public class ChoreTicksTests
     public void OnlyTheChoresItsForAreTicked()
     {
         var (garden, chocobo, own) = (Daily("Tend the garden"), Daily("Train and feed chocobos"), Daily("Water the garden patch"));
-        Assert.True(ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [Home(garden, chocobo, own)], Now)));
+        Assert.True(ChoreTicks.Seen([garden, chocobo, own], At(Housework.Garden, Now)));
         Assert.Equal(Now, garden.LastDoneAt);
         Assert.Null(chocobo.LastDoneAt);
 
@@ -43,7 +44,7 @@ public class ChoreTicksTests
     public void WhatIsSavedWinsOverTheName()
     {
         var (off, on) = (Daily("Tend the garden", Housework.None), Daily("Say hello to the plants", Housework.Garden));
-        Assert.True(ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [Home(off, on)], Now)));
+        Assert.True(ChoreTicks.Seen([off, on], At(Housework.Garden, Now)));
         Assert.Null(off.LastDoneAt);
         Assert.Equal(Now, on.LastDoneAt);
     }
@@ -54,21 +55,21 @@ public class ChoreTicksTests
         var chore = Daily("Water the garden patch");
         chore.LastDoneAt = Now.AddDays(-2);
         Assert.Equal(("Every day", false), ChoreText.About(chore, Now, TimeZoneInfo.Utc));
-        Assert.True(ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [Home(chore)], Now)));
+        Assert.True(ChoreTicks.Seen([chore], At(Housework.Garden, Now)));
         Assert.Equal(Now.AddDays(-2), chore.LastDoneAt);
         Assert.Equal(("You tended a crop at 9:00 AM. Was that it?", true), ChoreText.About(chore, Now.AddMinutes(5), TimeZoneInfo.Utc));
 
         // Ticking it answers, and what's done doesn't ask again.
         ChoreTicks.Tick(chore, Now.AddMinutes(6));
         Assert.Equal(("Every day", false), ChoreText.About(chore, Now.AddMinutes(7), TimeZoneInfo.Utc));
-        Assert.False(ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [Home(chore)], Now.AddMinutes(8))));
+        Assert.False(ChoreTicks.Seen([chore], At(Housework.Garden, Now.AddMinutes(8))));
     }
 
     [Fact]
     public void AChoreThatIsAboutSomethingElseNeverAsks()
     {
         var chore = Daily("Host the book club");
-        Assert.False(ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [Home(chore)], Now)));
+        Assert.False(ChoreTicks.Seen([chore], At(Housework.Garden, Now)));
         Assert.Equal(("Every day", false), ChoreText.About(chore, Now, TimeZoneInfo.Utc));
     }
 
@@ -84,24 +85,24 @@ public class ChoreTicksTests
     [Fact]
     public void AWholePatchIsSavedOnceAMinute()
     {
-        var home = Home(Daily("Tend the garden"));
-        Assert.True(ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [home], Now)));
-        Assert.False(ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [home], Now.AddSeconds(4))));
-        Assert.True(ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [home], Now.AddMinutes(2))));
+        Chore[] chores = [Daily("Tend the garden")];
+        Assert.True(ChoreTicks.Seen(chores, At(Housework.Garden, Now)));
+        Assert.False(ChoreTicks.Seen(chores, At(Housework.Garden, Now.AddSeconds(4))));
+        Assert.True(ChoreTicks.Seen(chores, At(Housework.Garden, Now.AddMinutes(2))));
     }
 
     [Fact]
     public void TheMailAndTheRetainersTogetherNeedBoth()
     {
         var chore = Daily("Check the mail and retainers");
-        Assert.True(ChoreTicks.Seen(new HouseworkSeen(Housework.Mail, [Home(chore)], Now)));
+        Assert.True(ChoreTicks.Seen([chore], At(Housework.Mail, Now)));
         Assert.Null(chore.LastDoneAt);
-        Assert.False(ChoreTicks.Seen(new HouseworkSeen(Housework.Mail, [Home(chore)], Now.AddMinutes(5))));
-        Assert.True(ChoreTicks.Seen(new HouseworkSeen(Housework.Retainers, [Home(chore)], Now.AddHours(3))));
+        Assert.False(ChoreTicks.Seen([chore], At(Housework.Mail, Now.AddMinutes(5))));
+        Assert.True(ChoreTicks.Seen([chore], At(Housework.Retainers, Now.AddHours(3))));
         Assert.Equal(Now.AddHours(3), chore.LastDoneAt);
 
         // The next round needs both again.
-        Assert.True(ChoreTicks.Seen(new HouseworkSeen(Housework.Retainers, [Home(chore)], Now.AddHours(30))));
+        Assert.True(ChoreTicks.Seen([chore], At(Housework.Retainers, Now.AddHours(30))));
         Assert.Equal(Now.AddHours(3), chore.LastDoneAt);
     }
 
@@ -109,10 +110,10 @@ public class ChoreTicksTests
     public void AHalfFromAnEarlierRoundDoesntCount()
     {
         var chore = Daily("Check the mail and retainers");
-        ChoreTicks.Seen(new HouseworkSeen(Housework.Mail, [Home(chore)], Now));
-        ChoreTicks.Seen(new HouseworkSeen(Housework.Retainers, [Home(chore)], Now.AddDays(3)));
+        ChoreTicks.Seen([chore], At(Housework.Mail, Now));
+        ChoreTicks.Seen([chore], At(Housework.Retainers, Now.AddDays(3)));
         Assert.Null(chore.LastDoneAt);
-        ChoreTicks.Seen(new HouseworkSeen(Housework.Mail, [Home(chore)], Now.AddDays(3).AddHours(1)));
+        ChoreTicks.Seen([chore], At(Housework.Mail, Now.AddDays(3).AddHours(1)));
         Assert.Equal(Now.AddDays(3).AddHours(1), chore.LastDoneAt);
     }
 
@@ -121,8 +122,8 @@ public class ChoreTicksTests
     {
         var chore = Daily("Tend the garden");
         chore.LastDoneAt = Now.AddDays(-2);
-        ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [Home(chore)], Now));
-        ChoreTicks.Seen(new HouseworkSeen(Housework.Garden, [Home(chore)], Now.AddMinutes(3)));
+        ChoreTicks.Seen([chore], At(Housework.Garden, Now));
+        ChoreTicks.Seen([chore], At(Housework.Garden, Now.AddMinutes(3)));
         ChoreTicks.Untick(chore);
         Assert.Equal(Now.AddDays(-2), chore.LastDoneAt);
         Assert.True(chore.IsDue(Now));
@@ -141,11 +142,11 @@ public class ChoreTicksTests
         {
             var chore = suggestion.ToChore();
             Assert.NotNull(ChoreTicks.About(chore));
-            Assert.True(ChoreTicks.Seen(new HouseworkSeen(suggestion.Work, [Home(chore)], Now)));
+            Assert.True(ChoreTicks.Seen([chore], At(suggestion.Work, Now)));
             Assert.Equal(Now, chore.LastDoneAt);
 
             // One added by its name in an earlier release does too, and another name keeps what's saved.
-            Assert.Equal(suggestion.Work, ChoreTicks.WorkOf(Daily(suggestion.Title)));
+            Assert.Equal(GameDay.Counts(suggestion.Work) ? Housework.None : suggestion.Work, ChoreTicks.WorkOf(Daily(suggestion.Title)));
             chore.Title = "Something else";
             Assert.Equal(suggestion.Work, ChoreTicks.WorkOf(chore));
         }
@@ -154,12 +155,70 @@ public class ChoreTicksTests
     }
 
     [Fact]
-    public void WhatAHomeHasIsNotSuggestedAgain()
+    public void WhatTheListHasIsNotSuggestedAgain()
     {
-        // A house has its visit timer, so only the others are told to visit.
-        Assert.DoesNotContain(ChoreTicks.NotYet(House()), s => s.Work == Housework.Visit);
-        Assert.Equal(ChoreTicks.Suggestions, ChoreTicks.NotYet(Home(Daily("Water the garden patch"))));
-        Assert.Equal(["Train and feed chocobos", "Clean the stable"], ChoreTicks.NotYet(House(Daily("Roses", Housework.Garden), Daily("Check the mail and retainers"))).Select(s => s.Title));
+        Assert.Equal(ChoreTicks.Suggestions, ChoreTicks.NotYet([Daily("Water the garden patch")]));
+        Assert.Equal(["Daily roulettes", "Tribal quests", "Train and feed chocobos", "Clean the stable"], ChoreTicks.NotYet([Daily("Roses", Housework.Garden), Daily("Check the mail and retainers")]).Select(s => s.Title));
+    }
+
+    [Fact]
+    public void AChoreForOneHomeIsOnlyDoneThere()
+    {
+        var (any, here) = (Daily("Tend the garden"), Daily("Tend the garden"));
+        here.HomeId = House.Id;
+        Assert.True(ChoreTicks.Seen([any, here], At(Housework.Garden, Now, Room)));
+        Assert.Equal((Now, null), (any.LastDoneAt, here.LastDoneAt));
+        Assert.True(ChoreTicks.Seen([any, here], At(Housework.Garden, Now.AddHours(1), House)));
+        Assert.Equal(Now.AddHours(1), here.LastDoneAt);
+        Assert.Contains("at this home", ChoreTicks.About(here), StringComparison.Ordinal);
+        Assert.True(ChoreTicks.CanHaveHome(here));
+        Assert.False(ChoreTicks.CanHaveHome(Daily("Check the mail")));
+    }
+
+    [Fact]
+    public void TheHomesChoresBecomeOneList()
+    {
+        var garden = Daily("Tend the garden");
+        garden.LastDoneAt = Now.AddHours(-2);
+        var other = new Chore { Title = "Tend the garden", Every = TimeSpan.FromDays(3), LastDoneAt = Now.AddDays(-2), Remind = true };
+        var (club, dust, dusting) = (Daily("Host the book club"), Daily("Dust"), Daily("dust "));
+        var visit = Daily("Visit this home");
+        var house = new Estate { Chores = [other, club, dust] };
+        var room = new Estate { Chores = [garden, dusting, visit] };
+        List<Chore> chores = [];
+        Assert.True(ChoreTicks.Gather(chores, [house, room]));
+        Assert.Equal([other, club, dust, visit], chores);
+        Assert.Equal((null, house.Id, null, room.Id), (other.HomeId, club.HomeId, dust.HomeId, visit.HomeId));
+
+        // The garden was tended two hours ago, comes round each day and still reminds.
+        Assert.Equal((Now.AddHours(-2), TimeSpan.FromDays(1), true), (other.LastDoneAt!.Value, other.Every, other.Remind));
+        Assert.Empty(house.Chores);
+        Assert.False(ChoreTicks.Gather(chores, [house, room]));
+
+        // An older version that ran in between has put one with a home again.
+        room.Chores.Add(Daily("Tend the garden"));
+        Assert.True(ChoreTicks.Gather(chores, [house, room]));
+        Assert.Equal(4, chores.Count);
+        Assert.Equal(Now.AddHours(-2), other.LastDoneAt);
+    }
+
+    [Fact]
+    public void TheOnlyHomeIsNotNamed()
+    {
+        List<Chore> chores = [];
+        ChoreTicks.Gather(chores, [new Estate { Chores = [Daily("Host the book club")] }]);
+        Assert.Null(Assert.Single(chores).HomeId);
+    }
+
+    [Fact]
+    public void RemindersComeWhenAChoreDoes()
+    {
+        var chore = Daily("Dust");
+        (chore.Remind, chore.LastDoneAt) = (true, Now);
+        Assert.Single(ChoreTicks.CameDue([chore], Now.AddHours(23), Now.AddHours(25)));
+        Assert.Empty(ChoreTicks.CameDue([chore], Now.AddHours(25), Now.AddHours(26)));
+        chore.Remind = false;
+        Assert.Empty(ChoreTicks.CameDue([chore], Now.AddHours(23), Now.AddHours(25)));
     }
 
     [Fact]
