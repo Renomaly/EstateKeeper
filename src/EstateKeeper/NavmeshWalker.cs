@@ -78,12 +78,17 @@ internal static class NavmeshWalker
 
     /// <summary>Asks vnavmesh for the path between two points in this zone without walking it, or null when it can't be asked.</summary>
     public static Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => Call<Task<List<Vector3>>?>(
-        () =>
-        {
-            var path = Plugin.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool, Task<List<Vector3>>>("vnavmesh.Nav.Pathfind").InvokeFunc(from, to, false);
-            return Provider == Integrations.MappingTheRealm ? WithGoalAdded(path, to, IsOnMesh(to)) : path;
-        },
+        () => Provider == Integrations.MappingTheRealm
+            ? WithGoalAdded(
+                Plugin.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool, float, Task<List<Vector3>>>("vnavmesh.Nav.PathfindWithTolerance").InvokeFunc(from, to, false, NearEnough),
+                to,
+                IsOnMesh(to))
+            : Plugin.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool, Task<List<Vector3>>>("vnavmesh.Nav.Pathfind").InvokeFunc(from, to, false),
         null);
+
+    // Asked for the very spot of a merchant behind a counter, MappingTheRealm says there's no way; the walk itself only goes
+    // this near and found one (DalamudQA on PR 150, 2026-12-28: four shards given up for nothing).
+    private const float NearEnough = 2.5f;
 
     private static async Task<List<Vector3>> WithGoalAdded(Task<List<Vector3>> path, Vector3 goal, bool onMesh) =>
         MerchantApproach.WithGoalAdded(await path.ConfigureAwait(false), goal, onMesh);

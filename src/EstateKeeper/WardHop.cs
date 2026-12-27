@@ -56,6 +56,7 @@ internal static class WardHop
     // Out of a plot's yard, once a trip.
     private static bool yardChecked;
     private static YardExit? yard;
+    private static bool yardShut;
 
     // Shards with no way to a plot. They stay known until the game closes, so the next trip takes the right one at once.
     private static readonly Dictionary<(uint Territory, int Plot), HashSet<uint>> deadEnds = [];
@@ -176,7 +177,7 @@ internal static class WardHop
         territory = game.Territory;
         settledFrom = 0;
         underWay = false;
-        (yardChecked, yard) = (false, null);
+        (yardChecked, yard, yardShut) = (false, null, false);
         (otherShards, shardOutOfReach) = (0, false);
         ForgetStarts();
         switch (route)
@@ -693,7 +694,7 @@ internal static class WardHop
 
         Plugin.Log.Information($"{Tag} {(exit.AtGate ? "at the gate" : $"stuck {left:0.0} yalms from the gate")}");
         game!.StopWalking();
-        yard = null;
+        (yard, yardShut) = (null, !exit.AtGate);
         return false;
     }
 
@@ -975,8 +976,17 @@ internal static class WardHop
     /// Gives the trip to Lifestream, as without the hop. Once the trip has begun it says so in chat: until then it cost
     /// nothing, and Lifestream may teleport (DalamudQA, 2026-12-23: 70 gil without a word).
     /// </summary>
-    private static void HandBack(string why)
+    private static unsafe void HandBack(string why)
     {
+        // Lifestream walks inside a ward with vnavmesh too, so from a yard it ended there without a word (DalamudQA on
+        // PR 150, 2026-12-28).
+        var housing = HousingManager.Instance();
+        if (yardShut && game?.PlotGate is not null && housing != null && housing->GetCurrentWard() + 1 == ward)
+        {
+            Stop("EstateKeeper couldn't find a way out of this yard. Walk out to the road, then press Travel again.");
+            return;
+        }
+
         var address = TravelAddress.For(world, district, ward, plot);
         Plugin.Log.Information($"{Tag} handing back to Lifestream: {why}");
         if (underWay)
