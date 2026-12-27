@@ -159,6 +159,9 @@ internal sealed class ShoppingScenario
             {
                 throw new InvalidDataException($"{name}: every listing needs an itemId and a quantity");
             }
+
+            world.Listings = [.. world.Listings.SelectMany(l => Enumerable.Range(0, l.Copies)
+                .Select(_ => new SimulatedListing { ItemId = l.ItemId, Quantity = l.Quantity, UnitPrice = l.UnitPrice, Hq = l.Hq }))];
         }
 
         if (scenario.Lists.Any(l => l.Name.Length == 0 || l.Items.Count == 0 || l.Items.Any(i => i.Quantity <= 0 || i.Price == 0)))
@@ -500,6 +503,9 @@ internal sealed class SimulatedListing
 
     /// <summary>Gets or sets whether it's high quality.</summary>
     public bool Hq { get; set; }
+
+    /// <summary>Gets or sets how many listings like this one there are, for boards too full to write out.</summary>
+    public int Copies { get; set; } = 1;
 }
 
 /// <summary>How a trip to a world goes.</summary>

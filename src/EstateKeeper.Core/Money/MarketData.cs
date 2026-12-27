@@ -117,6 +117,67 @@ public sealed class ItemMarket
     /// <summary>Gets when EstateKeeper fetched it.</summary>
     public DateTimeOffset FetchedAt { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether there may be dearer listings than these. Universalis counts only the listings it
+    /// returns, so this is known from as many coming back as were asked for.
+    /// </summary>
+    public bool Cut { get; init; }
+
+    /// <summary>Gets the worlds and data centres in the scope that were also asked for by themselves (<see cref="With"/>).</summary>
+    public IReadOnlyList<string> AlsoRead { get; init; } = [];
+
+    /// <summary>
+    /// Gets whether listings in a part of the scope can be missing: the cheapest of a whole region leave out every world
+    /// that is dearer (DalamudQA, 2026-12-27: Adamantoise's first topsoil was the 65th of 227).
+    /// </summary>
+    /// <param name="scope">A world or data centre in the scope.</param>
+    /// <returns>True until that part was asked for by itself.</returns>
+    public bool Misses(string scope) => Cut && !AlsoRead.Contains(scope, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets this market with what a world or data centre in it answered by itself.</summary>
+    /// <param name="part">That world's or data centre's market.</param>
+    /// <param name="covers">Whether a world belongs to it.</param>
+    /// <returns>The market with that part's listings in place of the ones it had there.</returns>
+    public ItemMarket With(ItemMarket part, Func<string, bool> covers)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(covers);
+        var read = AlsoRead.Append(part.Scope).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // A world that was asked for by itself has more of its listings than its data centre's answer.
+        bool Replaced(string world) => covers(world)
+            && (part.Scope.Equals(world, StringComparison.OrdinalIgnoreCase) || !AlsoRead.Contains(world, StringComparer.OrdinalIgnoreCase));
+        var known = part.LastUpload is not null || part.Listings.Count > 0;
+        var uploads = new Dictionary<string, DateTimeOffset>(WorldUploads, StringComparer.OrdinalIgnoreCase);
+        foreach (var (world, at) in part.WorldUploads.Where(u => Replaced(u.Key)))
+        {
+            uploads[world] = at;
+        }
+
+        // A world's own answer gives no times by world; a data centre's does.
+        if (part.LastUpload is { } last && part.WorldUploads.Count == 0 && covers(part.Scope) && part.Listings.All(l => l.World.Equals(part.Scope, StringComparison.OrdinalIgnoreCase)))
+        {
+            uploads[part.Scope] = last;
+        }
+
+        var listings = known
+            ? Listings.Where(l => !Replaced(l.World)).Concat(part.Listings.Where(l => Replaced(l.World))).OrderBy(l => l.Unit).ToList()
+            : Listings;
+        return new ItemMarket
+        {
+            ItemId = ItemId,
+            Scope = Scope,
+            Listings = listings,
+            ListingsCount = Math.Max(ListingsCount, listings.Count),
+            UnitsForSale = Math.Max(UnitsForSale, listings.Sum(l => l.Quantity)),
+            WorldUploads = uploads,
+            LastUpload = LastUpload is { } own && !(part.LastUpload > own) ? own : part.LastUpload ?? LastUpload,
+            FetchedAt = FetchedAt,
+            Cut = Cut,
+            AlsoRead = read,
+        };
+    }
+
     /// <summary>Gets how complete the listings are.</summary>
     public PriceCoverage Coverage => LastUpload is null && Listings.Count == 0 && WorldUploads.Count == 0
         ? PriceCoverage.None

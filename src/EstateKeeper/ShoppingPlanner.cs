@@ -23,6 +23,9 @@ internal sealed class ShoppingPlanner
     // Items that had no listings when prices last loaded by themselves: a new one (a new project) loads at once.
     private HashSet<uint> autoFetchedMissing = [];
 
+    // When a world or data centre was last asked for by itself, so one that doesn't answer isn't asked over and over.
+    private readonly Dictionary<(uint ItemId, string Scope), DateTimeOffset> partsAsked = [];
+
     // A retry or continued run belongs to the selection its run served. Opening another list leaves it waiting
     // instead of dropping it; it applies again when that selection is open.
     private (string Key, Guid? ProjectId, HashSet<uint> Items)? retry;
@@ -98,6 +101,55 @@ internal sealed class ShoppingPlanner
         var value = WorkOutShopIn(project);
         shopInCache[project?.Id ?? Guid.Empty] = (now, value);
         return value;
+    }
+
+    // The worlds and data centre a plan needs whole prices of: where it may shop, and where it weighs staying against
+    // travelling. A data centre comes before its worlds.
+    private List<string> PartsOf(ShoppingPreferences prefs, string home, string current)
+    {
+        string[] parts = !ShoppingRun.CanChangeWorld ? [current]
+            : prefs.Scope == TravelScope.HomeWorld ? [home]
+            : [prefs.Scope == TravelScope.DataCentre && home.Length > 0 ? plugin.Worlds.DataCenterOf(home) : string.Empty, home, current];
+        return [.. parts.Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>Gets the worlds and data centres to ask for by themselves when prices are read, for the lists that want each item.</summary>
+    /// <param name="ids">The items prices are read for.</param>
+    /// <returns>Each world or data centre with its items, data centres first.</returns>
+    public IReadOnlyList<(string Scope, List<uint> Ids)> PartsToRead(IReadOnlyCollection<uint> ids)
+    {
+        var (home, current) = Where();
+        var wanted = ids.ToHashSet();
+        var projects = plugin.Store.Data.DecorProjects.ToDictionary(p => p.Id);
+        var parts = plugin.Store.Data.Wishlist.Where(w => wanted.Contains(w.ItemId))
+            .GroupBy(w => w.ProjectId is { } id ? projects.GetValueOrDefault(id) : null)
+            .SelectMany(list => PartsOf(For(list.Key), home, current).SelectMany(p => list.Select(w => (Scope: p, w.ItemId))))
+            .Distinct()
+            .ToList();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (scope, item) in parts)
+        {
+            partsAsked[(item, scope)] = now;
+        }
+
+        return [.. parts.GroupBy(p => p.Scope, p => p.ItemId).OrderBy(g => plugin.Worlds.IdOf(g.Key) is not null).Select(g => (g.Key, g.ToList()))];
+    }
+
+    private static (string Home, string Current) Where()
+    {
+        var me = Plugin.ObjectTable.LocalPlayer;
+        var home = me is not null && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;
+        return (home, me is not null && me.CurrentWorld.IsValid ? me.CurrentWorld.Value.Name.ToString() : home);
+    }
+
+    /// <summary>Gets whether prices where a list shops are still to be read for an item, so nothing can be said about them yet.</summary>
+    /// <param name="project">The list; null for the unsorted wishlist.</param>
+    /// <param name="market">The item's prices in the region.</param>
+    /// <returns>True while they are.</returns>
+    public bool Unread(DecorProject? project, ItemMarket market)
+    {
+        var (home, current) = Where();
+        return PartsOf(For(project), home, current) is [var first, ..] && market.Misses(first);
     }
 
     // Shared by every caller, so handed out read-only.
@@ -531,6 +583,20 @@ internal sealed class ShoppingPlanner
         var oldPrices = new Dictionary<(string World, uint ItemId), DateTimeOffset>();
         var noListings = new List<string>();
         var missingIds = new HashSet<uint>();
+        var parts = PartsOf(prefs, home, current);
+        var partIds = parts.ConvertAll(p => (Scope: p, Ids: new List<uint>()));
+        void Look(uint id, ItemMarket market)
+        {
+            foreach (var (scope, ids) in partIds)
+            {
+                // Prices read since then (a price drop check) are the region's cheapest alone again.
+                if (market.Misses(scope) && !(partsAsked.TryGetValue((id, scope), out var asked) && asked >= market.FetchedAt && time - asked < AutoFetchEvery))
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+
         DateTimeOffset? oldest = null;
         var wantFetch = false;
         var qualities = new Dictionary<uint, Core.Shopping.ItemQuality>();
@@ -570,6 +636,7 @@ internal sealed class ShoppingPlanner
                     else
                     {
                         wantFetch |= time - priced.FetchedAt > TimeSpan.FromHours(1);
+                        Look(group.Key, priced);
                     }
                 }
 
@@ -600,6 +667,7 @@ internal sealed class ShoppingPlanner
 
             oldest = oldest is null || market.FetchedAt < oldest ? market.FetchedAt : oldest;
             wantFetch |= time - market.FetchedAt > TimeSpan.FromHours(1);
+            Look(group.Key, market);
             var usable = market.Listings
                 .Where(l => quality is not { } wanted || Core.Shopping.ItemQualities.Accepts(wanted, l.Hq))
                 .Where(l => FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), time)))
@@ -679,6 +747,16 @@ internal sealed class ShoppingPlanner
             lastAutoFetch = time;
             autoFetchedMissing = [.. known, .. missingIds];
             plugin.Prices.RefreshDataCentre(region);
+        }
+        else if (partIds.Any(p => p.Ids.Count > 0) && !plugin.Prices.IsFetching && !plugin.Shopping.Running)
+        {
+            // Another choice of where to shop, or another world to be on, since the prices were read.
+            foreach (var (scope, ids) in partIds)
+            {
+                ids.ForEach(id => partsAsked[(id, scope)] = time);
+            }
+
+            plugin.Prices.ReadParts(region, partIds.FindAll(p => p.Ids.Count > 0));
         }
 
         var allowed = AllowedWorlds(prefs.Scope, home, current, region);

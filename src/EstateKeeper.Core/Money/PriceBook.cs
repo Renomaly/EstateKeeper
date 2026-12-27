@@ -96,6 +96,20 @@ public sealed class PriceBook
         }
     }
 
+    /// <summary>Adds what a world or data centre answered by itself to the stored market of its region.</summary>
+    /// <param name="region">The region.</param>
+    /// <param name="part">The world's or data centre's market.</param>
+    /// <param name="covers">Whether a world belongs to it.</param>
+    public void AddTo(string region, ItemMarket part, Func<string, bool> covers)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        var key = (part.ItemId, region.ToUpperInvariant());
+        if (markets.TryGetValue(key, out var market))
+        {
+            markets[key] = market.With(part, covers);
+        }
+    }
+
     /// <summary>Stores aggregated answers.</summary>
     /// <param name="answers">Items' summaries.</param>
     public void Add(IEnumerable<AggregatedPrice> answers)
@@ -172,6 +186,8 @@ public sealed class PriceBook
             WorldUploads = uploads,
             LastUpload = market.LastUpload is { } last && last > newest ? last : newest,
             FetchedAt = market.FetchedAt,
+            Cut = market.Cut,
+            AlsoRead = market.AlsoRead,
         };
     }
 
@@ -253,6 +269,8 @@ public sealed class PriceBook
                 WorldUploads = uploads,
                 LastUpload = !inScope || (market.LastUpload is { } last && last > at) ? market.LastUpload : at,
                 FetchedAt = market.FetchedAt,
+                Cut = market.Cut,
+                AlsoRead = market.AlsoRead,
             };
             changed = true;
         }
