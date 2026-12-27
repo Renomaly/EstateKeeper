@@ -94,6 +94,7 @@ public class PropSceneTests
     [Theory]
     [InlineData(AlertProp.StormyWindow, PropPlace.HomeAtNight)]
     [InlineData(AlertProp.PopUpBook, PropPlace.Island)]
+    [InlineData(AlertProp.Curtains, PropPlace.Home)]
     public void A_home_shows_its_own_district(AlertProp prop, PropPlace place)
     {
         foreach (var district in Enum.GetValues<ResidentialDistrict>())

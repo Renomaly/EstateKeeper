@@ -15,7 +15,7 @@ public static partial class PropScene
     private static readonly PropSheet Table = new("prop-table", 1);
 
     /// <summary>Gets every painting the things are made of.</summary>
-    public static IReadOnlyList<PropSheet> Sheets => [Table, .. LotterySheets, .. PlotSheets, .. HomeSheets];
+    public static IReadOnlyList<PropSheet> Sheets => [Table, .. LotterySheets, .. PlotSheets, .. HomeSheets, .. SelfSheets];
 
     /// <summary>Gets what to draw for a thing at a moment.</summary>
     /// <param name="prop">The thing.</param>
@@ -41,6 +41,9 @@ public static partial class PropScene
         AlertProp.SavingsJar => 5,
         AlertProp.NotesPinnedOn => 5,
         AlertProp.Camera => 5,
+        AlertProp.Curtains => 5,
+        AlertProp.Bell => 0.25f,
+        AlertProp.FullChest => 0.2f,
         _ => 3,
     };
 
@@ -68,6 +71,10 @@ public static partial class PropScene
             case AlertProp.StormyWindow: StormyWindow(p, time, about); break;
             case AlertProp.Broom: Sweeping(p, time); break;
             case AlertProp.PopUpBook: PopUpBook(p, time, about); break;
+            case AlertProp.Curtains: Curtains(p, time, about); break;
+            case AlertProp.Cat: CatWakes(p, time); break;
+            case AlertProp.Bell: BellRings(p, time); break;
+            case AlertProp.FullChest: FullChest(p, time); break;
         }
     }
 
