@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace EstateKeeper.Core.Gardening;
 
 /// <summary>What a player wants to end up with.</summary>
@@ -159,6 +161,9 @@ public sealed class CrossOutlook
     /// <summary>Gets for how long a plan that keeps growing is tried out.</summary>
     public TimeSpan Goes { get; init; } = TimeSpan.FromDays(7 * 26);
 
+    /// <summary>Gets a value indicating whether only its figures are asked for, and not what's planted when. That's all it takes to hold thousands of strategies against each other.</summary>
+    internal bool OnlyFigures { get; init; }
+
     // Such a plan is tried out this much less often: it goes on for so long that luck evens out.
     private const int GoesFewer = 8;
 
@@ -172,6 +177,9 @@ public sealed class CrossOutlook
     // that says nothing against a plan.
     private static int FailsAtMost(int tries) => tries >= Finely ? tries / 100 : 0;
 
+    // The same as what a ripe crop waits, for sums.
+    private static readonly double WaitsHours = Waits.TotalHours;
+
     // Averages add up to a hair less than a whole seed.
     private const double Hair = 1e-6;
 
@@ -179,6 +187,7 @@ public sealed class CrossOutlook
     private readonly CrossStrategy strategy;
     private readonly CrossPatch[] patches;
     private readonly CrossOdds odds;
+    private readonly Bench? shared;
 
     // The crops whose seeds are counted: those it crosses, the wanted one first.
     private readonly int[] counted;
@@ -192,8 +201,9 @@ public sealed class CrossOutlook
     // Which patches grow nothing but the wanted crop.
     private readonly bool[] fields;
 
-    // Which home each patch is at, by number: one visit does for all of a home's patches.
+    // Which home each patch is at, by number, and how many homes that are: one visit does for all of a home's patches.
     private readonly int[] homes;
+    private readonly int gardens;
 
     /// <summary>Initializes a new instance of the <see cref="CrossOutlook"/> class.</summary>
     /// <param name="aim">What the player wants.</param>
@@ -201,17 +211,28 @@ public sealed class CrossOutlook
     /// <param name="patches">The patches it may use, the ones to fill first in front. Those in gardens the strategy leaves out are passed over.</param>
     /// <param name="odds">How often a cross gives a crop.</param>
     public CrossOutlook(CrossAim aim, CrossStrategy strategy, IReadOnlyList<CrossPatch> patches, CrossOdds odds)
+        : this(aim, strategy, patches, odds, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="CrossOutlook"/> class, one of many that are played one after the other and never at once.</summary>
+    /// <param name="aim">What the player wants.</param>
+    /// <param name="strategy">How the plan gets there.</param>
+    /// <param name="patches">The patches it may use.</param>
+    /// <param name="odds">How often a cross gives a crop.</param>
+    /// <param name="shared">What all of them are played on, or null when each time it's played has its own.</param>
+    internal CrossOutlook(CrossAim aim, CrossStrategy strategy, IReadOnlyList<CrossPatch> patches, CrossOdds odds, Bench? shared)
     {
         ArgumentNullException.ThrowIfNull(aim);
         ArgumentNullException.ThrowIfNull(strategy);
         ArgumentNullException.ThrowIfNull(patches);
         ArgumentNullException.ThrowIfNull(odds);
-        (this.aim, this.strategy, this.odds) = (aim, strategy, odds);
+        (this.aim, this.strategy, this.odds, this.shared) = (aim, strategy, odds, shared);
         this.patches = [.. patches.Where(p => (p.Kind != PlanterKind.Flowerpot || aim is { Keeps: true, Crops: true }) && (strategy.Homes.Count == 0 || p.Home is null || strategy.Homes.Contains(p.Home.Id)))];
         var target = Crops.Find(aim.Target) ?? throw new ArgumentException("There's no such crop.", nameof(aim));
-        (each, ripens, wanted) = (aim.Crops ? target.YieldIn(strategy.LastSoil) : 1, new(target.Id, strategy.Feeds), Math.Max(0, aim.Wanted - strategy.BuysLast));
+        (each, ripens, wanted) = (aim.Crops ? target.YieldIn(strategy.LastSoil) : 1, FedOf(target.Id), Math.Max(0, aim.Wanted - strategy.BuysLast));
         counted = [aim.Target, .. strategy.Crosses.Keys.Where(c => c != aim.Target).Order()];
-        rules = [.. counted.Select(c => strategy.Crosses.TryGetValue(c, out var rule) ? new Rule(rule, c, counted, odds, strategy.Feeds) : null)];
+        rules = [.. counted.Select(c => strategy.Crosses.TryGetValue(c, out var rule) ? new Rule(rule, c, counted, odds, FedOf) : null)];
         fields = [.. this.patches.Select(p => p.Kind == PlanterKind.Flowerpot)];
         foreach (var (_, n) in this.patches.Select((p, n) => (Patch: p, n)).Where(p => !fields[p.n]).OrderBy(p => p.Patch.Beds).ThenByDescending(p => p.n).Take(aim is { Keeps: true, Crops: true } ? strategy.Fields : 0).ToList())
         {
@@ -219,7 +240,7 @@ public sealed class CrossOutlook
         }
 
         var at = this.patches.Select(p => p.Home?.Id).Distinct().ToList();
-        homes = [.. this.patches.Select(p => at.IndexOf(p.Home?.Id))];
+        (homes, gardens) = ([.. this.patches.Select(p => at.IndexOf(p.Home?.Id))], at.Count);
     }
 
     /// <summary>Gets the strategy it plays.</summary>
@@ -385,7 +406,7 @@ public sealed class CrossOutlook
     public IReadOnlyList<CrossGrowth> Next(CrossStand stand)
     {
         ArgumentNullException.ThrowIfNull(stand);
-        State state = new(this, stand, null);
+        State state = new(new(this, stand), null);
         state.Plant();
         return state.Growths();
     }
@@ -395,7 +416,7 @@ public sealed class CrossOutlook
     public bool Done(CrossStand stand)
     {
         ArgumentNullException.ThrowIfNull(stand);
-        return new State(this, stand, null).Done;
+        return new State(new(this, stand), null).Done;
     }
 
     /// <summary>Gets the same plan with more patches.</summary>
@@ -426,24 +447,27 @@ public sealed class CrossOutlook
             return Flows(stand, tries, spend);
         }
 
-        if (Run(null) is not { } average)
+        Beginning begins = new(this, stand);
+        if (Run(new(begins, null)) is not { } average)
         {
             return null;
         }
 
+        var growths = OnlyFigures ? [] : average.Growths();
         if (tries <= 0)
         {
             var end = Time(average.At);
-            return new(average.Growths(), end, end, end) { Days = average.At / 24, Visits = average.Visits(), Spend = spend?.Invoke(average.Tally()) ?? 0 };
+            return new(growths, end, end, end) { Days = average.At / 24, Visits = average.Visits(), Spend = spend?.Invoke(average.Tally()) ?? 0 };
         }
 
         // The same plan has the same dates each time it's shown.
-        Luck rolls = new((ulong)((aim.Target * 1009) + aim.Wanted));
+        State again = new(begins, new((ulong)((aim.Target * 1009) + aim.Wanted)));
         List<double> ends = new(tries);
         double visits = 0, gil = 0;
         for (var n = 0; n < tries; n++)
         {
-            if (Run(rolls) is not { } run)
+            again.Begin();
+            if (Run(again) is not { } run)
             {
                 if (n - ends.Count >= FailsAtMost(tries))
                 {
@@ -459,19 +483,18 @@ public sealed class CrossOutlook
         }
 
         ends.Sort();
-        return new(average.Growths(), Time(ends[ends.Count / 4]), Time(ends[ends.Count / 2]), Time(ends[ends.Count * 3 / 4])) { Days = ends.Average() / 24, Visits = visits / ends.Count, Spend = gil / ends.Count };
+        return new(growths, Time(ends[ends.Count / 4]), Time(ends[ends.Count / 2]), Time(ends[ends.Count * 3 / 4])) { Days = ends.Average() / 24, Visits = visits / ends.Count, Spend = gil / ends.Count };
 
         DateTimeOffset Time(double hours) => stand.Now + TimeSpan.FromHours(hours);
 
-        State? Run(Luck? with)
+        static State? Run(State state)
         {
-            State state = new(this, stand, with);
             while (!state.Done)
             {
                 state.Plant();
 
                 // The seeds of crops that stayed may have been the last ones it needed.
-                if (!state.Done && (state.TooMuch || !(state.Wait() || (with is not null && state.Again()))))
+                if (!state.Done && (state.TooMuch || !(state.Wait() || (state.Lucky && state.Again()))))
                 {
                     return null;
                 }
@@ -491,23 +514,33 @@ public sealed class CrossOutlook
     // Plays a plan that keeps growing for some time.
     private CrossDates? Flows(CrossStand stand, int tries, Func<CrossTakes, double>? spend)
     {
-        if (Run(null, Goes) is not { First: { } begins } average)
+        Beginning begins = new(this, stand);
+        if (Run(new(begins, null) { Until = Goes.TotalHours }, Goes) is not { First: { } begun } average)
         {
             return null;
         }
 
-        List<State> goes = [average];
-        List<double> firsts = [begins];
-        if (tries > 0)
+        var growths = OnlyFigures ? [] : average.Growths();
+
+        // What it buys to begin with is bought once, and not every week.
+        var once = spend?.Invoke(new(new Dictionary<int, int>(), new Dictionary<uint, int>())) ?? 0;
+        double given = 0, sooner = 0, weeks = 0, gil = 0, visits = 0, total = 0, whole = 0, month = 0;
+        var goes = 0;
+        List<double> firsts = [];
+        if (tries <= 0)
         {
-            goes.Clear();
-            firsts.Clear();
-            Luck rolls = new((ulong)((aim.Target * 1009) + 1));
+            firsts.Add(begun);
+            Count(average);
+        }
+        else
+        {
+            State again = new(begins, new((ulong)((aim.Target * 1009) + 1))) { Until = Goes.TotalHours };
             for (var n = 0; n < tries; n++)
             {
                 // The first harvest alone is soon tried out often enough to see how far luck moves it.
                 var all = n % GoesFewer == 0;
-                if (Run(rolls, all ? Goes : null) is not { First: { } first } go)
+                again.Begin();
+                if (Run(again, all ? Goes : null) is not { First: { } first } go)
                 {
                     if (n - firsts.Count >= FailsAtMost(tries))
                     {
@@ -520,18 +553,35 @@ public sealed class CrossOutlook
                 firsts.Add(first);
                 if (all)
                 {
-                    goes.Add(go);
+                    Count(go);
                 }
             }
 
             firsts.Sort();
         }
 
-        // What it buys to begin with is bought once, and not every week.
-        var once = spend?.Invoke(new(new Dictionary<int, int>(), new Dictionary<uint, int>())) ?? 0;
-        double given = 0, sooner = 0, weeks = 0, gil = 0, visits = 0, total = 0, whole = 0, month = 0;
-        foreach (var go in goes)
+        if (given <= Hair)
         {
+            return null;
+        }
+
+        CrossFlow flow = new(given / weeks, gil / goes, visits / goes / (Goes.TotalDays / 7)) { First = month / goes };
+        return new(growths, Time(firsts[firsts.Count / 4]), Time(firsts[firsts.Count / 2]), Time(firsts[firsts.Count * 3 / 4]))
+        {
+            Flow = flow,
+
+            // Until its first harvest it gives nothing and still takes something, and that counts too.
+            Days = CrossFlow.Batch * Counted(1) * Goes.TotalDays * goes / sooner,
+            Visits = CrossFlow.Batch * visits / total,
+            Spend = CrossFlow.Batch * whole / total,
+        };
+
+        DateTimeOffset Time(double hours) => stand.Now + TimeSpan.FromHours(hours);
+
+        // Adds what one go gave and took.
+        void Count(State go)
+        {
+            goes++;
             var first = go.First!.Value;
             (given, sooner, weeks) = (given + go.Given - (go.FirstGiven * Counts(first / Goes.TotalHours)), sooner + go.Given, weeks + ((Counted(1) - Counted(first / Goes.TotalHours)) * Goes.TotalDays / 7));
             gil += ((spend?.Invoke(go.Tally(first)) ?? 0) - once) / ((Goes.TotalHours - first) / (24 * 7));
@@ -540,32 +590,13 @@ public sealed class CrossOutlook
             (total, whole) = (total + go.Total, whole + (spend?.Invoke(go.Tally()) ?? 0));
         }
 
-        if (given <= Hair)
-        {
-            return null;
-        }
-
-        CrossFlow flow = new(given / weeks, gil / goes.Count, visits / goes.Count / (Goes.TotalDays / 7)) { First = month / goes.Count };
-        return new(average.Growths(), Time(firsts[firsts.Count / 4]), Time(firsts[firsts.Count / 2]), Time(firsts[firsts.Count * 3 / 4]))
-        {
-            Flow = flow,
-
-            // Until its first harvest it gives nothing and still takes something, and that counts too.
-            Days = CrossFlow.Batch * Counted(1) * Goes.TotalDays * goes.Count / sooner,
-            Visits = CrossFlow.Batch * visits / total,
-            Spend = CrossFlow.Batch * whole / total,
-        };
-
-        DateTimeOffset Time(double hours) => stand.Now + TimeSpan.FromHours(hours);
-
         // Until all of the time has passed, or until its first harvest.
-        State? Run(Luck? with, TimeSpan? until)
+        static State? Run(State state, TimeSpan? until)
         {
-            State state = new(this, stand, with) { Until = Goes.TotalHours };
             while (until is null ? state.First is null : state.At < state.Until)
             {
                 state.Plant();
-                if (state.TooMuch || !(state.Wait() || (with is not null && state.Again())))
+                if (state.TooMuch || !(state.Wait() || (state.Lucky && state.Again())))
                 {
                     return null;
                 }
@@ -586,7 +617,7 @@ public sealed class CrossOutlook
     public CrossGo? Try(CrossStand stand, int seed)
     {
         ArgumentNullException.ThrowIfNull(stand);
-        State state = new(this, stand, new((ulong)seed * 7919) { Each = [] });
+        State state = new(new(this, stand), new((ulong)seed * 7919) { Each = [] });
         while (!state.Done)
         {
             state.Plant();
@@ -596,13 +627,14 @@ public sealed class CrossOutlook
             }
         }
 
-        return new(state.At / 24, state.Tally(), state.Visits(), state.Harvests());
+        var takes = state.Tally();
+        return new(state.At / 24, new(takes.Seeds.ToDictionary(), takes.Soils.ToDictionary()) { Lost = takes.Lost }, state.Visits(), state.Harvests());
     }
 
     private static bool Same(CrossPatch one, CrossPatch other) => one.Home == other.Home && one.Kind == other.Kind && one.Number == other.Number;
 
     // How long a crop takes until it's ripe, and how many Fish Meals each bed of it gets.
-    private sealed class Fed
+    internal sealed class Fed
     {
         public Fed(int crop, CrossFeeding feeds)
         {
@@ -620,19 +652,30 @@ public sealed class CrossOutlook
     }
 
     // A cross of the strategy, with everything looked up that's asked for again and again.
-    private sealed class Rule
+    internal sealed class Rule
     {
-        public Rule(CrossRule rule, int gives, int[] counted, CrossOdds odds, CrossFeeding feeds)
+        public Rule(CrossRule rule, int gives, int[] counted, CrossOdds odds, Func<int, Fed> fed)
         {
-            (Gives, Layout, Temporary, Pace) = (gives, rule.Layout, rule.Temporary, rule.Layout == CrossLayout.ByTurns ? rule.Pace : CrossPace.Whole);
+            (Gives, Soil, Layout, Temporary, Pace) = (gives, rule.Soil, rule.Layout, rule.Temporary, rule.Layout == CrossLayout.ByTurns ? rule.Pace : CrossPace.Whole);
             (One, Other) = (rule.One, rule.Other);
             (OneAt, OtherAt) = (Array.IndexOf(counted, One), Array.IndexOf(counted, Other));
             Chance = odds(rule.Pair, rule.Soil, gives);
             All = [.. rule.Gives.Select(g => (Array.IndexOf(counted, g), odds(rule.Pair, rule.Soil, g)))];
-            (OneGrows, OtherGrows) = (new(One, feeds), new(Other, feeds));
+            Shares = new double[counted.Length];
+            foreach (var (at, chance) in All)
+            {
+                if (at >= 0)
+                {
+                    Shares[at] = chance;
+                }
+            }
+
+            (OneGrows, OtherGrows) = (fed(One), fed(Other));
         }
 
         public int Gives { get; }
+
+        public uint Soil { get; }
 
         public CrossLayout Layout { get; }
 
@@ -658,6 +701,9 @@ public sealed class CrossOutlook
 
         public (int At, double Chance)[] All { get; }
 
+        // The same for each of the crops that are counted.
+        public double[] Shares { get; }
+
         // A seed that gives itself back, such as Glazenut beside Apricot.
         public bool Loops => One == Gives || Other == Gives;
 
@@ -665,40 +711,40 @@ public sealed class CrossOutlook
     }
 
     // One crop in some beds, in hours from the start.
-    private sealed class Grown
+    internal sealed class Grown
     {
-        public required int Patch { get; init; }
+        public int Patch { get; set; }
 
-        public required int Crop { get; init; }
+        public int Crop { get; set; }
 
-        public int Beside { get; init; }
+        public int Beside { get; set; }
 
-        public int Gives { get; init; }
+        public int Gives { get; set; }
 
-        public Rule? Rule { get; init; }
+        public Rule? Rule { get; set; }
 
-        public required BedSet Beds { get; init; }
+        public BedSet Beds { get; set; }
 
-        public BedSet Alone { get; init; }
+        public BedSet Alone { get; set; }
 
-        public BedSet Temporary { get; init; }
+        public BedSet Temporary { get; set; }
 
-        public bool Stays { get; init; }
+        public bool Stays { get; set; }
 
         // Which planting it belongs to, counted from the first one.
-        public int Go { get; init; }
+        public int Go { get; set; }
 
-        public double From { get; init; }
+        public double From { get; set; }
 
         // After how many days someone has to be there for it again, when it's ripe, and how many Fish Meals each of its beds gets until then.
-        public int Every { get; init; }
+        public int Every { get; set; }
 
-        public double Ripe { get; init; }
+        public double Ripe { get; set; }
 
-        public int Meals { get; init; }
+        public int Meals { get; set; }
 
         // When the player comes for it once it's ripe, and when it was harvested.
-        public double Ready { get; init; }
+        public double Ready { get; set; }
 
         public double? Over { get; set; }
 
@@ -706,26 +752,27 @@ public sealed class CrossOutlook
         public double Got { get; set; }
 
         public int Crosses => Beside == 0 ? 0 : Beds.Count - Alone.Count;
+
+        // Takes over what another one says, for one more go.
+        public void Like(Grown other)
+        {
+            (Patch, Crop, Beside, Gives, Rule) = (other.Patch, other.Crop, other.Beside, other.Gives, other.Rule);
+            (Beds, Alone, Temporary, Stays, Go) = (other.Beds, other.Alone, other.Temporary, other.Stays, other.Go);
+            (From, Every, Ripe, Meals, Ready, Over, Got) = (other.From, other.Every, other.Ripe, other.Meals, other.Ready, other.Over, other.Got);
+        }
     }
 
-    // One go at the plan, from one moment to the next.
-    private sealed class State
+    // What every go at the plan starts from: how many seeds there are, when each patch is free, and what grows in it.
+    private sealed class Beginning
     {
-        private readonly CrossOutlook plan;
-        private readonly Luck? luck;
         private readonly double[] seeds;
         private readonly double[] frees;
         private readonly List<Grown>[] beds;
-        private readonly List<Grown> planted = [];
-        private readonly Dictionary<int, int> lost = [];
-        private readonly DateTimeOffset start;
-        private double grown;
-        private double given;
-        private int goes;
 
-        public State(CrossOutlook plan, CrossStand stand, Luck? luck)
+        public Beginning(CrossOutlook plan, CrossStand stand)
         {
-            (this.plan, this.luck, start, grown) = (plan, luck, stand.Now, stand.Grown);
+            var start = stand.Now;
+            (Plan, Bench, Start, Grown) = (plan, plan.shared ?? new(), start, stand.Grown);
             seeds = [.. plan.counted.Select(c => (double)stand.Seeds(c))];
             frees = [.. plan.patches.Select(p => p.FreeAt is { } at && at > start ? (at - start).TotalHours : 0)];
             beds = [.. plan.patches.Select(_ => new List<Grown>(3))];
@@ -784,6 +831,140 @@ public sealed class CrossOutlook
                 }
             }
         }
+
+        public CrossOutlook Plan { get; }
+
+        // What it's played on.
+        public Bench Bench { get; }
+
+        public DateTimeOffset Start { get; }
+
+        public int Grown { get; }
+
+        // How many patches there are, with those that something grows in though they're no longer the plan's.
+        public int Patches => beds.Length;
+
+        public IReadOnlyList<double> Seeds => seeds;
+
+        public IReadOnlyList<double> Frees => frees;
+
+        // What grows in a patch.
+        public List<Grown> In(int patch) => beds[patch];
+    }
+
+    /// <summary>
+    /// What plans are played on. A search plays thousands of them, and each one hundreds of times, so all of those write into
+    /// the same objects. Only one go at a time can be played on it, and what that one left is gone with the next.
+    /// </summary>
+    internal sealed class Bench
+    {
+        private readonly List<Grown> pool = new(64);
+        private readonly Dictionary<(int Crop, CrossFeeding Feeds), Fed> fed = [];
+        private int used;
+
+        /// <summary>Gets the crops of one home, by days: when they were planted, when they're ripe, and how often they need the player.</summary>
+        public List<(int From, int Ripe, int Every)> Waters { get; } = new(64);
+
+        /// <summary>Gets how many seeds of each crop a go used up.</summary>
+        public Dictionary<int, int> Seeds { get; } = [];
+
+        /// <summary>Gets how many of each soil.</summary>
+        public Dictionary<uint, int> Soils { get; } = [];
+
+        /// <summary>Gets the days on which the player is at a home.</summary>
+        public bool[] There { get; private set; } = new bool[256];
+
+        /// <summary>Gets how long a crop takes with its Fish Meals.</summary>
+        /// <param name="crop">The crop.</param>
+        /// <param name="feeds">How it's fertilised.</param>
+        public Fed FedOf(int crop, CrossFeeding feeds) => fed.TryGetValue((crop, feeds), out var known) ? known : fed[(crop, feeds)] = new(crop, feeds);
+
+        /// <summary>Another go begins.</summary>
+        public void Clear() => used = 0;
+
+        /// <summary>Gets a crop to write on.</summary>
+        public Grown Next()
+        {
+            if (used == pool.Count)
+            {
+                pool.Add(new());
+            }
+
+            return pool[used++];
+        }
+
+        /// <summary>Gets <see cref="There"/> without any day in it.</summary>
+        /// <param name="days">How many days there are.</param>
+        public bool[] None(int days)
+        {
+            There = There.Length < days ? new bool[days * 2] : There;
+            Array.Clear(There, 0, days);
+            return There;
+        }
+    }
+
+    // One go at the plan, from one moment to the next.
+    private sealed class State
+    {
+        private readonly Beginning begins;
+        private readonly CrossOutlook plan;
+        private readonly Luck? luck;
+        private readonly double[] seeds;
+        private readonly double[] frees;
+        private readonly List<Grown>[] beds;
+        private readonly List<Grown> planted = new(32);
+
+        // What grows of the wanted crop, and how many of its seeds are on the way. Null once a bed has changed.
+        private int? growing;
+        private double? coming;
+        private readonly Dictionary<int, int> lost = [];
+        private readonly DateTimeOffset start;
+        private double grown;
+        private double given;
+        private int goes;
+
+        public State(Beginning begins, Luck? luck)
+        {
+            (this.begins, plan, this.luck, start) = (begins, begins.Plan, luck, begins.Start);
+            (seeds, frees, beds) = (new double[plan.counted.Length], new double[begins.Patches], new List<Grown>[begins.Patches]);
+            for (var at = 0; at < beds.Length; at++)
+            {
+                beds[at] = new(4);
+            }
+
+            Begin();
+        }
+
+        // Begins once more, with the luck that's next.
+        public void Begin()
+        {
+            begins.Bench.Clear();
+            for (var n = 0; n < seeds.Length; n++)
+            {
+                seeds[n] = begins.Seeds[n];
+            }
+
+            for (var at = 0; at < beds.Length; at++)
+            {
+                frees[at] = begins.Frees[at];
+                beds[at].Clear();
+                foreach (var growth in begins.In(at))
+                {
+                    var own = begins.Bench.Next();
+                    own.Like(growth);
+                    beds[at].Add(own);
+                }
+            }
+
+            (growing, coming) = (null, null);
+            planted.Clear();
+            lost.Clear();
+            (grown, given, goes) = (begins.Grown, 0, 0);
+            (At, First, FirstGiven, Total) = (0, null, 0, 0);
+        }
+
+        // Whether harvests come out by luck, or as they do on average.
+        public bool Lucky => luck is not null;
 
         public double At { get; private set; }
 
@@ -896,7 +1077,7 @@ public sealed class CrossOutlook
             {
                 foreach (var other in here)
                 {
-                    comes = Math.Abs(other.From - growth.From) < Waits.TotalHours ? Math.Max(comes, other.Ready) : comes;
+                    comes = Math.Abs(other.From - growth.From) < WaitsHours ? Math.Max(comes, other.Ready) : comes;
                 }
             }
 
@@ -972,11 +1153,12 @@ public sealed class CrossOutlook
         // Counts what was harvested of what's wanted.
         private void Gave(double count) => (given, Total) = (given + (count * Counts(At / Until)), Total + count);
 
-        // Counts what was used up from some time on.
+        // Counts what was used up from some time on. It only says so until the next go, or until it's asked again.
         public CrossTakes Tally(double from = 0)
         {
-            Dictionary<int, int> crops = [];
-            Dictionary<uint, int> soils = [];
+            var (crops, soils) = (begins.Bench.Seeds, begins.Bench.Soils);
+            crops.Clear();
+            soils.Clear();
             foreach (var growth in planted)
             {
                 if (growth.From < from)
@@ -984,17 +1166,20 @@ public sealed class CrossOutlook
                     continue;
                 }
 
-                crops[growth.Crop] = crops.GetValueOrDefault(growth.Crop) + growth.Beds.Count + growth.Temporary.Count;
-                var soil = growth.Beside == 0 ? plan.strategy.LastSoil : plan.strategy.Crosses[growth.Gives].Soil;
-                soils[soil] = soils.GetValueOrDefault(soil) + growth.Beds.Count - growth.Alone.Count;
-                soils[Soils.Potting] = soils.GetValueOrDefault(Soils.Potting) + growth.Alone.Count + growth.Temporary.Count;
+                Add(crops, growth.Crop, growth.Beds.Count + growth.Temporary.Count);
+                Add(soils, growth.Rule?.Soil ?? plan.strategy.LastSoil, growth.Beds.Count - growth.Alone.Count);
+                Add(soils, Soils.Potting, growth.Alone.Count + growth.Temporary.Count);
                 if (growth.Meals > 0)
                 {
-                    soils[TendPlan.Fertilizer] = soils.GetValueOrDefault(TendPlan.Fertilizer) + (growth.Meals * growth.Beds.Count);
+                    Add(soils, TendPlan.Fertilizer, growth.Meals * growth.Beds.Count);
                 }
             }
 
             return new(crops, soils) { Lost = lost };
+
+            static void Add<T>(Dictionary<T, int> all, T kind, int count)
+                where T : struct =>
+                CollectionsMarshal.GetValueRefOrAddDefault(all, kind, out _) += count;
         }
 
         // Gets what each cross gave, with both of its crops together.
@@ -1012,11 +1197,11 @@ public sealed class CrossOutlook
         {
             var visits = 0;
             var days = (int)(At / 24);
-            var there = new bool[days + 1];
-            for (var home = 0; home <= plan.homes.Max(); home++)
+            var waters = begins.Bench.Waters;
+            for (var home = 0; home < plan.gardens; home++)
             {
-                Array.Clear(there);
-                List<(int From, int Ripe, int Every)> waters = [];
+                var there = begins.Bench.None(days + 1);
+                waters.Clear();
                 foreach (var growth in planted)
                 {
                     if (plan.homes[growth.Patch] != home)
@@ -1034,20 +1219,21 @@ public sealed class CrossOutlook
                     waters.Add((from, Math.Min(ripe, days), growth.Every));
                 }
 
-                // A visit waters everything, so each crop only counts from the last one on.
+                // A visit waters everything, so each crop only counts from the last one on. They're in the order they were planted in,
+                // and those that are ripe by then are passed over.
                 var last = -1;
+                var first = 0;
                 for (var day = 0; day <= days; day++)
                 {
-                    if (!there[day])
+                    while (first < waters.Count && waters[first].Ripe <= day)
                     {
-                        foreach (var (from, ripe, every) in waters)
-                        {
-                            if (from < day && day < ripe && day - Math.Max(from, last) >= every)
-                            {
-                                there[day] = true;
-                                break;
-                            }
-                        }
+                        first++;
+                    }
+
+                    for (var n = first; !there[day] && n < waters.Count && waters[n].From < day; n++)
+                    {
+                        var (from, ripe, every) = waters[n];
+                        there[day] = day < ripe && day - Math.Max(from, last) >= every;
                     }
 
                     if (there[day])
@@ -1095,14 +1281,17 @@ public sealed class CrossOutlook
             {
                 // It always has so many of them on the way: as seeds, as crosses that are likely to give them, and in the ground.
                 needs = plan.rules[0] is null ? double.MaxValue : plan.strategy.Ahead - (plan.aim.Crops ? Growing() / plan.each : 0);
-                return plan.rules[0] is null ? 0 : plan.aim.Crops ? needs - seeds[0] - Coming(0, staying: true) : needs;
+                return plan.rules[0] is null ? 0 : plan.aim.Crops ? needs - seeds[0] - Wanted() : needs;
             }
 
             // Crops that are planted already need no seeds any more.
             var still = plan.aim.Crops ? plan.wanted - grown - Growing() : plan.wanted;
             needs = plan.aim.Crops ? Math.Max(0, Math.Ceiling((still / plan.each) - Hair)) : still;
-            return needs - seeds[0] - Coming(0, staying: true);
+            return needs - seeds[0] - Wanted();
         }
+
+        // How many seeds of the wanted crop are on the way, with those of crops that stay.
+        private double Wanted() => coming ??= Coming(0, staying: true);
 
         // Plants the wanted crop in the patch's free beds.
         private void Grow(int patch, double needs)
@@ -1121,8 +1310,7 @@ public sealed class CrossOutlook
             }
 
             seeds[0] -= count;
-            var ripe = At + plan.ripens.Hours;
-            Add(new() { Patch = patch, Crop = plan.aim.Target, Gives = plan.aim.Target, Beds = sown, Go = ++goes, Every = plan.ripens.Every, From = At, Ripe = ripe, Meals = plan.ripens.Meals, Ready = ripe + Waits.TotalHours });
+            Add(patch, plan.aim.Target, 0, plan.aim.Target, null, sown, default, default, stays: false, ++goes, plan.ripens);
         }
 
         // Of a crop that gives itself back, so many seeds go into its next cross.
@@ -1154,9 +1342,10 @@ public sealed class CrossOutlook
             {
                 foreach (var growth in patch)
                 {
-                    foreach (var (at, chance) in growth.Rule?.All ?? [])
+                    if (growth.Rule is { } rule)
                     {
-                        spread += at == crop ? growth.Crosses * chance * (1 - chance) : 0;
+                        var chance = rule.Shares[crop];
+                        spread += growth.Crosses * chance * (1 - chance);
                     }
                 }
             }
@@ -1230,7 +1419,7 @@ public sealed class CrossOutlook
 
             // The other half is ripe as well. When what it's likely to give leaves less to do than these beds, it's harvested first,
             // or the next cross would wait for a few beds that turn out not to be needed.
-            if (rule.Layout == CrossLayout.ByTurns && !(one | other).None && need / rule.Chance < free.Count && beds[patch].TrueForAll(g => g.Ready <= At))
+            if (rule.Layout == CrossLayout.ByTurns && !(one | other).None && need / rule.Chance < free.Count && Ripe(patch))
             {
                 return Doing.Nothing;
             }
@@ -1249,8 +1438,11 @@ public sealed class CrossOutlook
             Span<(int Crop, double Short, double Takes)> parents = stackalloc (int, double, double)[2];
             var count = 0;
             var coming = false;
-            foreach (var (parent, takes, first, stays) in new[] { (rule.OneAt, whole.TakesOne, full.TakesOne, rule.Layout == CrossLayout.OneStays), (rule.OtherAt, whole.TakesOther, full.TakesOther, rule.Layout == CrossLayout.OtherStays) })
+            for (var n = 0; n < 2; n++)
             {
+                var (parent, takes, first, stays) = n == 0
+                    ? (rule.OneAt, whole.TakesOne, full.TakesOne, rule.Layout == CrossLayout.OneStays)
+                    : (rule.OtherAt, whole.TakesOther, full.TakesOther, rule.Layout == CrossLayout.OtherStays);
                 if (parent < 0 || parent == crop || plan.rules[parent] is not { } made)
                 {
                     continue;
@@ -1304,10 +1496,22 @@ public sealed class CrossOutlook
                         seeds[at] -= takes;
                     }
 
-                    var ripe = At + grows.Hours;
-                    Add(new() { Patch = patch, Crop = sown, Beside = beside, Gives = rule.Gives, Rule = rule, Beds = its, Alone = beds.Alone & its, Temporary = beds.Temporary & its, Stays = stays, Go = goes, Every = grows.Every, From = At, Ripe = ripe, Meals = grows.Meals, Ready = ripe + Waits.TotalHours });
+                    Add(patch, sown, beside, rule.Gives, rule, its, beds.Alone & its, beds.Temporary & its, stays, goes, grows);
                 }
             }
+        }
+
+        private bool Ripe(int patch)
+        {
+            foreach (var growth in beds[patch])
+            {
+                if (growth.Ready > At)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // Harvests the crops that stayed, when all of them are ripe. Returns whether there were any.
@@ -1326,16 +1530,24 @@ public sealed class CrossOutlook
             return any;
         }
 
-        private void Add(Grown growth)
+        // Plants a crop now.
+        private void Add(int patch, int crop, int beside, int gives, Rule? rule, BedSet its, BedSet alone, BedSet temporary, bool stays, int go, Fed grows)
         {
-            beds[growth.Patch].Add(growth);
+            var growth = begins.Bench.Next();
+            var ripe = At + grows.Hours;
+            (growth.Patch, growth.Crop, growth.Beside, growth.Gives, growth.Rule) = (patch, crop, beside, gives, rule);
+            (growth.Beds, growth.Alone, growth.Temporary, growth.Stays, growth.Go) = (its, alone, temporary, stays, go);
+            (growth.From, growth.Every, growth.Ripe, growth.Meals, growth.Ready, growth.Over, growth.Got) = (At, grows.Every, ripe, grows.Meals, ripe + WaitsHours, null, 0);
+            beds[patch].Add(growth);
             planted.Add(growth);
+            (growing, coming) = (null, null);
         }
 
         private void Harvest(Grown growth)
         {
             beds[growth.Patch].Remove(growth);
             growth.Over = At;
+            (growing, coming) = (null, null);
             if (growth.Rule is not { } rule)
             {
                 var crops = growth.Beside == 0 ? growth.Beds.Count * plan.each : 0;
@@ -1376,6 +1588,11 @@ public sealed class CrossOutlook
 
         private double Growing()
         {
+            if (growing is { } known)
+            {
+                return known;
+            }
+
             var count = 0;
             foreach (var patch in beds)
             {
@@ -1385,6 +1602,7 @@ public sealed class CrossOutlook
                 }
             }
 
+            growing = count;
             return count;
         }
 
@@ -1404,10 +1622,7 @@ public sealed class CrossOutlook
                         continue;
                     }
 
-                    foreach (var (at, chance) in rule.All)
-                    {
-                        coming += at == crop ? growth.Crosses * chance : 0;
-                    }
+                    coming += growth.Crosses * rule.Shares[crop];
                 }
             }
 
@@ -1422,8 +1637,10 @@ public sealed class CrossOutlook
         }
     }
 
+    private Fed FedOf(int crop) => shared?.FedOf(crop, strategy.Feeds) ?? new(crop, strategy.Feeds);
+
     // What a planting of an earlier strategy gives.
-    private Rule RuleOf(CrossGrowth growth) => new(new() { One = growth.Crop, Other = growth.Beside, Gives = [growth.Gives] }, growth.Gives, counted, odds, strategy.Feeds);
+    private Rule RuleOf(CrossGrowth growth) => new(new() { One = growth.Crop, Other = growth.Beside, Gives = [growth.Gives] }, growth.Gives, counted, odds, FedOf);
 
     // Numbers between 0 and 1 that come out the same on every computer (SplitMix64).
     private sealed class Luck(ulong state)

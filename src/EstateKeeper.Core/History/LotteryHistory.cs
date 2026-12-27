@@ -96,9 +96,9 @@ public sealed class LotteryHistory
             }
         }
 
-        Prune(downloadedAt);
+        var pruned = Prune(downloadedAt);
         UpdateOutcomes(touched, clock, downloadedAt);
-        if (touched.Count > 0)
+        if (touched.Count > 0 || pruned)
         {
             Version++;
         }
@@ -210,6 +210,7 @@ public sealed class LotteryHistory
             outcome.EstimatedEntries = prediction.Likely;
         }
 
+        Version++;
         return true;
     }
 
@@ -313,24 +314,25 @@ public sealed class LotteryHistory
         var same = Data.Observations.Where(o => o.Key == key).ToList();
 
         // The same download (or the same sighting downloaded again after a restart).
-        var exact = same.FirstOrDefault(o => o.Phase == observation.Phase && (o.ObservedAt - observation.ObservedAt).Duration() < TimeSpan.FromSeconds(1));
-        if (exact is not null)
+        var exact = same.Where(o => o.Phase == observation.Phase && (o.ObservedAt - observation.ObservedAt).Duration() < TimeSpan.FromSeconds(1)).ToList();
+        if (exact.Count > 0)
         {
-            if (exact.Entries == observation.Entries)
+            if (exact.Exists(o => o.Entries == observation.Entries))
             {
                 return AddResult.Duplicate;
             }
 
             // Two counts for one sighting: neither can be trusted.
-            exact.Issue = ObservationIssue.Conflict;
+            exact.ForEach(o => o.Issue = ObservationIssue.Conflict);
             observation.Issue = ObservationIssue.Conflict;
             Data.Observations.Add(observation);
             return AddResult.Flagged;
         }
 
-        // An unchanged count seen again shortly after adds nothing but storage.
-        var previous = same.Where(o => o.Phase == observation.Phase && o.ObservedAt < observation.ObservedAt).MaxBy(o => o.ObservedAt);
-        if (previous is not null && previous.Entries == observation.Entries && observation.ObservedAt - previous.ObservedAt < RepeatAfter)
+        // An unchanged count seen again shortly after adds nothing but storage. A flagged count isn't one to compare
+        // with: a good count that happens to equal it would be thrown away.
+        var before = same.Where(o => o.Phase == observation.Phase && o.ObservedAt < observation.ObservedAt).ToList();
+        if (Repeats(before.Where(o => o.IsUsable).MaxBy(o => o.ObservedAt)))
         {
             return AddResult.Unchanged;
         }
@@ -339,6 +341,12 @@ public sealed class LotteryHistory
         var earlierHigh = same.Where(o => o.IsUsable && o.ObservedAt < observation.ObservedAt).Select(o => (int?)o.Entries).Max();
         if (earlierHigh is { } high && observation.Entries < high)
         {
+            // The same wrong count again is no news either.
+            if (Repeats(before.MaxBy(o => o.ObservedAt)))
+            {
+                return AddResult.Unchanged;
+            }
+
             observation.Issue = ObservationIssue.Decrease;
             Data.Observations.Add(observation);
             return AddResult.Flagged;
@@ -352,14 +360,16 @@ public sealed class LotteryHistory
 
         Data.Observations.Add(observation);
         return AddResult.Added;
+
+        bool Repeats(LotteryObservation? last) =>
+            last is not null && last.Entries == observation.Entries && observation.ObservedAt - last.ObservedAt < RepeatAfter;
     }
 
-    private void Prune(DateTimeOffset now)
-    {
-        Data.Observations.RemoveAll(o => now - o.ObservedAt > KeepObservations);
-        Data.Outcomes.RemoveAll(o => now - o.CycleStart > KeepOutcomes);
-        Data.Predictions.RemoveAll(p => now - p.MadeAt > KeepPredictions);
-    }
+    // Returns whether anything was removed: what is built from the history is then out of date.
+    private bool Prune(DateTimeOffset now) =>
+        Data.Observations.RemoveAll(o => now - o.ObservedAt > KeepObservations)
+        + Data.Outcomes.RemoveAll(o => now - o.CycleStart > KeepOutcomes)
+        + Data.Predictions.RemoveAll(p => now - p.MadeAt > KeepPredictions) > 0;
 
     private void UpdateOutcomes(HashSet<PlotCycleKey> keys, LotteryClock clock, DateTimeOffset now)
     {
@@ -376,8 +386,8 @@ public sealed class LotteryHistory
             var existing = Data.Outcomes.FirstOrDefault(o => o.Key == group.Key);
             if (existing is not null)
             {
-                // A confirmed outcome stays confirmed even after its observations expire.
-                if (existing.Status == OutcomeStatus.Confirmed && derived.Status != OutcomeStatus.Confirmed)
+                // A confirmed outcome stays confirmed even after its observations expire, but not when one speaks against it.
+                if (existing.Status == OutcomeStatus.Confirmed && derived.Status != OutcomeStatus.Confirmed && !group.Any(o => Contradicts(o, existing)))
                 {
                     continue;
                 }
@@ -390,6 +400,11 @@ public sealed class LotteryHistory
             Data.Outcomes.Add(derived);
         }
     }
+
+    // A different final count, or more entries than the final count before the draw. A count flagged as too low says nothing.
+    private static bool Contradicts(LotteryObservation seen, CycleOutcome confirmed) => seen.Phase == ObservedPhase.Results
+        ? seen.Issue != ObservationIssue.Decrease && seen.Entries != confirmed.ConfirmedEntries
+        : seen.IsUsable && seen.Entries > confirmed.ConfirmedEntries;
 
     private enum AddResult
     {

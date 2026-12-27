@@ -150,7 +150,7 @@ public sealed class SaveHealth
         {
             if (failures.Remove(file, out var failure) && failure.Announced)
             {
-                pending.Enqueue(new SaveNotice("EstateKeeper is saving again", $"{Capitalise(NameOf(file))} saved successfully. Nothing more was lost.", false, Solved: true));
+                pending.Enqueue(new SaveNotice("EstateKeeper is saving again", $"Nothing was lost. {Capitalise(NameOf(file))} saved successfully.", false, Solved: true));
             }
         }
     }

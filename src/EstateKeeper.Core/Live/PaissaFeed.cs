@@ -131,6 +131,12 @@ public static class PaissaFeed
             return null;
         }
 
+        // With this PC's clock behind PaissaDB's, a newer count would carry the older one's time and look like a conflict.
+        if (plot.Entries is { } was && was != count && seenAt <= plot.LastUpdated)
+        {
+            seenAt = plot.LastUpdated.AddSeconds(1);
+        }
+
         plot.Entries = count;
         if (plot.Phase != LottoPhase.Entry || plot.PhaseUntil is { } ended && ended <= seenAt)
         {

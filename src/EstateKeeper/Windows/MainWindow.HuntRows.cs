@@ -524,8 +524,7 @@ internal sealed partial class MainWindow
             return HuntWords.Unknown(row.News, row.World) is { } why ? (why, Theme.Muted) : ("Not for sale", Theme.Attention);
         }
 
-        var price = plot.Price > 0 ? $", {Gil.Short(plot.Price)}" : string.Empty;
-        return (row.Suggested && !brief ? $"Best {size.ToString().ToLowerInvariant()} plot left{price}" : size + price, Theme.Muted);
+        return (HuntWords.About(row, size, plot.Price, brief), Theme.Muted);
     }
 
     /// <summary>Writes a plot's address, shorter when there's little room. A click copies it. Returns whether the pointer is on it.</summary>

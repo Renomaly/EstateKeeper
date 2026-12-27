@@ -70,6 +70,27 @@ public static class HuntWords
         _ => "New plots show here as soon as someone sees them.",
     };
 
+    /// <summary>
+    /// Gets the size and price of a character's plot, such as "Medium, 16M". One EstateKeeper suggests also says why it's
+    /// that one: "Best medium plot left, 16M", "Favourite medium plot, 16M" or "Affordable medium plot, 16M".
+    /// </summary>
+    /// <param name="row">The character.</param>
+    /// <param name="size">The plot's size.</param>
+    /// <param name="price">The plot's price, or 0 when it isn't known.</param>
+    /// <param name="brief">Whether there's only room for the size and price.</param>
+    public static string About(HuntRow row, PlotSize size, long price, bool brief = false)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var small = size.ToString().ToLowerInvariant();
+        var plot = !row.Suggested || brief ? size.ToString() : row.Reason switch
+        {
+            PickReason.Favourite => $"Favourite {small} plot",
+            PickReason.Affordable => $"Affordable {small} plot",
+            _ => $"Best {small} plot left",
+        };
+        return price > 0 ? $"{plot}, {Gil.Short(price)}" : plot;
+    }
+
     /// <summary>Gets why nothing can be said about the plots on a world, or null when they are known.</summary>
     /// <param name="news">Whether they are known.</param>
     /// <param name="world">The world.</param>
