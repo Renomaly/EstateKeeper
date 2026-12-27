@@ -312,7 +312,8 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
         (goal.Entering ??= [])[characterId] = enters;
     }
 
-    private static bool? Said(Budget goal, ulong characterId) =>
+    /// <summary>Gets what the player has said about a character entering for a goal, or null when they haven't.</summary>
+    internal static bool? Said(Budget goal, ulong characterId) =>
         goal.Entering is { } said && said.TryGetValue(characterId, out var enters) ? enters : null;
 
     private static bool SameWorld(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
