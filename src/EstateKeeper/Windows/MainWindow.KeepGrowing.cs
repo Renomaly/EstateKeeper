@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
         var names = plugin.Crops.Names;
         var (from, end) = (GrowPad + 1, width - GrowPad);
         var (title, about) = KeepPage.Stands(choice, way);
-        var y = DrawGrowFigures(pen, choice, way, title, about, KeepPage.Figures(way, clock), width);
+        var y = DrawGrowFigures(pen, choice, way, title, about, KeepPage.Figures(way, clock), KeepPage.Why(choice, way, PriceOf(aim)), width);
         var jobs = KeepPage.Jobs(way, names);
         var pots = aim.Crops ? plugin.CrossPlans.Homes.Where(plugin.CrossPlans.Plants).Sum(h => h.Garden?.Planters.Count(p => p.Kind == PlanterKind.Flowerpot) ?? 0) : 0;
         if (jobs.Count > 0 || pots > 0)

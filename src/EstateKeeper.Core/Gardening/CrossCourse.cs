@@ -56,6 +56,11 @@ public sealed class CrossNews
     public bool Poor => Got is { } got && got < Math.Floor(Likely);
 }
 
+/// <summary>What a plan gains by something the player could change.</summary>
+/// <param name="Days">How many days sooner it's likely to be done.</param>
+/// <param name="Weekly">How many more a week it's likely to give, when it keeps growing.</param>
+public sealed record CrossGain(double Days, double Weekly);
+
 /// <summary>
 /// Counts the steps of a plan: patches planted one beside the other share a step, and beds that are planted again begin the
 /// next one. The two halves of a patch belong to the same step.
@@ -271,6 +276,33 @@ public sealed class CrossCourse
         var others = Turns.Select(t => t with { Tries = luck && first ? CrossOutlook.Tries : 0 }).ToList();
         var dates = CrossQueue.Dates(first ? [turn, .. others] : [.. others, turn], now, SeedsOf);
         return first ? (dates[0], [.. dates.Skip(1)]) : (dates[^1], [.. dates.SkipLast(1)]);
+    }
+
+    /// <summary>Gets the patches of the player's other gardens that a plan could use if it may grow there too.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="home">The garden.</param>
+    public IReadOnlyList<CrossPatch> PatchesAt(CrossUse use, Guid home) => cases.Find(c => c.Use == use)?.Elsewhere.Where(p => p.Home?.Id == home).ToList() ?? [];
+
+    /// <summary>
+    /// Works out what more patches would do for a plan that's under way, without changing it. It takes a while, and only reads
+    /// what was there when the course was made, so it can run beside the game.
+    /// </summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="more">The patches it would also have.</param>
+    /// <returns>What it gains, or null when nobody can tell.</returns>
+    public CrossGain? GainOf(CrossUse use, IReadOnlyList<CrossPatch> more)
+    {
+        ArgumentNullException.ThrowIfNull(more);
+        var going = cases.Where(c => c.Turn is not null).ToList();
+        if (going.FindIndex(c => c.Use == use) is not (>= 0 and var at) || going[at].Turn is not { Rests: null } turn)
+        {
+            return null;
+        }
+
+        CrossDates? With(CrossOutlook plan) => CrossQueue.Dates([.. going.Select((c, n) => n == at ? turn with { Plan = plan } : c.Turn! with { Tries = 0 })], now, SeedsOf)[at];
+        return (With(turn.Plan), With(turn.Plan.With(more))) is ({ } was, { } then)
+            ? new((was.Middle - then.Middle).TotalDays, was.Flow is { } flow && then.Flow is { } faster ? faster.Weekly - flow.Weekly : 0)
+            : null;
     }
 
     /// <summary>Gets what the ways to a crop follow from, for one more plan that comes after all others: it gets the patches, seeds and soils that they leave.</summary>

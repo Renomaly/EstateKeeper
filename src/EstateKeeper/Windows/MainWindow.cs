@@ -275,6 +275,7 @@ internal sealed partial class MainWindow : FoldingWindow
             case MainTab.Gardens: DrawGardensToday(plugin.GardenTime.Now); break;
             case MainTab.GardenPlans: DrawGardenPlans(plugin.GardenTime.Now); break;
             case MainTab.Research: DrawResearch(plugin.GardenTime.Now); break;
+            case MainTab.Guide: DrawGuide(plugin.GardenTime.Now); break;
             case MainTab.GrowNew: DrawGrowNew(plugin.GardenTime.Now); break;
             case MainTab.Garden: DrawOneGarden(plugin.GardenTime.Now); break;
             case MainTab.AddressBook: DrawDirectory(now); break;

@@ -198,6 +198,7 @@ internal sealed partial class MainWindow
         {
             DrawRound(all, width);
             DrawUpcoming(all, width);
+            DrawGuideHint(width, all.Homes[0].Page.Clock.Now);
             return;
         }
 

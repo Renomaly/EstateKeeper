@@ -179,7 +179,7 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var (from, end) = (GrowPad + 1, width - GrowPad);
         var (title, about) = GrowPage.Stands(choice, way);
-        var y = DrawGrowFigures(pen, choice, way, title, [about], GrowPage.Figures(choice, way, aim, clock), width);
+        var y = DrawGrowFigures(pen, choice, way, title, [about], GrowPage.Figures(choice, way, aim, clock), GrowPage.Why(choice, way, aim), width);
         Widgets.Rule(pen.At(from, y), (end - from) * scale);
         y += 12;
         foreach (var line in pen.Wrap(fonts.Body, GrowPage.EachDay(way, plugin.Gardener.On), end - from))
@@ -202,7 +202,7 @@ internal sealed partial class MainWindow
     private static string WhyOf(CrossChoice choice, CrossWay way) => CrossChoice.Same(way, choice.Best) ? "Why this" : choice.Best is null ? "Why none" : "Compared";
 
     /// <summary>What a plan is, the recommended one or another that the player picked, and its figures. Returns where that ends.</summary>
-    private float DrawGrowFigures(Lettering pen, CrossChoice choice, CrossWay way, string title, IReadOnlyList<string> about, IReadOnlyList<GrowFigure> figures, float width)
+    private float DrawGrowFigures(Lettering pen, CrossChoice choice, CrossWay way, string title, IReadOnlyList<string> about, IReadOnlyList<GrowFigure> figures, string why, float width)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
@@ -229,8 +229,12 @@ internal sealed partial class MainWindow
         var says = from + pill + 11;
         if (ends - says > 110)
         {
-            pen.Write(fonts.Note, says, GrowPad, 23, Theme.Muted, pen.Fit(fonts.Note, about, ends - says));
+            says = pen.Write(fonts.Note, says, GrowPad, 23, Theme.Muted, pen.Fit(fonts.Note, about, ends - says - 28)) + 5;
         }
+
+        // What the ways are, and why this is the one that's shown.
+        DrawGuideMark(pen, says + 11, GrowPad + 11.5f, GardenChoice.Way);
+        DrawGuideAnswer(GardenChoice.Way, why);
 
         // Its figures, two across where three don't fit.
         var across = width >= 560 ? 3 : width >= 330 ? 2 : 1;
@@ -398,7 +402,7 @@ internal sealed partial class MainWindow
         if (!bought || growLimit is not null)
         {
             any = true;
-            pen.Write(fonts.Stat, Pad, y - 1, 22.5f, Theme.Pale, "Spending limit");
+            Ask(pen.Write(fonts.Stat, Pad, y - 1, 22.5f, Theme.Pale, "Spending limit"), y + 10.5f, GardenChoice.Limit);
             y += 31;
             var gil = growTyped ?? GrowLimitOf(way);
             ImGui.SetCursorScreenPos(pen.At(Pad, y));
@@ -424,11 +428,12 @@ internal sealed partial class MainWindow
                 : !bought && GrowLimitOf(way) < way.Spend ? new("Less than the estimated cost, so the plan will soon need your OK.", Tone.Attention)
                 : new StatusText("The plan asks you before it goes over.", Tone.Plain);
             y = Lines(says.Words, y, says.Tone == Tone.Plain ? Theme.Muted : Theme.Of(says.Tone)) + 13;
+            DrawGuideAnswer(GardenChoice.Limit, flow is not null ? says.Words : $"It's likely to cost {CrossPage.Nearly(way.Spend)} gil, so its limit starts at {GrowRoomOf(way):N0}.");
         }
 
         if (!bought)
         {
-            Section("Supplies");
+            Section("Supplies", GardenChoice.Supplies);
             using (new Widgets.Buttons(28))
             {
                 ImGui.SetCursorScreenPos(pen.At(Pad, y + 1));
@@ -441,14 +446,16 @@ internal sealed partial class MainWindow
             }
 
             var stage = GrowStage(choice, way, wish with { Limit = GrowLimitOf(way) }, now);
-            y = Lines(flow is null ? GrowPage.Supplies(stage, Offers) : KeepPage.Supplies(stage, Offers), y, Theme.Muted) + 13;
+            var supplies = flow is null ? GrowPage.Supplies(stage, Offers) : KeepPage.Supplies(stage, Offers);
+            y = Lines(supplies, y, Theme.Muted) + 13;
+            DrawGuideAnswer(GardenChoice.Supplies, supplies);
 
             SeedOffer Offers(uint item) => plugin.CrossPlans.Offer(item, 0).For(wish.Gathers);
         }
 
         if (flow is not null)
         {
-            Section("Pause by itself");
+            Section("Pause by itself", GardenChoice.Enough);
             using (new Widgets.Buttons(28))
             {
                 DrawEnough("grow-enough", wish.Aim, ref growPauses, GrowEnoughOf(flow), n => growEnough = n, pen, Pad, y + 1, room);
@@ -456,11 +463,12 @@ internal sealed partial class MainWindow
             }
 
             y = Lines(KeepPage.Pauses, y, Theme.Muted) + 13;
+            DrawGuideAnswer(GardenChoice.Enough, string.Empty);
         }
 
         if (!bought)
         {
-            Section("Fertiliser");
+            Section("Fertiliser", GardenChoice.Feeds);
             var known = choice.Feeds == wish.Feeds;
             using (new Widgets.Buttons(28))
             {
@@ -475,13 +483,15 @@ internal sealed partial class MainWindow
             }
 
             var meal = plugin.Crops.Name(TendPlan.Fertilizer);
-            y = Lines(known && GrowOther(way, wish, now) is { } other ? flow is null ? GrowPage.Feeding(way, other, meal) : KeepPage.Feeding(way, other, meal) : "Calculating dates…", y, Theme.Muted) + 13;
+            var does = known && GrowOther(way, wish, now) is { } other ? flow is null ? GrowPage.Feeding(way, other, meal) : KeepPage.Feeding(way, other, meal) : "Calculating dates…";
+            y = Lines(does, y, Theme.Muted) + 13;
+            DrawGuideAnswer(GardenChoice.Feeds, does);
         }
 
         var (title, about) = GrowPage.Gathering(choice, way, wish.Gathers, GrowForMe ? [.. way.CanGather.Select(n => (n.Item, plugin.Crops.Name(n.Item), plugin.Crops.AppearsAt(n.Item)))] : null);
         if (title.Length > 0)
         {
-            Section(bought ? "Growing them instead" : title);
+            Section(bought ? "Growing them instead" : title, GardenChoice.Gather);
             using (new Widgets.Buttons(28))
             {
                 ImGui.SetCursorScreenPos(pen.At(Pad, y + 1));
@@ -495,11 +505,15 @@ internal sealed partial class MainWindow
             }
 
             y = Lines(bought ? $"{title}. {about}" : about, y, Theme.Muted) + 13;
+            DrawGuideAnswer(GardenChoice.Gather, about);
         }
 
         return y + Pad - 13;
 
-        void Section(string name)
+        // What it does and when it's worth it, right beside it.
+        void Ask(float after, float middle, GardenChoice what) => DrawGuideMark(pen, after + 17, middle, what);
+
+        void Section(string name, GardenChoice what)
         {
             if (any)
             {
@@ -508,7 +522,7 @@ internal sealed partial class MainWindow
             }
 
             // The first one is the card's title.
-            pen.Write(any ? fonts.Strong : fonts.Stat, Pad, y - (any ? 0 : 1), any ? 21 : 22.5f, any ? Theme.Text : Theme.Pale, pen.Fit(any ? fonts.Strong : fonts.Stat, name, room));
+            Ask(pen.Write(any ? fonts.Strong : fonts.Stat, Pad, y - (any ? 0 : 1), any ? 21 : 22.5f, any ? Theme.Text : Theme.Pale, pen.Fit(any ? fonts.Strong : fonts.Stat, name, room - 28)), y + 10.5f, what);
             y += any ? 24 : 30;
             any = true;
         }

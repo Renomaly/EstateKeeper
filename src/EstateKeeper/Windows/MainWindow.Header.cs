@@ -196,8 +196,8 @@ internal sealed partial class MainWindow
                 return new PageHeader(HeaderKind.Behind, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
             case MainTab.Gardens:
                 return new PageHeader(HeaderKind.PagesAndTitle, GardensNow().Words, Backdrop.Place, GardensDistrict, Picture.Garden, 28);
-            case MainTab.GardenPlans or MainTab.GrowNew or MainTab.Research:
-                return new PageHeader(HeaderKind.PagesAndLowTitle, page == MainTab.GrowNew ? GrowNewWords : page == MainTab.Research ? ResearchWords : PlansWords, Backdrop.Place, GardensDistrict, Picture.Garden, 28);
+            case MainTab.GardenPlans or MainTab.GrowNew or MainTab.Research or MainTab.Guide:
+                return new PageHeader(HeaderKind.PagesAndLowTitle, page == MainTab.GrowNew ? GrowNewWords : page == MainTab.Research ? ResearchWords : page == MainTab.Guide ? GuideWords : PlansWords, Backdrop.Place, GardensDistrict, Picture.Garden, 28);
             case MainTab.Garden when GardenHome is { } at:
                 return new PageHeader(HeaderKind.Behind, GardenWords(at), Backdrop.Place, GardensDistrict, Picture.Garden, 28);
             case MainTab.AddressBook:

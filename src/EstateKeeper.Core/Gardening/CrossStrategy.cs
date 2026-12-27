@@ -130,6 +130,10 @@ public sealed class CrossStrategy
         return new() { Crosses = route.ToDictionary(r => r.Key, r => CrossRule.Of(r.Value)) };
     }
 
+    /// <summary>It may use more gardens. One that uses all it may needn't be told.</summary>
+    /// <param name="homes">The gardens.</param>
+    public void AlsoIn(IEnumerable<Guid> homes) => Homes = Homes.Count == 0 ? Homes : [.. Homes.Union(homes)];
+
     /// <summary>Gets the same strategy once more, to change something about it.</summary>
     public CrossStrategy Copy() => new()
     {

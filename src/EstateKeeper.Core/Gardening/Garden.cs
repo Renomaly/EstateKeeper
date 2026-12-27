@@ -53,6 +53,9 @@ public sealed class Garden
     [JsonIgnore]
     public bool Any => Planters.Count + Stored.Count > 0;
 
+    /// <summary>Gets or sets when the whole yard was last seen, or null when it never was. A patch that isn't known since then isn't there.</summary>
+    public DateTimeOffset? YardSeenAt { get; set; }
+
     /// <summary>Gets or sets when the player was last told to water it, so that one round of watering is told once.</summary>
     public DateTimeOffset? WaterToldAt { get; set; }
 

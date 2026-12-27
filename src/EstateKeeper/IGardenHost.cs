@@ -1,8 +1,10 @@
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Storage;
 using EstateKeeper.Core.Travel;
+using EstateKeeper.Windows;
 
 namespace EstateKeeper;
 
@@ -30,6 +32,10 @@ internal interface IGardenHost
 
     /// <summary>Gets which crops give which when crossed.</summary>
     CrossTable Crosses { get; }
+
+    /// <summary>Gets how large a house is, or null for a room or when nobody knows.</summary>
+    /// <param name="home">The home.</param>
+    PlotSize? SizeOf(Estate home);
 
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard, or null.</summary>
     (Estate Home, bool Outside)? Standing { get; }
@@ -197,6 +203,9 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
 
     /// <inheritdoc/>
     public CrossTable Crosses => plugin.Crops.Crosses;
+
+    /// <inheritdoc/>
+    public PlotSize? SizeOf(Estate home) => MainWindow.HouseSize(home);
 
     /// <inheritdoc/>
     public (Estate Home, bool Outside)? Standing => plugin.GardenStanding;

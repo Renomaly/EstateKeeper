@@ -394,6 +394,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the player's crossbreeding plans.</summary>
     internal CrossPlans CrossPlans => gardens.Plans;
 
+    /// <summary>Gets what the player's gardens could do better.</summary>
+    internal GardenAdviser Adviser => gardens.Adviser;
+
     /// <summary>Gets the supplies of those plans, and their shopping lists.</summary>
     internal GardenSupplies Supplies => gardens.Supplies;
 
@@ -1546,6 +1549,7 @@ public sealed class Plugin : IDisposable
             world = qaWorld.State(),
             standing = qaGarden.Standing,
             research = mainWindow.QaResearch,
+            guide = mainWindow.QaGuide,
             round = Rounds.Tour is { } tour ? new { phase = tour.Phase.ToString(), stop = tour.Stop, of = tour.Homes.Count, comesBack = tour.ComesBack, fellShort = Rounds.FellShort } : null,
             button = Configuration.GardenButton.ToString(),
             tending = Gardener.Last is var (_, run) ? new { working = Gardener.Working, end = run.End.ToString(), paused = run.Paused, steps = run.Items.Select(i => $"{i.Step.Job} {i.Step.Bed.Number}: {i.Stand}") } : null,

@@ -391,6 +391,16 @@ public sealed class CrossOutlook
         return new State(this, stand, null).Done;
     }
 
+    /// <summary>Gets the same plan with more patches.</summary>
+    /// <param name="more">The patches it also has. They may be in gardens that its strategy leaves out.</param>
+    public CrossOutlook With(IReadOnlyList<CrossPatch> more)
+    {
+        ArgumentNullException.ThrowIfNull(more);
+        var wider = strategy.Copy();
+        wider.AlsoIn(more.Select(p => p.Home?.Id).OfType<Guid>());
+        return new(aim, wider, [.. patches, .. more], odds) { SpareBeds = SpareBeds, Goes = Goes };
+    }
+
     /// <summary>Works out how it's likely to go from here, or returns null when it can't get there.</summary>
     /// <param name="stand">What there is to start from.</param>
     /// <param name="tries">How often to try out how far luck moves the end, or 0 to go by average harvests alone. What's planted when doesn't depend on it.</param>

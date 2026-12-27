@@ -3,6 +3,7 @@
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
+using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Storage;
 using EstateKeeper.QA;
@@ -50,6 +51,11 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
 
     /// <inheritdoc/>
     public CrossTable Crosses => CrossTable.Known;
+
+    /// <summary>A house in a pretend world is as large as its patches need, so there's never room for another one.</summary>
+    /// <param name="home">The home.</param>
+    public PlotSize? SizeOf(Estate home) => home.Kind is not (EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse) ? null
+        : home.Garden?.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) switch { null or <= 1 => PlotSize.Small, 2 => PlotSize.Medium, _ => PlotSize.Large };
 
     /// <inheritdoc/>
     public (Estate Home, bool Outside)? Standing

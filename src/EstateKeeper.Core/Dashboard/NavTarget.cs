@@ -52,6 +52,9 @@ public enum MainTab
     /// <summary>What crops need, sell for and give when they are crossed.</summary>
     Research,
 
+    /// <summary>What the player's gardens could do better, how gardening works, and what every choice does.</summary>
+    Guide,
+
     /// <summary>One home's garden.</summary>
     Garden,
 }

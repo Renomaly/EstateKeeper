@@ -133,6 +133,19 @@ public sealed class CrossUse
     /// <summary>Gets or sets what it may do by itself, or null until it's known how the plan is likely to go.</summary>
     public CrossLimits? Limits { get; set; }
 
+    /// <summary>The player lets it grow in one more garden.</summary>
+    /// <param name="home">The garden's home.</param>
+    public void AlsoIn(Guid home)
+    {
+        Strategy.AlsoIn([home]);
+        if (Limits is { } limits && !limits.Homes.Contains(home))
+        {
+            limits.Homes = [.. limits.Homes, home];
+        }
+
+        CrossLimits.Recheck(this);
+    }
+
     /// <summary>Gets or sets a change that waits for the player's OK, or null. Until then its crops are watered and harvested, and nothing new is planted.</summary>
     public CrossAsked? Asks { get; set; }
 

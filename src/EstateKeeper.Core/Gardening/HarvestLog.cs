@@ -52,7 +52,7 @@ public sealed class HarvestLog
             Latest.RemoveRange(Math.Min(KeptAtMost, Latest.Count), Math.Max(0, Latest.Count - KeptAtMost));
         }
 
-        BedHarvest each = new() { Bed = bed.Number, At = now, Crop = crop.Id, Beside = bed.Beside, Soil = bed.Soil, Crops = crops, Seed = seed, Yours = yours };
+        BedHarvest each = new() { Bed = bed.Number, At = now, Crop = crop.Id, Beside = bed.Beside, Soil = bed.Soil, Crops = crops, Seed = seed, Yours = yours, PlantedAt = bed.PlantedAt, ReadyAt = bed.ReadyAt };
         harvest.At = harvest.At > now ? harvest.At : now;
         harvest.Each.Add(each);
         harvest.Sum();
@@ -228,6 +228,12 @@ public sealed class BedHarvest
 
     /// <summary>Gets or sets when it was harvested.</summary>
     public DateTimeOffset At { get; set; }
+
+    /// <summary>Gets or sets when it was planted, or null when nobody knows.</summary>
+    public DateTimeOffset? PlantedAt { get; set; }
+
+    /// <summary>Gets or sets when it was ripe, or null when nobody knows.</summary>
+    public DateTimeOffset? ReadyAt { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the player wrote it down or corrected it themselves (<see cref="GardenCorrections"/>).</summary>
     public bool Yours { get; set; }

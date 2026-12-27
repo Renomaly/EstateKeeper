@@ -13,6 +13,7 @@ internal sealed class GardenWork
         Rounds = new GardenRounds(this);
         Supplies = new GardenSupplies(this);
         Gathering = new GardenGathering(this);
+        Adviser = new GardenAdviser(this);
         Gardener.Ended += Rounds.Ended;
     }
 
@@ -33,6 +34,9 @@ internal sealed class GardenWork
 
     /// <summary>Gets what has another plugin gather some of them.</summary>
     public GardenGathering Gathering { get; }
+
+    /// <summary>Gets what looks for things the player's gardens could do better.</summary>
+    public GardenAdviser Adviser { get; }
 
     // The character who works in the gardens.
     private ulong character;

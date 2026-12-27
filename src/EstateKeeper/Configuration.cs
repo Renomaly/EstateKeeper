@@ -660,6 +660,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how a new plan fertilises its crops, or null until the player chooses. With automatic gardening the plan decides then.</summary>
     public Core.Gardening.CrossFeeding? CrossFeeds { get; set; }
 
+    /// <summary>Gets or sets the Guide's suggestions that the player doesn't want, by what each is remembered by.</summary>
+    public List<string> GuideHidden { get; set; } = [];
+
     /// <summary>Gets or sets a value indicating whether the player has read what it means to let another plugin gather.</summary>
     public bool GatheringNoticed { get; set; }
 
