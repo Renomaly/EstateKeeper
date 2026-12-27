@@ -56,7 +56,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
 
     // Which of a bed's numbers names its crop. Once that's known, it's known for every garden.
     private readonly CropNumber names = new();
-    private readonly Dictionary<(ResidentialDistrict District, int Plot), (int Start, int Length)?> blocks = [];
+    private readonly Dictionary<(ResidentialDistrict District, int Plot), Task<(int Start, int Length)?>> blocks = [];
     private GardenSight? sight;
     private Garden? garden;
     private (uint Territory, int Ward) ward;
@@ -65,6 +65,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
     private string standing = string.Empty;
     private DateTimeOffset standsSince;
     private long next;
+    private int looks;
     private bool counted;
     private bool failed;
     private bool news;
@@ -110,6 +111,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
         if (sight is null || sight.Home != at.Home.Id || sight.Pots != at.Pots)
         {
             Arrive(at.Home, at.Pots);
+            return;
         }
 
         var manager = housing->GetFurnitureManager();
@@ -125,10 +127,25 @@ internal sealed unsafe class GardenWatcher : IDisposable
             return;
         }
 
-        ReadTarget(now);
-        ReadPicks(now);
-        ReadBags(now);
-        news |= sight!.Look(seen, loaded && Settled(seen), now);
+        // The first time each of these runs takes much longer than later on, so after arriving they start one look apart, a quarter
+        // of a second. All of them at once held the game up for 50 ms (DalamudQA on PR 165). Nothing is believed that early anyway.
+        looks++;
+        if (looks > 1)
+        {
+            ReadTarget(now);
+            ReadPicks(now);
+        }
+
+        if (looks > 2)
+        {
+            ReadBags(now);
+        }
+
+        if (looks > 3)
+        {
+            news |= sight!.Look(seen, loaded && Settled(seen), now);
+        }
+
         if (news)
         {
             news = false;
@@ -185,7 +202,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
             return;
         }
 
-        (sight, garden, counted, news, standing) = (null, null, false, false, string.Empty);
+        (sight, garden, looks, counted, news, standing) = (null, null, 0, false, false, string.Empty);
         places.Clear();
         bags.Clear();
         gate.At(null, Running);
@@ -255,19 +272,37 @@ internal sealed unsafe class GardenWatcher : IDisposable
         return beds;
     }
 
+    // Where the yard's own pieces are in the ward's table, or null until that's worked out. The game's tables are read for it, which
+    // happens beside the game.
     private (int Start, int Length)? BlockOf(Estate home)
     {
         if (!blocks.TryGetValue((home.District, home.Plot), out var block))
         {
-            var sizes = Enumerable.Range(1, HousingInfo.PlotsPerWard).Select(plot => MainWindow.SizeOfPlot(home.District, plot)).ToList();
-            blocks[(home.District, home.Plot)] = block = sizes.Contains(null) ? null : YardSlots.BlockOf([.. sizes.Select(s => s!.Value)], home.Plot);
-            if (block is null)
-            {
-                Plugin.Log.Warning("Garden: the game doesn't say how large the plots are, so this yard isn't read.");
-            }
+            var (district, number) = (home.District, home.Plot);
+            blocks[(district, number)] = block = Task.Run(() => FindBlock(district, number));
         }
 
-        return block;
+        return block.IsCompletedSuccessfully ? block.Result : null;
+    }
+
+    private static (int Start, int Length)? FindBlock(ResidentialDistrict district, int number)
+    {
+        try
+        {
+            var sizes = Enumerable.Range(1, HousingInfo.PlotsPerWard).Select(plot => MainWindow.SizeOfPlot(district, plot)).ToList();
+            if (!sizes.Contains(null) && YardSlots.BlockOf([.. sizes.Select(s => s!.Value)], number) is { } block)
+            {
+                return block;
+            }
+
+            Plugin.Log.Warning("Garden: the game doesn't say how large the plots are, so this yard isn't read.");
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Error($"Garden: couldn't look up how large the plots are, so this yard isn't read. {ex.GetType().Name}\n{ex.StackTrace}");
+        }
+
+        return null;
     }
 
     private bool Settled(List<PatchSeen> seen)

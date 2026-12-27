@@ -297,12 +297,22 @@ internal sealed partial class MainWindow
             {
                 var (first, then) = visit is null ? page.MiddleOf(patch) : MiddleOn(patch, visit);
                 var middle = left + (wide / 2);
-                var line = top + ((bed - (then.Length > 0 ? 37 : 18.9f)) / 2);
                 var strong = first.Tone == Tone.Plain ? fonts.Note : fonts.NoteStrong;
-                var words = pen.Fit(strong, first.Words, wide);
+
+                // Nothing is drawn around the middle, so its words may reach into the gaps. Where that's still too narrow, the
+                // number stands over what it counts, such as "4" over "to water" (DalamudQA on PR 165).
+                var room = wide + (1.5f * Gap);
+                var (words, below) = (first.Words, then);
+                if (pen.Width(strong, words) > room && words.IndexOf(' ', StringComparison.Ordinal) is > 0 and var space)
+                {
+                    (words, below) = (words[..space], words[(space + 1)..]);
+                }
+
+                var line = top + ((bed - (below.Length > 0 ? 37 : 18.9f)) / 2);
+                words = pen.Fit(strong, words, room);
                 pen.Write(strong, middle - (pen.Width(strong, words) / 2), line, 18.9f, Theme.Quiet(first.Tone), words);
-                var under = pen.Fit(fonts.Note, [then, then.Split(", ")[0]], wide);
-                pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, under) / 2), line + 18.5f, 18.9f, Theme.Muted, under);
+                var under = pen.Fit(fonts.Note, [below, below.Split(", ")[0]], room);
+                pen.Write(fonts.Note, middle - (pen.Width(fonts.Note, under) / 2), line + 18.5f, 18.9f, below == then ? Theme.Muted : Theme.Quiet(first.Tone), under);
             }
             else if (page.Spots.FirstOrDefault(s => s.Planter == patch && s.Bed.Number == beds[i]) is { } spot)
             {
@@ -495,7 +505,7 @@ internal sealed partial class MainWindow
     // that's soon. On a low tile the words stand beside the picture.
     private void DrawGrowingTile(BedSpot spot, TileWords tile, string harvest, Lettering pen, float x, float y, float width, float tall, bool dying, Vector4 ink)
     {
-        const float Line = 17, Sign = 14, Low = 66, Least = 24;
+        const float Line = 17, Sign = 14, Low = 66, Least = 24, Smallest = 16;
         var fonts = plugin.Fonts;
         var lines = tile.Tone == Tone.Plain ? 1 : 2;
 
@@ -505,11 +515,20 @@ internal sealed partial class MainWindow
         DrawGrown(spot, pen, x + 10, x + width - 10, y + tall - (low ? 5 : 11), dying);
         tall -= low ? 3 : 10;
 
-        var picture = beside ? 26 : MathF.Min(42, tall - 14 - (lines * Line));
+        // On a narrow tile the picture beside the words is smaller, or left out, so that a time is never cut off (DalamudQA on PR 165).
+        var edge = width < 80 ? 4 : 7;
+        var needs = MathF.Max(pen.Width(fonts.NoteStrong, harvest.Split(' ')[0]), lines > 1 ? pen.Width(tile.Acts ? fonts.NoteStrong : fonts.Note, tile.Words.Split(' ')[0]) : 0);
+        var picture = beside ? MathF.Min(26, width - (2 * edge) - 4 - needs) : MathF.Min(42, tall - 14 - (lines * Line));
+        var bare = beside && picture < Smallest;
         var top = beside ? y + ((tall - (lines * Line)) / 2) : y + ((tall - picture - 3 - (lines * Line)) / 2) + picture + 3;
-        var at = beside ? pen.At(x + 7, y + ((tall - picture) / 2)) : pen.At(x + ((width - picture) / 2), top - picture - 3);
-        Widgets.PiecePicture(tile.Crop is { } crop ? plugin.Crops.Icon(crop) : 0, at, picture * ImGuiHelpers.GlobalScale);
-        var (from, room) = beside ? (x + 7 + picture + 4, width - picture - 15) : (x + 4, width - 8);
+        if (!bare)
+        {
+            var at = beside ? pen.At(x + edge, y + ((tall - picture) / 2)) : pen.At(x + ((width - picture) / 2), top - picture - 3);
+            Widgets.PiecePicture(tile.Crop is { } crop ? plugin.Crops.Icon(crop) : 0, at, picture * ImGuiHelpers.GlobalScale);
+        }
+
+        beside &= !bare;
+        var (from, room) = beside ? (x + edge + picture + 4, width - picture - (2 * edge) - 3.9f) : (x + 4, width - 8);
         Put(harvest, null, fonts.NoteStrong, Theme.Text, top);
         if (lines > 1)
         {

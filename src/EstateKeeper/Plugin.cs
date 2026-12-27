@@ -1876,10 +1876,15 @@ public sealed class Plugin : IDisposable
             TripStopper.Tick();
         }),
 #endif
+
+        // Its first looks held the game up for 50 ms beside a garden while their code was being compiled (DalamudQA on PR 165).
         new("garden", 1, _ =>
         {
-            gardenWatcher.Tick();
-            gardens.Tick();
+            if (codeWarmup.Done)
+            {
+                gardenWatcher.Tick();
+                gardens.Tick();
+            }
         }),
         new("prices", 0, _ =>
         {

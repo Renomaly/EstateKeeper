@@ -189,6 +189,26 @@ public static class GuidePage
             : ($"Time to swap {patch}", old.Beds.TrueForAll(b => b.Look == BedLook.Empty) ? $"{bags} Nothing grows in the {KindOf(old)} one." : $"{bags} Harvest the {KindOf(old)} one first.");
     }
 
+    /// <summary>Gets what the Guide says while it has nothing to suggest. Beds that nobody has looked at yet aren't said to be in good use (DalamudQA on PR 165).</summary>
+    /// <param name="homes">The player's homes.</param>
+    /// <param name="now">The time now.</param>
+    public static string Nothing(IEnumerable<Estate> homes, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(homes);
+        var gardens = homes.Where(h => h.Garden is { Any: true }).ToList();
+        if (gardens.Count == 0)
+        {
+            return "EstateKeeper doesn't know a garden of yours yet. Once it does, you'll find suggestions here.";
+        }
+
+        var beds = gardens.SelectMany(h => h.Garden!.Planters).SelectMany(p => p.Beds).ToList();
+        var unknown = beds.Where(b => BedReading.Of(b, now).State == BedState.Unknown).ToList();
+        return unknown.Count == 0 ? "Nothing to suggest. Your gardens are in good use."
+            : unknown.Count < beds.Count ? "Nothing to suggest so far. EstateKeeper doesn't know all of your beds yet: click each crop once."
+            : unknown.Exists(b => b.Taken) ? "EstateKeeper doesn't know how your crops are doing yet. Click each one once, and you'll find suggestions here."
+            : $"EstateKeeper hasn't seen what grows in your {(gardens.Count == 1 ? "garden" : "gardens")} yet. After your next visit, you'll find suggestions here.";
+    }
+
     /// <summary>Gets what a patch is called by its kind, such as "round".</summary>
     /// <param name="planter">The patch.</param>
     public static string KindOf(Planter planter)
