@@ -1,0 +1,36 @@
+{
+  "name": "purchase-lands-after-next",
+  "description": "A purchase lands 15 seconds late, after the next item was bought; the run asks about it and never buys it again on the other world.",
+  "slowPurchaseMs": 15000,
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 5057,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  },
+  "purchases": [
+    "slow"
+  ]
+}

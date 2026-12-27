@@ -16,6 +16,12 @@ public sealed record EntryTable(IReadOnlyList<StrategyEntrant> Entrants, IReadOn
     // Others to count on for a plot nothing is known about. Its chance is then next to nothing, rather than a guess.
     private const double Unknown = 1_000_000;
 
+    /// <summary>
+    /// Gets the one character who could enter, when nobody is down for the goal yet. They are among the entrants, so that there
+    /// are plots to choose from, but they only enter for it once the player saves a plan.
+    /// </summary>
+    public TrackedCharacter? Suggested { get; init; }
+
     /// <summary>Gets a value indicating whether several enter, so that there's more than one way to do it.</summary>
     public bool Several => Entrants.Count > 1;
 
@@ -53,16 +59,24 @@ public sealed record EntryTable(IReadOnlyList<StrategyEntrant> Entrants, IReadOn
         }
 
         List<StrategyEntrant> entrants = [];
-        foreach (var row in board.Groups.FirstOrDefault(g => g.Goal?.Id == goal.Id)?.Rows ?? [])
+        var group = board.Groups.FirstOrDefault(g => g.Goal?.Id == goal.Id);
+        foreach (var row in group?.Rows ?? [])
         {
             var character = from.Characters.FirstOrDefault(c => c.ContentId == row.CharacterId)
                 ?? new TrackedCharacter { ContentId = row.CharacterId, Name = row.Name, HomeWorldName = row.Plot?.World ?? string.Empty };
             entrants.Add(new StrategyEntrant(character.Name, character.HomeWorldName, character)
             {
-                Gil = from.Gil.FirstOrDefault(g => g.CharacterId == row.CharacterId) is { } seen ? seen.Total + from.WaitingFor(row.CharacterId) : null,
+                Gil = GilOf(row.CharacterId),
                 Entered = row.Entry is null || row.Plot is null ? null : At(row.Plot),
                 Chosen = row is { Step: HuntStep.ToEnter, Plot: { } chosen } ? At(chosen) : null,
             });
+        }
+
+        // With a single character there's nobody to choose between, unless the player took them off the goal.
+        var suggested = group is { Rows.Count: 0, Others: [var only] } && HuntBoard.Said(goal, only.ContentId) is null ? only : null;
+        if (suggested is not null)
+        {
+            entrants.Add(new StrategyEntrant(suggested.Name, suggested.HomeWorldName, suggested) { Gil = GilOf(suggested.ContentId) });
         }
 
         if (goal.Buyer == Housing.BuyerType.FreeCompany && WorldOf(from, goal, entrants) is { Length: > 0 } world)
@@ -80,7 +94,10 @@ public sealed record EntryTable(IReadOnlyList<StrategyEntrant> Entrants, IReadOn
             entrants.AddRange(Enumerable.Range(0, Math.Max(0, goal.OtherMembers - company.Count)).Select(_ => new StrategyEntrant(Member, world)));
         }
 
-        return new EntryTable(entrants, [.. known.Values]);
+        return new EntryTable(entrants, [.. known.Values]) { Suggested = suggested };
+
+        long? GilOf(ulong character) =>
+            from.Gil.FirstOrDefault(g => g.CharacterId == character) is { } seen ? seen.Total + from.WaitingFor(character) : null;
 
         StrategyPlot At(HuntPlot plot)
         {

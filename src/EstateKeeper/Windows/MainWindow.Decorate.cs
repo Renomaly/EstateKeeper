@@ -164,6 +164,13 @@ internal sealed partial class MainWindow
     /// </summary>
     internal void OpenReviewedPlan(Guid? projectId, bool pinned)
     {
+        if (projectId is { } list && plugin.Supplies.PlanOf(list) is { } use)
+        {
+            // A growing plan's list: back to that plan, where shopping was asked for.
+            OpenPlan(use);
+            return;
+        }
+
         if (pinned)
         {
             OpenShoppingPlanner(projectId);
@@ -244,6 +251,12 @@ internal sealed partial class MainWindow
             ? null
             : new ShoppingWindow.Preview(plan, runName, view, canStart, () =>
             {
+                var auth = plugin.Planner.Authorise(view);
+                if (auth.Short.Count > 0)
+                {
+                    return;
+                }
+
                 var chosen = view.Comparison?.Of(view.Preferences.Strategy);
                 var scope = view.Preferences.Scope switch
                 {
@@ -259,6 +272,9 @@ internal sealed partial class MainWindow
                     chosen?.SavingsItems ?? 0,
                     () => CompletionOf([.. allLists.SelectMany(l => l.Items)]))
                 {
+                    // A growing plan never spends more than its own limit, whatever the trip may.
+                    Limit = auth.Capped.Count == 0 ? null : auth.Limit,
+                    Caps = [.. auth.Capped.Select(c => c.Cap)],
                     Lists = others.Count == 0 ? [] : [.. allLists.Select(l => new ShoppingRun.RunList(l.Project?.Id, l.Project?.Name ?? "Unsorted wishlist", () => CompletionOf(l.Items)))],
                     Shares = view.Shares,
                 };
@@ -283,6 +299,7 @@ internal sealed partial class MainWindow
                     };
                 }
 
+                plugin.Planner.RaisePlans(view);
                 plugin.Shopping.Start(runPlan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, runName, view.Preferences.KeepGil, about, collectFirst ? collect : null, carry);
                 if (plugin.Shopping.Running)
                 {

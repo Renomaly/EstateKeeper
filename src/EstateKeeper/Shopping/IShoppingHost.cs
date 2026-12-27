@@ -73,7 +73,7 @@ internal sealed class PluginShoppingHost(Plugin plugin) : IShoppingHost
     public Configuration Configuration => plugin.Configuration;
 
     /// <inheritdoc/>
-    public bool Save() => plugin.Store.Save();
+    public bool Save() => plugin.Store.Save(patient: true);
 
     /// <inheritdoc/>
     public ShoppingPreferences PreferencesFor(DecorProject? project) => plugin.Planner.For(project);

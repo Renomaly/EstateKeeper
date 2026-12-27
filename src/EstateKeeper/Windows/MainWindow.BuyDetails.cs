@@ -22,7 +22,7 @@ internal sealed partial class MainWindow
         // How many and where they are, then the prices, which take the room that's left.
         List<(float Wide, Func<CardPart, float> Draw)> parts = [];
         DecorProject? list = null;
-        if (row.Lines is [{ Source: { Source.FromDecorate: false, Project: { } own }, Item: var wanted }])
+        if (row.Lines is [{ Source: { Source.FromDecorate: false, Project: { PlanId: null } own }, Item: var wanted }])
         {
             list = own;
             parts.Add((172, p => DrawWanted(p, own, wanted)));
@@ -191,7 +191,7 @@ internal sealed partial class MainWindow
         if (row.Lines is [{ Source: var only, Item: var item }])
         {
             var held = plugin.Plans.Line(item).Availability;
-            var at = part.Name(only.Project is null ? "On your wishlist" : "For this project");
+            var at = part.Name(only.Project is null ? "On your wishlist" : only.Project.PlanId is null ? "For this project" : "For this plan");
             at = part.Fact(at, "Wanted", Figure(held.Required));
             at = held.Counted > 0 ? part.Fact(at, "Yours already", Figure(held.Counted)) : at;
             at = part.Fact(at, "Still missing", Figure(held.Missing));
