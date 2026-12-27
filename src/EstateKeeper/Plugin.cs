@@ -46,6 +46,7 @@ public sealed class Plugin : IDisposable
     private readonly Paintings paintings;
     private readonly HousingCapture capture = new();
     private readonly PlacardWatcher placards;
+    private readonly ChoreWatcher chores;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
@@ -127,6 +128,7 @@ public sealed class Plugin : IDisposable
         placards = new PlacardWatcher(this);
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
+        chores = new ChoreWatcher(this);
         visitors = new VisitorAlerts(this);
         quiet = new QuietGate(this);
         gil = new GilWatcher(this);
@@ -764,6 +766,7 @@ public sealed class Plugin : IDisposable
         Safely(capture.Dispose);
         Safely(placardPrompt.Detach);
         Safely(placards.Dispose);
+        Safely(chores.Dispose);
         Safely(live.Dispose);
         Safely(prices.Dispose);
         Safely(() =>
@@ -1514,11 +1517,15 @@ public sealed class Plugin : IDisposable
 
                 placards.TakeName(house.World, new Core.Estates.HouseAddress(0, at.District, at.Ward, at.Plot, 0, false, false), called);
                 return null;
+            case "chore" when Enum.TryParse<Core.Estates.ChoreWork>(text, out var work):
+                // As if the player had just done it, at the first home that has a chore for it.
+                chores.Did(work, Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault(h => h.Chores.Exists(c => (Core.Estates.ChoreTicks.WorkOf(c) & work) != 0)));
+                return null;
             case "log" when uint.TryParse(text, out var id):
                 placards.Logged(id);
                 return null;
             default:
-                return "say open, close, name, line, gil, prompt, deposit or log";
+                return "say open, close, name, line, gil, prompt, deposit, chore or log";
         }
     }
 

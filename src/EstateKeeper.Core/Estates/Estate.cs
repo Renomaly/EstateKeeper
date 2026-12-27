@@ -38,6 +38,21 @@ public sealed class Chore
     /// <summary>Gets or sets a value indicating whether to send a reminder when it becomes due.</summary>
     public bool Remind { get; set; }
 
+    /// <summary>
+    /// Gets or sets what the player does that ticks it, or null when they never chose, so that a chore EstateKeeper
+    /// offered goes by its name. See <see cref="ChoreTicks.WorkOf"/>.
+    /// </summary>
+    public ChoreWork? TicksOn { get; set; }
+
+    /// <summary>Gets or sets when it was done the time before, for taking a tick away.</summary>
+    public DateTimeOffset? DoneBefore { get; set; }
+
+    /// <summary>Gets or sets which half was done of a chore that takes two, such as the mail but not yet the retainers, or null when none is.</summary>
+    public ChoreWork? HalfDone { get; set; }
+
+    /// <summary>Gets or sets when that half was done.</summary>
+    public DateTimeOffset? HalfAt { get; set; }
+
     /// <summary>Gets when the chore is next due; a chore never done is due now.</summary>
     public DateTimeOffset DueAt(DateTimeOffset now) => LastDoneAt is { } done ? done + Every : now;
 

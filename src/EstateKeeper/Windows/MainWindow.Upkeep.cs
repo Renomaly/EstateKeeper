@@ -23,7 +23,8 @@ internal sealed partial class MainWindow
     [
         ("Tend the garden", TimeSpan.FromDays(1)),
         ("Train and feed chocobos", TimeSpan.FromHours(1)),
-        ("Check the mail and retainers", TimeSpan.FromDays(1)),
+        ("Check the mail", TimeSpan.FromDays(1)),
+        ("Check the retainers", TimeSpan.FromDays(1)),
     ];
 
     private static readonly string[] ChoreUnits = ["hours", "days", "weeks", "months"];
@@ -35,8 +36,8 @@ internal sealed partial class MainWindow
     private ChoreUnit choreUnit = ChoreUnit.Days;
     private bool choreReminds;
 
-    // When a chore was done before it was last ticked, so that taking the tick away puts that back.
-    private readonly Dictionary<Guid, DateTimeOffset?> choreBefore = [];
+    // What ticks it, or null while that still follows the name being typed.
+    private ChoreWork? choreTicksOn;
 
     // The home waiting for the player to confirm that it goes.
     private Guid? removingHome;
@@ -221,14 +222,22 @@ internal sealed partial class MainWindow
                 after = pen.Write(fonts.Note, after, 0, tall, Theme.Muted, every) + 8;
             }
 
+            var ticksItself = ChoreTicks.About(chore);
             var whole = name == chore.Title && after <= end;
             if (chore.Remind && after + 12 <= end)
             {
                 pen.Icon(FontAwesomeIcon.Bell, after + 6, tall / 2, 11, Theme.Muted);
                 Tell(pen, after - 2, after + 14, tall, whole ? "EstateKeeper reminds you when it's due." : null);
+                after += 20;
             }
 
-            Tell(pen, from, end, tall, whole ? null : $"{chore.Title}, {every}{(chore.Remind ? ", with a reminder" : string.Empty)}");
+            if (ticksItself is not null && after + 14 <= end)
+            {
+                pen.Icon(FontAwesomeIcon.CheckDouble, after + 7, tall / 2, 11, Theme.Muted);
+                Tell(pen, after - 2, after + 16, tall, whole ? ticksItself : null);
+            }
+
+            Tell(pen, from, end, tall, whole ? null : $"{chore.Title}, {every}{(chore.Remind ? ", with a reminder" : string.Empty)}.{(ticksItself is null ? string.Empty : $" {ticksItself}")}");
             if (tick)
             {
                 TickChore(chore, !ticked, now);
@@ -259,12 +268,11 @@ internal sealed partial class MainWindow
     {
         if (done)
         {
-            choreBefore[chore.Id] = chore.LastDoneAt;
-            chore.LastDoneAt = now;
+            ChoreTicks.Tick(chore, now);
         }
         else
         {
-            chore.LastDoneAt = choreBefore.TryGetValue(chore.Id, out var before) ? before : null;
+            ChoreTicks.Untick(chore);
         }
 
         plugin.Store.Save();
@@ -278,6 +286,7 @@ internal sealed partial class MainWindow
         choreOpen = chore?.Id;
         choreTitle = chore?.Title ?? string.Empty;
         choreReminds = chore?.Remind ?? false;
+        choreTicksOn = chore is null ? null : ChoreTicks.WorkOf(chore);
         (choreNumber, choreUnit) = chore is null ? (1, ChoreUnit.Days) : ChoreText.Split(chore.Every);
         ImGui.OpenPopup(ChoreMenu);
     }
@@ -291,7 +300,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        const float Width = 260;
+        const float Width = 296;
         var scale = ImGuiHelpers.GlobalScale;
         var chore = home.Chores.Find(c => c.Id == choreOpen);
         ImGui.TextColored(Theme.Muted, chore is null ? "What needs doing here?" : "Chore");
@@ -325,6 +334,25 @@ internal sealed partial class MainWindow
             }
         }
 
+        var ticksOn = choreTicksOn ?? ChoreTicks.Suggest(choreTitle);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Tick it");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(-1);
+        using (var ways = Widgets.Combo("##chore-ticks", ChoreTicks.WordsOf(ticksOn)))
+        {
+            if (ways)
+            {
+                foreach (var (work, words) in ChoreTicks.Choices)
+                {
+                    if (ImGui.Selectable(words, work == ticksOn))
+                    {
+                        (choreTicksOn, ticksOn) = (work, work);
+                    }
+                }
+            }
+        }
+
         Widgets.Checkbox("Remind me when it's due", ref choreReminds);
         using (ImRaii.Disabled(choreTitle.Trim().Length == 0))
         {
@@ -342,7 +370,7 @@ internal sealed partial class MainWindow
                 home.Chores.Add(chore);
             }
 
-            (chore.Title, chore.Every, chore.Remind) = (choreTitle.Trim(), ChoreText.Round(choreNumber, choreUnit), choreReminds);
+            (chore.Title, chore.Every, chore.Remind, chore.TicksOn) = (choreTitle.Trim(), ChoreText.Round(choreNumber, choreUnit), choreReminds, ticksOn);
             plugin.Store.Save();
             ImGui.CloseCurrentPopup();
             return;
@@ -361,7 +389,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var presets = ChorePresets.Where(p => home.Chores.TrueForAll(c => c.Title != p.Title)).ToList();
+        // Not one that a chore here already covers, such as the older one for the mail and the retainers together.
+        var presets = ChorePresets.Where(p => home.Chores.TrueForAll(c => c.Title != p.Title && (ChoreTicks.WorkOf(c) & ChoreTicks.Suggest(p.Title)) == 0)).ToList();
         if (presets.Count == 0)
         {
             return;

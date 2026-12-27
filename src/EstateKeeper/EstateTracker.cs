@@ -124,6 +124,18 @@ internal sealed unsafe class EstateTracker
             : (player.CurrentWorld.Value.Name.ToString(), new HouseAddress(player.CurrentWorld.RowId, district, ward, plot, 0, false, false));
     }
 
+    /// <summary>Gets the ward the player is standing in, on a plot or not, or null elsewhere.</summary>
+    internal static (string World, ResidentialDistrict District, int Ward)? WardOutside()
+    {
+        var housing = HousingManager.Instance();
+        return housing != null && housing->IsOutside()
+            && PaissaMapping.DistrictWithId((int)Plugin.ClientState.TerritoryType) is { } district
+            && housing->GetCurrentWard() + 1 is >= 1 and <= HousingInfo.Wards and var ward
+            && Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid
+                ? (player.CurrentWorld.Value.Name.ToString(), district, ward)
+                : null;
+    }
+
     /// <summary>Gets whether the player is standing outside in a place's ward.</summary>
     internal static bool InWardOf(TravelPlace place)
     {
