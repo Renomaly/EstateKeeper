@@ -35,10 +35,12 @@ public class WhatMovedTests
     }
 
     [Fact]
-    public void EachPageIsListedOnceAndInOneOfTheThreePlaces()
+    public void EachPageIsListedOnceAndInOneOfThePlaces()
     {
         Assert.Equal(WhatMoved.Pages.Count, WhatMoved.Pages.Select(p => p.Opens).Distinct().Count());
         Assert.Equal(WhatMoved.Pages, Places.All.SelectMany(WhatMoved.In));
-        Assert.All(Places.All, place => Assert.NotEmpty(WhatMoved.In(place)));
+
+        // Gardening came later, so nothing moved into it.
+        Assert.Equal([MainPlace.Gardening], Places.All.Where(place => !WhatMoved.In(place).Any()));
     }
 }

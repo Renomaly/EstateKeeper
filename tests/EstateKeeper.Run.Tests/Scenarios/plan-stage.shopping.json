@@ -1,0 +1,81 @@
+{
+  "name": "plan-stage",
+  "description": "A growing plan's next stage: potting soil from a merchant, seeds and topsoil from the market board. The trip buys exactly what the list says, tax counts, and it stays under what the plan's spending limit leaves.",
+  "lists": [
+    {
+      "name": "Ten Thavnairian Onions",
+      "left": 20000,
+      "items": [
+        {
+          "itemId": 16026,
+          "quantity": 3,
+          "price": 40
+        },
+        {
+          "itemId": 8183,
+          "quantity": 4,
+          "price": 250
+        },
+        {
+          "itemId": 7766,
+          "quantity": 5,
+          "price": 1500
+        }
+      ]
+    }
+  ],
+  "merchants": [
+    {
+      "name": "Housing Merchant",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 16026,
+          "price": 40
+        }
+      ]
+    }
+  ],
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 8183,
+          "quantity": 1,
+          "unitPrice": 250,
+          "hq": false
+        },
+        {
+          "itemId": 8183,
+          "quantity": 3,
+          "unitPrice": 250,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 2,
+          "unitPrice": 1500,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 3,
+          "unitPrice": 1500,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 5,
+          "unitPrice": 1600,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

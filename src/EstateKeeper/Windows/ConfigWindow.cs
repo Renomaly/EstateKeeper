@@ -20,6 +20,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
         Housing,
         Notifications,
         Homes,
+        Gardening,
         Shopping,
         Appearance,
         Integrations,
@@ -46,6 +47,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
         ("Housing", FontAwesomeIcon.Home, "Your worlds, your characters and the lottery's schedule", ["Worlds", "Characters", "Schedule"]),
         ("Notifications", FontAwesomeIcon.Bell, "What EstateKeeper tells you about, and how", ["Lottery", "Homes", "Delivery"]),
         ("Homes", FontAwesomeIcon.Couch, "How projects count what you own", []),
+        ("Gardening", FontAwesomeIcon.Seedling, "What automatic gardening does, and the garden button", []),
         ("Shopping", FontAwesomeIcon.ShoppingCart, "What every shopping run starts with. A run's own plan can change some of it.", ["Purchasing", "Travel", "Retainers", "Pricing"]),
         ("Appearance", FontAwesomeIcon.Image, "How EstateKeeper's windows look and behave", []),
         ("Integrations", FontAwesomeIcon.Plug, "Services EstateKeeper reads from, and plugins it works with", ["Data services", "Companion plugins"]),
@@ -187,12 +189,18 @@ internal sealed partial class ConfigWindow : FoldingWindow
             resetScroll = false;
         }
 
+        if (page == Page.Gardening && !HasGardens)
+        {
+            page = Page.Housing;
+        }
+
         DrawTitle();
         switch (page)
         {
             case Page.Housing: DrawHousing(); break;
             case Page.Notifications: DrawAlerts(); break;
             case Page.Homes: DrawHomes(); break;
+            case Page.Gardening: DrawGardening(); break;
             case Page.Shopping: DrawShopping(); break;
             case Page.Appearance: DrawAppearance(); break;
             case Page.Integrations: DrawIntegrations(); break;
@@ -237,6 +245,9 @@ internal sealed partial class ConfigWindow : FoldingWindow
         }
     }
 
+    // Gardening is there once EstateKeeper knows of a garden.
+    private IEnumerable<int> PagesShown() => Enumerable.Range(0, Pages.Length).Where(i => i != (int)Page.Gardening || HasGardens);
+
     /// <summary>The pages, with the search above them in a wide window.</summary>
     private void DrawSideList(Vector2 size)
     {
@@ -264,7 +275,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
         }
 
         var width = ImGui.GetContentRegionAvail().X;
-        for (var i = 0; i < Pages.Length; i++)
+        foreach (var i in PagesShown())
         {
             var row = ImGui.GetCursorScreenPos();
             DrawPageName(i, width, (wide ? 38 : 34) * scale);
@@ -315,6 +326,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         var (name, _, about, labels) = Pages[(int)page];
+
         about = page == Page.Appearance ? "Any home can have its own, from the picture button" : about;
         var fonts = plugin.Fonts;
         var (font, high, below, between) = room switch
@@ -391,7 +403,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
             return;
         }
 
-        for (var i = 0; i < Pages.Length; i++)
+        foreach (var i in PagesShown())
         {
             if (DrawPageName(i, 196 * scale, 34 * scale))
             {

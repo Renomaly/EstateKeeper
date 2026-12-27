@@ -153,7 +153,7 @@ public sealed class JsonFileStore<T>
             if (path is not null)
             {
                 var bytes = File.ReadAllBytes(path);
-                WriteAtomically(Path, stream => stream.Write(bytes));
+                WriteAtomically(Path, BusyFile.Attempts, stream => stream.Write(bytes));
             }
         }
 
@@ -268,9 +268,12 @@ public sealed class JsonFileStore<T>
     }
 
     /// <summary>Saves the document by writing a temporary file and replacing the original (the safety copy first, when there is one).</summary>
-    public void Save(T value)
+    /// <param name="value">The document.</param>
+    /// <param name="patient">Wait a moment, up to about a tenth of a second, for a file another program holds.</param>
+    public void Save(T value, bool patient = true)
     {
         ArgumentNullException.ThrowIfNull(value);
+        var attempts = patient ? BusyFile.Attempts : 1;
 
         var directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path));
         if (!string.IsNullOrEmpty(directory))
@@ -280,7 +283,7 @@ public sealed class JsonFileStore<T>
 
         if (unknownSource is null && SafetyCopy is null && savedBy is null)
         {
-            WriteAtomically(Path, stream => JsonSerializer.Serialize(stream, value, options));
+            WriteAtomically(Path, attempts, stream => JsonSerializer.Serialize(stream, value, options));
             return;
         }
 
@@ -290,11 +293,11 @@ public sealed class JsonFileStore<T>
             // The usual case, without building a JSON tree: as fast as a plain save.
             if (SafetyCopy is not null)
             {
-                WriteAtomically(SafetyCopy, stream => stream.Write(bytes));
+                WriteAtomically(SafetyCopy, attempts, stream => stream.Write(bytes));
             }
 
             KeepUnopenedFile();
-            WriteAtomically(Path, stream => stream.Write(bytes));
+            WriteAtomically(Path, attempts, stream => stream.Write(bytes));
             return;
         }
 
@@ -319,11 +322,11 @@ public sealed class JsonFileStore<T>
 
         if (SafetyCopy is not null)
         {
-            WriteAtomically(SafetyCopy, stream => Write(stream, node));
+            WriteAtomically(SafetyCopy, attempts, stream => Write(stream, node));
         }
 
         KeepUnopenedFile();
-        WriteAtomically(Path, stream => Write(stream, node));
+        WriteAtomically(Path, attempts, stream => Write(stream, node));
     }
 
     // While another program still holds the file this throws, so the save fails (and is tried again) rather than
@@ -386,7 +389,7 @@ public sealed class JsonFileStore<T>
         node.WriteTo(writer);
     }
 
-    private static void WriteAtomically(string path, Action<Stream> write)
+    private static void WriteAtomically(string path, int attempts, Action<Stream> write)
     {
         var temp = path + ".tmp";
         try
@@ -398,9 +401,9 @@ public sealed class JsonFileStore<T>
 
                 // On the disk before the rename: a power cut in between could otherwise leave a file of zeros.
                 stream.Flush(flushToDisk: true);
-            });
+            }, attempts: attempts);
 
-            BusyFile.Retry(() => File.Move(temp, path, overwrite: true));
+            BusyFile.Retry(() => File.Move(temp, path, overwrite: true), attempts: attempts);
         }
         catch (Exception ex)
         {

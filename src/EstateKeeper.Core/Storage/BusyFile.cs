@@ -14,7 +14,10 @@ public static class BusyFile
     public static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(25);
 
     /// <summary>Runs the operation, trying again while the file is busy. The last failure is thrown.</summary>
-    public static void Retry(Action operation, Action<TimeSpan>? wait = null)
+    /// <param name="operation">What to do.</param>
+    /// <param name="wait">How to wait between tries; sleeps when left out.</param>
+    /// <param name="attempts">How often to try in all.</param>
+    public static void Retry(Action operation, Action<TimeSpan>? wait = null, int attempts = Attempts)
     {
         ArgumentNullException.ThrowIfNull(operation);
         for (var attempt = 1; ; attempt++)
@@ -24,7 +27,7 @@ public static class BusyFile
                 operation();
                 return;
             }
-            catch (Exception ex) when (attempt < Attempts && MayPass(ex))
+            catch (Exception ex) when (attempt < attempts && MayPass(ex))
             {
                 (wait ?? Thread.Sleep)(Wait);
             }

@@ -31,6 +31,9 @@ internal readonly record struct Picture(string Name, int Pixels, float Width, fl
     /// <summary>Gets the terrace, for browsing furnishings.</summary>
     public static Picture Terrace => Place("terrace");
 
+    /// <summary>Gets the kitchen garden, for Gardening (Renomaly chose it, 2026-12-26).</summary>
+    public static Picture Garden => Place("garden");
+
     /// <summary>Gets the empty plot, for a project without a home.</summary>
     public static Picture Plot => new("home-plot", 1600, 1200, 326) { Above = 39 };
 
@@ -80,7 +83,7 @@ internal readonly record struct Picture(string Name, int Pixels, float Width, fl
     /// <summary>Gets the clouds, by "day", at "dawn" or by "night", or "soft" ones over a home.</summary>
     public static Picture Clouds(string light) => new($"cloud-{light}", 1200, 1200, 360);
 
-    /// <summary>Gets the same place by night, for the market, the storeroom and the terrace.</summary>
+    /// <summary>Gets the same place by night, for the market, the storeroom, the terrace and the garden.</summary>
     public Picture AtNight => this with { Name = Name + "-night" };
 
     private static Picture Place(string name) => new($"place-{name}", 1600, 1200, 240);

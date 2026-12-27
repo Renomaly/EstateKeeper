@@ -818,7 +818,75 @@ internal sealed class ShoppingPlanner
         qualities.TryGetValue(itemId, out var quality) ? quality : Core.Shopping.ItemQuality.NqOnly;
 
     /// <summary>Gets what the review shows and the run enforces.</summary>
-    public RunAuthorisation Authorise(View view) => new(EstimateOf(view), view.Preferences.TolerancePercent, view.Preferences.KeepGil) { Carried = ContinuationFor(view)?.Left, Raised = LimitAccepted(view) };
+    public RunAuthorisation Authorise(View view) => new(EstimateOf(view), view.Preferences.TolerancePercent, view.Preferences.KeepGil)
+    {
+        Carried = ContinuationFor(view)?.Left,
+        Raised = LimitAccepted(view),
+        Capped = [.. PlanCaps(view).Select(c => (c.Cap, c.Part))],
+    };
+
+    /// <summary>A growing plan a trip shops for, and what its spending limit leaves for that.</summary>
+    /// <param name="Use">The plan.</param>
+    /// <param name="Cap">Its list, and what the trip may spend for it: with the limit the player has just raised, when they did.</param>
+    /// <param name="Part">What its part of the trip should cost.</param>
+    /// <param name="Raise">The limit that would cover the trip, or null while the plan's own does.</param>
+    /// <param name="Raised">Whether the player ticked that limit.</param>
+    internal sealed record PlanCap(Core.Gardening.CrossUse Use, RunCap Cap, long Part, long? Raise, bool Raised);
+
+    // The limits ticked in the review, by plan. They count only for the figure they were given for.
+    private readonly Dictionary<Guid, long> acceptedPlanLimits = [];
+
+    /// <summary>
+    /// Gets the growing plans a trip shops for: "the most a trip may spend is the smaller of Shopping's limit and what's
+    /// left for the plan" (specification approved by Renomaly, 2026-12-26).
+    /// </summary>
+    /// <param name="view">The plan of the trip.</param>
+    internal IReadOnlyList<PlanCap> PlanCaps(View view)
+    {
+        var caps = plugin.Supplies.Caps(view.Lists);
+        if (caps.Count == 0)
+        {
+            return [];
+        }
+
+        var declined = Declined(view).Select(d => d.ItemId).ToHashSet();
+        var buys = view.Run.Merchants.Stops.SelectMany(s => s.Items).Select(i => (Key: i.ItemId, i.Quantity, i.Total))
+            .Concat(view.Run.Market.SelectMany(m => m.Items).Select(i => (i.Key, i.Quantity, Total: i.TotalWithTax)))
+            .Where(i => !declined.Contains(i.Key)).ToList();
+        var parts = RunCosts.Of(view.Shares, view.Lists[0], buys).SelectMany(p => p).ToLookup(p => p.ProjectId, p => p.Gil);
+        return
+        [
+            .. from cap in caps
+               let use = plugin.Supplies.PlanOf(cap.ListId)!
+               let part = parts[cap.ListId].Sum()
+               let raise = part > cap.Left ? plugin.Supplies.Covering(use, cap, SpendGuard.Limit(part, Math.Max(0, view.Preferences.TolerancePercent)), i => Buys(cap.ListId, i)) : (long?)null
+               let raised = raise is { } to && acceptedPlanLimits.GetValueOrDefault(use.Id) == to
+               select new PlanCap(use, raised ? cap with { Left = cap.Left + raise!.Value - use.Limits!.Gil } : cap, part, raise, raised),
+        ];
+
+        int Buys(Guid list, uint item) => view.Shares.Count == 0 ? buys.Where(b => b.Key == item).Sum(b => b.Quantity) : view.Shares.Where(s => s.ProjectId == list && s.ItemId == item).Sum(s => s.Quantity);
+    }
+
+    /// <summary>Ticks or unticks a plan's higher spending limit. It's written into the plan when the trip starts.</summary>
+    internal void AcceptPlanLimit(PlanCap cap, bool accepted)
+    {
+        acceptedPlanLimits.Remove(cap.Use.Id);
+        if (accepted && cap.Raise is { } to)
+        {
+            acceptedPlanLimits[cap.Use.Id] = to;
+        }
+    }
+
+    /// <summary>Raises the limits the player ticked, because the trip starts now.</summary>
+    internal void RaisePlans(View view)
+    {
+        foreach (var cap in PlanCaps(view).Where(c => c.Raised))
+        {
+            plugin.Supplies.Raise(cap.Use, cap.Raise!.Value);
+        }
+
+        acceptedPlanLimits.Clear();
+    }
 
     private HashSet<string>? AllowedWorlds(TravelScope scope, string home, string current, string region)
     {

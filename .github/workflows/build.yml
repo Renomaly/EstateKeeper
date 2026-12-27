@@ -137,7 +137,7 @@ jobs:
         run: |
           $problems = @()
           if (Get-ChildItem -Recurse -File dist | Where-Object { $_.Name -like 'EstateKeeperQA*' -or $_.Name -like 'EstateKeeperDev*' }) { $problems += 'dist contains QA or Dev files' }
-          $markers = 'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'SimulatedHttpHandler', 'IsolationGuard', 'QA MODE', 'QA_BUILD', 'SimulatedShopping', 'ShoppingSimulation', 'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DEV_BUILD'
+          $markers = 'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'SimulatedHttpHandler', 'IsolationGuard', 'QA MODE', 'QA_BUILD', 'SimulatedShopping', 'ShoppingSimulation', 'GardenWorld', 'QaWorld', 'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DEV_BUILD'
           # Ordinal search: Select-String compares culture-aware, which skips control characters, so two separate
           # string literals stored next to each other in a DLL (e.g. "EstateKeeper" and "Dev") read as one marker.
           # UTF-16 text is checked at both byte alignments.

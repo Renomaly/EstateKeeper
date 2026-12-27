@@ -26,6 +26,12 @@ internal sealed partial class ShoppingRun
 
         /// <summary>Gets what each of those lists wants of each item.</summary>
         public IReadOnlyList<RunShare> Shares { get; init; } = [];
+
+        /// <summary>Gets the most the run may spend as the review showed it, or null for the estimate and the tolerance.</summary>
+        public long? Limit { get; init; }
+
+        /// <summary>Gets the lists with a spending limit of their own.</summary>
+        public IReadOnlyList<RunCap> Caps { get; init; } = [];
     }
 
     /// <summary>One list of a run that shops for several.</summary>
@@ -162,7 +168,9 @@ internal sealed partial class ShoppingRun
     /// <summary>The ledger of the run that just ended, watched for a late purchase until <see cref="lateWatchUntil"/>.</summary>
     private RunLedger? lateWatch;
     private long lateWatchUntil;
-    private bool recovered;
+
+    // The character whose saved run was looked at, so it happens once per login.
+    private ulong recovered;
 
     /// <summary>Gets the ledger of the run in progress, or of the last one while it still has open questions.</summary>
     public RunLedger? Ledger => ledger ?? host.Data.ActiveRun;
@@ -170,10 +178,25 @@ internal sealed partial class ShoppingRun
     /// <summary>Gets the purchases the player has to decide on before anything more is bought.</summary>
     public IReadOnlyList<LedgerEntry> Unresolved => Ledger?.Uncertain.ToList() ?? [];
 
+    /// <summary>
+    /// Gets the purchases in doubt of every character. The run's own window asks only about <see cref="Unresolved"/>;
+    /// a list several characters shop for asks about all of them, so none is bought twice.
+    /// </summary>
+    public IReadOnlyList<LedgerEntry> AllUnresolved => [.. RunLedgers.All(host.Data).SelectMany(r => r.Uncertain)];
+
+    /// <summary>Gets how many pieces of an item a run may have bought for a list, whichever character shopped.</summary>
+    /// <param name="list">The list; null for the unsorted wishlist.</param>
+    /// <param name="itemId">The item.</param>
+    /// <returns>The pieces only the player can tell about.</returns>
+    public int InDoubt(Guid? list, uint itemId) => RunLedgers.InDoubt(host.Data, list, itemId);
+
+    private RunLedger? BookOf(LedgerEntry entry) => RunLedgers.All(host.Data).FirstOrDefault(r => r.Entries.Contains(entry));
+
     /// <summary>The player's answer on an uncertain purchase: it arrived, or it didn't.</summary>
     public void Resolve(LedgerEntry entry, bool bought)
     {
-        if (Ledger is not { } book)
+        // Answered already: the record has it, and must not count it again.
+        if (entry.State != PurchaseState.Uncertain || BookOf(entry) is not { } book)
         {
             return;
         }
@@ -182,74 +205,110 @@ internal sealed partial class ShoppingRun
         Plugin.Log.Information($"{Tag} ledger: an uncertain purchase of item {entry.ItemId} was settled by the player as {(bought ? "bought" : "not bought")}");
         if (bought && Running && pending == entry)
         {
-            NoteBought(entry.ItemId, entry.Got);
-            boughtOfItem += entry.Got;
-            if (entry.Market)
-            {
-                spentOfItem += entry.Paid;
-            }
+            CountOnLine(entry);
         }
 
         // The saved report of a run that is over catches up with the answer (follow-up review, 2026-12-15).
-        if (!Running && ShoppingHistory.Settle(host.Data.ShoppingHistory, book, entry) is { } updated)
+        if (book != ledger && UpdateRecord(book, entry))
         {
-            if (LastRecord?.Id == updated.Id)
-            {
-                LastRecord = updated;
-            }
-
-            Plugin.Log.Information($"{Tag} record: updated after the answer, {updated.Bought} pieces, {updated.Spent:N0} gil");
+            game.Print($"{entry.Name} counts as bought now ({entry.Got} for {entry.Paid:N0} {entry.CurrencyName ?? "gil"}). The run's report has it.", "EstateKeeper");
         }
 
+        RunLedgers.DropSettled(host.Data);
         SaveLedger();
         host.InvalidatePlan();
-        if (Running && !book.Blocked)
+        if (Running && book == ledger && !book.Blocked)
         {
             Note("Thanks. Press Resume to carry on.");
         }
     }
 
+    /// <summary>Adds a purchase to the line being bought.</summary>
+    private void CountOnLine(LedgerEntry entry)
+    {
+        NoteBought(entry.ItemId, entry.Got);
+        boughtOfItem += entry.Got;
+        if (entry.Market)
+        {
+            spentOfItem += entry.Paid;
+        }
+    }
+
+    /// <summary>
+    /// Before a run stops: a purchase that landed since the last look joins its line, so the report and the saved
+    /// record have it. Anything still open is left to <see cref="CloseLedger"/>.
+    /// </summary>
+    private void CountLanded()
+    {
+        if (pending is { State: PurchaseState.Sent } sent && Observe(timedOut: false) == PurchaseState.Confirmed)
+        {
+            CountOnLine(sent);
+        }
+    }
+
+    /// <summary>Brings the saved record and the report on show up to date with a purchase that was settled after its run ended.</summary>
+    private bool UpdateRecord(RunLedger book, LedgerEntry entry)
+    {
+        if (ShoppingHistory.Settle(host.Data.ShoppingHistory, book, entry) is not { } updated)
+        {
+            return false;
+        }
+
+        if (LastRecord?.Id == updated.Id)
+        {
+            LastRecord = updated;
+            Report = LateReport(Report ?? [], entry);
+        }
+
+        Plugin.Log.Information($"{Tag} record: updated, {updated.Bought} pieces, {updated.Spent:N0} gil");
+        return true;
+    }
+
     /// <summary>
     /// After a run ends: a purchase written off on a timeout that lands now is counted in the report and the saved
     /// record, or becomes a question for the player when the bags and gil disagree. Nothing is sent to the game.
+    /// Returns whether one landed.
     /// </summary>
-    private void WatchLateArrival()
+    private bool WatchLateArrival()
     {
         if (Running || lateWatch is not { } book)
         {
-            return;
+            return false;
         }
 
         if (game.Now > lateWatchUntil || book.ContentId != game.ContentId)
         {
             lateWatch = null;
-            return;
+            return false;
         }
 
-        if (book.LateArrival(id => game.ItemCount(id), Purse(book.Entries.LastOrDefault()?.Currency ?? 0), DateTimeOffset.UtcNow) is not { } late)
+        if (Late(book) is not { } late)
         {
-            return;
+            return false;
         }
 
-        lateWatch = null;
         Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State} (after the run ended)");
         if (late.State == PurchaseState.Confirmed)
         {
-            Report = LateReport(Report ?? [], late);
-            if (ShoppingHistory.Settle(host.Data.ShoppingHistory, book, late) is { } updated && LastRecord?.Id == updated.Id)
-            {
-                LastRecord = updated;
-            }
-
+            UpdateRecord(book, late);
             game.Print($"{late.Name} arrived after the run had finished, so it was bought after all ({late.Got} for {late.Paid:N0} gil). The report now counts it.", "EstateKeeper");
         }
         else
         {
+            UpdateRecord(book, late);
             game.PrintError($"EstateKeeper can't tell whether {late.Name} was bought: your bags or gil changed after the run finished. Check your bags, then answer in the shopping run window.", "EstateKeeper");
         }
 
         SaveLedger();
         host.InvalidatePlan();
+        return true;
+    }
+
+    // A purchase written off on a timeout that the bags now show, bought or in doubt.
+    private LedgerEntry? Late(RunLedger book)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return book.LateArrival(id => game.ItemCount(id), Purse(book.Entries.LastOrDefault()?.Currency ?? 0), now) ?? book.LateDoubt(id => game.ItemCount(id), now);
     }
 
     /// <summary>The report with a late purchase counted on its item's first short line (or added when there is none).</summary>
@@ -275,12 +334,18 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private void RecoverLedger()
     {
-        if (recovered || Running || !game.PlayerLoaded)
+        if (recovered == game.ContentId || Running || !game.PlayerLoaded)
         {
             return;
         }
 
-        recovered = true;
+        recovered = game.ContentId;
+        if (RunLedgers.SwitchTo(host.Data, game.ContentId))
+        {
+            SaveLedger();
+            host.InvalidatePlan();
+        }
+
         if (host.Data.ActiveRun is not { } book || book.ContentId != game.ContentId)
         {
             return;
@@ -295,6 +360,12 @@ internal sealed partial class ShoppingRun
             if (book.Reconcile(entry, game.ItemCount(entry.ItemId), Purse(entry.Currency), now))
             {
                 settled++;
+
+                // A run that had ended is saved already. One that was cut off is saved below, from the ledger.
+                if (!cutOff && UpdateRecord(book, entry))
+                {
+                    game.Print($"{entry.Name} was bought after all ({entry.Got} for {entry.Paid:N0} {entry.CurrencyName ?? "gil"}). The run's report now counts it.", "EstateKeeper");
+                }
             }
         }
 
@@ -313,12 +384,12 @@ internal sealed partial class ShoppingRun
         var paid = boughtLines.Where(e => e.Currency == 0).Sum(e => e.Paid);
         if (cutOff)
         {
-            Report = [.. boughtLines.Select(e => new ShoppingResult(e.Name, e.Got, e.Got, e.Paid, e.Where, null) { Currency = e.CurrencyName })];
             ReportAt = now;
             ProjectName = book.ProjectName;
             Planned = (pieces, paid);
             CutOff = true;
             LastRecord = ShoppingHistory.CutOff(book);
+            Report = [.. LastRecord.Lines.Where(l => l.Bought > 0).Select(l => new ShoppingResult(l.Name, l.Wanted, l.Bought, l.Spent, l.Where, null) { Currency = l.Currency })];
             ShoppingHistory.Add(host.Data.ShoppingHistory, LastRecord);
             SaveLedger();
             Status = "The run was interrupted. This is what it had bought. Continue run buys the rest.";
@@ -351,7 +422,7 @@ internal sealed partial class ShoppingRun
     /// <param name="why">What interrupted the run, in words for its report.</param>
     public void Unload(string why)
     {
-        recovered = false;
+        recovered = 0;
         if (!Running)
         {
             return;
@@ -396,7 +467,6 @@ internal sealed partial class ShoppingRun
     private void BeginLedger(long estimate)
     {
         CutOff = false;
-        lateWatch = null;
         fees.Stop();
         ledger = new RunLedger
         {
@@ -410,6 +480,7 @@ internal sealed partial class ShoppingRun
             OriginalLimit = originalLimit,
             SpentBefore = spentBefore,
             LimitRaised = limitRaised,
+            Caps = context is { Caps.Count: > 0 } capped ? [.. capped.Caps] : null,
             KeepGil = keepGil,
             TolerancePercent = capPercent,
             Needed = haveBefore?.Needed ?? 0,
@@ -436,6 +507,13 @@ internal sealed partial class ShoppingRun
                 Needed = listsBefore[i].Needed,
                 HaveBefore = listsBefore[i].Have,
             })];
+        }
+
+        // What the last run gave up on a moment ago can still land. From here on it's this run's to watch for.
+        if (lateWatch is { } earlier)
+        {
+            ledger.WatchFor(earlier, id => game.ItemCount(id), Purse);
+            lateWatch = null;
         }
 
         pending = null;
@@ -488,6 +566,9 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    // Why a purchase would take a list over its own limit.
+    private static string OverCap(RunCap cap, long price) => $"{price:N0} gil is more than the {cap.Left:N0} left for {cap.Name}";
+
     /// <summary>
     /// Writes a purchase into the ledger and saves it. Returns null when it may be sent to the game, otherwise the
     /// reason it must not be. The caller sends only on null.
@@ -507,9 +588,9 @@ internal sealed partial class ShoppingRun
         var now = DateTimeOffset.UtcNow;
 
         // A purchase written off on a timeout may have arrived since (follow-up review, 2026-12-15). Nothing else was
-        // sent in between, so the bags and purse still tell. The run stops either way: its counts are behind, and a
-        // fresh plan reads the bags.
-        if (ledger.LateArrival(id => game.ItemCount(id), Purse(ledger.Entries.LastOrDefault()?.Currency ?? 0), now) is { } late)
+        // sent since the last one, so the bags and purse still tell; for the ones before it only the bags do. The run
+        // stops either way: its counts are behind, and a fresh plan reads the bags.
+        if (Late(ledger) is { } late)
         {
             Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State}");
             SaveLedger();
@@ -519,6 +600,8 @@ internal sealed partial class ShoppingRun
                 NoteBought(late.ItemId, late.Got);
                 return $"an earlier purchase of {late.Name} arrived late, after EstateKeeper had counted it as failed. Start the run again and it will plan only what is still missing";
             }
+
+            return $"an earlier purchase of {late.Name} may have arrived late. Check your bags and answer in the shopping run window, then start the run again";
         }
 
         if (ledger.Blocked)
@@ -529,7 +612,7 @@ internal sealed partial class ShoppingRun
         var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now, currency, currencyName, hq);
         if (entry is null)
         {
-            return $"it would take the run over its limit of {ledger.Limit:N0} gil";
+            return currency == 0 && ledger.OverCap(itemId, hq, quantity, price) is { } cap ? OverCap(cap, price) : $"it would take the run over its limit of {ledger.Limit:N0} gil";
         }
 
 #if DEV_BUILD
