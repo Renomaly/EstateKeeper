@@ -304,8 +304,13 @@ public sealed class SimulatedRunTests
         Assert.False(trial.Run.Running);
         Assert.Equal((3, 3), (trial.Sim.Held(Camise), trial.Sim.Held(Ingot)));
         Assert.Equal(["3x 2997 at 99 on Adamantoise: Slow", "3x 5057 at 99 on Adamantoise: Taken"], trial.Buys);
+
+        // It landed on the way there. Its gil isn't a teleport fee, before the answer or after it.
+        Assert.Equal(0, trial.Run.LastRecord!.TeleportFees);
+        Assert.Single(trial.Sim.Chat, c => c.StartsWith("Shopping run stopped", StringComparison.Ordinal));
         trial.Run.Resolve(Assert.Single(trial.Run.Unresolved), bought: true);
-        Assert.Equal((6, 1_000_000L - trial.Sim.Gil), (trial.Run.LastRecord!.Bought, trial.Run.LastRecord.Spent));
+        Assert.Equal((6, 1_000_000L - trial.Sim.Gil, (long?)0), (trial.Run.LastRecord!.Bought, trial.Run.LastRecord.Spent, trial.Run.LastRecord.TeleportFees));
+        Assert.Equal((6, 1_000_000L - trial.Sim.Gil), (trial.Run.Report!.Sum(r => r.Bought), trial.Run.Report!.Sum(r => r.Spent)));
     }
 
     [Fact]

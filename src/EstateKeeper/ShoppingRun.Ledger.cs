@@ -240,7 +240,7 @@ internal sealed partial class ShoppingRun
         }
     }
 
-    /// <summary>Counts a purchase that was settled after its run was saved in that run's record.</summary>
+    /// <summary>Brings the saved record and the report on show up to date with a purchase that was settled after its run ended.</summary>
     private bool UpdateRecord(RunLedger book, LedgerEntry entry)
     {
         if (ShoppingHistory.Settle(host.Data.ShoppingHistory, book, entry) is not { } updated)
@@ -251,6 +251,7 @@ internal sealed partial class ShoppingRun
         if (LastRecord?.Id == updated.Id)
         {
             LastRecord = updated;
+            Report = LateReport(Report ?? [], entry);
         }
 
         Plugin.Log.Information($"{Tag} record: updated, {updated.Bought} pieces, {updated.Spent:N0} gil");
@@ -283,12 +284,12 @@ internal sealed partial class ShoppingRun
         Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State} (after the run ended)");
         if (late.State == PurchaseState.Confirmed)
         {
-            Report = LateReport(Report ?? [], late);
             UpdateRecord(book, late);
             game.Print($"{late.Name} arrived after the run had finished, so it was bought after all ({late.Got} for {late.Paid:N0} gil). The report now counts it.", "EstateKeeper");
         }
         else
         {
+            UpdateRecord(book, late);
             game.PrintError($"EstateKeeper can't tell whether {late.Name} was bought: your bags or gil changed after the run finished. Check your bags, then answer in the shopping run window.", "EstateKeeper");
         }
 
@@ -377,12 +378,12 @@ internal sealed partial class ShoppingRun
         var paid = boughtLines.Where(e => e.Currency == 0).Sum(e => e.Paid);
         if (cutOff)
         {
-            Report = [.. boughtLines.Select(e => new ShoppingResult(e.Name, e.Got, e.Got, e.Paid, e.Where, null) { Currency = e.CurrencyName })];
             ReportAt = now;
             ProjectName = book.ProjectName;
             Planned = (pieces, paid);
             CutOff = true;
             LastRecord = ShoppingHistory.CutOff(book);
+            Report = [.. LastRecord.Lines.Where(l => l.Bought > 0).Select(l => new ShoppingResult(l.Name, l.Wanted, l.Bought, l.Spent, l.Where, null) { Currency = l.Currency })];
             ShoppingHistory.Add(host.Data.ShoppingHistory, LastRecord);
             SaveLedger();
             Status = "The run was interrupted. This is what it had bought. Continue run buys the rest.";

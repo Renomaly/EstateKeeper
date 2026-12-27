@@ -1025,7 +1025,7 @@ internal sealed partial class ShoppingRun
             game.PrintError($"Shopping run stopped: {reason}", "EstateKeeper");
         }
 
-        Finish(reason is null ? "Shopping run stopped." : $"Shopping run stopped: {reason}");
+        Finish(reason is null ? "Shopping run stopped." : $"Shopping run stopped: {reason}", said: reason is not null);
     }
 
     /// <summary>Writes "not bought" lines for everything the run hadn't got to.</summary>
@@ -1066,7 +1066,8 @@ internal sealed partial class ShoppingRun
 
     private static bool IsMerchantStep(Step s) => s is Step.Travel or Step.Shard or Step.HousingShard or Step.Walk or Step.Talk or Step.Menu or Step.Buy or Step.Confirm;
 
-    private void Finish(string status)
+    // "said" is whether chat has just told the player that the run stopped, and why.
+    private void Finish(string status, bool said = false)
     {
         CloseCollect("the run stopped before collecting it");
         SaveRecord();
@@ -1090,11 +1091,11 @@ internal sealed partial class ShoppingRun
         var cost = currencies.Count == 0 ? $"{spent:N0} gil" : spent == 0 ? string.Join(" and ", currencies) : $"{spent:N0} gil and {string.Join(" and ", currencies)}";
         cost += LastRecord?.TeleportFees is > 0 and var trips ? $", plus {trips:N0} gil in teleport fees" : string.Empty;
         // A run the player or a problem stopped says so, not "finished" (DalamudQA, 2026-12-19).
-        var ended = LastRecord?.StoppedBecause is { Length: > 0 } ? "stopped" : "finished";
+        var ended = said ? "The shopping run" : LastRecord?.StoppedBecause is { Length: > 0 } ? "Shopping run stopped:" : "Shopping run finished:";
         if (wanted > 0 || Collected.Count == 0)
         game.Print(missed == 0
-            ? $"Shopping run {ended}: bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {cost}."
-            : $"Shopping run {ended}: bought {bought} of {wanted} pieces for {cost}. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
+            ? $"{ended} bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {cost}."
+            : $"{ended} bought {bought} of {wanted} pieces for {cost}. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
         if (Unresolved.Count is > 0 and var open)
         {
             game.PrintError($"{(open == 1 ? "1 purchase is" : $"{open} purchases are")} in doubt and not counted yet. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought.", "EstateKeeper");

@@ -79,6 +79,13 @@ public sealed class LedgerEntry
     /// </summary>
     public bool TimedOut { get; set; }
 
+    /// <summary>
+    /// Gets or sets the gil that left during a trip and was counted as its teleport fee, but may have paid for this
+    /// purchase, written off by then. It comes out of the fees if the pieces turn up.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CountedAsFee { get; set; }
+
     /// <summary>Gets or sets how many of the item were in the bags before sending.</summary>
     public int CountBefore { get; set; }
 
@@ -454,6 +461,7 @@ public sealed class RunLedger
         var evidence = Evidence(last, count, gil);
 
         last.TimedOut = false;
+        TeleportFees -= last.CountedAsFee;
         if (evidence == PurchaseEvidence.Bought)
         {
             Settle(last, PurchaseState.Confirmed, count - last.CountBefore, last.GilBefore - gil, "arrived after the wait ran out", now);
@@ -492,6 +500,7 @@ public sealed class RunLedger
             }
 
             late.TimedOut = false;
+            TeleportFees -= late.CountedAsFee;
             Settle(late, PurchaseState.Uncertain, 0, 0, "it seemed to fail, but more pieces turned up later", now);
             return late;
         }
@@ -532,6 +541,25 @@ public sealed class RunLedger
                 At = late.At,
             });
         }
+    }
+
+    /// <summary>
+    /// Counts gil that left during a trip as its teleport fee. About the price of a purchase written off on a timeout,
+    /// it may be that one landing instead, and only the pieces can tell.
+    /// </summary>
+    /// <param name="gil">The gil that left.</param>
+    /// <returns>True when it may have been such a purchase, so the trip's own fee may still follow.</returns>
+    public bool AddFee(long gil)
+    {
+        TeleportFees = (TeleportFees ?? 0) + gil;
+        if (Entries.Find(e => e is { State: PurchaseState.Failed, TimedOut: true, Currency: 0, CountedAsFee: 0 }
+            && gil >= e.Price - (e.Price / 10) && gil <= e.Price + Slack(e)) is not { } late)
+        {
+            return false;
+        }
+
+        late.CountedAsFee = gil;
+        return true;
     }
 
     /// <summary>The run moved pieces between the bags and a retainer, so a purchase that may still land counts from there.</summary>
@@ -602,6 +630,7 @@ public sealed class RunLedger
         else
         {
             Settle(entry, PurchaseState.Failed, 0, 0, "you said it didn't go through", now);
+            TeleportFees += entry.CountedAsFee;
         }
     }
 

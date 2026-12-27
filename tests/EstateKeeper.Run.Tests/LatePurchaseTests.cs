@@ -100,6 +100,25 @@ public sealed class LatePurchaseTests
     }
 
     [Fact]
+    public void A_purchase_landing_on_the_way_and_the_trips_own_fee_are_told_apart()
+    {
+        var (run, game, host) = Begin(TwoItems());
+        var book = host.Data.ActiveRun!;
+        game.PurchaseOutcome = null;
+        Until(run, game, () => book.Entries is [{ TimedOut: true }]);
+        game.PurchaseOutcome = true;
+        Until(run, game, () => game.Actions.Contains($"world {Other}"));
+        Land(game, Chair, 3, 315);
+        Tick(run, game, 300);
+        game.Gil -= 70;
+        Travel(run, game, 400);
+        Assert.Equal((315L, (long?)70), (host.Data.ShoppingHistory[0].Spent, host.Data.ShoppingHistory[0].TeleportFees));
+        run.Resolve(Assert.Single(run.Unresolved), true);
+        Assert.Equal((630L, (long?)70), (host.Data.ShoppingHistory[0].Spent, host.Data.ShoppingHistory[0].TeleportFees));
+        Assert.Equal(6, run.Report!.Sum(r => r.Bought));
+    }
+
+    [Fact]
     public void A_purchase_landing_after_a_run_with_later_purchases_is_asked_about()
     {
         // No other world to try, so nothing is bought after the table and only the watch after the run can see it.
