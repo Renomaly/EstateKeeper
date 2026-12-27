@@ -78,6 +78,12 @@ internal sealed unsafe class FurnishingWatcher
     private DateTimeOffset? countedFor;
     private HashSet<uint>? furnishingIds;
 
+    // The items of the game's rows for pieces inside a home, by HousingFurniture row.
+    private Dictionary<uint, uint>? indoorItems;
+
+    // Where the pieces inside the home the player is in were last counted from, so the log says it once.
+    private string? countedFrom;
+
     // Why the home the player is in was last left unread, so the log says it once and not every few seconds.
     private string? homeSkipped;
 
@@ -252,19 +258,31 @@ internal sealed unsafe class FurnishingWatcher
 
     private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
     {
-        if (Read(inventory, types, inHome: true) is not { } read)
+        var list = Read(inventory, types, inHome: true);
+        FurnishingCount read;
+        bool sure;
+        if (place == StockPlace.PlacedIndoors)
+        {
+            var table = ReadRooms(out var standing);
+            if (PlacedRead.Choose(list, table, standing) is not { } chosen)
+            {
+                return false;
+            }
+
+            (read, sure) = chosen;
+            NoteCountedFrom(!sure ? null : ReferenceEquals(read, list) ? "the furnishing list" : "the rooms", read.Pieces);
+            AddApplied(read.Items, stocks.FirstOrDefault(s => s.Key == key)?.Items);
+        }
+        else if (list is null)
         {
             return false;
         }
-
-        var inList = read.Items.Count > 0;
-
-        if (place == StockPlace.PlacedIndoors)
+        else
         {
-            AddApplied(read.Items, stocks.FirstOrDefault(s => s.Key == key)?.Items);
+            (read, sure) = (list, list.Pieces > 0);
         }
 
-        if (!homeGate.AcceptList(stocks, key, read.Items, inList, now))
+        if (!homeGate.AcceptList(stocks, key, read.Items, sure, now))
         {
             return false;
         }
@@ -273,6 +291,65 @@ internal sealed unsafe class FurnishingWatcher
         {
             Key = key, Place = place, Label = label, EstateId = estateId, SeenAt = now, Items = read.Items, Dyed = read.Dyed,
         });
+    }
+
+    /// <summary>
+    /// Counts the pieces in the rooms from the game's own table of them, which it fills without the furnishing list being
+    /// opened. Null when the player isn't in the home it belongs to, or it can't be read.
+    /// </summary>
+    /// <param name="standing">How many pieces are drawn.</param>
+    private FurnishingCount? ReadRooms(out int standing)
+    {
+        standing = 0;
+        var housing = HousingManager.Instance();
+        if (housing == null || !housing->IsInside() || housing->IndoorTerritory == null || housing->IndoorTerritory->HouseId.Id != housing->GetCurrentIndoorHouseId().Id)
+        {
+            return null;
+        }
+
+        indoorItems ??= Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.HousingFurniture>()
+            .Where(r => r.Item.RowId != 0)
+            .ToDictionary(r => r.RowId & 0xFFFF, r => r.Item.RowId);
+        ref var manager = ref housing->IndoorTerritory->FurnitureManager;
+        foreach (var pointer in manager.ObjectManager.ObjectArray.Objects)
+        {
+            var piece = (HousingObject*)pointer.Value;
+            if (piece != null && piece->HousingObjectId.Type == HousingObjectType.Furniture && indoorItems.TryGetValue(piece->HousingObjectId.EntryId, out var drawn) && furnishingIds!.Contains(drawn))
+            {
+                standing++;
+            }
+        }
+
+        // The last row is the piece the player is placing.
+        var items = new Dictionary<uint, int>();
+        var dyed = new Dictionary<ulong, int>();
+        foreach (ref var row in manager.FurnitureMemory[..^1])
+        {
+            if (row.Id == 0 || !indoorItems.TryGetValue(row.Id & 0xFFFF, out var id) || !furnishingIds!.Contains(id))
+            {
+                continue;
+            }
+
+            items[id] = items.GetValueOrDefault(id) + 1;
+            if (row.Stain != 0)
+            {
+                var key = FurnishingInventory.DyedKey(id, row.Stain);
+                dyed[key] = dyed.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        return new FurnishingCount(items, dyed);
+    }
+
+    private void NoteCountedFrom(string? source, int pieces)
+    {
+        if (source is null || source == countedFrom)
+        {
+            return;
+        }
+
+        Plugin.Log.Information($"Furnishings: counted {pieces} pieces in this home from {source}.");
+        countedFrom = source;
     }
 
     private bool RecordExterior(List<FurnishingStock> stocks, Dictionary<uint, int>? items, string key, string label, Guid estateId, DateTimeOffset now)
@@ -369,6 +446,7 @@ internal sealed unsafe class FurnishingWatcher
         if (housing == null || housing->IndoorTerritory == null)
         {
             homeSkipped = null;
+            countedFrom = null;
             return;
         }
 
@@ -392,7 +470,7 @@ internal sealed unsafe class FurnishingWatcher
                 loaded += container != null && container->IsLoaded ? 1 : 0;
             }
 
-            if (loaded == 0)
+            if (loaded == 0 && countedFrom is null)
             {
                 reason = "the game hasn't loaded any of its placed furnishings";
             }
@@ -438,7 +516,7 @@ internal sealed unsafe class FurnishingWatcher
     /// Whether they are a home's. Only furnishings count there: a home's containers were once seen holding ingots and
     /// rivets while its list wasn't open (2026-12-24), so anything else says the list isn't there yet.
     /// </param>
-    private (Dictionary<uint, int> Items, Dictionary<ulong, int> Dyed)? Read(InventoryManager* inventory, InventoryType[] types, bool inHome = false)
+    private FurnishingCount? Read(InventoryManager* inventory, InventoryType[] types, bool inHome = false)
     {
         Dictionary<uint, int>? items = null;
         var dyed = new Dictionary<ulong, int>();
@@ -485,6 +563,6 @@ internal sealed unsafe class FurnishingWatcher
             }
         }
 
-        return items is null ? null : (items, dyed);
+        return items is null ? null : new FurnishingCount(items, dyed);
     }
 }

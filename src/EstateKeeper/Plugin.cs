@@ -1115,6 +1115,10 @@ public sealed class Plugin : IDisposable
         {
             Dev.DevMode.RequestCopy();
         }
+        else if (arg.Equals(Dev.PlacedPiecesProbe.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print(new Dev.PlacedPiecesProbe(this).Run(), "EstateKeeper Dev");
+        }
         else if (arg.Equals(Dev.GardenRecording.Argument, StringComparison.OrdinalIgnoreCase))
         {
             ChatGui.Print((garden ??= new Dev.GardenRecording(capture)).Toggle(), "EstateKeeper Dev");

@@ -78,7 +78,7 @@ internal sealed partial class MainWindow
         const float Tall = 32;
         var scale = ImGuiHelpers.GlobalScale;
         var pieces = PiecesOf(project, items);
-        var (many, then) = PlacingRows.PlacedWords(breakdown, home is not null, home is null ? null : PlacedSeen(home, project));
+        var (many, then) = PlacingRows.PlacedWords(breakdown, home is not null, home is null ? null : PlacedSeen(home, project), items.Exists(i => !i.Outdoor), items.Exists(i => i.Outdoor));
         var searches = furnishingSearch.Length > 0 || pieces.Rows.Count(r => r.Have.At(ProjectStep.Placed) > 0) >= SearchPlacedFrom;
         var width = SmallPage ? ImGui.GetContentRegionAvail().X / scale : 224;
         DrawStepWords(many, then, Tall, searches ? width : 0, () => DrawFindField("placed", "Search furnishings", ref furnishingSearch, width * scale));
