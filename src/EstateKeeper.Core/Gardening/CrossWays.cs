@@ -53,6 +53,9 @@ public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, 
     /// </summary>
     public IReadOnlyList<CrossStanding> Standing { get; init; } = [];
 
+    /// <summary>Gets the number of the patch it takes the place of, or null. That one is still harvested, and nothing new goes in.</summary>
+    public int? Instead { get; init; }
+
     /// <summary>Gets how many beds it has.</summary>
     public int Beds => Garden.BedsIn(Kind);
 

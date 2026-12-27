@@ -52,6 +52,21 @@ public static class GuidePage
                     "Add one to Shopping",
                     advice.Gain is null ? $"A {itemName(GrowPage.DeluxePatch)} adds {HeaderWords.Spelled(advice.Count)} beds{price}." : $"With {HeaderWords.Spelled(advice.Count)} more beds {Then(advice, names)}");
 
+            case AdviceKind.Larger when advice is { Old: { } old, Here: true }:
+                var bags = $"Your {itemName(GrowPage.DeluxePatch)} is in your bags, with {Instead(old)}. {SwapWhen(advice)}";
+                return new($"Swap {(Others(advice) ? "a" : "the")} {KindOf(old)} patch at {home}", bags, gain, of, "How to swap it", bags);
+
+            case AdviceKind.Larger when advice.Old is { } old:
+                var deluxe = itemName(GrowPage.DeluxePatch);
+                var paid = advice.Gil is { } each ? $" and costs {CrossPage.Near(each)} gil" : string.Empty;
+                return new(
+                    $"Replace {(Others(advice) ? "a" : "the")} {KindOf(old)} patch at {home}",
+                    $"A {advice.Yard.Size.ToString().ToLowerInvariant()} house has room for {(advice.Yard.Room == 1 ? "one patch" : $"{HeaderWords.Spelled(advice.Yard.Room)} patches")}. A {deluxe} has {Instead(old)}{paid}. {SwapWhen(advice)}",
+                    gain,
+                    of,
+                    "Add one to Shopping",
+                    advice.Gain is null ? $"A {deluxe} has {Instead(old)}{paid}." : $"With {Instead(old)} {Then(advice, names)}");
+
             case AdviceKind.Harvest:
                 var waited = $"Ripe crops in {home} waited {WaitOf(advice.Waited)} on average, and nothing new grows in a bed until then.";
                 return new("Harvest sooner", waited, gain, of, "Turn on the reminder", waited);
@@ -156,6 +171,40 @@ public static class GuidePage
     private static string PlanOf(CrossUse use, CropNames names) => use.Keeps
         ? $"Your plan that keeps growing {CrossPage.Thing(use.Aim, names)}"
         : $"Your plan for {HeaderWords.Spelled(use.Wanted)} {CrossPage.Thing(use.Aim, names)}";
+
+    /// <summary>Gets what a garden's page says once the player has the larger patch: when to swap them, and what to know about it.</summary>
+    /// <param name="advice">The suggestion (<see cref="GardenAdvices.LargerFor"/>).</param>
+    /// <param name="clock">The time now.</param>
+    /// <param name="itemName">What the game calls an item.</param>
+    public static (string Title, string Text) Swap(GardenAdvice advice, GardenClock clock, Func<uint, string> itemName)
+    {
+        ArgumentNullException.ThrowIfNull(advice);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(itemName);
+        var old = advice.Old!;
+        var bags = $"Your {itemName(GrowPage.DeluxePatch)} is in your bags.";
+        var patch = StoreNote.Called(advice.Home, old);
+        return advice.Free is not { } free ? ($"Swap {patch} after the next harvest", bags)
+            : free > TimeSpan.Zero ? ($"Swap {patch} {(clock.Days(clock.Now + free) == 0 ? "today" : $"on {clock.Date(clock.Now + free)}")}", $"{bags} All crops in the {KindOf(old)} one are ready then, so none are lost.")
+            : ($"Time to swap {patch}", old.Beds.TrueForAll(b => b.Look == BedLook.Empty) ? $"{bags} Nothing grows in the {KindOf(old)} one." : $"{bags} Harvest the {KindOf(old)} one first.");
+    }
+
+    /// <summary>Gets what a patch is called by its kind, such as "round".</summary>
+    /// <param name="planter">The patch.</param>
+    public static string KindOf(Planter planter)
+    {
+        ArgumentNullException.ThrowIfNull(planter);
+        return planter.Kind.ToString().ToLowerInvariant();
+    }
+
+    // Whether there are more patches of the kind that a larger one replaces.
+    private static bool Others(GardenAdvice advice) => advice.Home.Garden!.Planters.Count(p => p.Kind == advice.Old!.Kind) > 1;
+
+    private static string Instead(Planter old) => $"{HeaderWords.Spelled(Garden.BedsIn(PlanterKind.Deluxe))} beds instead of {HeaderWords.Spelled(old.Beds.Count)}";
+
+    private static string SwapWhen(GardenAdvice advice) => advice.Free is not { } free ? "Swap them after the next harvest."
+        : free <= TimeSpan.Zero ? "Swap them now, while nothing grows in it."
+        : $"Swap them once the crops there are harvested, {(free.TotalDays < 1 ? "within a day" : $"in about {CrossPage.Days(free)}")}.";
 
     private static string WaitOf(TimeSpan time) => time.TotalHours < 36 ? $"{time.TotalHours:0} hours" : CrossPage.Days(time);
 

@@ -77,6 +77,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     /// their last record back, or the third with "3". "check": they want a home's garden checked again.
     /// "store" and "back": the player puts a patch into the outdoor storeroom, by its home and number as in "1.1", or back into
     /// the yard. EstateKeeper sees it, unless "unseen" follows. "forget": they say on its page that a stored one won't come back.
+    /// "swap": they store a patch, place the Deluxe Garden Patch from their bags in its stead, and say so on its page. "7130 1" gives them one.
     /// "cross" and "early": they choose crosses for beds outside the plans, see <see cref="QaWorldCrosses"/>.
     /// "hinder": see <see cref="QaWorldHands.Hinder"/>.
     /// "stand": at a home, by its number, or nothing. "1 inside" is in the house, where the flowerpots are.
@@ -179,6 +180,15 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             case "forget" when parts is [var where] && PatchAt(where) is var (home, patch) && home.Garden?.Stored.Find(p => p.Place == patch.Number) is { } gone:
                 Work!.Plans.Forget(home, gone);
                 return null;
+            case "swap" when parts is [var where] && PatchAt(where) is var (home, patch) && home.Garden?.Planters.Find(p => p.Place == patch.Number) is { } old:
+                gardens.Show(home);
+                if (world.Swap("the player", patch, GrowPage.DeluxePatch, WorldPatchKind.Deluxe) != WorldReply.Done)
+                {
+                    return $"the game doesn't do that: {world.Books.Lines[^1].Note}";
+                }
+
+                Work!.Plans.Swap(home, old);
+                return null;
             case "cross" when parts is [var where, .. var says]:
                 return new QaWorldCrosses(Work!, gardens).Cross(where, says);
             case "early" when parts is [var where, var way]:
@@ -197,7 +207,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 Restart();
                 return null;
             default:
-                return "say start, move, luck, give, use, price, room, player, neighbour, hand, gather, gatherer, gathernow, gatherstop, correct, undo, check, store, back, forget, cross, early, hinder, stand, look, character, fetch or restart, and what they need";
+                return "say start, move, luck, give, use, price, room, player, neighbour, hand, gather, gatherer, gathernow, gatherstop, correct, undo, check, store, back, forget, swap, cross, early, hinder, stand, look, character, fetch or restart, and what they need";
         }
     }
 

@@ -92,6 +92,36 @@ public sealed class GardenStoreroomTests(ITestOutputHelper output)
         Assert.Equal(same.Asked.Count, trial.Asked.Count);
     }
 
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(9, true)]
+    [InlineData(4, false)]
+    [InlineData(14, false)]
+    public void A_larger_patch_takes_a_round_ones_place_and_the_plan_goes_on_there(int after, bool automatic)
+    {
+        // The same plan twice, with the same luck. One of the players swaps their patch in the middle of it, whatever grows there.
+        var (trial, same) = (Garden(automatic, WorldPatchKind.Round), Garden(automatic, WorldPatchKind.Round));
+        var (plan, twin) = (trial.Start(WorldTrial.Onion, 10), same.Start(WorldTrial.Onion, 10));
+        trial.Play(() => trial.Days >= after, visit: automatic ? trial.Visit : () => trial.VisitByHand());
+        var (home, old) = (trial.Homes[0], trial.Homes[0].Garden!.Planters[0]);
+        var crops = old.Beds.Count(b => b.Growing is not null);
+        trial.World.Give(GrowPage.DeluxePatch, 1);
+        Assert.Equal(WorldReply.Done, trial.World.Swap(QaWorldPlayer.Who, trial.World.Homes[0].Patches[0], GrowPage.DeluxePatch, WorldPatchKind.Deluxe));
+        Assert.Equal(PlanterKind.Deluxe, trial.Work.Plans.Swap(home, old)!.Kind);
+        Assert.Equal((1, crops > 0 ? 1 : 0), (home.Garden!.Planters.Count, home.Garden.Stored.Count));
+
+        foreach (var (one, use) in new[] { (trial, plan), (same, twin) })
+        {
+            one.Play(() => use.DoneAt is not null, visit: automatic ? one.Visit : () => one.VisitByHand());
+            one.Fine(new(WorldTrial.Onion.Item, 10, use.Limits!.Gil, 14), automatic ? QaWorldHands.Who : QaWorldPlayer.Who);
+        }
+
+        output.WriteLine($"{crops} crops stored; {trial.Days:0.0} days, and {same.Days:0.0} without the larger patch; asked: {string.Join("; ", trial.Asked)}");
+        Assert.True(trial.Days < same.Days - 10);
+        Assert.Contains(trial.Planted, p => p.Where.Contains("patch 1, bed 8", StringComparison.Ordinal));
+        Assert.Equal(crops, home.Garden.Stored.Sum(p => p.Beds.Count(b => b.Growing is not null)));
+    }
+
     [Fact]
     public void The_other_patches_go_on_meanwhile()
     {

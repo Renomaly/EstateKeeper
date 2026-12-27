@@ -202,8 +202,10 @@ public class GuideTests
         Assert.Equal(("8 more beds", "Add one to Shopping"), (says.Gain, says.Does));
         Assert.Equal(2, Assert.Single(advice.Patches).Number);
 
-        // Not when the house is full, nobody saw the whole yard, one is stored or on its way, or it belongs to the Free Company.
-        Assert.Empty(Weighed(facts with { SizeOf = _ => PlotSize.Small }));
+        // When the house is full, a larger patch can still take the place of the one that's there.
+        Assert.Equal(AdviceKind.Larger, Assert.Single(Weighed(facts with { SizeOf = _ => PlotSize.Small })).Kind);
+
+        // Not when nobody saw the whole yard, one is stored or on its way, or it belongs to the Free Company.
         Assert.Empty(Weighed(facts with { SizeOf = _ => null }));
         Assert.Empty(Weighed(facts with { PatchComes = true }));
         home.Kind = EstateKind.FreeCompanyHouse;
@@ -211,6 +213,93 @@ public class GuideTests
         home.Kind = EstateKind.PersonalHouse;
         home.Garden.YardSeenAt = null;
         Assert.Empty(Weighed(facts));
+    }
+
+    [Theory]
+    [InlineData(PlanterKind.Round, 4, "round", 20)]
+    [InlineData(PlanterKind.Oblong, 6, "oblong", 4)]
+    public void AFullYardWithASmallPatchGetsALargerOne(PlanterKind kind, int beds, string called, int sooner)
+    {
+        var home = Home("Violet Rest", kind);
+        home.Garden!.YardSeenAt = Now;
+        CrossTable table = new([(Mimett, Krakka, Cabbage), (Cabbage, Krakka, Cabbage), (Kukuru, Apple, Fig), (Onion, Mimett, Kukuru)]);
+        PlayedGarden garden = new([home], table, [], 1);
+        CrossAim aim = new(Onion, 10, Crops: true);
+        var way = CrossWays.Of(garden.Course().Asking(table, aim, CrossPatch.Of([home], Now), i => i == Of(Onion).Seed || i == Of(Onion).Item ? new(0, 120_000) : new(0, 1_000, true))).Best!;
+        var use = garden.Begin(aim, way.Strategy.Copy(), more: u => u.Limits = new() { Gil = long.MaxValue, Each = long.MaxValue, Homes = [home.Id], DoneBy = Now.AddDays(400) });
+        use.DayWorth = 5_000;
+        foreach (var bed in Beds(home))
+        {
+            Plant(bed, bed.Number % 2 == 0 ? Krakka : Cabbage, 1);
+        }
+
+        var facts = Facts([home], garden.Uses) with { SizeOf = _ => PlotSize.Small };
+        var advice = Assert.Single(Weighed(facts, garden.Course().GainOf));
+        Assert.Equal((AdviceKind.Larger, use, 8 - beds), (advice.Kind, advice.Use, advice.Count));
+        Assert.True(advice.Gain!.Days >= sooner, $"{advice.Gain.Days:0.0} days");
+        var says = GuidePage.Says(advice, Names, ItemName);
+        Assert.Equal(($"Replace the {called} patch at Violet Rest", "Add one to Shopping"), (says.Title, says.Does));
+        Assert.StartsWith($"A small house has room for one patch. A Deluxe Garden Patch has eight beds instead of {Core.Dashboard.HeaderWords.Spelled(beds)} and costs 48,000 gil. Swap them once the crops there are harvested, in about", says.Why, StringComparison.Ordinal);
+        Assert.EndsWith(" days sooner", says.Gain, StringComparison.Ordinal);
+
+        // A plan that's in no hurry doesn't gain what it costs. Once the player has the patch, that's no question any more.
+        use.DayWorth = 500;
+        Assert.DoesNotContain(Weighed(facts, garden.Course().GainOf), a => a.Use is not null);
+        var has = facts with { PatchComes = true, PatchFor = _ => true };
+        advice = Assert.Single(Weighed(has, garden.Course().GainOf));
+        says = GuidePage.Says(advice, Names, ItemName);
+        Assert.Equal(($"Swap the {called} patch at Violet Rest", "How to swap it", true), (says.Title, says.Does, says.Gain.EndsWith(" days sooner", StringComparison.Ordinal)));
+        Assert.StartsWith($"Your Deluxe Garden Patch is in your bags, with eight beds instead of {Core.Dashboard.HeaderWords.Spelled(beds)}. Swap them once", says.Why, StringComparison.Ordinal);
+
+        // Not while it's still on a shopping list, in the storeroom, or when there's room for both.
+        Assert.Empty(Weighed(facts with { PatchComes = true }, garden.Course().GainOf));
+        Assert.Null(GardenAdvices.LargerFor(has with { SizeOf = _ => PlotSize.Medium }, home));
+        Assert.Null(GardenAdvices.LargerFor(has with { SizeOf = _ => null }, home));
+        home.Garden.Stored.Add(new() { Kind = PlanterKind.Deluxe, Number = 2 });
+        Assert.Null(GardenAdvices.LargerFor(has, home));
+        home.Garden.Stored.Clear();
+        home.Kind = EstateKind.FreeCompanyHouse;
+        Assert.Null(GardenAdvices.LargerFor(has, home));
+    }
+
+    [Fact]
+    public void WithoutAPlanOnlyARoundPatchIsReplaced()
+    {
+        var home = Home("Violet Rest", PlanterKind.Oblong);
+        home.Garden!.YardSeenAt = Now;
+        var facts = Facts([home], log: Harvested(home, Krakka, 0)) with { SizeOf = _ => PlotSize.Small };
+        Assert.Empty(Weighed(facts));
+        var round = Home("Violet Rest", PlanterKind.Round);
+        round.Garden!.YardSeenAt = Now;
+        facts = Facts([round], log: Harvested(round, Krakka, 0)) with { SizeOf = _ => PlotSize.Small };
+        var says = GuidePage.Says(Assert.Single(Weighed(facts)), Names, ItemName);
+        Assert.Equal(("Replace the round patch at Violet Rest", "4 more beds"), (says.Title, says.Gain));
+        Assert.Equal("A Deluxe Garden Patch has eight beds instead of four and costs 48,000 gil.", says.Brief);
+    }
+
+    [Fact]
+    public void TheGardensPageSaysWhenToSwapThePatch()
+    {
+        var home = Home("Violet Rest", PlanterKind.Round);
+        home.Garden!.YardSeenAt = Now;
+        GardenClock clock = new(Now, TimeZoneInfo.Utc);
+        (string Title, string Text) Swap() => GuidePage.Swap(GardenAdvices.LargerFor(Facts([home]) with { SizeOf = _ => PlotSize.Small, PatchFor = _ => true }, home)!, clock, ItemName);
+        Assert.Equal(("Time to swap the patch", "Your Deluxe Garden Patch is in your bags. Nothing grows in the round one."), Swap());
+        foreach (var bed in Beds(home))
+        {
+            Plant(bed, Krakka, 1);
+        }
+
+        var ready = Beds(home).Max(b => b.ReadyAt)!.Value;
+        Assert.Equal(($"Swap the patch on {clock.Date(ready)}", "Your Deluxe Garden Patch is in your bags. All crops in the round one are ready then, so none are lost."), Swap());
+        foreach (var bed in Beds(home))
+        {
+            bed.See(BedLook.Ready, Of(Krakka), Now);
+        }
+
+        Assert.Equal(("Time to swap the patch", "Your Deluxe Garden Patch is in your bags. Harvest the round one first."), Swap());
+        Beds(home).First().ReadyAt = null;
+        Assert.Equal("Swap the patch after the next harvest", Swap().Title);
     }
 
     [Fact]

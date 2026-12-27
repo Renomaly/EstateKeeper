@@ -112,6 +112,7 @@ public static class GuideTopics
             [
                 ("Where to buy one", "The Housing Merchant in any residential district sells all three."),
                 ("Which one to choose", "The largest you can afford. A house has room for a number of patches, not beds, so a deluxe patch gives you twice as much as a round one."),
+                ("Changing to a larger one", "Right after a harvest is the best time. Put the old patch in the outdoor storeroom, and then place the new one. Crops you leave in a stored patch stay alive, but they don't grow."),
             ]),
             new GuideTable("How many fit", [string.Empty, "Patches", "Flowerpots"], [0.56f, 0.22f, 0.22f],
             [

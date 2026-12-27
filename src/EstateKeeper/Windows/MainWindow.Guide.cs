@@ -35,8 +35,9 @@ internal sealed partial class MainWindow
 
     private static HeaderWords GuideWords => new("Guide", "Get the most from your gardens", "Your gardens");
 
-    private static FontAwesomeIcon IconOf(AdviceKind kind) => kind switch
+    private static FontAwesomeIcon IconOf(GardenAdvice advice) => advice.Kind switch
     {
+        AdviceKind.Larger => advice.Here ? FontAwesomeIcon.ExchangeAlt : FontAwesomeIcon.ShoppingCart,
         AdviceKind.Patch => FontAwesomeIcon.ShoppingCart,
         AdviceKind.Harvest => FontAwesomeIcon.Bell,
         AdviceKind.Fertilise => FontAwesomeIcon.Flask,
@@ -290,7 +291,7 @@ internal sealed partial class MainWindow
         using (new Widgets.Buttons(28))
         {
             ImGui.SetCursorScreenPos(pen.At(from, top));
-            var clicked = i == 0 ? Widgets.PrimaryButton($"{says.Does}##guide-{advice.Key}", new Vector2(0, 28 * scale), IconOf(advice.Kind)) : Widgets.IconTextButton(IconOf(advice.Kind), $"{says.Does}##guide-{advice.Key}");
+            var clicked = i == 0 ? Widgets.PrimaryButton($"{says.Does}##guide-{advice.Key}", new Vector2(0, 28 * scale), IconOf(advice)) : Widgets.IconTextButton(IconOf(advice), $"{says.Does}##guide-{advice.Key}");
 #if TEST_COMMANDS
             Qa.TestHook.Press($"guide.does.{advice.Kind}.{HomeText.Name(advice.Home)}".ToLowerInvariant(), ref clicked, $"{says.Title}: {says.Gain}");
 #endif
@@ -329,7 +330,11 @@ internal sealed partial class MainWindow
             case { Kind: AdviceKind.Pots }:
                 OpenGarden(advice.Home);
                 break;
-            case { Kind: AdviceKind.Patch }:
+            case { Kind: AdviceKind.Larger, Here: true }:
+                OpenGarden(advice.Home);
+                AskSwap(advice);
+                break;
+            case { Kind: AdviceKind.Patch or AdviceKind.Larger }:
                 ShopFor("Garden patch", [(GrowPage.DeluxePatch, 1)]);
                 break;
             case { Kind: AdviceKind.Harvest }:
@@ -461,7 +466,7 @@ internal sealed partial class MainWindow
         var lines = pen.Wrap(fonts.Note, says.Brief, room);
         var link = all.Count == 1 ? "Open the Guide" : $"All {all.Count} suggestions";
         using var buttons = new Widgets.Buttons(28);
-        var beside = Widgets.IconTextButtonWidth(IconOf(advice.Kind), says.Does) + Widgets.LinkWidth(link) + (14 * scale) <= room * scale;
+        var beside = Widgets.IconTextButtonWidth(IconOf(advice), says.Does) + Widgets.LinkWidth(link) + (14 * scale) <= room * scale;
         var tall = 14 + (title.Count * 22) + 1 + (lines.Count * 19.5f) + 10 + 28 + (beside ? 0 : 27) + 15;
         CardGround(pen, width, tall);
         using var panel = Theme.OnPanel();
@@ -482,7 +487,7 @@ internal sealed partial class MainWindow
 
         y += 10;
         ImGui.SetCursorScreenPos(pen.At(Pad + 24, y));
-        var clicked = Widgets.IconTextButton(IconOf(advice.Kind), $"{says.Does}##guide-hint");
+        var clicked = Widgets.IconTextButton(IconOf(advice), $"{says.Does}##guide-hint");
         ImGui.SetCursorScreenPos(beside ? pen.At(width - Pad - (Widgets.LinkWidth(link) / scale), y + 4) : pen.At(Pad + 24, y + 33));
         var opens = Widgets.LinkText($"{link}##guide-hint", quiet: true);
 #if TEST_COMMANDS

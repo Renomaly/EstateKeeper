@@ -398,7 +398,7 @@ public sealed class QaWorldTests
     [Fact]
     public void A_patch_can_be_stored_and_another_character_can_come()
     {
-        Begin("round | round");
+        Begin("round | round | round");
         Assert.Null(world.Do("store", "1.1"));
         Assert.Single(homes[0].Garden!.Stored);
         Assert.NotNull(world.Do("store", "1.1"));
@@ -408,6 +408,13 @@ public sealed class QaWorldTests
         Assert.Null(world.Do("forget", "2.1"));
         Assert.Empty(homes[1].Garden!.Stored);
         Assert.NotNull(world.Do("forget", "2.1"));
+
+        // A larger patch takes the place of one, once the player has it.
+        Assert.NotNull(world.Do("swap", "3.1"));
+        Assert.Null(world.Do("give", "7130 1"));
+        Assert.Null(world.Do("swap", "3.1"));
+        Assert.Equal((PlanterKind.Deluxe, 0), (Assert.Single(homes[2].Garden!.Planters).Kind, homes[2].Garden!.Stored.Count));
+        Assert.Null(world.Do("look", "3"));
 
         // Each character has bags of their own.
         Assert.Null(world.Do("give", "8182 4"));

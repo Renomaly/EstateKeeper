@@ -520,8 +520,9 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     private DateTimeOffset? Again(CrossPlanting planting, int bed) =>
         use.Plantings.Where(p => p != planting && p.PlantedAt > planting.PlantedAt && p.IsIn(planting.Home, planting.Patch) && p.Beds.Contains(bed)).Min(p => p.PlantedAt);
 
+    // A patch that made way for another one took its crops along.
     private bool StandsAfterAll(CrossPlanting planting) =>
-        PlanterOf(planting)?.Beds.Exists(b => Stands(planting, b) && b.PlantedAt < planting.HarvestedAt && !(Again(planting, b.Number) <= b.PlantedAt)) == true;
+        !Stored(planting.Home, planting.Patch) && PlanterOf(planting)?.Beds.Exists(b => Stands(planting, b) && b.PlantedAt < planting.HarvestedAt && !(Again(planting, b.Number) <= b.PlantedAt)) == true;
 
     // What was planted at once with a crop, itself included.
     private IEnumerable<CrossPlanting> AtOnce(CrossPlanting planting) => use.Plantings.Where(p => p.PlantedAt is not null && (p.Step, p.Half) == (planting.Step, planting.Half) && p.IsIn(planting.Home, planting.Patch));

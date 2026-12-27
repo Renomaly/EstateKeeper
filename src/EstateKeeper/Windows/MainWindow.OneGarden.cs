@@ -219,6 +219,7 @@ internal sealed partial class MainWindow
 
         ImGui.SetCursorScreenPos(pen.At(0, 0));
         ImGui.Dummy(new Vector2(width, y) * scale);
+        DrawSwap(home, page, width);
         if (page.Garden.Stored.Count > 0)
         {
             Space(8);

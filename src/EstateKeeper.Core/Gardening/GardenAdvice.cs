@@ -20,6 +20,9 @@ public enum AdviceKind
 
     /// <summary>Crops that would be ready sooner with fertiliser.</summary>
     Fertilise,
+
+    /// <summary>A full yard with a patch that could be a larger one.</summary>
+    Larger,
 }
 
 /// <summary>Everything the suggestions follow from.</summary>
@@ -43,6 +46,9 @@ public sealed record AdviceFacts(IReadOnlyCollection<Estate> Homes, CrossShares 
 
     /// <summary>Gets a value indicating whether the player has a deluxe patch that isn't placed, or has one on a shopping list.</summary>
     public bool PatchComes { get; init; }
+
+    /// <summary>Gets whether the player has a deluxe patch in their bags that they could place at a home.</summary>
+    public Func<Estate, bool> PatchFor { get; init; } = _ => false;
 
     /// <summary>Gets what one Fish Meal costs at a merchant, or null when nobody knows.</summary>
     public long? MealGil { get; init; }
@@ -83,6 +89,15 @@ public sealed record GardenAdvice(AdviceKind Kind, Estate Home)
     /// <summary>Gets how large the house is, and how many patches it has and has room for.</summary>
     public (PlotSize Size, int Has, int Room) Yard { get; init; }
 
+    /// <summary>Gets the patch that a larger one takes the place of, or null.</summary>
+    public Planter? Old { get; init; }
+
+    /// <summary>Gets how long until the last crop in that one is ready, or null when nobody knows. With nothing in it that's no time at all.</summary>
+    public TimeSpan? Free { get; init; }
+
+    /// <summary>Gets a value indicating whether the player has the larger patch already, so that it only has to be placed.</summary>
+    public bool Here { get; init; }
+
     /// <summary>Gets how long ripe crops waited on average.</summary>
     public TimeSpan Waited { get; init; }
 
@@ -117,6 +132,9 @@ public static class GardenAdvices
     /// <summary>From fewer harvests than this nothing follows.</summary>
     public const int LeastHarvests = 3;
 
+    // Without a plan that gains by it, a patch isn't replaced for fewer more beds than this.
+    private const int LeastBeds = 4;
+
     // More beds are no help to someone who leaves theirs empty.
     private const double UsesThem = 0.6;
 
@@ -129,7 +147,7 @@ public static class GardenAdvices
         foreach (var home in facts.Homes)
         {
             all.AddRange(Empty(facts, home));
-            if (RoomFor(facts, home) is { } patch)
+            if ((RoomFor(facts, home) ?? LargerFor(facts, home)) is { } patch)
             {
                 all.Add(patch);
             }
@@ -163,18 +181,22 @@ public static class GardenAdvices
         foreach (var one in all)
         {
             var advice = one.Use is not { } use ? one
-                : gainOf(use, one.Patches) is { } gain && (use.Keeps ? gain.Weekly >= LeastWeekly : gain.Days >= LeastDays) ? one with { Gain = gain }
+                : gainOf(use, one.Patches) is { } gain && (use.Keeps ? gain.Weekly >= LeastWeekly : gain.Days >= LeastDays) && Pays(one, gain) ? one with { Gain = gain }
                 : one with { Use = null };
-            if (advice.Kind != AdviceKind.Patch || advice.Gain is not null || (share >= UsesThem && !all.Any(a => a.Kind == AdviceKind.Beds)))
+            if (advice.Kind is not (AdviceKind.Patch or AdviceKind.Larger) || advice.Here || advice.Gain is not null || (share >= UsesThem && !all.Any(a => a.Kind == AdviceKind.Beds) && (advice.Kind == AdviceKind.Patch || advice.Count >= LeastBeds)))
             {
                 weighed.Add(advice);
             }
         }
 
         // One more yard is enough to think about at a time: the one that helps the most.
-        var yards = weighed.Where(a => a.Kind == AdviceKind.Patch).OrderByDescending(Worth).Skip(1).ToHashSet();
+        var yards = weighed.Where(a => a.Kind is AdviceKind.Patch or AdviceKind.Larger).OrderByDescending(Worth).Skip(1).ToHashSet();
         return [.. weighed.Where(a => !yards.Contains(a)).OrderByDescending(a => a.Gain is not null).ThenByDescending(Worth)];
     }
+
+    // A larger patch replaces one that was paid for. What the plan gains has to be worth half of its price, as later plans have it too.
+    private static bool Pays(GardenAdvice advice, CrossGain gain) =>
+        advice.Kind != AdviceKind.Larger || advice.Here || (advice.Use!.Keeps ? gain.Weekly >= 2 * LeastWeekly : gain.Days * advice.Use.DayWorth >= (advice.Gil ?? 0) / 2.0);
 
     private static double Worth(GardenAdvice advice) => advice.Gain is { } gain ? advice.Use!.Keeps ? gain.Weekly * 10 : gain.Days : advice.More;
 
@@ -221,6 +243,48 @@ public static class GardenAdvices
         CrossPatch patch = new(home, PlanterKind.Deluxe, garden.Planters.Select(p => p.Number).DefaultIfEmpty(0).Max() + 1);
         var beds = Garden.BedsIn(PlanterKind.Deluxe);
         return new(AdviceKind.Patch, home) { Count = beds, Yard = (size, has, room), Gil = facts.PatchGil, Use = PlanFor(facts, home, there: false), Patches = [patch], More = beds * AMonth };
+    }
+
+    /// <summary>
+    /// Gets the suggestion to have a larger patch in the place of the smallest one, or null. That's for a yard that's full: a house
+    /// has room for a number of patches, whatever their size ("Build it as drawn", Renomaly, 2026-12-27).
+    /// </summary>
+    /// <param name="facts">What it follows from.</param>
+    /// <param name="home">The home.</param>
+    public static GardenAdvice? LargerFor(AdviceFacts facts, Estate home)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(home);
+        if (home is not { Kind: EstateKind.PersonalHouse, Shared: false, NotListedSince: null, Garden: { YardSeenAt: not null } garden } || facts.SizeOf(home) is not { } size
+            || garden.Stored.Exists(p => p.Kind == PlanterKind.Deluxe) || garden.Planters.Where(p => p.Kind is PlanterKind.Round or PlanterKind.Oblong).MinBy(p => p.Beds.Count) is not { } small)
+        {
+            return null;
+        }
+
+        var (has, room, here) = (garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot), PatchesIn(size), facts.PatchFor(home));
+        if (has < room || (facts.PatchComes && !here))
+        {
+            return null;
+        }
+
+        // The best day is the one of the harvest. In the storeroom crops don't grow.
+        var free = small.Beds.TrueForAll(b => b.Look is BedLook.Empty or BedLook.Dead) ? TimeSpan.Zero
+            : small.Beds.Exists(b => b.Look is not (BedLook.Empty or BedLook.Dead) && b.ReadyAt is null) ? default(TimeSpan?)
+            : small.Beds.Max(b => b.ReadyAt) - facts.Now;
+        var beds = Garden.BedsIn(PlanterKind.Deluxe) - Garden.BedsIn(small.Kind);
+        CrossPatch patch = new(home, PlanterKind.Deluxe, garden.Planters.Select(p => p.Number).Max() + 1, free > TimeSpan.Zero ? facts.Now + free : null) { Instead = small.Place };
+        return new(AdviceKind.Larger, home)
+        {
+            Count = beds,
+            Yard = (size, has, room),
+            Old = small,
+            Free = free < TimeSpan.Zero ? TimeSpan.Zero : free,
+            Here = here,
+            Gil = here ? null : facts.PatchGil,
+            Use = PlanFor(facts, home, there: false) is { Limits.Homes: { } homes } use && homes.Contains(home.Id) ? use : null,
+            Patches = [patch],
+            More = beds * AMonth,
+        };
     }
 
     // Ripe crops that wait, while no reminder says so.

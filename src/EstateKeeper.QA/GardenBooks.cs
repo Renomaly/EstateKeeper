@@ -41,7 +41,7 @@ public enum WorldDeed
     /// <summary>A patch went into the outdoor storeroom. The line names its first bed.</summary>
     Stored,
 
-    /// <summary>A patch came back from there.</summary>
+    /// <summary>A patch came back from there, or a new one was placed.</summary>
     PutBack,
 
     /// <summary>The player logged in with a character, or out.</summary>

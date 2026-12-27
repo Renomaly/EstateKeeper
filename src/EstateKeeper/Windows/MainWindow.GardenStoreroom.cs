@@ -14,10 +14,13 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private const string StoreAsk = "garden-store", StoredGone = "garden-stored-gone";
+    private const string StoreAsk = "garden-store", StoredGone = "garden-stored-gone", SwapAsk = "garden-swap";
 
     // The patch that's to be stored, and the stored one that won't come back.
     private (Guid Home, Planter Planter)? storing, leaving;
+
+    // The patch that a larger one takes the place of.
+    private (Guid Home, Planter Planter)? swapping;
 
     private void AskStore(Estate home, Planter planter)
     {
@@ -48,8 +51,81 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>The player has a larger patch for this garden, and one here could make way for it (mock-up approved by Renomaly, 2026-12-27).</summary>
+    private void DrawSwap(Estate home, GardenPage page, float width)
+    {
+        if (plugin.Adviser.Swap(home, page.Clock.Now) is not { } advice)
+        {
+            return;
+        }
+
+        var (title, text) = GuidePage.Swap(advice, page.Clock, plugin.Crops.Name);
+        Space(12);
+        DrawPlanNote(FontAwesomeIcon.ExchangeAlt, title, text, width,
+        [
+            ("How to swap it", "garden.swap", false, () => AskSwap(advice)),
+            ("Keep the old one", "garden.swap.not", true, () =>
+            {
+                plugin.Adviser.Hide(advice);
+                plugin.SaveConfigurationSoon();
+            }),
+        ]);
+        Space(8);
+    }
+
+    private void AskSwap(GardenAdvice advice)
+    {
+        swapping = (advice.Home.Id, advice.Old!);
+        Question.Open(SwapAsk);
+    }
+
+    /// <summary>The steps to swap a patch in the game, and the answer that it's done.</summary>
+    private void DrawSwapQuestion(Estate home, GardenPage page)
+    {
+        if (swapping is not { } asked || asked.Home != home.Id || !page.Garden.Planters.Contains(asked.Planter))
+        {
+            return;
+        }
+
+        var open = true;
+        using var question = Question.Ask(SwapAsk, "Swap the patch", 440, ref open);
+        if (!question)
+        {
+            return;
+        }
+
+        var old = asked.Planter;
+        var called = $"the {GuidePage.KindOf(old)} patch";
+        var grows = old.Beds.Exists(b => b.Look is not (BedLook.Empty or BedLook.Unseen));
+        Question.Explain($"Eight beds instead of {Spelled(old.Beds.Count)}, in the same yard of {HomeText.Name(home)}.");
+        ImGuiHelpers.ScaledDummy(2f);
+        Question.Tell(grows ? $"1. Harvest all crops in {called}." : $"1. {Capital(called)} is empty, so you can start.");
+        Question.Tell("2. In the yard, open Housing and then Outdoor Furnishings.");
+        Question.Tell($"3. Select {called} and choose Store.");
+        Question.Tell($"4. Place the {plugin.Crops.Name(GrowPage.DeluxePatch)} from your inventory.");
+        Question.Explain(Storeroom.Grows(old, page.Clock.Now) ? "If you don't want to wait for the harvest, the crops stay in the stored patch. They don't grow there, and your plan goes on without them." : "Your plan goes on in the new patch by itself.");
+        if (Question.Answers(("I've swapped them", Answer.Next)) is null)
+        {
+            return;
+        }
+
+        swapping = null;
+        if (plugin.CrossPlans.Swap(home, old) is { } planter)
+        {
+            Corrected();
+            OfferUndo($"{Capital(plugin.Crops.Name(GrowPage.DeluxePatch))} is in {called}'s place.", () =>
+            {
+                plugin.CrossPlans.SwapBack(home, old, planter);
+                Corrected();
+            });
+        }
+
+        Question.Close();
+    }
+
     private void DrawStoreQuestions(Estate home, GardenPage page)
     {
+        DrawSwapQuestion(home, page);
         DrawStoreQuestion(home, page);
         if (leaving is not { } gone || gone.Home != home.Id || !page.Garden.Stored.Contains(gone.Planter))
         {

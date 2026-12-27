@@ -96,15 +96,77 @@ public static class Storeroom
             return;
         }
 
-        foreach (var use in book.Plans.Where(u => u.DoneAt is null))
-        {
-            foreach (var planting in Open(use, home, planter))
-            {
-                (planting.HarvestedAt, use.Corrected) = (planting.PlantedAt is null ? null : now, true);
-            }
+        GiveUp(home, planter, book, now);
+    }
 
-            use.Plantings.RemoveAll(p => p.PlantedAt is null && p.IsIn(home.Id, planter.Number));
+    /// <summary>
+    /// Another patch stands in the place of one, which goes into the storeroom as it is. A plan goes on in the new one and without
+    /// the crops of the old one: there may never be room for it again.
+    /// </summary>
+    /// <param name="home">The home.</param>
+    /// <param name="old">The patch that made way.</param>
+    /// <param name="kind">The kind of the new one.</param>
+    /// <param name="book">What hangs on the patches.</param>
+    /// <param name="now">The time now.</param>
+    /// <returns>The new patch, or null when the old one didn't stand there.</returns>
+    public static Planter? Swap(Estate home, Planter old, PlanterKind kind, PatchBook book, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+        ArgumentNullException.ThrowIfNull(old);
+        ArgumentNullException.ThrowIfNull(book);
+        if (old.Kind == PlanterKind.Flowerpot || home.Garden is not { } garden || !garden.Planters.Contains(old))
+        {
+            return null;
         }
+
+        var number = old.Number;
+        GiveUp(home, old, book, now);
+        if (old.Beds.Exists(b => b.Look is not (BedLook.Empty or BedLook.Unseen or BedLook.Dead)))
+        {
+            Put(home, old, now);
+            MakeRoom(home, number, book);
+        }
+        else
+        {
+            // Without crops there's nothing to come back for.
+            garden.Planters.Remove(old);
+        }
+
+        Planter planter = new() { Kind = kind, Number = number, Beds = [.. Enumerable.Range(1, Garden.BedsIn(kind)).Select(n => new Bed { Number = n, Look = BedLook.Empty, LookedAt = now, EmptySince = now })] };
+        garden.Add(planter);
+        return planter;
+    }
+
+    /// <summary>It wasn't swapped after all: the old patch still stands there.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="old">The patch that was thought to have made way.</param>
+    /// <param name="planter">The one that was thought to stand there.</param>
+    /// <param name="book">What hangs on the patches.</param>
+    /// <param name="now">The time now.</param>
+    /// <returns>Whether everything is again as it was. Once something grows in the new patch, it does stand there.</returns>
+    public static bool SwapBack(Estate home, Planter old, Planter planter, PatchBook book, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+        ArgumentNullException.ThrowIfNull(old);
+        ArgumentNullException.ThrowIfNull(planter);
+        ArgumentNullException.ThrowIfNull(book);
+        if (home.Garden is not { } garden || !garden.Planters.Contains(planter) || planter.Beds.Exists(b => b.Look != BedLook.Empty))
+        {
+            return false;
+        }
+
+        GiveUp(home, planter, book, now);
+        garden.Planters.Remove(planter);
+        if (garden.Stored.Contains(old))
+        {
+            Back(home, old, planter.Number, book, now);
+        }
+        else
+        {
+            garden.Add(old);
+        }
+
+        return true;
     }
 
     /// <summary>Time stands still for everything in the storerooms: all dates that hang on it move along, as if the patches came back now.</summary>
@@ -183,6 +245,20 @@ public static class Storeroom
     /// <param name="bed">Its bed.</param>
     /// <param name="at">The moment.</param>
     public static bool Grows(Bed bed, DateTimeOffset at) => BedReading.Of(bed, at).State is BedState.Growing or BedState.WaterSoon or BedState.Wilting;
+
+    // Plans go on without what grows in a patch, and without what they were going to plant there.
+    private static void GiveUp(Estate home, Planter planter, PatchBook book, DateTimeOffset now)
+    {
+        foreach (var use in book.Plans.Where(u => u.DoneAt is null))
+        {
+            foreach (var planting in Open(use, home, planter))
+            {
+                (planting.HarvestedAt, use.Corrected) = (planting.PlantedAt is null ? null : now, true);
+            }
+
+            use.Plantings.RemoveAll(p => p.PlantedAt is null && p.IsIn(home.Id, planter.Number));
+        }
+    }
 
     private static List<CrossPlanting> Open(CrossUse use, Estate home, Planter planter) => use.Plantings.FindAll(p => p.HarvestedAt is null && p.IsIn(home.Id, planter.Number));
 

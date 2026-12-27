@@ -399,13 +399,14 @@ public sealed class CrossOutlook
     }
 
     /// <summary>Gets the same plan with more patches.</summary>
-    /// <param name="more">The patches it also has. They may be in gardens that its strategy leaves out.</param>
+    /// <param name="more">The patches it also has, or has instead of others. They may be in gardens that its strategy leaves out.</param>
     public CrossOutlook With(IReadOnlyList<CrossPatch> more)
     {
         ArgumentNullException.ThrowIfNull(more);
         var wider = strategy.Copy();
         wider.AlsoIn(more.Select(p => p.Home?.Id).OfType<Guid>());
-        return new(aim, wider, [.. patches, .. more], odds) { SpareBeds = SpareBeds, Goes = Goes };
+        var stay = patches.Where(p => p.Kind == PlanterKind.Flowerpot || !more.Any(m => m.Instead == p.Number && m.Home?.Id == p.Home?.Id));
+        return new(aim, wider, [.. stay, .. more], odds) { SpareBeds = SpareBeds, Goes = Goes };
     }
 
     /// <summary>Works out how it's likely to go from here, or returns null when it can't get there.</summary>

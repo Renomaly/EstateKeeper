@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 
 namespace EstateKeeper;
@@ -55,11 +56,17 @@ internal sealed class GardenAdviser(GardenWork work)
             SizeOf = work.Host.SizeOf,
             PatchGil = work.Host.MerchantPrice(GrowPage.DeluxePatch) ?? work.Plans.CropPrices.Of(GrowPage.DeluxePatch).ToBuy,
             PatchComes = work.Plans.Owned(GrowPage.DeluxePatch) > 0 || work.Host.Data.Wishlist.Exists(w => w.ItemId == GrowPage.DeluxePatch && w.Acquired < w.Quantity),
+            PatchFor = home => (home.OwnerCharacterId == 0 || home.OwnerCharacterId == work.Host.Character) && work.Gardener.Held(GrowPage.DeluxePatch) > 0,
             MealGil = work.Host.MerchantPrice(TendPlan.Fertilizer),
             SkipsFertiliser = work.Gardener.On && !Choices.GardeningFertilizes,
             RemindsOfHarvest = Choices.GardenHarvest != HarvestReminder.Off,
         };
     }
+
+    /// <summary>Gets the patch of a garden that the larger one in the player's bags could take the place of, or null when there's none or they keep it.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="now">The time now.</param>
+    public GardenAdvice? Swap(Estate home, DateTimeOffset now) => GardenAdvices.LargerFor(Now(now).Facts, home) is { Here: true } advice && !Hides(advice) ? advice : null;
 
     /// <summary>The player doesn't want a suggestion.</summary>
     /// <param name="advice">The suggestion.</param>

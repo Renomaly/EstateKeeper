@@ -116,7 +116,7 @@ public sealed class WorldPatch
     public WorldHome Home { get; }
 
     /// <summary>Gets its number there, from 1.</summary>
-    public int Number { get; }
+    public int Number { get; internal set; }
 
     /// <summary>Gets its kind.</summary>
     public WorldPatchKind Kind { get; }
@@ -146,11 +146,34 @@ public sealed class WorldHome
         Patches = [.. patches.OrderBy(kind => kind == WorldPatchKind.Flowerpot).Select((kind, n) => new WorldPatch(this, n + 1, kind))];
     }
 
+    /// <summary>A new patch stands where another one was. That one is counted after the others in the yard, or not at all when nothing is in it.</summary>
+    /// <param name="old">The patch that made way.</param>
+    /// <param name="kind">The kind of the new one.</param>
+    /// <param name="keep">Whether the old one is still counted.</param>
+    internal WorldPatch Swap(WorldPatch old, WorldPatchKind kind, bool keep)
+    {
+        List<WorldPatch> all = [.. Patches];
+        WorldPatch patch = new(this, old.Number, kind);
+        all[all.IndexOf(old)] = patch;
+        if (keep)
+        {
+            all.Insert(all.Count(p => !p.Indoors), old);
+        }
+
+        for (var n = 0; n < all.Count; n++)
+        {
+            all[n].Number = n + 1;
+        }
+
+        Patches = all;
+        return patch;
+    }
+
     /// <summary>Gets what it's called.</summary>
     public string Name { get; }
 
     /// <summary>Gets its patches.</summary>
-    public IReadOnlyList<WorldPatch> Patches { get; }
+    public IReadOnlyList<WorldPatch> Patches { get; private set; }
 }
 
 /// <summary>
@@ -372,6 +395,30 @@ public sealed class GardenWorld
 
         patch.StoredAt = Now;
         Write(who, WorldDeed.Stored, patch.Beds[0]);
+        return WorldReply.Done;
+    }
+
+    /// <summary>Someone stores a patch and places another one from the player's bags in its stead.</summary>
+    /// <param name="who">Who does.</param>
+    /// <param name="old">The patch that makes way.</param>
+    /// <param name="item">The new one, as an item in the bags.</param>
+    /// <param name="kind">Its kind.</param>
+    public WorldReply Swap(string who, WorldPatch old, uint item, WorldPatchKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        if (Held(item) == 0)
+        {
+            return Refuse(who, old.Beds[0], $"no {GardenBooks.Name(item)} in the bags");
+        }
+
+        var grows = old.Beds.Any(b => LookAt(b) is not (WorldLook.Empty or WorldLook.Withered));
+        if (Store(who, old) is var reply && reply != WorldReply.Done)
+        {
+            return reply;
+        }
+
+        Take(item);
+        Write(who, WorldDeed.PutBack, old.Home.Swap(old, kind, grows).Beds[0], took: [(item, 1)]);
         return WorldReply.Done;
     }
 

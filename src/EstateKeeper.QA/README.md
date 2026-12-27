@@ -50,6 +50,7 @@ DalamudQA sends the command `{"op":"world","id":"…","text":"…"}` in backgrou
 | `check` | `1` | The player wants that home's garden checked again: nothing is bought or planted for it until every bed has been seen. |
 | `store`, `back` | `1.1`, `1.1 unseen` | The player puts a patch into the outdoor storeroom, where its crops' time stands still, or places it again. EstateKeeper sees it, unless it's `unseen`. |
 | `forget` | `1.1` | The player says that a stored patch won't come back. |
+| `swap` | `1.1` | The player stores a patch as it is, places the Deluxe Garden Patch from their bags in its stead (`give 7130 1` first), and says so on the garden's page. A patch with crops is counted after the others from then on. |
 | `character` | `2`, `2 50000`, `0` | The player logs in with another character, who has their own bags, retainer and gil (the second number, the first time). `0` logs out. |
 | `hinder` | `moved`, `fight`, `left`, `silent`, `unseen` or nothing | Breaks the work off, stops the game answering, or loses the connection right after the next step was done. |
 | `room` | `0` | How many more kinds of items fit into the bags. |

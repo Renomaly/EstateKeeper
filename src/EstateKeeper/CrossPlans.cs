@@ -184,6 +184,29 @@ internal sealed class CrossPlans(GardenWork work)
         Stood();
     }
 
+    /// <summary>A larger patch stands in the place of one, which went into the storeroom as it was.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="old">The patch that made way.</param>
+    /// <returns>The new patch, or null when the old one didn't stand there.</returns>
+    public Planter? Swap(Estate home, Planter old)
+    {
+        Storeroom.Keep(Homes, Book, work.Host.Now);
+        var planter = Storeroom.Swap(home, old, PlanterKind.Deluxe, Book, work.Host.Now);
+        Stood();
+        return planter;
+    }
+
+    /// <summary>The player takes back that they swapped a patch.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="old">The patch that was thought to have made way.</param>
+    /// <param name="planter">The one that was thought to stand there.</param>
+    public void SwapBack(Estate home, Planter old, Planter planter)
+    {
+        Storeroom.Keep(Homes, Book, work.Host.Now);
+        Storeroom.SwapBack(home, old, planter, Book, work.Host.Now);
+        Stood();
+    }
+
     // Everything that was written down about patches by their numbers.
     private PatchBook Book => new(All, work.Host.Data.Harvests, work.Host.Data.GardenRecords);
 

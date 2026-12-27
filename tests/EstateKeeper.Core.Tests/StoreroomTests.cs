@@ -188,6 +188,50 @@ public sealed class StoreroomTests
         Assert.Equal(Now.AddDays(2), Assert.Single(use.Plantings).HarvestedAt);
     }
 
+    // "If the patch is swapped you don't have to worry about keeping it free" (Renomaly, 2026-12-27).
+    [Fact]
+    public void ALargerPatchTakesItsPlaceAndThePlanGoesOnThere()
+    {
+        var patch = Mixed();
+        var (use, before) = (Plan(patch.Number), LeftIn(patch, Now));
+        var larger = Storeroom.Swap(home, patch, PlanterKind.Deluxe, Book, Now)!;
+        Assert.Equal((1, 2), (larger.Number, patch.Number));
+        Assert.Equal((larger, patch), (Assert.Single(home.Garden!.Planters), Assert.Single(home.Garden.Stored)));
+        Assert.All(larger.Beds, b => Assert.Equal((BedLook.Empty, Now), (b.Look, b.EmptySince)));
+
+        // What the plan was going to plant there is worked out again, and it counts on none of the stored crops.
+        var planted = Assert.Single(use.Plantings);
+        Assert.Equal((2, Now, true), (planted.Patch, planted.HarvestedAt, use.Corrected));
+        Assert.Empty(new CrossProgress(use, [home], Now).Observe(log: log).Harvested);
+        Assert.Equal(Now, planted.HarvestedAt);
+
+        // It wasn't swapped after all.
+        Assert.True(Storeroom.SwapBack(home, patch, larger, Book, Now.AddSeconds(5)));
+        Assert.Equal((patch, 1, 0), (Assert.Single(home.Garden.Planters), patch.Number, home.Garden.Stored.Count));
+        Assert.Equal(before, LeftIn(patch, Now.AddSeconds(5)));
+        new CrossProgress(use, [home], Now.AddSeconds(5)).Observe(log: log);
+        Assert.Equal((1, (DateTimeOffset?)null), (planted.Patch, planted.HarvestedAt));
+    }
+
+    [Fact]
+    public void AnEmptyPatchThatMadeWayIsForgotten()
+    {
+        var patch = home.Garden!.Planter(PlanterKind.Round, 1);
+        patch.Beds.ForEach(b => b.Clear(Now.AddDays(-1)));
+        home.Garden.Planter(PlanterKind.Oblong, 2);
+        var larger = Storeroom.Swap(home, patch, PlanterKind.Deluxe, Book, Now)!;
+        Assert.Equal([(PlanterKind.Deluxe, 1), (PlanterKind.Oblong, 2)], home.Garden.Planters.Select(p => (p.Kind, p.Number)));
+        Assert.Empty(home.Garden.Stored);
+        Assert.Null(Storeroom.Swap(home, patch, PlanterKind.Deluxe, Book, Now));
+
+        // Once something grows in the new one, it does stand there.
+        larger.Plant(1, Crop(Mimett), Soils.Potting, Now);
+        Assert.False(Storeroom.SwapBack(home, patch, larger, Book, Now));
+        larger.Beds[0].Clear(Now);
+        Assert.True(Storeroom.SwapBack(home, patch, larger, Book, Now));
+        Assert.Equal([PlanterKind.Round, PlanterKind.Oblong], home.Garden.Planters.Select(p => p.Kind));
+    }
+
     [Fact]
     public void ItIsSavedWithTheTimeItHasBeenThere()
     {

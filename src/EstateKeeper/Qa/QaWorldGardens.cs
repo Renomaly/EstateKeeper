@@ -39,6 +39,8 @@ internal sealed class QaWorldGardens
                     garden.Planter(KindOf(patch.Kind), patch.Number - (patch.Indoors ? InYard(world.Homes[n]) : 0));
                 }
 
+                // All that stands in the yard is known.
+                garden.YardSeenAt = world.Now;
                 Show(homes[n]);
             }
         }
