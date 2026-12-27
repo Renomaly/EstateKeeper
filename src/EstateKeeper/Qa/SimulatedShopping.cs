@@ -106,6 +106,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public event Action<string>? ChatLine;
 
+    /// <summary>Raised when something was bought: the item, how many and what was paid.</summary>
+    public event Action<uint, int, uint>? Bought;
+
     /// <summary>Gets the scenario loaded, or null when none is (the run then can't start: see <see cref="ShoppingSimulation"/>).</summary>
     public ShoppingScenario? Scenario { get; private set; }
 
@@ -125,7 +128,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     public bool PlayerLoaded => Scenario is not null;
 
     /// <inheritdoc/>
-    public ulong ContentId => Scenario is null ? 0UL : 0x5A5A_0000_0000_0001UL;
+    public ulong ContentId => Scenario is { } s ? 0x5A5A_0000_0000_0000UL + s.Character : 0UL;
 
     /// <inheritdoc/>
     public uint Territory
@@ -161,7 +164,8 @@ internal sealed class SimulatedShopping : IShoppingGame
     public string HomeWorld => Scenario?.HomeWorld ?? string.Empty;
 
     /// <inheritdoc/>
-    public bool InCombat => Scenario is { CombatAtMs: { } at } s && Now - loadedAt >= at && Now - loadedAt < at + s.CombatForMs;
+    public bool InCombat => (Scenario is { CombatAtMs: { } at } s && Now - loadedAt >= at && Now - loadedAt < at + s.CombatForMs)
+        || (Scenario?.CombatAfterPurchases is { } sent && purchaseIndex >= sent);
 
     /// <inheritdoc/>
     public bool InDuty => false;
@@ -336,6 +340,25 @@ internal sealed class SimulatedShopping : IShoppingGame
     {
         Update();
         return items.GetValueOrDefault(itemId);
+    }
+
+    /// <summary>
+    /// The shops, bags and gil are as a scenario says from now on. The character stays where they are, and the record of
+    /// actions goes on. Not while a run is under way.
+    /// </summary>
+    /// <param name="scenario">The scenario.</param>
+    public void Restock(ShoppingScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        Scenario = scenario;
+        boards = scenario.Worlds.ToDictionary(w => w.Key, w => w.Value.Listings.Select(l => new SimulatedListing { ItemId = l.ItemId, Quantity = l.Quantity, UnitPrice = l.UnitPrice, Hq = l.Hq }).ToList(), StringComparer.OrdinalIgnoreCase);
+        items.Clear();
+        foreach (var (item, count) in scenario.Owned)
+        {
+            items[item] = count;
+        }
+
+        GilLeft = scenario.Gil;
     }
 
     /// <summary>Gets a copy of everything the character holds now, by item id.</summary>
@@ -1109,6 +1132,7 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         items[itemId] = items.GetValueOrDefault(itemId) + quantity;
         GilLeft -= Math.Min(GilLeft, paid);
+        Bought?.Invoke(itemId, quantity, paid);
     }
 
     // With no way to a place, a path ends right below or above it, or where it starts when the height is the same (a yard).

@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Hunt;
 
 namespace EstateKeeper.Core.Dashboard;
@@ -8,6 +9,9 @@ public enum HomeCall
 {
     /// <summary>Somebody has to go there soon, or its timer needs a look.</summary>
     Visit,
+
+    /// <summary>Its garden has crops to water or to harvest.</summary>
+    Garden,
 
     /// <summary>Pieces are ready to place there.</summary>
     Place,
@@ -19,7 +23,8 @@ public enum HomeCall
 /// <summary>What there is to do at a home.</summary>
 /// <param name="Status">Its visit timer.</param>
 /// <param name="Ready">How many pieces are ready to place there.</param>
-public sealed record HomeNeeds(DemolitionStatus Status, int Ready);
+/// <param name="Garden">Its garden, or null without one.</param>
+public sealed record HomeNeeds(DemolitionStatus Status, int Ready, GardenPage? Garden = null);
 
 /// <summary>
 /// What the mini window has room for: in each place only what's next there (Renomaly approved the mock-up, 2026-12-24).
@@ -52,8 +57,9 @@ public static class MiniPicks
         step is HuntStep.NoPlot or HuntStep.ToEnter or HuntStep.ToCheck or HuntStep.ToRecord or HuntStep.Won or HuntStep.ClaimOver or HuntStep.NotWon;
 
     /// <summary>
-    /// Gets the homes to show and why. Visits come first, the most pressing first. Only without one or a due chore there's time to
-    /// place furnishings, and with nothing to do at all it's the home whose visit is due next.
+    /// Gets the homes to show and why. A garden to water comes first, because it can't wait until tomorrow, and only a house
+    /// that can go any day comes before it. Then come visits, the most pressing first, and crops to harvest. Only without
+    /// any of them or a due chore there's time to place furnishings, and with nothing to do at all it's the home whose visit is due next.
     /// </summary>
     /// <param name="homes">The player's homes and the ones shared with them, in the order of the Homes page.</param>
     /// <param name="choresDue">Whether a chore is due, which has a line of its own.</param>
@@ -61,8 +67,13 @@ public static class MiniPicks
     public static IReadOnlyList<(HomeNeeds Home, HomeCall Why)> Homes(IReadOnlyList<HomeNeeds> homes, bool choresDue = false)
     {
         ArgumentNullException.ThrowIfNull(homes);
-        var visits = homes.Where(h => Visit(h.Status)).OrderBy(h => h.Status.Rank).ThenBy(h => h.Status.Remaining).ToList();
-        var due = visits.Select(h => (h, HomeCall.Visit)).ToList();
+        var visits = homes.Where(h => Visit(h.Status)).OrderBy(h => h.Status.Rank).ThenBy(h => h.Status.Remaining).Select(h => (Home: h, Why: HomeCall.Visit)).ToList();
+        var due = visits.Where(v => v.Home.Status.IsUrgent)
+            .Concat(homes.Where(h => h.Garden?.Counts.ToWater > 0).OrderBy(h => h.Garden!.WaterBy ?? DateTimeOffset.MinValue).Select(h => (h, HomeCall.Garden)))
+            .Concat(visits)
+            .Concat(homes.Where(h => h.Garden?.Counts.Ready > 0).Select(h => (h, HomeCall.Garden)))
+            .DistinctBy(d => d.Item1)
+            .ToList();
         if (choresDue)
         {
             return due;

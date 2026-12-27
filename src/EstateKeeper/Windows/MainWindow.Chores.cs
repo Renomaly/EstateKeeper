@@ -35,15 +35,35 @@ internal sealed partial class MainWindow
         var chores = plugin.Store.Chores;
         var due = chores.Count(c => c.IsDue(now));
         var (top, fonts) = (y, plugin.Fonts);
+        var folded = plugin.Configuration.ChoresFolded;
         y = DrawHomesHead(pen, 0, y, width, "Chores", 0, ("Add a chore", "add-chore", () => OpenChore(null)));
-        if (chores.Count == 0)
+        var (font, line) = SmallWindow ? (fonts.Stat, 22.5f) : (fonts.Heading, 26.4f);
+        var end = pen.Width(font, "Chores");
+        if (chores.Count > 0)
+        {
+            var count = due == 0 ? "All done" : $"{chores.Count - due} of {chores.Count} done";
+            pen.Stand(fonts.Body, end + 10, top + pen.Foot(font, line), Theme.Muted, count);
+            end += 10 + pen.Width(fonts.Body, count);
+        }
+
+        // Its name folds it, as a place's does in the mini window.
+        if (OpensPage("fold-chores", "fold-chores", pen.At(-4, top), pen.At(end + 26, top + line), 6 * scale, out var hovered))
+        {
+            FoldChores(!folded);
+        }
+
+        if (hovered)
+        {
+            Widgets.Tooltip(folded ? "Show the chores" : "Hide the chores");
+        }
+
+        pen.Icon(folded ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronUp, end + 15, top + (line / 2) + 1, 11, hovered ? Theme.Text : Theme.Muted);
+        if (chores.Count == 0 && !folded)
         {
             y = DrawHomesNote(pen, 0, y, width, "Add what comes round once. EstateKeeper ticks what it can see you do, and can remind you of the rest.");
         }
-        else
+        else if (chores.Count > 0)
         {
-            var (font, line) = SmallWindow ? (fonts.Stat, 22.5f) : (fonts.Heading, 26.4f);
-            pen.Stand(fonts.Body, pen.Width(font, "Chores") + 10, top + pen.Foot(font, line), Theme.Muted, due == 0 ? "All done" : $"{chores.Count - due} of {chores.Count} done");
             draw.AddRectFilled(pen.At(0, y), pen.At(width, y + Bar), ImGui.GetColorU32(Theme.Surface), Bar / 2 * scale);
             if (due < chores.Count)
             {
@@ -51,6 +71,17 @@ internal sealed partial class MainWindow
             }
 
             y += Bar + 5;
+        }
+
+        if (folded)
+        {
+            // Add a chore works as well while it's folded.
+            DrawChoreMenu();
+            return y;
+        }
+
+        if (chores.Count > 0)
+        {
             var tall = Theme.Display switch { DisplayOption.Immersive => 52f, DisplayOption.Compact => 48f, _ => 42f };
             var across = width >= 760 ? 2 : 1;
             var rows = (chores.Count + across - 1) / across;
@@ -69,6 +100,19 @@ internal sealed partial class MainWindow
         return y;
     }
 
+    private void FoldChores(bool fold)
+    {
+        if (plugin.Configuration.ChoresFolded != fold)
+        {
+            plugin.Configuration.ChoresFolded = fold;
+            plugin.SaveConfiguration();
+        }
+    }
+
+    // A garden EstateKeeper knows reminds by itself, at the right time.
+    private List<ChoreSuggestion> Suggested() =>
+        [.. ChoreTicks.NotYet(plugin.Store.Chores).Where(s => s.Work != Housework.Garden || !plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Any(h => h.Garden is { Any: true }))];
+
     /// <summary>What EstateKeeper can tick that isn't in the list yet: a click adds it.</summary>
     private float DrawSuggestions(Lettering pen, float y, float width)
     {
@@ -76,7 +120,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
-        var suggested = plugin.Configuration.HideSuggestedChores ? [] : ChoreTicks.NotYet(plugin.Store.Chores);
+        var suggested = plugin.Configuration.HideSuggestedChores ? [] : Suggested();
         if (suggested.Count == 0)
         {
             return y;
@@ -281,7 +325,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetNextItemWidth(Width * scale);
-        var enter = ImGui.InputTextWithHint("##chore-title", "Water the garden patch", ref choreTitle, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+        var enter = ImGui.InputTextWithHint("##chore-title", "Collect the submarines", ref choreTitle, 60, ImGuiInputTextFlags.EnterReturnsTrue);
 #if TEST_COMMANDS
         Qa.TestHook.Text("chore.title", ref choreTitle, ref enter, 60);
 #endif
@@ -378,7 +422,7 @@ internal sealed partial class MainWindow
         }
 
         // The page has them too, unless the player hid them there.
-        var suggested = ChoreTicks.NotYet(plugin.Store.Chores);
+        var suggested = Suggested();
         if (suggested.Count == 0 || !plugin.Configuration.HideSuggestedChores)
         {
             return;

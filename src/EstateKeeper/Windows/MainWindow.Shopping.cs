@@ -298,13 +298,14 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (list is not null)
+        var plans = list is not null && DrawPlanItem(list);
+        if (list is not null && !plans)
         {
             DrawRenameItem(list);
         }
 
         DrawExportItems(sources[0].Project, view.Run);
-        if (list is not null)
+        if (list is not null && !plans)
         {
             DrawDeleteItem(list);
         }

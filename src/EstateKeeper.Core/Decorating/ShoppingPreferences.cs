@@ -192,14 +192,23 @@ public sealed record RunAuthorisation(long Estimate, int TolerancePercent, long 
     /// </summary>
     public bool Raised { get; init; }
 
-    /// <summary>Gets the limit a run of its own would get: the estimate plus the tolerance.</summary>
-    public long Fresh => SpendGuard.Limit(Math.Max(0, Estimate), Math.Max(0, TolerancePercent));
+    /// <summary>Gets the lists with a spending limit of their own, such as a growing plan's, and what each one's part of the run should cost.</summary>
+    public IReadOnlyList<(RunCap Cap, long Part)> Capped { get; init; } = [];
+
+    /// <summary>Gets the lists whose own limit doesn't cover their part of the run. It can't start before the player raises it.</summary>
+    public IReadOnlyList<(RunCap Cap, long Part)> Short => [.. Capped.Where(c => c.Part > c.Cap.Left)];
+
+    /// <summary>
+    /// Gets the limit a run of its own would get: the estimate plus the tolerance, less what the lists with a limit of their
+    /// own can't pay of that.
+    /// </summary>
+    public long Fresh => Math.Max(0, WithTolerance(Estimate) - Capped.Sum(c => Math.Max(0, WithTolerance(c.Part) - c.Cap.Left)));
 
     /// <summary>
     /// Gets the most the run may spend: the estimate plus the tolerance; for a continued run what the first one
     /// left, unless that is too little and the player raised it.
     /// </summary>
-    public long Limit => Carried is { } left && !(Raised && Estimate > left) ? Math.Max(0, left) : Fresh;
+    public long Limit => Carried is { } left && !(Raised && Estimate > left) ? Math.Min(Math.Max(0, left), Capped.Count == 0 ? long.MaxValue : Fresh) : Fresh;
 
     /// <summary>Gets a value indicating whether the limit is one the player raised for a continued run.</summary>
     public bool IsRaised => Carried is { } left && Raised && Estimate > left;
@@ -212,6 +221,11 @@ public sealed record RunAuthorisation(long Estimate, int TolerancePercent, long 
 
     /// <summary>Gets why a purchase must not go ahead, or null.</summary>
     public string? Refuse(long price, long spent, long gil) => SpendGuard.Refuse(price, spent, Limit, gil, Math.Max(0, KeepGil));
+
+    /// <summary>Gets the most a part of the run may cost: what it should cost, and the tolerance.</summary>
+    /// <param name="gil">What it should cost.</param>
+    /// <returns>The gil.</returns>
+    public long WithTolerance(long gil) => SpendGuard.Limit(Math.Max(0, gil), Math.Max(0, TolerancePercent));
 }
 
 /// <summary>Whether the bags can hold what a run buys.</summary>

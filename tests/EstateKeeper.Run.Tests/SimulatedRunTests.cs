@@ -236,6 +236,35 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void Another_characters_run_leaves_a_question_open_for_the_first_one()
+    {
+        var t = Run("purchase-uncertain");
+        t.Run.Stop();
+        var asked = Assert.Single(t.Run.Unresolved);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("1 purchase is in doubt and not counted yet", StringComparison.Ordinal));
+
+        // Another character logs in and shops.
+        t.Run.Unload("you logged out");
+        t.Sim.Load(Scenario("other-character"));
+        t.Advance(1_000);
+        Assert.Empty(t.Run.Unresolved);
+        t.Run.Start(Plan("Adamantoise"), cap: 10, goHome: true, keepAtLeast: 100_000);
+        t.AdvanceUntil(() => !t.Run.Running, 600_000);
+        Assert.Equal(3, t.Sim.Held(Camise));
+
+        // The first is back: the question is there, and no run starts before it is answered.
+        t.Run.Unload("you logged out");
+        t.Sim.Load(Scenario("purchase-uncertain"));
+        t.Advance(1_000);
+        Assert.Same(asked, Assert.Single(t.Run.Unresolved));
+        t.Run.Start(Plan("Adamantoise"), cap: 10, goHome: true, keepAtLeast: 100_000);
+        Assert.False(t.Run.Running);
+        t.Run.Resolve(asked, bought: true);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("Hempen Camise counts as bought now (3 for", StringComparison.Ordinal));
+        Assert.Equal([3, 3], t.Host.Data.ShoppingHistory.Select(r => r.Bought));
+    }
+
+    [Fact]
     public void The_gil_spent_counts_purchases_on_the_line_still_being_bought()
     {
         // Live Dev run, 2026-12-18: the run window showed 0 gil spent while the first line was part bought.
@@ -461,6 +490,33 @@ public sealed class SimulatedRunTests
         Assert.False(again.Running);
         Assert.Single(t.Buys);
         Assert.Contains(t.Sim.Chat, c => c.StartsWith("An earlier shopping run left a purchase in doubt", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_purchase_that_landed_just_before_Stop_is_in_the_record()
+    {
+        var t = Begin("success");
+        t.AdvanceUntil(() => t.Buys.Count == 1);
+        Assert.Equal(1, t.Sim.Held(Camise)); // Landed at once in this scenario.
+        t.Run.Stop();
+        t.Advance(70_000);
+        var spent = 1_000_000 - t.Sim.Gil;
+        var record = t.Run.LastRecord!;
+        Assert.True((record.Bought, record.Spent) == (1, spent), $"ledger {t.Host.Data.ActiveRun!.Confirmed} gil confirmed, purse {spent} gil lighter, record {record.Bought} pieces and {record.Spent} gil");
+    }
+
+    [Fact]
+    public void Combat_right_after_a_purchase_stops_the_run_and_the_report_has_the_piece()
+    {
+        var t = Run("combat-after-purchase");
+
+        Assert.False(t.Run.Running);
+        Assert.Single(t.Buys);
+        Assert.Equal(1, t.Sim.Held(Camise));
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal((3, 1, 1_000_000L - t.Sim.Gil), (line.Wanted, line.Bought, line.Spent));
+        Assert.Equal((1, line.Spent), (t.Run.LastRecord!.Bought, t.Run.LastRecord.Spent));
+        Assert.Equal(2, Assert.Single(t.Run.LastRecord.Unresolved()).Quantity);
     }
 
     [Fact]

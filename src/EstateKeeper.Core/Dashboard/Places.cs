@@ -1,8 +1,9 @@
 namespace EstateKeeper.Core.Dashboard;
 
 /// <summary>
-/// The window's three places. All of them always show, in this order, whatever the player owns (Renomaly, 2026-12-23: "All
-/// three areas need to remain equally accessible, regardless of the player's housing ownership status.").
+/// The window's places. All of them always show, in this order, whatever the player owns (Renomaly, 2026-12-23: "All three
+/// areas need to remain equally accessible, regardless of the player's housing ownership status."). Gardening has a place of
+/// its own since 26 December 2026. Saved as a number, so new places go at the end; <see cref="Places.All"/> has their order.
 /// </summary>
 public enum MainPlace
 {
@@ -14,6 +15,9 @@ public enum MainPlace
 
     /// <summary>What's left to buy, the trip for it, and past trips.</summary>
     Shopping,
+
+    /// <summary>What grows at the homes, the rounds through their gardens, and plans for crops.</summary>
+    Gardening,
 }
 
 /// <summary>Where the window opens (Settings › Appearance). Saved as a number, so new choices go at the end.</summary>
@@ -30,6 +34,9 @@ public enum OpensAt
 
     /// <summary>Shopping.</summary>
     Shopping,
+
+    /// <summary>The first page of Gardening.</summary>
+    Gardening,
 }
 
 /// <summary>Which pages belong to which place, what they are called, and which page a place or the window opens on.</summary>
@@ -37,24 +44,31 @@ public static class Places
 {
     private static readonly MainTab[] HouseHuntPages = [MainTab.Overview, MainTab.Plots, MainTab.Planner];
     private static readonly MainTab[] HomesPages = [MainTab.Estates, MainTab.Decorate, MainTab.Browse, MainTab.Owned, MainTab.AddressBook];
+    private static readonly MainTab[] GardeningPages = [MainTab.Gardens, MainTab.GardenPlans, MainTab.Research, MainTab.Guide];
     private static readonly MainTab[] ShoppingPages = [MainTab.Shopping];
 
     /// <summary>Gets the places in the order they're shown.</summary>
-    public static IReadOnlyList<MainPlace> All { get; } = [MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping];
+    public static IReadOnlyList<MainPlace> All { get; } = [MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Gardening, MainPlace.Shopping];
 
     /// <summary>Gets a place's pages in the order they're shown. Those that open from another page aren't among them.</summary>
     public static IReadOnlyList<MainTab> Pages(MainPlace place) => place switch
     {
         MainPlace.Homes => HomesPages,
+        MainPlace.Gardening => GardeningPages,
         MainPlace.Shopping => ShoppingPages,
         _ => HouseHuntPages,
     };
 
     /// <summary>
     /// Gets the page that another one opens from and goes back to, or null for a page of its own: past lotteries and all
-    /// dates both open from This cycle.
+    /// dates both open from This cycle, and something new to grow from the plans.
     /// </summary>
-    public static MainTab? Behind(MainTab page) => page is MainTab.Lottery or MainTab.Schedule ? MainTab.Overview : null;
+    public static MainTab? Behind(MainTab page) => page switch
+    {
+        MainTab.Lottery or MainTab.Schedule => MainTab.Overview,
+        MainTab.GrowNew => MainTab.GardenPlans,
+        _ => null,
+    };
 
     /// <summary>
     /// Gets the page that was open before this one, for the way back of a page that other places open too, such as the
@@ -65,16 +79,17 @@ public static class Places
     public static MainTab Before(MainTab page, IReadOnlyList<string> recent)
     {
         ArgumentNullException.ThrowIfNull(recent);
-        return Known(recent).Where(p => p != page && !OpensBehind(p)).Cast<MainTab?>().FirstOrDefault() ?? HomesPages[0];
+        return Known(recent).Where(p => p != page && !OpensBehind(p)).Cast<MainTab?>().FirstOrDefault() ?? Pages(Of(page))[0];
     }
 
     /// <summary>Gets a value indicating whether a page has a way back to the one that was open before it.</summary>
-    public static bool OpensBehind(MainTab page) => page is MainTab.AddressBook or MainTab.Owned or MainTab.Browse;
+    public static bool OpensBehind(MainTab page) => page is MainTab.AddressBook or MainTab.Owned or MainTab.Browse or MainTab.Garden;
 
     /// <summary>Gets the place a page belongs to.</summary>
     public static MainPlace Of(MainTab page) => page switch
     {
         MainTab.Shopping => MainPlace.Shopping,
+        MainTab.Gardens or MainTab.GardenPlans or MainTab.GrowNew or MainTab.Garden or MainTab.Research or MainTab.Guide => MainPlace.Gardening,
         _ when HomesPages.Contains(page) => MainPlace.Homes,
         _ => MainPlace.HouseHunt,
     };
@@ -84,7 +99,17 @@ public static class Places
     {
         MainPlace.HouseHunt => "House Hunt",
         MainPlace.Homes => "Homes",
+        MainPlace.Gardening => "Gardening",
         _ => "Shopping",
+    };
+
+    /// <summary>Gets a place's name where there's little room for all of them.</summary>
+    public static string ShortName(MainPlace place) => place switch
+    {
+        MainPlace.HouseHunt => "Hunt",
+        MainPlace.Gardening => "Garden",
+        MainPlace.Shopping => "Shop",
+        _ => Name(place),
     };
 
     /// <summary>Gets a page's name.</summary>
@@ -98,6 +123,11 @@ public static class Places
         MainTab.AddressBook => "Address Book",
         MainTab.Browse => "Browse furnishings",
         MainTab.Owned => "Everything you own",
+        MainTab.Gardens => "Today",
+        MainTab.GardenPlans => "Plans",
+        MainTab.Research => "Research",
+        MainTab.Guide => "Guide",
+        MainTab.GrowNew => "Create growing plan",
         _ => page.ToString(),
     };
 
@@ -132,6 +162,15 @@ public static class Places
     public static MainTab OpensFrom(MainPlace place, MainTab page, IReadOnlyList<string> recent) =>
         place == MainPlace.Homes && Of(page) == place ? HomesPages[0] : LastOpenIn(place, recent);
 
+    /// <summary>Gets the choice in Settings that opens the window on a place.</summary>
+    public static OpensAt Opening(MainPlace place) => place switch
+    {
+        MainPlace.HouseHunt => OpensAt.HouseHunt,
+        MainPlace.Homes => OpensAt.Homes,
+        MainPlace.Gardening => OpensAt.Gardening,
+        _ => OpensAt.Shopping,
+    };
+
     /// <summary>Gets the page that was last open in a place, else its first.</summary>
     public static MainTab LastOpenIn(MainPlace place, IReadOnlyList<string> recent)
     {
@@ -152,6 +191,7 @@ public static class Places
             OpensAt.HouseHunt => HouseHuntPages[0],
             OpensAt.Homes => HomesPages[0],
             OpensAt.Shopping => ShoppingPages[0],
+            OpensAt.Gardening => GardeningPages[0],
             _ => Known(recent).Select(p => Behind(p) ?? p).Cast<MainTab?>().FirstOrDefault() ?? HouseHuntPages[0],
         };
     }

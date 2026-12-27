@@ -1,6 +1,7 @@
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Look;
@@ -22,7 +23,7 @@ public enum SummarySections
     /// <summary>Real changes to watched plots since the last summary.</summary>
     Watchlist = 2,
 
-    /// <summary>Homes at risk of demolition and chores that are due.</summary>
+    /// <summary>Homes at risk of demolition, chores that are due, and crops to water or harvest.</summary>
     Homes = 4,
 
     /// <summary>An interrupted shopping run, or a purchase left in doubt.</summary>
@@ -40,6 +41,9 @@ public enum DigestTone
 
     /// <summary>Has a deadline worth knowing.</summary>
     Soon,
+
+    /// <summary>Something waits for the player and won't get lost, such as a ripe crop.</summary>
+    Ready,
 
     /// <summary>A watched plot changed, or a result to record.</summary>
     Watch,
@@ -60,6 +64,7 @@ public static class DigestTones
     {
         DigestTone.Urgent => Tone.Lost,
         DigestTone.Soon or DigestTone.Chore => Tone.Attention,
+        DigestTone.Ready => Tone.Good,
         DigestTone.Shopping => Tone.Pending,
         _ => Tone.Plain,
     };
@@ -85,6 +90,12 @@ public enum SummaryRowKind
 
     /// <summary>A home chore that is due.</summary>
     Chore,
+
+    /// <summary>Crops to water.</summary>
+    Water,
+
+    /// <summary>Crops to harvest.</summary>
+    Harvest,
 
     /// <summary>A watched plot that started taking entries.</summary>
     WatchOpened,
@@ -399,9 +410,47 @@ public static class LoginSummaries
             var home = chore.HomeId is { } id && find(id) is { } only ? HomeText.Name(only, brief: false) : string.Empty;
             yield return new SummaryRow(SummaryRowKind.Chore, DigestTone.Chore, chore.Title, home, null, chore.DueAt(now))
             {
-                Target = NavTarget.Open(MainTab.Estates),
+                Target = NavTarget.Chores,
             };
         }
+    }
+
+    /// <summary>
+    /// Rows for the gardens (Renomaly approved the mock-up, 2026-12-24): one for everything there is to water and one for
+    /// everything that's ready, however many homes that is.
+    /// </summary>
+    public static IEnumerable<SummaryRow> Gardens(IReadOnlyCollection<HomeGarden> gardens, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(gardens);
+        var water = gardens.Where(g => g.Page.Counts.ToWater > 0).ToList();
+        if (water.Count > 0)
+        {
+            var due = water.Min(g => g.Page.WaterBy);
+            var clock = water[0].Page.Clock;
+            yield return new SummaryRow(SummaryRowKind.Water, DigestTone.Soon, $"Water {HeaderWords.Counted(water.Sum(g => g.Page.Counts.ToWater), "crop")}", Homes(water), due is { } at ? clock.By(clock.Due(at)) : "now", due ?? now)
+            {
+                Target = Target(water),
+            };
+        }
+
+        var ready = gardens.Where(g => g.Page.Counts.Ready > 0).ToList();
+        if (ready.Count > 0)
+        {
+            // Ripe crops keep. What is due within a day comes first.
+            yield return new SummaryRow(SummaryRowKind.Harvest, DigestTone.Ready, $"{HeaderWords.Counted(ready.Sum(g => g.Page.Counts.Ready), "crop")} ready to harvest", Homes(ready), null, now.AddDays(1))
+            {
+                Target = Target(ready),
+            };
+        }
+
+        static string Homes(List<HomeGarden> homes) => homes.Count switch
+        {
+            1 => HomeText.Name(homes[0].Home, brief: false),
+            2 => $"{HomeText.Name(homes[0].Home)} and {HomeText.Name(homes[1].Home)}",
+            var n => $"{HeaderWords.Capital(HeaderWords.Spelled(n))} homes",
+        };
+
+        static NavTarget Target(List<HomeGarden> homes) => homes is [var only] ? NavTarget.GardenOf(only.Home.Id) : NavTarget.Open(MainTab.Gardens);
     }
 
     /// <summary>Whether a live plot is taking lottery entries, by its recorded phase alone (for callers without a schedule).</summary>
@@ -589,6 +638,9 @@ public static class LoginSummaries
         };
     }
 
-    /// <summary>Puts rows in order: red, amber, watchlist, chores, shopping; soonest first within each.</summary>
-    public static List<SummaryRow> Order(IEnumerable<SummaryRow> rows) => [.. rows.OrderBy(r => r.Tone).ThenBy(r => r.Due)];
+    /// <summary>
+    /// Puts rows in order: red, amber, watchlist, chores, shopping; soonest first within each. What is ready stands among the
+    /// amber ones, before those with more than a day to go.
+    /// </summary>
+    public static List<SummaryRow> Order(IEnumerable<SummaryRow> rows) => [.. rows.OrderBy(r => r.Tone == DigestTone.Ready ? DigestTone.Soon : r.Tone).ThenBy(r => r.Due)];
 }

@@ -117,6 +117,10 @@ internal sealed partial class MainWindow
         return y + line + under;
     }
 
+    /// <summary>The player's own homes, and how many.</summary>
+    private float DrawYoursHead(Lettering pen, float y, float width) =>
+        DrawHomesHead(pen, 0, y, width, "Your properties", plugin.Store.Estates.All.Count);
+
     /// <summary>Words where a group's rows would be. Returns where they end.</summary>
     private float DrawHomesNote(Lettering pen, float x, float y, float width, string text)
     {
@@ -197,7 +201,7 @@ internal sealed partial class MainWindow
     private float DrawHomeCards(Lettering pen, float y, float width, DateTimeOffset now)
     {
         const float Gap = 14, Least = 200, Line = 1;
-        const string Yours = "Your properties", Others = "Shared with you";
+        const string Others = "Shared with you";
         var (own, shared) = (plugin.Store.Estates.All, plugin.Store.Estates.Shared);
         var most = Math.Clamp((int)((width + Gap) / (Least + Gap)), 1, 6);
         var together = own.Count + shared.Count;
@@ -207,7 +211,7 @@ internal sealed partial class MainWindow
             var across = Math.Max(3, together);
             var wide = (width - ((across - 1) * Gap) - Line - Gap) / across;
             var second = (own.Count * (wide + Gap)) + Line + Gap;
-            DrawHomesHead(pen, 0, y, second - Gap, Yours, own.Count);
+            DrawYoursHead(pen, y, second - Gap - Line - Gap);
             var top = DrawHomesHead(pen, second, y, width - second, Others, shared.Count);
             var foot = top;
             for (var i = 0; i < together; i++)
@@ -220,7 +224,7 @@ internal sealed partial class MainWindow
             return foot;
         }
 
-        y = DrawHomesHead(pen, 0, y, width, Yours, own.Count);
+        y = DrawYoursHead(pen, y, width);
         y = own.Count == 0 ? DrawHomesNote(pen, 0, y, width, NoHomes) : Rows(own, y);
         if (shared.Count > 0)
         {
@@ -253,13 +257,16 @@ internal sealed partial class MainWindow
     /// <summary>A home: its picture, its name, how far its project is and when it's to be visited. Returns where it ends.</summary>
     private float DrawHomeCard(Lettering pen, Estate home, float x, float y, float width, DateTimeOffset now)
     {
-        const float Corner = 14, Inset = 14, Words = 126;
+        const float Corner = 14, Inset = 14, NoteLine = 18.9f;
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
         var fonts = plugin.Fonts;
         var colours = plugin.Configuration.ColoursFollowHome ? Palette.For(home.District) : Palette.Mist;
         var picture = Theme.Display == DisplayOption.Immersive ? Math.Clamp(mainWindow.Y - 640, 116, 176) : 84;
-        var (min, max) = (pen.At(x, y), pen.At(x + width, y + picture + Words));
+
+        // Every card has room for a line about a garden once one of the homes has one.
+        var words = 126 + (GardensNow().Homes.Count > 0 ? NoteLine : 0);
+        var (min, max) = (pen.At(x, y), pen.At(x + width, y + picture + words));
         var clicked = OpensPage($"home-{home.Id}", HomeText.Name(home), min, max, Corner * scale, out var hovered);
         HomeMenuOnRightClick(home);
 
@@ -289,7 +296,12 @@ internal sealed partial class MainWindow
         }
 
         pen.Write(fonts.Note, left, top, 18.9f, decor.Needed > 0 ? Theme.Text : quiet, pen.Fit(fonts.Note, decor.Words, end - left));
-        DrawVisitNote(pen, left, top + 18.9f, room, HomeText.Visit(plugin.Store.Estates.Status(home, now), now, TimeZoneInfo.Local), quiet);
+        DrawVisitNote(pen, left, top + NoteLine, room, HomeText.Visit(plugin.Store.Estates.Status(home, now), now, TimeZoneInfo.Local), quiet);
+        if (GardenOf(home, now) is { } garden)
+        {
+            DrawGardenNote(pen, left, top + (2 * NoteLine), room, garden, quiet);
+        }
+
         if (hovered)
         {
             draw.AddRect(min, max, ImGui.GetColorU32(Theme.Plain), Corner * scale, ImDrawFlags.None, 2 * scale);
@@ -300,7 +312,7 @@ internal sealed partial class MainWindow
             OpenHome(home.Id);
         }
 
-        return y + picture + Words;
+        return y + picture + words;
     }
 
     /// <summary>How far something is, as a bar with round ends.</summary>
@@ -333,7 +345,7 @@ internal sealed partial class MainWindow
     private float DrawHomeLines(Lettering pen, float y, float width, DateTimeOffset now)
     {
         var (own, shared) = (plugin.Store.Estates.All, plugin.Store.Estates.Shared);
-        y = DrawHomesHead(pen, 0, y, width, "Your properties", own.Count);
+        y = DrawYoursHead(pen, y, width);
         if (own.Count == 0)
         {
             y = DrawHomesNote(pen, 0, y, width, NoHomes);
@@ -405,16 +417,33 @@ internal sealed partial class MainWindow
         var (words, ink) = visit.Soon ? (visit.Short, Theme.Attention) : (card.About, Theme.Muted);
         var room = end - x - 12;
         var name = pen.Fit(fonts.Strong, HomeText.Shorter(home, card.Name), room);
+
+        // A garden that needs the player says so after where the home is, or in its place.
+        var garden = GardenOf(home, now) is { Line.Text.Tone: not Tone.Plain } needs ? needs : null;
+        var wide = garden is null ? 0 : pen.Width(fonts.Note, garden.Line.Text.Brief) + 17;
         if (two)
         {
             var top = y + ((tall - 21 - 18.9f) / 2);
             pen.Write(fonts.Strong, x, top, 21, Theme.Text, name);
-            pen.Write(fonts.Note, x, top + 21, 18.9f, ink, pen.Fit(fonts.Note, words, room));
+            var after = x;
+            if (garden is null || visit.Soon || pen.Width(fonts.Note, words) + 12 + wide <= room)
+            {
+                after = pen.Write(fonts.Note, x, top + 21, 18.9f, ink, pen.Fit(fonts.Note, words, room)) + 12;
+            }
+
+            if (garden is not null && after + wide <= x + room)
+            {
+                DrawGardenNote(pen, after, top + 21, x + room - after, garden, Theme.Muted, brief: true);
+            }
         }
         else
         {
             var after = pen.Write(fonts.Strong, x, y, tall, Theme.Text, name) + 9;
-            if (end - 12 - after >= 60 || pen.Width(fonts.Note, words) <= end - 12 - after)
+            if (garden is not null && !visit.Soon && after + wide <= end - 12)
+            {
+                DrawGardenNote(pen, after, y + ((tall - 18.9f) / 2), end - 12 - after, garden, Theme.Muted, brief: true);
+            }
+            else if (end - 12 - after >= 60 || pen.Width(fonts.Note, words) <= end - 12 - after)
             {
                 pen.Write(fonts.Note, after, y, tall, ink, pen.Fit(fonts.Note, words, end - 12 - after));
             }
@@ -493,7 +522,14 @@ internal sealed partial class MainWindow
         {
             var from = x + named + Gap;
             var about = home.Nickname is { Length: > 0 } ? HomeText.Address(home) : HomeText.About(home, HouseSize(home), NameOf);
-            pen.Write(fonts.Body, from, y, Tall, Theme.Muted, pen.FitParts(fonts.Body, about, end - from));
+            var room = end - from;
+            if (GardenOf(home, now) is { Line.Text.Tone: not Tone.Plain } garden && pen.Width(fonts.Note, garden.Line.Text.Brief) + 17 is var wide && wide <= room)
+            {
+                DrawGardenNote(pen, end - wide, y + ((Tall - 18.9f) / 2), wide, garden, Theme.Muted, brief: true);
+                room -= wide + Gap;
+            }
+
+            pen.Write(fonts.Body, from, y, Tall, Theme.Muted, pen.FitParts(fonts.Body, about, room));
         }
 
         if (clicked)

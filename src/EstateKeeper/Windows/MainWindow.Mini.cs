@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Travel;
@@ -41,6 +42,9 @@ internal sealed partial class MainWindow
     private readonly record struct MiniLine(float Tall, Action<Lettering, float> Draw);
 
     // Each place's lines, or null until they're worked out.
+    // A garden's line stands under its home there.
+    private static readonly MainPlace[] MiniPlaces = [MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping];
+
     private readonly IReadOnlyList<MiniLine>?[] miniLines = new IReadOnlyList<MiniLine>?[Places.All.Count];
 
     // When the lines were last asked for, and whether every open place has had some since the window came up.
@@ -58,7 +62,7 @@ internal sealed partial class MainWindow
     private (Vector2 At, Vector2 Size) miniBounds;
 
     /// <summary>Gets how tall everything under the mini window's header is, at 100% UI scale.</summary>
-    internal float MiniTall => Places.All.Sum(p => MiniHead + (MiniLinesOf(p) is { } lines ? lines.Sum(l => l.Tall) + MiniUnder : 0)) + MiniFoot;
+    internal float MiniTall => MiniPlaces.Sum(p => MiniHead + (MiniLinesOf(p) is { } lines ? lines.Sum(l => l.Tall) + MiniUnder : 0)) + MiniFoot;
 
     /// <summary>
     /// Works out what the mini window shows, for as long as it wants to show. It's one place a frame, so no frame has to wait
@@ -86,7 +90,7 @@ internal sealed partial class MainWindow
         RefreshPlaceNotes(state, now);
         if (placeNotesAt == notes)
         {
-            foreach (var place in Places.All)
+            foreach (var place in MiniPlaces)
             {
                 if (MiniFolded(place))
                 {
@@ -106,7 +110,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        miniReady |= Places.All.All(p => MiniFolded(p) || miniLines[(int)p] is not null);
+        miniReady |= Array.TrueForAll(MiniPlaces, p => MiniFolded(p) || miniLines[(int)p] is not null);
         return miniReady;
     }
 
@@ -132,7 +136,7 @@ internal sealed partial class MainWindow
         var start = ImGui.GetCursorScreenPos();
         var pen = new Lettering(ImGui.GetWindowDrawList(), start);
         var y = 0f;
-        foreach (var place in Places.All)
+        foreach (var place in MiniPlaces)
         {
             using var id = ImRaii.PushId((int)place);
             DrawMiniHead(pen, y, place);
@@ -168,7 +172,7 @@ internal sealed partial class MainWindow
         var folded = plugin.Configuration.MiniFolded;
         var open = !folded.Contains(place);
         var note = placeNotes[(int)place];
-        if (place != Places.All[0])
+        if (place != MiniPlaces[0])
         {
             Widgets.Rule(pen.At(0, y), MiniWindow.Wide * scale);
         }
@@ -408,12 +412,13 @@ internal sealed partial class MainWindow
         var due = plugin.Store.Chores.FindAll(c => c.Remind && c.IsDue(now));
         if (due.Count > 0)
         {
-            review = review.Prepend(MiniLink(due is [var one] ? $"{one.Title}, due" : $"{due.Count} chores due", "chores", () => OpenPage(MainTab.Estates)));
+            review = review.Prepend(MiniLink(due is [var one] ? $"{one.Title}, due" : $"{due.Count} chores due", "chores", () => Navigate(NavTarget.Chores)));
         }
 
         var called = MiniPicks.Homes([.. homes.Select(h => new HomeNeeds(
             estates.Status(h, now),
-            ProjectsOf(h).Sum(p => ReadyIn(p).Pieces)))], due.Count > 0);
+            ProjectsOf(h).Sum(p => ReadyIn(p).Pieces),
+            GardenOf(h, now)))], due.Count > 0);
 
         if (called.Count == 0)
         {
@@ -464,8 +469,14 @@ internal sealed partial class MainWindow
         // For a visit it matters who goes. The rest anyone can do who can go in.
         var trip = here ? null : why is HomeCall.Visit or HomeCall.Later ? Trip.For(needs.Status) : Trip.For(home);
         var tip = why is HomeCall.Visit or HomeCall.Later ? words.Line : null;
-        return new MiniLine(MiniRow, (pen, y) => DrawMiniHome(pen, y, home, words, trip, here, tip, () =>
+        return new MiniLine(MiniRow, (pen, y) => DrawMiniHome(pen, y, home, words, why == HomeCall.Garden ? needs.Garden : null, trip, here, tip, () =>
         {
+            if (why == HomeCall.Garden)
+            {
+                OpenGarden(home);
+                return;
+            }
+
             if (why == HomeCall.Place && ProjectsOf(home).OrderByDescending(p => p == ProjectIn(home)).FirstOrDefault(p => ReadyIn(p).Pieces > 0) is { } project)
             {
                 OpenReady(project.Id);
@@ -473,11 +484,11 @@ internal sealed partial class MainWindow
             }
 
             OpenHome(home.Id);
-            upkeepOpen = true;
+            homeView = HomeView.Upkeep;
         }));
     }
 
-    private void DrawMiniHome(Lettering pen, float y, Estate home, VisitText words, Trip? trip, bool here, string? tip, Action open)
+    private void DrawMiniHome(Lettering pen, float y, Estate home, VisitText words, GardenPage? garden, Trip? trip, bool here, string? tip, Action open)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
@@ -508,7 +519,14 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Note, next, middle - 18.5f, 18.9f, Theme.Good, MiniHere);
         }
 
-        DrawVisitNote(pen, MiniWords, middle + 1, room, words, Theme.Muted);
+        if (garden is not null)
+        {
+            DrawGardenNote(pen, MiniWords, middle + 1, room, garden, Theme.Muted);
+        }
+        else
+        {
+            DrawVisitNote(pen, MiniWords, middle + 1, room, words, Theme.Muted);
+        }
 
         // The clock before a pressing one takes some of the room.
         tip ??= pen.Width(fonts.Note, words.Short) + 16 > room ? words.Short : null;

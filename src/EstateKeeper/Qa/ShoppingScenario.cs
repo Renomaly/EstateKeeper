@@ -33,6 +33,9 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets the Universalis region the planner asks for prices, which the scenario's listings answer.</summary>
     public string Region { get; set; } = "North-America";
 
+    /// <summary>Gets or sets which character is logged in, so two scenarios can be one after the other's.</summary>
+    public uint Character { get; set; } = 1;
+
     /// <summary>Gets or sets the character's home world.</summary>
     public string HomeWorld { get; set; } = "Adamantoise";
 
@@ -116,8 +119,17 @@ internal sealed class ShoppingScenario
     /// </summary>
     public List<int> IgnoredSearches { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets the shopping lists of growing plans the trip is for, in their order, with what each plan's spending limit
+    /// leaves. The offline tests shop for them. In the game a plan writes its own list: see the "world" command.
+    /// </summary>
+    public List<SimulatedPlanList> Lists { get; set; } = [];
+
     /// <summary>Gets or sets when combat starts, in milliseconds after the scenario loads, or null for never.</summary>
     public long? CombatAtMs { get; set; }
+
+    /// <summary>Gets or sets after how many purchases sent combat starts and stays, or null for never.</summary>
+    public int? CombatAfterPurchases { get; set; }
 
     /// <summary>Gets or sets how long combat lasts.</summary>
     public long CombatForMs { get; set; } = 10_000;
@@ -143,6 +155,11 @@ internal sealed class ShoppingScenario
             }
         }
 
+        if (scenario.Lists.Any(l => l.Name.Length == 0 || l.Items.Count == 0 || l.Items.Any(i => i.Quantity <= 0 || i.Price == 0)))
+        {
+            throw new InvalidDataException("every list needs a name, and items with a quantity and the price the review showed");
+        }
+
         foreach (var merchant in scenario.Merchants)
         {
             if (merchant.NpcId == 0 || merchant.ShopId == 0 || merchant.Items.Count == 0)
@@ -163,6 +180,32 @@ internal sealed class ShoppingScenario
 
         return scenario;
     }
+}
+
+/// <summary>The shopping list of a growing plan in a scenario.</summary>
+internal sealed class SimulatedPlanList
+{
+    /// <summary>Gets or sets the plan's name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets what the plan's spending limit leaves for the trip, or null when it has none.</summary>
+    public long? Left { get; set; }
+
+    /// <summary>Gets or sets what its next stage still needs.</summary>
+    public List<SimulatedNeed> Items { get; set; } = [];
+}
+
+/// <summary>Something a list needs.</summary>
+internal sealed class SimulatedNeed
+{
+    /// <summary>Gets or sets the item.</summary>
+    public uint ItemId { get; set; }
+
+    /// <summary>Gets or sets how many of it.</summary>
+    public int Quantity { get; set; }
+
+    /// <summary>Gets or sets what one cost when the player read the review, before tax.</summary>
+    public uint Price { get; set; }
 }
 
 /// <summary>A retainer in a scenario, as EstateKeeper remembers them.</summary>

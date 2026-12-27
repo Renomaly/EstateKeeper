@@ -57,9 +57,9 @@ internal sealed partial class ConfigWindow
         changed |= PickRow(
             "Opens at",
             "What you see when you open EstateKeeper. Where I left off is the page you had open last; the others always start on that place's first page.\n\nAlerts and buttons that open EstateKeeper for something still go straight to it.",
-            ["Where I left off", .. Places.All.Select(Places.Name)],
-            (int)Config.OpensAt,
-            v => Config.OpensAt = (OpensAt)v,
+            [.. plugin.Openings.Select(o => o.Name)],
+            Math.Max(0, plugin.Openings.FindIndex(o => o.At == Config.OpensAt)),
+            v => Config.OpensAt = plugin.Openings[v].At,
             note: "when you open EstateKeeper");
         changed |= SwitchRow(
             "Lock position and size",
@@ -87,11 +87,11 @@ internal sealed partial class ConfigWindow
     {
         Section("Mini window");
         var changed = SwitchRow(
-            "Bring it back",
+            "Show mini window when closing",
             "The mini window has what's next in each place, beside the game. The button beside Minimise opens it, and so does /estate mini.\n\nWith this on, closing EstateKeeper's window brings the mini window back if it was open before. Off, closing that window closes EstateKeeper.",
             Config.MiniComesBack,
             v => Config.MiniComesBack = v,
-            note: "when you close EstateKeeper's window");
+            note: "if it was open before");
         changed |= SwitchRow(
             "Show it in duties",
             "It's hidden in duties and comes back when you leave them. On, it stays there too.",

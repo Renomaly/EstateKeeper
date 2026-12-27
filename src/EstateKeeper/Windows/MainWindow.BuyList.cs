@@ -114,7 +114,7 @@ internal sealed partial class MainWindow
     private void DrawToBuy(List<SourceItems> sources, ShoppingPlanner.View view)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var list = sources is [{ Project: { IsShoppingList: true } only }] ? only : null;
+        var list = sources is [{ Project: { IsOwnList: true } only }] ? only : null;
 
         // A filter goes when its last row does. A search in a list also finds items to add, so it hides rows only when
         // it matches some.
@@ -626,13 +626,20 @@ internal sealed partial class MainWindow
             {
                 actions.Add((one ? "Change how many in Homes" : $"Change how many in {source.Name}", () => OpenFurnishings(source.Project?.Id), false));
             }
+            else if (source.Project is { PlanId: not null } written)
+            {
+                if (plugin.Supplies.PlanOf(written.Id) is { } use)
+                {
+                    actions.Add((one ? "Open the plan" : $"Open {source.Name}", () => OpenPlan(use), false));
+                }
+            }
             else if (!one)
             {
                 actions.Add(($"Change how many in {source.Name}", () => OpenShoppingItem(source.Source, row.Lines.First(l => l.Source == source).Item), false));
             }
         }
 
-        if (row.Lines is [{ Source.Source.FromDecorate: false, Item: var item }])
+        if (row.Lines is [{ Source.Source.FromDecorate: false, Source.Project.PlanId: null, Item: var item }])
         {
             actions.Add(("Remove", () => RemoveFromList(item), true));
         }
@@ -655,6 +662,7 @@ internal sealed partial class MainWindow
         {
             ImGuiHelpers.ScaledDummy(22f);
             Widgets.CentredText(Theme.Muted, buyRows.Count > 0 ? "Nothing here matches."
+                : sources is [{ Project.PlanId: not null }] ? "Nothing to buy right now. The plan fills this list again for its next stage."
                 : list is not null ? "Search for an item above to add it, or use Paste a list."
                 : "Nothing left to buy: you have everything for this. Raise a quantity in Homes to shop again.");
             if (buyRows.Count > 0)

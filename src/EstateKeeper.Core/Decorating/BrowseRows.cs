@@ -32,7 +32,8 @@ public readonly record struct BrowseFilter(string? Search = null, string? Kind =
 /// <param name="ToBuy">What one costs there with tax, or null when nobody sells it now.</param>
 /// <param name="ToCraft">What the materials for one cost, or null without a recipe or a price for each of them.</param>
 /// <param name="World">The world with the cheapest one, or null when that isn't known.</param>
-public readonly record struct BrowsePrice(bool Known, long? ToBuy, long? ToCraft, string? World = null);
+/// <param name="SoldADay">How many are sold in a day in the player's region, or null when that isn't known.</param>
+public readonly record struct BrowsePrice(bool Known, long? ToBuy, long? ToCraft, string? World = null, double? SoldADay = null);
 
 /// <summary>Finds and words the game's furnishings.</summary>
 public static class BrowseRows

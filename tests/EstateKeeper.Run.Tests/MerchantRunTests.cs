@@ -459,6 +459,16 @@ public sealed class MerchantRunTests
         Assert.Equal(t.Sim.Actions.Count(a => a.What is "teleport"), t.Teleports);
     }
 
+    [Fact]
+    public void A_purchase_that_landed_just_before_Stop_is_in_the_record()
+    {
+        var t = Run("merchant-direct", [(Ingot, 3), (Rivets, 2)], market: false, stopWhen: x => x.Host.Data.ActiveRun is { Entries.Count: > 0 });
+        t.Run.Stop();
+        var entry = Assert.Single(t.Host.Data.ActiveRun!.Entries);
+        Assert.Equal(EstateKeeper.Core.Decorating.PurchaseState.Confirmed, entry.State);
+        Assert.True(t.Run.LastRecord!.Bought == entry.Got, $"ledger {entry.Got} pieces for {entry.Paid} gil, record {t.Run.LastRecord.Bought} pieces for {t.Run.LastRecord.Spent}");
+    }
+
     private static List<string> CityHops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "aethernet").Select(a => a.Detail)];
 
     private static List<string> Hops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "housing shard").Select(a => a.Detail)];

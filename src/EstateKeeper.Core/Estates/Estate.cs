@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Look;
 
@@ -156,6 +157,9 @@ public sealed class Estate
 
     /// <summary>Gets or sets when the notes were last changed.</summary>
     public DateTimeOffset? NotesEditedAt { get; set; }
+
+    /// <summary>Gets or sets its garden, or null while no patch or flowerpot has been seen there.</summary>
+    public Garden? Garden { get; set; }
 
     /// <summary>Gets or sets how its page looks where that differs from Settings, or null when it doesn't.</summary>
     public HomeLook? Look { get; set; }
