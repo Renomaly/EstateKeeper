@@ -23,6 +23,10 @@ dotnet build src/EstateKeeper/EstateKeeper.csproj -c QA     # -> src/EstateKeepe
 | Proven by tests | `tests/EstateKeeper.QA.Tests` checks the guards, proves an unscripted request opens no connection, and reads the plugin's source as the QA build compiles it to fail on any new live call site. |
 | Never released | CI's QA safeguard tests block publishing; the package check fails a release containing any QA marker; the QA build job uploads nothing. |
 
+## Made-up gardens
+
+The command `garden` puts made-up gardens on the QA store's homes, and sets the homes' own ones aside until background mode ends. `mixed` has beds in every state, `large` three deluxe patches, `none` no garden at all. Three show what EstateKeeper says before every crop was clicked: in `fresh` nobody has seen the garden, in `unclicked` the game has shown that crops grow in all beds of the patch (and which ones, but for two), and in `partly` half of them were clicked. `stand`, `hinder` and `remind` say where the player is, what goes wrong, and that it's time for a reminder.
+
 ## A pretend world for Gardening
 
 Crops take days and growing plans take weeks, so the QA build can start a pretend world (`GardenWorld.cs`) with homes, patches, bags, gil, shops and a clock of its own. EstateKeeper's real planner, gardener and shopping run work in it. The world knows nothing of EstateKeeper: its growing rules (`GardenRules.cs`) are written a second time, and a test fails if either side uses the other's.

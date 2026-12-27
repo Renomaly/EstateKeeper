@@ -1,5 +1,7 @@
+using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Look;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
 
@@ -20,7 +22,10 @@ internal sealed unsafe class VisitorAlerts
     private const int LastWorldIndex = 199;
 
     private readonly Plugin plugin;
-    private readonly Dictionary<ulong, string> present = [];
+
+    // Who is here, with the look they had: the game no longer knows it once they've left.
+    private readonly Dictionary<ulong, Visitor> present = [];
+    private Estate? home;
     private ulong houseId;
     private DateTimeOffset nextCheck = DateTimeOffset.MinValue;
     private DateTimeOffset lastSound = DateTimeOffset.MinValue;
@@ -39,10 +44,11 @@ internal sealed unsafe class VisitorAlerts
 
         nextCheck = now + CheckEvery;
         var config = plugin.Configuration;
-        var current = config.VisitorAlerts ? CurrentOwnHome() : 0;
+        var (current, estate) = config.VisitorAlerts ? CurrentOwnHome() : default;
         if (current == 0)
         {
             houseId = 0;
+            home = null;
             present.Clear();
             return;
         }
@@ -52,10 +58,11 @@ internal sealed unsafe class VisitorAlerts
         {
             // Just arrived (or moved between homes): whoever is already here isn't news.
             houseId = current;
+            home = estate;
             present.Clear();
-            foreach (var (id, name) in players)
+            foreach (var (id, visitor) in players)
             {
-                present[id] = name;
+                present[id] = visitor;
             }
 
             return;
@@ -64,9 +71,9 @@ internal sealed unsafe class VisitorAlerts
         var arrived = players.Where(p => !present.ContainsKey(p.Key)).Select(p => p.Value).ToList();
         var left = present.Where(p => !players.ContainsKey(p.Key)).Select(p => p.Value).ToList();
         present.Clear();
-        foreach (var (id, name) in players)
+        foreach (var (id, visitor) in players)
         {
-            present[id] = name;
+            present[id] = visitor;
         }
 
         if (arrived.Count > 0 && config.VisitorArrivals)
@@ -80,8 +87,9 @@ internal sealed unsafe class VisitorAlerts
         }
     }
 
-    private void Notify(List<string> names, string what, AlertSound sound, DateTimeOffset now)
+    private void Notify(List<Visitor> visitors, string what, AlertSound sound, DateTimeOffset now)
     {
+        var names = visitors.Select(v => v.Name).ToList();
         // Quiet hours hold visitors back unless the player lets them through; nothing is kept for the catch-up card.
         var loud = plugin.Quiet.Allows(Core.Notifications.QuietPass.Visitors, now);
         if (loud && now - lastSound >= SoundGap)
@@ -107,53 +115,68 @@ internal sealed unsafe class VisitorAlerts
                     Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Estates))
                 {
                     Key = "visitors-" + what,
-                    Duration = TimeSpan.FromSeconds(8),
+                    Duration = TimeSpan.FromSeconds(FrontDoor.Seconds),
+                    Scene = SceneOf(visitors, names, arrived, now),
                 });
             }
         }
     }
 
-    /// <summary>Other players loaded nearby, by object id, with their names.</summary>
-    private static Dictionary<ulong, string> Players()
+    // The home's front door with the visitors in it, or null for the plain card: Minimal has no pictures.
+    private Windows.VisitorScene? SceneOf(List<Visitor> visitors, List<string> names, bool arrived, DateTimeOffset now)
+    {
+        if (home is null || plugin.Configuration.LookOf(home.Look) is not { Display: not DisplayOption.Minimal } look)
+        {
+            return null;
+        }
+
+        return new Windows.VisitorScene(HomeText.Card(home, null).Name, home.District, EorzeaTime.IsNight(look.Light, now), arrived, names, [.. visitors.Select(v => v.Look).OfType<VisitorLook>()]);
+    }
+
+    /// <summary>Other players loaded nearby, by object id.</summary>
+    private static Dictionary<ulong, Visitor> Players()
     {
         var me = Plugin.ObjectTable.LocalPlayer?.GameObjectId ?? 0;
-        var players = new Dictionary<ulong, string>();
+        var players = new Dictionary<ulong, Visitor>();
         foreach (var obj in Plugin.ObjectTable)
         {
-            if (obj.ObjectIndex > LastWorldIndex || obj is not IPlayerCharacter || obj.GameObjectId == me)
+            if (obj.ObjectIndex > LastWorldIndex || obj is not IPlayerCharacter player || obj.GameObjectId == me)
             {
                 continue;
             }
 
-            players[obj.GameObjectId] = obj.Name.TextValue;
+            var body = player.Customize;
+            players[obj.GameObjectId] = new Visitor(obj.Name.TextValue, VisitorLook.Of(body[(int)CustomizeIndex.Race], body[(int)CustomizeIndex.Gender]));
         }
 
         return players;
     }
 
-    /// <summary>The game's id for the home you're inside, when it's one of yours; otherwise 0.</summary>
-    private ulong CurrentOwnHome()
+    /// <summary>The home you're inside with the game's id for it, when it's one of yours; otherwise 0.</summary>
+    private (ulong Id, Estate? Home) CurrentOwnHome()
     {
         var housing = HousingManager.Instance();
         if (housing == null || !housing->IsInside())
         {
-            return 0;
+            return default;
         }
 
         var raw = (ulong)housing->GetCurrentIndoorHouseId();
         if (HouseAddress.Decode(raw) is not { } address)
         {
-            return 0;
+            return default;
         }
 
         var world = Plugin.DataManager.GetExcelSheet<World>().GetRowOrDefault(address.WorldId) is { } w ? w.Name.ToString() : string.Empty;
-        var mine = plugin.Store.Estates.All.Any(e =>
+        var mine = plugin.Store.Estates.All.FirstOrDefault(e =>
             e.World.Equals(world, StringComparison.OrdinalIgnoreCase)
             && e.District == address.District
             && e.Ward == address.Ward
             && (address.IsApartment
                 ? e.Kind == EstateKind.Apartment && e.Room == address.Room
                 : e.Kind != EstateKind.Apartment && e.Plot == address.Plot));
-        return mine ? raw : 0;
+        return mine is null ? default : (raw, mine);
     }
+
+    private sealed record Visitor(string Name, VisitorLook? Look);
 }

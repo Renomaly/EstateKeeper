@@ -195,7 +195,7 @@ internal sealed partial class MainWindow
         {
             // What the game shows replaces what was known, bed by bed.
             var (left, every) = (page.Spots.Count(s => page.Garden.Checks(s.Bed)), page.Spots.Count);
-            var how = plugin.Gardener.On ? "The next round looks at each bed first, or you click them in the game." : "Click each bed in the game once.";
+            var how = plugin.Gardener.On ? "The next round looks at each crop first, or you click them in the game." : "Click each crop in the game once.";
             y += 4;
             foreach (var line in pen.Wrap(fonts.Note, $"{how} {left} of {every} to go. Until then nothing is bought or planted here.", width))
             {
@@ -369,7 +369,7 @@ internal sealed partial class MainWindow
             ? (mine, !on ? "Each task is ticked off when you've done it." : page.Garden.Rule == TendRule.LeaveAlone ? "EstateKeeper leaves this garden to you." : "Automatic gardening leaves this to you.")
             : water + ready > 0 ? (GardenRound.Promise(water, ready, 0), string.Empty)
             : WaitsForSupplies(home, now) ? ("Planting waits for its seeds and soil", "The plan has a shopping list for them.")
-            : page.Learning ? ("Not seen yet", string.Empty)
+            : page.Learning ? (page.Unclicked.Any() ? "Not looked at yet" : "Not seen yet", string.Empty)
             : ($"Nothing to do. {page.Line.Text.Words}{(page.Line.Text.Words.EndsWith('.') ? string.Empty : ".")}", string.Empty);
     }
 
