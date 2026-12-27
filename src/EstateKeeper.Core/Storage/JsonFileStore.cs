@@ -25,6 +25,8 @@ public sealed class JsonFileStore<T>
     /// <summary>How many files of each kind kept aside by a recovery (damaged, unopened, safety copy) stay in the folder.</summary>
     public const int KeepAside = 5;
 
+    private const string TemporarySuffix = ".tmp";
+    private const string UnfinishedKind = "unfinished-save";
     private const string FailedFileKey = "EstateKeeper.File";
     private const int OpenAttempts = 5;
     private static readonly TimeSpan OpenRetry = TimeSpan.FromMilliseconds(100);
@@ -92,6 +94,12 @@ public sealed class JsonFileStore<T>
         unknownSource = null;
         JsonNode? node = null;
         Exception? blocked = null;
+        if (UnfinishedSave() is { } last && Read(last) is { } lastValue)
+        {
+            PutLastSaveInPlace();
+            return new LoadResult(lastValue, null) { FinishedLastSave = true, SavedBy = SavedByIn(last) };
+        }
+
         if (File.Exists(Path))
         {
             try
@@ -119,6 +127,90 @@ public sealed class JsonFileStore<T>
         }
 
         return LoadCopy(blocked);
+    }
+
+    // When another program still held the file as the game closed, the last save never took its place: it is complete in
+    // the temporary file, and in the safety copy (DalamudQA's in-game check of PR 158). Only a temporary file that is the
+    // same as the safety copy, and newer than a file with another stamp, is such a save. A file without a stamp was saved
+    // by an older EstateKeeper since, so it stays. Only the save itself is built into a tree: the plugin loads in a frame.
+    private JsonNode? UnfinishedSave()
+    {
+        var temp = Path + TemporarySuffix;
+        if (SafetyCopy is null || !File.Exists(temp) || !File.Exists(Path) || !File.Exists(SafetyCopy))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (File.GetLastWriteTimeUtc(temp) < File.GetLastWriteTimeUtc(Path))
+            {
+                return null;
+            }
+
+            var last = File.ReadAllBytes(temp);
+            return last.AsSpan().SequenceEqual(File.ReadAllBytes(SafetyCopy))
+                && StampIn(last) is { } lastStamp
+                && StampIn(File.ReadAllBytes(Path)) is { } stamp
+                && stamp != lastStamp
+                    ? JsonNode.Parse(last)
+                    : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // The usual load deals with a file that is damaged or can't be opened.
+            return null;
+        }
+    }
+
+    // Two renames, so nothing is copied. If the game stops between them the file is missing, and the safety copy, which
+    // is the same save, is loaded. While the file is still held neither works: the next save replaces it and keeps it.
+    private void PutLastSaveInPlace()
+    {
+        var kept = $"{Path}.{UnfinishedKind}-{Now()}";
+        try
+        {
+            File.Move(Path, kept, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            keepBeforeSaving = kept;
+            return;
+        }
+
+        PruneAside(UnfinishedKind, kept);
+        try
+        {
+            File.Move(Path + TemporarySuffix, Path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The safety copy holds the same save, and the next save writes the file.
+        }
+    }
+
+    // The stamp of a saved document, without building its tree.
+    private static string? StampIn(ReadOnlySpan<byte> json)
+    {
+        var reader = new Utf8JsonReader(json);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        {
+            return null;
+        }
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var isStamp = reader.ValueTextEquals(StampProperty);
+            reader.Read();
+            if (isStamp)
+            {
+                return reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            }
+
+            reader.Skip();
+        }
+
+        return null;
     }
 
     // The file itself can't be used: find the best copy, keep everything that would be saved over, then put the copy in
@@ -338,7 +430,7 @@ public sealed class JsonFileStore<T>
             if (File.Exists(Path))
             {
                 File.Copy(Path, aside, overwrite: true);
-                PruneAside("unopened", aside);
+                PruneAside(aside.Contains($".{UnfinishedKind}-", StringComparison.Ordinal) ? UnfinishedKind : "unopened", aside);
             }
 
             keepBeforeSaving = null;
@@ -391,7 +483,7 @@ public sealed class JsonFileStore<T>
 
     private static void WriteAtomically(string path, int attempts, Action<Stream> write)
     {
-        var temp = path + ".tmp";
+        var temp = path + TemporarySuffix;
         try
         {
             BusyFile.Retry(() =>
@@ -407,7 +499,7 @@ public sealed class JsonFileStore<T>
         }
         catch (Exception ex)
         {
-            // A temporary file left behind is harmless: the next save writes it again.
+            // A temporary file left behind is harmless: the next save writes it again, or the next load finishes it.
             ex.Data[FailedFileKey] = System.IO.Path.GetFileName(path);
             throw;
         }
@@ -486,6 +578,9 @@ public sealed class JsonFileStore<T>
 
         /// <summary>Gets a value indicating whether the file couldn't be opened, for example because another program held it.</summary>
         public bool CouldNotOpen { get; init; }
+
+        /// <summary>Gets a value indicating whether the last save had not taken the file's place, and was finished by this load.</summary>
+        public bool FinishedLastSave { get; init; }
 
         /// <summary>Gets the JSON paths filled back in from the safety copy after an older version saved the file.</summary>
         public IReadOnlyList<string> Restored { get; init; } = [];
