@@ -19,7 +19,9 @@ internal sealed partial class ConfigWindow
     /// <param name="Words">More words that find it.</param>
     /// <param name="Fold">The fold it's in, or null.</param>
     /// <param name="Row">The row's own label where that says too little away from its page.</param>
-    private sealed record SearchEntry(string Label, Page Page, int Tab, string Words = "", string? Fold = null, string? Row = null);
+    /// <param name="Garden">Whether the row is only there for a player with a garden.</param>
+    /// <param name="Tends">Whether it's only there when EstateKeeper can tend that garden.</param>
+    private sealed record SearchEntry(string Label, Page Page, int Tab, string Words = "", string? Fold = null, string? Row = null, bool Garden = false, bool Tends = false);
 
     // Keep in step with the rows: the label, or the row's own, must match the row's exactly for the flash to find it.
     private static readonly SearchEntry[] SearchIndex =
@@ -38,6 +40,10 @@ internal sealed partial class ConfigWindow
         new("New plots that match a search", Page.Notifications, 0, "saved search preset bell alert matching"),
         new("Only what concerns me", Page.Notifications, 0, "relevant skip reminders quiet"),
         new("No visit for", Page.Notifications, 1, "demolition demolish 45 days visit house estate"),
+        new("Water", Page.Notifications, 1, "garden crop wilt wilting die reminder gardening", Garden: true),
+        new("Harvest", Page.Notifications, 1, "garden crop ready ripe patch reminder gardening", Garden: true),
+        new("Empty beds", Page.Notifications, 1, "garden flowerpot plant reminder gardening", Garden: true),
+        new("One reminder per garden", Page.Notifications, 1, "garden bed crop reminder gardening", Garden: true),
         new("Play a sound", Page.Notifications, 1, "visitor arrives leaves doorbell"),
         new("Name visitors", Page.Notifications, 1, "visitor names chat"),
         new("Wishlist price drops", Page.Notifications, 1, "price drop cheaper market board wishlist furnishings decorate shopping list alert universalis"),
@@ -53,6 +59,14 @@ internal sealed partial class ConfigWindow
         new("Summary when I log in", Page.Notifications, 2, "login summary digest log in away missed"),
         new("Include", Page.Notifications, 2, "login summary lottery watchlist homes shopping run"),
         new("Show when all caught up", Page.Notifications, 2, "login summary caught up nothing"),
+        new("Automatic gardening", Page.Gardening, 0, "garden tend automation round", Tends: true),
+        new("Water", Page.Gardening, 0, "garden tend patch crop round", Tends: true),
+        new("Harvest", Page.Gardening, 0, "garden tend crop ready round", Tends: true),
+        new("Plant", Page.Gardening, 0, "garden tend seed soil free beds round", Tends: true),
+        new("Fertilise", Page.Gardening, 0, "garden tend fertilizer fertiliser fish meal round", Tends: true),
+        new("Start", Page.Gardening, 0, "garden tend yard button automatic round", Tends: true),
+        new("Ask before using soil worth more than", Page.Gardening, 0, "garden tend topsoil gil limit protection", Tends: true),
+        new("Garden button", Page.Gardening, 0, "garden game screen disable always visible estate floating", Garden: true),
         new("Automatic shopping", Page.Shopping, 0, "beta buy travel retainers automation"),
         new("Pay up to", Page.Shopping, 0, "price tolerance cap over planned tax purchasing"),
         new("When a planned listing is gone", Page.Shopping, 0, "fallback price increase seller world purchasing"),
@@ -84,11 +98,11 @@ internal sealed partial class ConfigWindow
         new("Lock position and size", Page.Appearance, 0, "window lock move resize"),
         new("Click through", Page.Appearance, 0, "window clickthrough mouse"),
         new("Background", Page.Appearance, 0, "window transparency opacity alpha see through"),
-        new("Bring back the mini window", Page.Appearance, 0, "show small compact overlay hud while playing close closing", Row: "Bring it back"),
+        new("Mini window when closing", Page.Appearance, 0, "show bring it back small compact overlay hud while playing close", Row: "Show mini window when closing"),
         new("Mini window in duties", Page.Appearance, 0, "show hide duty dungeon raid", Row: "Show it in duties"),
         new("Lock the mini window", Page.Appearance, 0, "move position place", Row: "Lock its place"),
-        new("Click through the mini window", Page.Appearance, 0, "clickthrough clicks mouse", Row: "Let clicks through it"),
-        new("Background of the mini window", Page.Appearance, 0, "transparency opacity alpha see through", Row: "Its background"),
+        new("Mini window click through", Page.Appearance, 0, "clickthrough clicks mouse", Row: "Let clicks through it"),
+        new("Mini window background", Page.Appearance, 0, "transparency opacity alpha see through", Row: "Its background"),
         new("PaissaDB", Page.Integrations, 0, "live data connection reconnect plots entry counts paissa"),
         new("Universalis", Page.Integrations, 0, "prices market board live feed"),
         new("PaissaHouse", Page.Integrations, 1, "plugin companion install paissa"),
@@ -132,7 +146,10 @@ internal sealed partial class ConfigWindow
             return [];
         }
 
+        var gardens = HasGardens;
+        var tends = gardens && plugin.Gardener.Possible;
         return SearchIndex
+            .Where(e => (gardens || !e.Garden) && (tends || !e.Tends))
             .Select(e => (Entry: e, Text: $"{e.Label} {Pages[(int)e.Page].Name} {TabName(e)} {e.Words}".ToLowerInvariant()))
             .Where(e => words.All(w => e.Text.Contains(w, StringComparison.Ordinal)))
             .OrderByDescending(e => e.Entry.Label.Contains(words[0], StringComparison.OrdinalIgnoreCase))
@@ -216,6 +233,7 @@ internal sealed partial class ConfigWindow
         {
             var entry = results[i];
             var at = ImGui.GetCursorScreenPos();
+            var space = (width / scale) - 16;
             if (ImGui.InvisibleButton($"##found-{i}", size))
             {
                 Go(entry);
@@ -226,11 +244,15 @@ internal sealed partial class ConfigWindow
             {
                 draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Theme.Surface2), 8 * scale);
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                if (new Lettering(draw, at).Width(fonts.Medium, entry.Label) > space)
+                {
+                    // The side list is narrower than the longest names.
+                    Widgets.Tooltip(entry.Label);
+                }
             }
 
             Widgets.Outline(at, at + size, 8 * scale);
             var pen = new Lettering(draw, at);
-            var space = (width / scale) - 16;
             pen.Write(fonts.Medium, 8, 3, 21, Theme.Text, pen.Fit(fonts.Medium, entry.Label, space));
             pen.Write(fonts.Note, 8, 23, 17, Theme.Muted, pen.Fit(fonts.Note, PathOf(entry), space));
             ImGui.SetCursorScreenPos(at + new Vector2(0, size.Y + (2 * scale)));

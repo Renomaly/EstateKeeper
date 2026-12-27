@@ -62,7 +62,7 @@ public sealed class ModelFiller
         if (type == typeof(DateTime)) return Start.UtcDateTime.AddMinutes(n);
         if (type == typeof(TimeSpan)) return TimeSpan.FromMinutes(n);
 
-        if (depth > 8)
+        if (depth > 10)
         {
             return null;
         }

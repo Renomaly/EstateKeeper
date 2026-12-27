@@ -162,6 +162,7 @@ internal sealed partial class ShoppingRun
             var counted = Math.Min(pending.Quantity, collectLeft.GetValueOrDefault(key));
             collectLeft[key] = collectLeft.GetValueOrDefault(key) - counted;
             dropMoved += counted;
+            ledger?.BagsChanged(pending.Item, pending.Quantity);
             stepStarted = now;
         }
 

@@ -184,7 +184,7 @@ internal sealed partial class MainWindow
         if (ImGui.MenuItem("Upkeep and notes"))
         {
             OpenHome(home.Id);
-            upkeepOpen = true;
+            homeView = HomeView.Upkeep;
             sidePicked = true;
         }
 

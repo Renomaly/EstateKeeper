@@ -122,7 +122,7 @@ public sealed record HeaderWords(string Title, string Line, string Short)
     public static HeaderWords Plan(LotteryState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return new HeaderWords("Before the next sunrise", $"What you're saving for, and how to use {(state.Phase == LotteryPhase.Entry ? "this" : "the next")} cycle's entries", string.Empty);
+        return new HeaderWords("Housing plan", $"What you're saving for, and entry plans for {(state.Phase == LotteryPhase.Entry ? "this" : "the next")} cycle", string.Empty);
     }
 
     /// <summary>Gets the words for the player's homes, such as "Four you own, one shared with you, and two still on paper".</summary>
@@ -216,7 +216,9 @@ public sealed record HeaderWords(string Title, string Line, string Short)
 
     private static string SpelledCount(int number, string what) => $"{Spelled(number)} {what}{(number == 1 ? string.Empty : "s")}";
 
-    private static string Counted(int number, string what) => $"{number.ToString("N0", CultureInfo.InvariantCulture)} {what}{(number == 1 ? string.Empty : "s")}";
+    /// <summary>Gets a number with what it counts, such as "1 crop" or "1,204 pieces".</summary>
+    public static string Counted(int number, string what) => $"{number.ToString("N0", CultureInfo.InvariantCulture)} {what}{(number == 1 ? string.Empty : "s")}";
 
-    private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
+    /// <summary>Gets words with a capital at their start.</summary>
+    public static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 }
