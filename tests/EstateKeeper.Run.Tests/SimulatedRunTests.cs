@@ -281,6 +281,39 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_purchase_that_lands_after_the_next_one_is_not_bought_again_on_another_world()
+    {
+        // The first item's purchase times out, a second item is bought, the first lands, and the run is on its way to
+        // another world for it.
+        const uint Ingot = 5057;
+        var trial = new Trial();
+        trial.Sim.Load(Scenario("purchase-lands-after-next"));
+        trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
+        var plan = new ShoppingRun.RunPlan(
+            new Dictionary<uint, IReadOnlyList<WorldPrice>> { [Camise] = [new() { World = "Adamantoise", Price = 100 }, new() { World = "Midgardsormr", Price = 100 }] },
+            new ShoppingRoute<ShoppingRun.Merchant>([], []),
+            [new MarketStop("Adamantoise", "Aether", [new MarketNeed(Camise, "Hempen Camise", 3, 100, "Adamantoise"), new MarketNeed(Ingot, "Iron Ingot", 3, 100, "Adamantoise")])],
+            [],
+            false,
+            [],
+            [],
+            630);
+        trial.Run.Start(plan, cap: 10, goHome: true, keepAtLeast: 100_000);
+        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
+
+        Assert.False(trial.Run.Running);
+        Assert.Equal((3, 3), (trial.Sim.Held(Camise), trial.Sim.Held(Ingot)));
+        Assert.Equal(["3x 2997 at 99 on Adamantoise: Slow", "3x 5057 at 99 on Adamantoise: Taken"], trial.Buys);
+
+        // It landed on the way there. Its gil isn't a teleport fee, before the answer or after it.
+        Assert.Equal(0, trial.Run.LastRecord!.TeleportFees);
+        Assert.StartsWith("Shopping run stopped before Hempen Camise: ", Assert.Single(trial.Sim.Chat, c => c.StartsWith("Shopping run stopped", StringComparison.Ordinal)), StringComparison.Ordinal);
+        trial.Run.Resolve(Assert.Single(trial.Run.Unresolved), bought: true);
+        Assert.Equal((6, 1_000_000L - trial.Sim.Gil, (long?)0), (trial.Run.LastRecord!.Bought, trial.Run.LastRecord.Spent, trial.Run.LastRecord.TeleportFees));
+        Assert.Equal((6, 1_000_000L - trial.Sim.Gil), (trial.Run.Report!.Sum(r => r.Bought), trial.Run.Report!.Sum(r => r.Spent)));
+    }
+
+    [Fact]
     public void A_slow_purchase_is_never_bought_twice()
     {
         var t = Run("purchase-slow");

@@ -120,6 +120,12 @@ internal sealed class ShoppingScenario
     public List<int> IgnoredSearches { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets how late a slow purchase lands, or null for the usual 12 seconds and nothing else bought until then.
+    /// Given a time, other purchases go through meanwhile, so a slow one can land after the next.
+    /// </summary>
+    public long? SlowPurchaseMs { get; set; }
+
+    /// <summary>
     /// Gets or sets the shopping lists of growing plans the trip is for, in their order, with what each plan's spending limit
     /// leaves. The offline tests shop for them. In the game a plan writes its own list: see the "world" command.
     /// </summary>
