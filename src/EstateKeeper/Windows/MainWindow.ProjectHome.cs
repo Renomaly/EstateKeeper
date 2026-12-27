@@ -237,7 +237,7 @@ internal sealed partial class MainWindow
     /// A plot's size from the game's plot data (HousingLandSet: one row per district, in the same order as
     /// <see cref="ResidentialDistrict"/>; the subdivision mirrors the main ward when the row lists only 30 plots).
     /// </summary>
-    private static PlotSize? SizeOfPlot(ResidentialDistrict district, int plot)
+    internal static PlotSize? SizeOfPlot(ResidentialDistrict district, int plot)
     {
         if (plot < 1 || Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.HousingLandSet>().GetRowOrDefault((uint)district) is not { } row)
         {

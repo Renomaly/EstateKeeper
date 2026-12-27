@@ -89,33 +89,24 @@ internal sealed unsafe class PlacedPiecesProbe(Plugin plugin)
             return $"Pieces in this ward: {Sizes(list, ward, objects)}. Stand on a plot to compare its yard.";
         }
 
-        // First way: the pieces that stand nearest to this plot's marker on the map.
-        var centres = Enumerable.Range(1, Core.Housing.HousingInfo.PlotsPerWard)
-            .Select(plot => (Plot: plot, Centre: PlotMap.PlaceOf(spot.Address.District, plot)))
-            .Where(c => c.Centre is not null)
-            .Select(c => (c.Plot, Centre: c.Centre!.Value))
-            .ToList();
-        var byPlot = ward.GroupBy(p => centres.Count == 0 ? 0 : centres.MinBy(c => Vector2.DistanceSquared(c.Centre, p.Place)).Plot)
-            .ToDictionary(g => g.Key, g => g.ToList());
-        var near = byPlot.GetValueOrDefault(spot.Address.Plot) ?? [];
-
-        // Each plot is thought to have a block of its own in the memory. The runs show whether that's so.
-        foreach (var (plot, pieces) in byPlot.OrderBy(kv => kv.Value.Min(p => p.Slot)))
+        var sizes = Enumerable.Range(1, Core.Housing.HousingInfo.PlotsPerWard).Select(plot => Windows.MainWindow.SizeOfPlot(spot.Address.District, plot)).ToList();
+        if (sizes.Contains(null) || YardSlots.BlockOf([.. sizes.Select(s => s!.Value)], spot.Address.Plot) is not { } block)
         {
-            Say($"nearest to plot {plot}{(plot == spot.Address.Plot ? " (this one)" : string.Empty)}: {pieces.Count} pieces, memory slots {Runs(pieces)}.");
+            return $"Pieces in this ward: {Sizes(list, ward, objects)}. The game doesn't say how big the plots are.";
         }
 
-        Say($"nearest to this plot: {near.Count} pieces, the farthest {(near.Count == 0 ? 0 : near.Max(p => Vector2.Distance(p.Place, centres.First(c => c.Plot == spot.Address.Plot).Centre))):0.0} yalms from its marker.");
+        // Slots and places are given from this plot's own, so the log doesn't say which plot it is.
+        var near = ward.Where(p => p.Slot >= block.Start && p.Slot < block.Start + block.Length).Select(p => p with { Slot = p.Slot - block.Start }).ToList();
+        Say($"this plot's block has {block.Length} slots: {near.Count} pieces in it, at {Runs(near)}. The list has slots {Runs(list)}.");
         if (list.Count > 0)
         {
-            Differences("nearest", list, near);
-
-            // Second way: where in the memory the list's slots are, one after the other.
-            var at = ward.ToDictionary(p => p.Slot, p => p.Item);
-            var (start, hits) = Enumerable.Range(0, manager->FurnitureMemory.Length)
-                .Select(s => (Start: s, Hits: list.Count(p => at.GetValueOrDefault(s + p.Slot) == p.Item)))
-                .MaxBy(s => s.Hits);
-            Say($"this plot's block starts at memory slot {start}: {hits} of the list's {list.Count} pieces are at the same place in it (plot index {housing->GetCurrentPlot()}, list slots {Runs(list)}).");
+            Differences("block", list, near);
+            var at = near.ToDictionary(p => p.Slot, p => p.Item);
+            var centre = PlotMap.PlaceOf(spot.Address.District, spot.Address.Plot) ?? default;
+            foreach (var piece in list.Where(p => at.GetValueOrDefault(p.Slot) != p.Item))
+            {
+                Missing(manager, piece, block, items, near, centre);
+            }
         }
 
         if (plugin.Store.Estates.HomeAt(spot.World, spot.Address) is { } home)
@@ -124,6 +115,35 @@ internal sealed unsafe class PlacedPiecesProbe(Plugin plugin)
         }
 
         return $"Pieces in this yard: {Sizes(list, near, null)}. Details are in the log.";
+    }
+
+    /// <summary>
+    /// Logs all there is about a piece in the list that this plot's block doesn't have in the same slot: what the memory
+    /// holds there, unknown rows included, where else in the block the piece is, and which objects could be it.
+    /// </summary>
+    private static void Missing(HousingFurnitureManager* manager, Piece piece, (int Start, int Length) block, Dictionary<uint, uint> items, List<Piece> near, Vector2 centre)
+    {
+        var rows = items.Where(kv => kv.Value == piece.Item).Select(kv => $"0x{kv.Key:X}").ToList();
+        Say($"missing: item {piece.Item} (yard rows {(rows.Count == 0 ? "none" : string.Join(", ", rows))}, dye {piece.Stain}) at list slot {piece.Slot}.");
+        var slot = block.Start + piece.Slot;
+        if (piece.Slot < block.Length && slot < manager->FurnitureMemory.Length)
+        {
+            ref var entry = ref manager->FurnitureMemory[slot];
+            Say($"  the memory there: id 0x{entry.Id:X}, {(entry.Index < 0 ? "no object" : "has an object")}, dye {entry.Stain}, {From(entry.Position.X, entry.Position.Z)}.");
+        }
+
+        var same = near.Where(p => p.Item == piece.Item).ToList();
+        Say(same.Count == 0 ? "  the block has none of this item." : $"  the block has this item in slots {Runs(same)}.");
+        foreach (var pointer in manager->ObjectManager.ObjectArray.Objects)
+        {
+            var thing = (HousingObject*)pointer.Value;
+            if (thing != null && (thing->HousingFurnitureIndex == slot || items.GetValueOrDefault(YardRows | thing->HousingObjectId.EntryId) == piece.Item))
+            {
+                Say($"  an object: kind {thing->HousingObjectId.Type}, row 0x{thing->HousingObjectId.EntryId:X}, slot {thing->HousingFurnitureIndex - block.Start}, {From(thing->Position.X, thing->Position.Z)}.");
+            }
+        }
+
+        string From(float x, float z) => x == 0 && z == 0 ? "no place" : $"{Vector2.Distance(new Vector2(x, z), centre):0.0} yalms from the plot's marker";
     }
 
     private static List<Piece> List(InventoryType[] types)
