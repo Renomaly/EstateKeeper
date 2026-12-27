@@ -210,7 +210,7 @@ internal sealed partial class MainWindow
             var ink = task.Done ? Theme.Good : !today ? Theme.Muted : task.Job == TendJob.Plant && task.When.Tone != Tone.Attention ? Theme.Pending : Theme.Of(task.When.Tone);
             pen.Icon(task.Done ? FontAwesomeIcon.Check : SignOf(task.Job), TaskPad + 9, y + (TaskRow / 2), 13, ink);
             var to = pen.Right(fonts.NoteStrong, width - TaskPad, y, TaskRow, today || task.Done ? Theme.Of(task.When.Tone) : Theme.Muted, task.When.Words) - 12;
-            var (name, place) = (pen.Fit(fonts.Strong, task.Title, to - From), pen.Fit(fonts.Note, task.Where, to - From));
+            var (name, place) = (pen.Fit(fonts.Strong, [task.Title, task.Brief], to - From), pen.Fit(fonts.Note, task.Where, to - From));
             pen.Write(fonts.Strong, From, y + 4.5f, 20, task.Done ? Theme.Muted : Theme.Text, name);
             pen.Write(fonts.Note, From, y + 24, 18.9f, Theme.Muted, place);
             if (hovered && (name != task.Title || place != task.Where))

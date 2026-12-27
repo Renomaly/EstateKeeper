@@ -17,6 +17,9 @@ public sealed record PlanTask(TendJob Job, string Title, IReadOnlyList<Estate> H
 {
     /// <summary>Gets where it is, such as "Amberdome and Frostlantern".</summary>
     public string Where => GoalWords.Listed([.. Homes.Select(h => HomeText.Name(h))]);
+
+    /// <summary>Gets the title for where it's too long, such as "4 beds for Thavnairian Onion Seeds": the sign beside it says that they're planted.</summary>
+    public string Brief => Job == TendJob.Plant ? Title[(Title.IndexOf(' ', StringComparison.Ordinal) + 1)..] : Title;
 }
 
 /// <summary>A seed or soil that the next stage of a plan takes.</summary>

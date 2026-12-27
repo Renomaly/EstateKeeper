@@ -171,12 +171,13 @@ internal sealed partial class MainWindow
         // What each choice brings, held against none at all.
         var keeps = way.Dates?.Flow is not null;
         var none = bars[0].Way;
+        var scaled = grown is { Ways: var ways } && ways.Knows(way, CrossFeeding.None) && ways.Knows(way, CrossFeeding.Hourly);
         List<double?> gains = [.. bars.Select(b => b.Way is null || none is null ? (double?)null : Math.Max(0, GrowPage.Gain(b.Way, none)))];
         var most = Math.Max(0.01, gains.Max() ?? 0);
         var step = (end - from - Apart) / bars.Count;
         var bar = Math.Min(38, step - 8);
         var foot = y + Number + Bars;
-        pen.Write(fonts.Note, from, y - 2, Line, Theme.Muted, none is null || gains[^2] is null ? "Calculating dates…" : keeps ? "More a month" : "Days sooner");
+        pen.Write(fonts.Note, from, y - 2, Line, Theme.Muted, !scaled ? "Calculating dates…" : keeps ? "More a month" : "Days sooner");
         for (var i = 0; i < bars.Count; i++)
         {
             var feeds = bars[i].Feeds;

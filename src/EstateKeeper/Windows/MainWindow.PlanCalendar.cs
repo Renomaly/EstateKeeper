@@ -127,7 +127,8 @@ internal sealed partial class MainWindow
         var says = CrossCalendar.WordsOf(span, plugin.Crops.Names, clock);
         var crop = span.Plantings.Count == 0 ? null : Crops.Find(span.Plantings[^1].Gives);
         var (font, words) = (span.Kind == CrossSpanKind.Grows ? fonts.NoteStrong : fonts.Note, span.Kind is CrossSpanKind.Harvested or CrossSpanKind.IfNeeded ? Theme.Muted : Theme.Text);
-        var room = width - (2 * (width < 70 ? 4 : Pad));
+        var pad = width < 70 ? 4 : Pad;
+        var room = width - (2 * pad);
         var fits = says.FirstOrDefault(s => pen.Width(font, s) <= room);
         var middle = x + (width / 2);
         if (all || crop is null)
@@ -137,7 +138,7 @@ internal sealed partial class MainWindow
             var number = all && width >= Number + 8 ? Number + Space : 0;
             var brief = says.FirstOrDefault(s => pen.Width(font, s) <= room - number);
             var picture = crop is not null && room - number - (brief is null ? 0 : pen.Width(font, brief)) >= Picture + Space ? Picture + Space : 0;
-            var at = x + (number > 0 && brief is null && picture == 0 ? (width - Number) / 2 : crop is null && !all ? (width - pen.Width(font, brief ?? string.Empty)) / 2 : Math.Min(Pad, (width - number) / 2));
+            var at = x + (number > 0 && brief is null && picture == 0 ? (width - Number) / 2 : crop is null && !all ? (width - pen.Width(font, brief ?? string.Empty)) / 2 : Math.Min(pad, (width - number) / 2));
             if (number > 0)
             {
                 DrawPlanNumber(pen, at, y + (tall / 2), place, span.Kind == CrossSpanKind.IfNeeded ? Theme.Muted : ink);
@@ -152,7 +153,7 @@ internal sealed partial class MainWindow
 
             if (brief is not null)
             {
-                brief = says.First(s => pen.Width(font, s) <= x + width - Pad - at + 0.5f || s == says[^1]);
+                brief = says.First(s => pen.Width(font, s) <= x + width - pad - at + 0.5f || s == says[^1]);
                 pen.Write(font, at, y, tall, words, pen.Fit(font, brief, x + width - 4 - at));
             }
         }

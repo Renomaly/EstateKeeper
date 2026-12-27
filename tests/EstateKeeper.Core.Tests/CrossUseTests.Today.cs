@@ -27,6 +27,7 @@ public partial class CrossUseTests
     {
         Begin(crops: true);
         Assert.Equal(["Plant 8 beds for Mimett Gourd Seeds, Amberdome: now", "Plant 6 beds for Royal Kukuru Seeds, Frostlantern: now"], Says());
+        Assert.Equal("8 beds for Mimett Gourd Seeds", Tasks()[0].Brief);
         Plant(amberdome);
         Assert.Equal(["Plant 8 beds for Mimett Gourd Seeds, Amberdome: done", "Plant 6 beds for Royal Kukuru Seeds, Frostlantern: now"], Says());
         Plant(frostlantern);

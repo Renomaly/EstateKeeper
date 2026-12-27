@@ -478,7 +478,7 @@ internal sealed partial class MainWindow
         }
 
         var (does, tone) = LimitFeeds(use, feeds, fed, clock.Now);
-        LimitRow("Fertilise each crop", does, TimesWidth(feeds), () => limitsFeeds = DrawTimes(new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos()), "limit", 0, ImGui.GetFrameHeight() / scale / 2, feeds) ?? limitsFeeds, tone: tone);
+        LimitRow("Fertilise each crop", does, TimesWidth(feeds), () => limitsFeeds = DrawTimes(new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos()), "limit", 0, ImGui.GetFrameHeight() / scale / 2, feeds) ?? limitsFeeds, tone: tone, brief: "Fertilise");
         LimitRow("Use what another plan keeps", string.Empty, ImGui.CalcTextSize("Always asks").X / scale, () => ImGui.TextColored(Theme.Muted, "Always asks"), centred: true);
         if (Question.Answers(("Save limits", Answer.Next)) is null)
         {
@@ -584,7 +584,7 @@ internal sealed partial class MainWindow
     }
 
     // A limit's name with what's expected under it, and its field at the right.
-    private void LimitRow(string name, string note, float room, Action field, bool centred = false, Tone tone = Tone.Plain)
+    private void LimitRow(string name, string note, float room, Action field, bool centred = false, Tone tone = Tone.Plain, string? brief = null)
     {
         const float Row = 54;
         var scale = ImGuiHelpers.GlobalScale;
@@ -595,11 +595,11 @@ internal sealed partial class MainWindow
         var end = width - room - 12;
         if (note.Length == 0)
         {
-            pen.Write(fonts.Body, 0, 0, Row, Theme.Text, pen.Fit(fonts.Body, name, end));
+            pen.Write(fonts.Body, 0, 0, Row, Theme.Text, pen.Fit(fonts.Body, [name, brief ?? name], end));
         }
         else
         {
-            pen.Write(fonts.Body, 0, (Row / 2) - 21, 22, Theme.Text, pen.Fit(fonts.Body, name, end));
+            pen.Write(fonts.Body, 0, (Row / 2) - 21, 22, Theme.Text, pen.Fit(fonts.Body, [name, brief ?? name], end));
             pen.Write(fonts.Note, 0, Row / 2, 18.9f, tone == Tone.Plain ? Theme.Muted : Theme.Of(tone), pen.Fit(fonts.Note, note, end));
         }
 
