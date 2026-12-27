@@ -10,6 +10,7 @@ using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Look.Props;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Notifications;
 
 namespace EstateKeeper.Windows;
 
@@ -176,8 +177,6 @@ internal sealed record SummaryCard(LoginSummary Summary, Action<SummaryRow> Open
 /// </summary>
 internal sealed partial class AlertToasts
 {
-    private const int MaxShown = 3;
-
     // The card's corners, and the room between what's on it and its edge.
     private const float Corner = 14;
     private static readonly Vector2 Pad = new(18, 14);
@@ -285,7 +284,10 @@ internal sealed partial class AlertToasts
         var y = bottom ? viewport.WorkPos.Y + viewport.WorkSize.Y - margin : viewport.WorkPos.Y + margin;
         var delta = (float)ImGui.GetIO().DeltaTime;
 
-        foreach (var live in shown.Take(MaxShown).ToList())
+        // Only as many as fit on the screen (DalamudQA on PR 151): the top one of three had its title above the edge.
+        // Those that wait keep all of their time.
+        var showing = AlertStack.Showing(shown.Select(l => l.HeightAt(scale)), viewport.WorkSize.Y - (2 * margin), gap);
+        foreach (var live in shown.Take(showing).ToList())
         {
             ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             var width = live.Toast.Width * scale;
@@ -298,9 +300,18 @@ internal sealed partial class AlertToasts
                 { Prop: { } prop } when Theme.Settings.Display != DisplayOption.Minimal => DrawRoom(live, prop, delta),
                 _ => DrawOne(live, delta),
             };
+            live.Measured = height > 0 ? (height, scale) : null;
             y += (bottom ? -1 : 1) * (height + gap);
         }
     }
+
+    /// <summary>
+    /// How tall the window that is being drawn is, asked after the last thing in it. ImGui keeps a window that sizes itself
+    /// hidden for its first frame, and only knows its height after that.
+    /// </summary>
+    private static float HeightNow() => ImGui.IsWindowAppearing()
+        ? ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + ImGui.GetStyle().WindowPadding.Y
+        : ImGui.GetWindowHeight();
 
     private float DrawOne(Live live, float delta)
     {
@@ -320,7 +331,6 @@ internal sealed partial class AlertToasts
         var height = 0f;
         if (ImGui.Begin($"##estatekeeper-alert-{live.Id}", flags))
         {
-            height = ImGui.GetWindowHeight();
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
             if (toast.Duration is { } duration)
             {
@@ -360,6 +370,8 @@ internal sealed partial class AlertToasts
                     plugin.OpenAt(toast.Target);
                 }
             }
+
+            height = HeightNow();
         }
 
         ImGui.End();
@@ -779,5 +791,11 @@ internal sealed partial class AlertToasts
 
         /// <summary>Gets or sets how long it has shown, in seconds.</summary>
         public float Age { get; set; }
+
+        /// <summary>Gets or sets how tall it was when it was last drawn, and the scale it was drawn at.</summary>
+        public (float Height, float Scale)? Measured { get; set; }
+
+        /// <summary>Gets how tall it is, or null when it hasn't been drawn at this scale yet.</summary>
+        public float? HeightAt(float scale) => Measured is { } drawn && drawn.Scale == scale ? drawn.Height : null;
     }
 }

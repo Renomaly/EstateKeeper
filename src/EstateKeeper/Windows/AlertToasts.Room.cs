@@ -55,7 +55,6 @@ internal sealed partial class AlertToasts
         var height = 0f;
         if (ImGui.Begin($"##estatekeeper-alert-{live.Id}", flags))
         {
-            height = ImGui.GetWindowHeight();
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
             live.Age += delta;
             live.Elapsed += hovered ? 0 : delta;
@@ -91,6 +90,8 @@ internal sealed partial class AlertToasts
                     plugin.OpenAt(toast.Target);
                 }
             }
+
+            height = HeightNow();
         }
 
         ImGui.End();
