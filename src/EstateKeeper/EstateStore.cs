@@ -49,6 +49,7 @@ internal sealed class EstateStore : IDisposable
             olderCopies: () => VersionBackups.NewestFirst(backups, mainPath));
         historyFile = HistoryStorage.StoreIn(directory);
 
+        var loadStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         var result = file.Load();
 
         // Before anything is migrated or saved, a new version (or going back to an older one) copies the files as they are.
@@ -73,10 +74,10 @@ internal sealed class EstateStore : IDisposable
 
         if (result.FinishedLastSave)
         {
-            Plugin.Log.Information("The last save couldn't replace the file before EstateKeeper closed; it was finished now.");
+            Plugin.Log.Information($"The last save couldn't replace the file before EstateKeeper closed; it was finished now ({System.Diagnostics.Stopwatch.GetElapsedTime(loadStarted).TotalMilliseconds:F0} ms to load the data).");
             SaveHealth.Tell(new SaveNotice(
                 "EstateKeeper kept your last changes",
-                "Another program was holding the saved file when EstateKeeper closed. The last save is finished now, so nothing was lost.",
+                "Nothing was lost. The last save is finished now: another program was holding the file when EstateKeeper closed.",
                 false));
         }
 

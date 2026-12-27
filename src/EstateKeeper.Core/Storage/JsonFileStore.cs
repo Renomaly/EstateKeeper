@@ -26,6 +26,7 @@ public sealed class JsonFileStore<T>
     public const int KeepAside = 5;
 
     private const string TemporarySuffix = ".tmp";
+    private const string UnfinishedKind = "unfinished-save";
     private const string FailedFileKey = "EstateKeeper.File";
     private const int OpenAttempts = 5;
     private static readonly TimeSpan OpenRetry = TimeSpan.FromMilliseconds(100);
@@ -93,6 +94,12 @@ public sealed class JsonFileStore<T>
         unknownSource = null;
         JsonNode? node = null;
         Exception? blocked = null;
+        if (UnfinishedSave() is { } last && Read(last) is { } lastValue)
+        {
+            PutLastSaveInPlace();
+            return new LoadResult(lastValue, null) { FinishedLastSave = true, SavedBy = SavedByIn(last) };
+        }
+
         if (File.Exists(Path))
         {
             try
@@ -104,14 +111,13 @@ public sealed class JsonFileStore<T>
                 blocked = ex;
             }
 
-            var finished = node is not null && FinishLastSave(ref node);
             if (node is not null)
             {
                 var savedByOnDisk = SavedByIn(node);
                 var restored = RestoreFromSafetyCopy(node, out var restoreBackup);
                 if (Read(node) is { } value)
                 {
-                    return new LoadResult(value, null) { Restored = restored, RestoreBackup = restoreBackup, SavedBy = savedByOnDisk, FinishedLastSave = finished };
+                    return new LoadResult(value, null) { Restored = restored, RestoreBackup = restoreBackup, SavedBy = savedByOnDisk };
                 }
             }
         }
@@ -124,53 +130,88 @@ public sealed class JsonFileStore<T>
     }
 
     // When another program still held the file as the game closed, the last save never took its place: it is complete in
-    // the temporary file, and in the safety copy (DalamudQA's in-game check of PR 158). Only a temporary file with the
-    // safety copy's stamp, newer than a file with another stamp, is such a save. A file without a stamp was saved by an
-    // older EstateKeeper since, so it stays.
-    private bool FinishLastSave(ref JsonNode node)
+    // the temporary file, and in the safety copy (DalamudQA's in-game check of PR 158). Only a temporary file that is the
+    // same as the safety copy, and newer than a file with another stamp, is such a save. A file without a stamp was saved
+    // by an older EstateKeeper since, so it stays. Only the save itself is built into a tree: the plugin loads in a frame.
+    private JsonNode? UnfinishedSave()
     {
         var temp = Path + TemporarySuffix;
-        if (SafetyCopy is null || !File.Exists(temp) || !File.Exists(SafetyCopy) || StampIn(node) is not { } stamp)
+        if (SafetyCopy is null || !File.Exists(temp) || !File.Exists(Path) || !File.Exists(SafetyCopy))
         {
-            return false;
+            return null;
         }
 
         try
         {
-            if (File.GetLastWriteTimeUtc(temp) < File.GetLastWriteTimeUtc(Path)
-                || ReadNode(temp) is not { } last
-                || StampIn(last) is not { } lastStamp
-                || lastStamp == stamp
-                || ReadNode(SafetyCopy) is not { } safe
-                || StampIn(safe) != lastStamp)
+            if (File.GetLastWriteTimeUtc(temp) < File.GetLastWriteTimeUtc(Path))
             {
-                return false;
+                return null;
             }
 
-            var kept = $"{Path}.unfinished-save-{Now()}";
-            File.Copy(Path, kept, overwrite: true);
-            PruneAside("unfinished-save", kept);
-            node = last;
+            var last = File.ReadAllBytes(temp);
+            return last.AsSpan().SequenceEqual(File.ReadAllBytes(SafetyCopy))
+                && StampIn(last) is { } lastStamp
+                && StampIn(File.ReadAllBytes(Path)) is { } stamp
+                && stamp != lastStamp
+                    ? JsonNode.Parse(last)
+                    : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return false;
+            // The usual load deals with a file that is damaged or can't be opened.
+            return null;
         }
-
-        try
-        {
-            BusyFile.Retry(() => File.Move(temp, Path, overwrite: true));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Still held. The data is loaded, so the next save writes it.
-        }
-
-        return true;
     }
 
-    private static string? StampIn(JsonNode node) =>
-        node is JsonObject root && root[StampProperty] is JsonValue v && v.TryGetValue<string>(out var stamp) ? stamp : null;
+    // Two renames, so nothing is copied. If the game stops between them the file is missing, and the safety copy, which
+    // is the same save, is loaded. While the file is still held neither works: the next save replaces it and keeps it.
+    private void PutLastSaveInPlace()
+    {
+        var kept = $"{Path}.{UnfinishedKind}-{Now()}";
+        try
+        {
+            File.Move(Path, kept, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            keepBeforeSaving = kept;
+            return;
+        }
+
+        PruneAside(UnfinishedKind, kept);
+        try
+        {
+            File.Move(Path + TemporarySuffix, Path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The safety copy holds the same save, and the next save writes the file.
+        }
+    }
+
+    // The stamp of a saved document, without building its tree.
+    private static string? StampIn(ReadOnlySpan<byte> json)
+    {
+        var reader = new Utf8JsonReader(json);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        {
+            return null;
+        }
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var isStamp = reader.ValueTextEquals(StampProperty);
+            reader.Read();
+            if (isStamp)
+            {
+                return reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            }
+
+            reader.Skip();
+        }
+
+        return null;
+    }
 
     // The file itself can't be used: find the best copy, keep everything that would be saved over, then put the copy in
     // the file's place, so whatever happens next (a version backup, a migration, a crash) finds good data there.
@@ -389,7 +430,7 @@ public sealed class JsonFileStore<T>
             if (File.Exists(Path))
             {
                 File.Copy(Path, aside, overwrite: true);
-                PruneAside("unopened", aside);
+                PruneAside(aside.Contains($".{UnfinishedKind}-", StringComparison.Ordinal) ? UnfinishedKind : "unopened", aside);
             }
 
             keepBeforeSaving = null;
