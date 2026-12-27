@@ -516,7 +516,7 @@ internal sealed partial class MainWindow
     private static string HuntName(Lettering pen, IFontHandle font, HuntRow row, float room) =>
         pen.Width(font, row.Name) <= room ? row.Name : pen.Fit(font, row.First, room);
 
-    /// <summary>Gets the words about the size and price of a character's plot, such as "Medium, 16M" or "Best small plot left, 3.2M".</summary>
+    /// <summary>Gets the words about the size and price of a character's plot, such as "Medium, 16M", "Best small plot left, 3.2M" or "Favourite small plot, 3.2M".</summary>
     private static (string Words, Vector4 Ink) HuntAbout(HuntPlot plot, HuntRow row, bool brief = false)
     {
         if (plot.Size is not { } size)
@@ -525,7 +525,8 @@ internal sealed partial class MainWindow
         }
 
         var price = plot.Price > 0 ? $", {Gil.Short(plot.Price)}" : string.Empty;
-        return (row.Suggested && !brief ? $"Best {size.ToString().ToLowerInvariant()} plot left{price}" : size + price, Theme.Muted);
+        var small = size.ToString().ToLowerInvariant();
+        return (!row.Suggested || brief ? size + price : row.Favourite ? $"Favourite {small} plot{price}" : $"Best {small} plot left{price}", Theme.Muted);
     }
 
     /// <summary>Writes a plot's address, shorter when there's little room. A click copies it. Returns whether the pointer is on it.</summary>

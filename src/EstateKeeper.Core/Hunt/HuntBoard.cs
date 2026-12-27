@@ -114,6 +114,9 @@ public sealed record HuntRow
     /// <summary>Gets a value indicating whether the plot is EstateKeeper's idea, and nobody has chosen it.</summary>
     public bool Suggested { get; init; }
 
+    /// <summary>Gets a value indicating whether the suggested plot is one of the player's favourites. Those count double, so another plot can have a better chance.</summary>
+    public bool Favourite { get; init; }
+
     /// <summary>Gets a value indicating whether the player is logged in with this character.</summary>
     public bool Playing { get; init; }
 
@@ -426,7 +429,7 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
             foreach (var (goal, character) in open.OrderBy(o => o.Goal is null ? int.MaxValue : goals.IndexOf(o.Goal)))
             {
                 var plot = Ranked(goal, character).FirstOrDefault();
-                Put(goal, NewRow(character, HuntStep.NoPlot, plot) with { Suggested = plot is not null });
+                Put(goal, NewRow(character, HuntStep.NoPlot, plot) with { Suggested = plot is not null, Favourite = plot?.Live is { } live && from.Weight(live) > 1 });
             }
         }
 
@@ -531,8 +534,10 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
 
         private double Gain(Opportunity o)
         {
-            // The chance is for the entries already counted on for that plot, or for one when there are none.
-            var chance = o.RankingChance ?? o.Outlook?.CurrentChance ?? 0;
+            // The chance is for the entries already counted on for that plot, or for one when there are none. It's the one the
+            // page shows and Plan goes by, so that the best plot has the best chance on the page: Opportunity.RankingChance is
+            // lower for an unsure one, which only Plots says.
+            var chance = o.Outlook?.ProjectedChance ?? o.Outlook?.CurrentChance ?? 0;
             return chance <= 0 ? 0
                 : LotteryStrategy.Gain((o.Outlook?.OddsEntries ?? 1) * (1 - chance) / chance, mine.GetValueOrDefault(HuntPlot.Of(o.Plot).Key), 1, from.Weight(o.Plot));
         }

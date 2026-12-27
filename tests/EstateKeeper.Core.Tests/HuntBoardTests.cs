@@ -8,6 +8,7 @@ using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Prediction;
 using Xunit;
 
 namespace EstateKeeper.Core.Tests;
@@ -172,6 +173,33 @@ public partial class OutlookTests
         // Without a goal it's any house of their own. Nobody has plots to pick from when they aren't known.
         Assert.Equal([20], HuntBoard.Build(alone).PlotsFor(alone, null, Kai).Select(p => p.Number));
         Assert.Empty(HuntBoard.Build(alone).PlotsFor(alone, goal, 99));
+    }
+
+    [Fact]
+    public void TheBestPlotIsTheOneWithTheBestChanceOnThePage()
+    {
+        // Little is known about plot 13, so its cautious chance is below that of plot 12. The page shows the likely one.
+        var goal = ForFc();
+        var (sure, unsure) = (FcPlot(12), FcPlot(13));
+        var plots = new[]
+        {
+            Opportunities.Describe(sure, Synth(24), null, 0, Profile()),
+            Opportunities.Describe(unsure, Synth(20, level: ConfidenceLevel.Low), null, 0, Profile()),
+        };
+        Assert.True(plots[1].RankingChance < plots[0].RankingChance);
+        Assert.True(plots[1].Outlook!.ProjectedChance > plots[0].Outlook!.ProjectedChance);
+
+        var hunt = Sources([goal]) with { Plots = plots };
+        var row = HuntBoard.Build(hunt).Rows.Single();
+        Assert.Equal((13, true, false), (row.Plot!.Number, row.Suggested, row.Favourite));
+
+        // Plan puts the same one first.
+        var table = EntryTable.Of(hunt, HuntBoard.Build(hunt), goal, plots.Select(p => p.Plot), p => EntryTable.OthersIn(plots.Single(o => ReferenceEquals(o.Plot, p)).Outlook, atClose: true), _ => (0, 0));
+        Assert.Equal([13, 12], EntryWays.For(table.Entrants.Single(), table.Plots).Select(p => p.Plot.Plot));
+
+        // A favourite counts double. It then goes first with a lower chance, and the row says that it's a favourite.
+        row = HuntBoard.Build(hunt with { Weight = p => p.Plot == 12 ? 2 : 1 }).Rows.Single();
+        Assert.Equal((12, true, true), (row.Plot!.Number, row.Suggested, row.Favourite));
     }
 
     [Fact]
