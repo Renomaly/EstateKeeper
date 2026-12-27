@@ -761,6 +761,9 @@ public sealed class Plugin : IDisposable
     {
         shoppingWindow.ShowPlan = true;
         shoppingWindow.OpenWhole();
+
+        // Continue and Retry open the main window on the same plan, which would come up over the review.
+        shoppingWindow.StayInFront();
     }
 
     /// <summary>Opens the review of one trip for some lists, whichever tab or list is open. A round and a growing plan's page ask for it.</summary>
