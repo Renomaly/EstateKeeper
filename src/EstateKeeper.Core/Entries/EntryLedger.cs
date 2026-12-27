@@ -1,6 +1,7 @@
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Core.Entries;
 
@@ -97,28 +98,29 @@ public sealed class EntryLedger
             && now - e.CycleStart < ResultReach)
         .FirstOrDefault();
 
+    /// <summary>How long after a placard was open gil can still be the deposit collected at it.</summary>
+    private static readonly TimeSpan RefundReach = TimeSpan.FromMinutes(2);
+
     /// <summary>
-    /// Finds the entry a returned deposit belongs to ("You obtain N gil." after log message 1258 at a placard). A refund
-    /// only comes back for an entry that didn't win, once results are out, so an entry still marked waiting counts too:
-    /// the game skipped or EstateKeeper missed the result prompt (QA on PR 68, 2026-12-21). With a placard read, the
-    /// entry at that plot; otherwise the character's only entry whose deposit can come back. Null when it's unclear.
+    /// Finds the entry whose deposit just came back, or null when the gil is something else. The game says "You obtain
+    /// N gil." for every bit of gil a character picks up, so it only counts as a deposit when all of these hold: the
+    /// placard of the entry's plot is open or was a moment ago, the entry didn't win and results are out, and the
+    /// amount is what was paid or a price plots are sold at (a deposit recorded by hand can be off). An entry still
+    /// marked waiting counts too: EstateKeeper can miss the result prompt (QA on PR 68, 2026-12-21).
     /// </summary>
-    public LotteryEntry? RefundCandidate(ulong characterId, (ResidentialDistrict District, int Ward, int Plot)? placard, DateTimeOffset now)
+    public LotteryEntry? RefundCandidate(ulong characterId, PlacardVisit? visit, long gil, DateTimeOffset now)
     {
-        var candidates = Holding(now)
-            .Where(e => e.CharacterId == characterId
-                && (e.Outcome == EntryOutcome.Lost || (e.Outcome == EntryOutcome.Entered && now >= CycleOf(e).ResultsStartAt)))
-            .ToList();
-        if (placard is { } at)
+        if (visit is null || visit.CharacterId != characterId || now - visit.At > RefundReach)
         {
-            var here = candidates.Where(e => e.District == at.District && e.Ward == at.Ward && e.Plot == at.Plot).ToList();
-            if (here.Count == 1)
-            {
-                return here[0];
-            }
+            return null;
         }
 
-        return candidates.Count == 1 ? candidates[0] : null;
+        return Holding(now)
+            .Where(e => e.CharacterId == characterId
+                && (e.Outcome == EntryOutcome.Lost || (e.Outcome == EntryOutcome.Entered && now >= CycleOf(e).ResultsStartAt))
+                && e.District == visit.District && e.Ward == visit.Ward && e.Plot == visit.Plot
+                && (e.Deposit == gil || Enum.GetValues<PlotSize>().Any(s => HousingCosts.PlotTiers(s).Contains(gil))))
+            .MaxBy(e => e.CycleStart);
     }
 
     /// <summary>Marks an entry refunded, through Lost when it was still waiting on its result.</summary>
