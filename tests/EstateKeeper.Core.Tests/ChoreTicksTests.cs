@@ -38,7 +38,7 @@ public class ChoreTicksTests
     }
 
     [Fact]
-    public void ThePlayersChoiceWinsOverTheName()
+    public void WhatIsSavedWinsOverTheName()
     {
         var (off, on) = (Daily("Tend the garden", ChoreWork.None), Daily("Say hello to the plants", ChoreWork.Garden));
         Assert.True(ChoreTicks.Seen([Home(off, on)], ChoreWork.Garden, Now));
@@ -93,26 +93,30 @@ public class ChoreTicksTests
         Assert.True(chore.IsDue(Now));
     }
 
-    [Theory]
-    [InlineData("Tend the garden", ChoreWork.Garden)]
-    [InlineData("Water the garden patch", ChoreWork.Garden)]
-    [InlineData("Feed the chocobo", ChoreWork.Chocobo)]
-    [InlineData("Clean the chocobo stable", ChoreWork.Stable)]
-    [InlineData("Read my mail", ChoreWork.Mail)]
-    [InlineData("Send retainers on ventures", ChoreWork.Retainers)]
-    [InlineData("Mail and retainers", ChoreWork.Mail | ChoreWork.Retainers)]
-    [InlineData("Host the book club", ChoreWork.None)]
-    [InlineData("", ChoreWork.None)]
-    public void ANewChoreSuggestsWhatTicksIt(string title, ChoreWork work) => Assert.Equal(work, ChoreTicks.Suggest(title));
+    [Fact]
+    public void EverySuggestionTicksItselfAndSaysSo()
+    {
+        foreach (var suggestion in ChoreTicks.Suggestions)
+        {
+            var chore = suggestion.ToChore();
+            Assert.NotNull(ChoreTicks.About(chore));
+            Assert.True(ChoreTicks.Seen([Home(chore)], suggestion.Work, Now));
+            Assert.Equal(Now, chore.LastDoneAt);
+
+            // One added by its name in an earlier release does too, and another name keeps what's saved.
+            Assert.Equal(suggestion.Work, ChoreTicks.WorkOf(Daily(suggestion.Title)));
+            chore.Title = "Something else";
+            Assert.Equal(suggestion.Work, ChoreTicks.WorkOf(chore));
+        }
+
+        Assert.Null(ChoreTicks.About(Daily("Host the book club")));
+    }
 
     [Fact]
-    public void EveryChoiceSaysWhatItDoes()
+    public void WhatAHomeHasIsNotSuggestedAgain()
     {
-        foreach (var (work, words) in ChoreTicks.Choices)
-        {
-            Assert.Equal(words, ChoreTicks.WordsOf(work));
-            Assert.Equal(work == ChoreWork.None, ChoreTicks.About(Daily("Anything", work)) is null);
-        }
+        Assert.Equal(ChoreTicks.Suggestions, ChoreTicks.NotYet(Home(Daily("Water the garden patch"))));
+        Assert.Equal(["Train and feed chocobos", "Clean the stable"], ChoreTicks.NotYet(Home(Daily("Roses", ChoreWork.Garden), Daily("Check the mail and retainers"))).Select(s => s.Title));
     }
 
     [Fact]

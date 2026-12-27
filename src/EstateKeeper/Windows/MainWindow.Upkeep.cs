@@ -19,14 +19,6 @@ internal sealed partial class MainWindow
     private const string ChoreMenu = "##chore-menu";
     private const string RemoveHome = "Remove this home?###remove-home";
 
-    private static readonly (string Title, TimeSpan Every)[] ChorePresets =
-    [
-        ("Tend the garden", TimeSpan.FromDays(1)),
-        ("Train and feed chocobos", TimeSpan.FromHours(1)),
-        ("Check the mail", TimeSpan.FromDays(1)),
-        ("Check the retainers", TimeSpan.FromDays(1)),
-    ];
-
     private static readonly string[] ChoreUnits = ["hours", "days", "weeks", "months"];
 
     // The chore whose menu is open, or null while a new one is made, and what's typed for it.
@@ -35,9 +27,6 @@ internal sealed partial class MainWindow
     private int choreNumber = 1;
     private ChoreUnit choreUnit = ChoreUnit.Days;
     private bool choreReminds;
-
-    // What ticks it, or null while that still follows the name being typed.
-    private ChoreWork? choreTicksOn;
 
     // The home waiting for the player to confirm that it goes.
     private Guid? removingHome;
@@ -261,6 +250,7 @@ internal sealed partial class MainWindow
             Widgets.WrappedText(Theme.Muted, "Anything that comes round, such as tending the garden or feeding your chocobo. EstateKeeper can remind you.");
         }
 
+        DrawSuggestedChores(home, width, tall);
         DrawChoreMenu(home);
     }
 
@@ -286,7 +276,6 @@ internal sealed partial class MainWindow
         choreOpen = chore?.Id;
         choreTitle = chore?.Title ?? string.Empty;
         choreReminds = chore?.Remind ?? false;
-        choreTicksOn = chore is null ? null : ChoreTicks.WorkOf(chore);
         (choreNumber, choreUnit) = chore is null ? (1, ChoreUnit.Days) : ChoreText.Split(chore.Every);
         ImGui.OpenPopup(ChoreMenu);
     }
@@ -300,7 +289,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        const float Width = 296;
+        const float Width = 260;
         var scale = ImGuiHelpers.GlobalScale;
         var chore = home.Chores.Find(c => c.Id == choreOpen);
         ImGui.TextColored(Theme.Muted, chore is null ? "What needs doing here?" : "Chore");
@@ -334,26 +323,14 @@ internal sealed partial class MainWindow
             }
         }
 
-        var ticksOn = choreTicksOn ?? ChoreTicks.Suggest(choreTitle);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Tick it");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(-1);
-        using (var ways = Widgets.Combo("##chore-ticks", ChoreTicks.WordsOf(ticksOn)))
+        Widgets.Checkbox("Remind me when it's due", ref choreReminds);
+        if (chore is not null && ChoreTicks.About(chore) is { } itself)
         {
-            if (ways)
-            {
-                foreach (var (work, words) in ChoreTicks.Choices)
-                {
-                    if (ImGui.Selectable(words, work == ticksOn))
-                    {
-                        (choreTicksOn, ticksOn) = (work, work);
-                    }
-                }
-            }
+            using var note = plugin.Fonts.Note.Push();
+            using var wrap = ImRaii.TextWrapPos(ImGui.GetCursorPosX() + (Width * scale));
+            ImGui.TextColored(Theme.Muted, itself);
         }
 
-        Widgets.Checkbox("Remind me when it's due", ref choreReminds);
         using (ImRaii.Disabled(choreTitle.Trim().Length == 0))
         {
             enter |= Widgets.PrimaryButton(chore is null ? "Add" : "Save");
@@ -369,8 +346,13 @@ internal sealed partial class MainWindow
                 chore = new Chore();
                 home.Chores.Add(chore);
             }
+            else if (ChoreTicks.WorkOf(chore) is var work && work != ChoreWork.None)
+            {
+                // It keeps ticking itself under another name.
+                chore.TicksOn = work;
+            }
 
-            (chore.Title, chore.Every, chore.Remind, chore.TicksOn) = (choreTitle.Trim(), ChoreText.Round(choreNumber, choreUnit), choreReminds, ticksOn);
+            (chore.Title, chore.Every, chore.Remind) = (choreTitle.Trim(), ChoreText.Round(choreNumber, choreUnit), choreReminds);
             plugin.Store.Save();
             ImGui.CloseCurrentPopup();
             return;
@@ -389,22 +371,103 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Not one that a chore here already covers, such as the older one for the mail and the retainers together.
-        var presets = ChorePresets.Where(p => home.Chores.TrueForAll(c => c.Title != p.Title && (ChoreTicks.WorkOf(c) & ChoreTicks.Suggest(p.Title)) == 0)).ToList();
-        if (presets.Count == 0)
+        // The page has them too, unless the player hid them there.
+        var suggested = ChoreTicks.NotYet(home);
+        if (suggested.Count == 0 || !plugin.Configuration.HideSuggestedChores)
         {
             return;
         }
 
         Widgets.Divider();
+        ImGui.TextColored(Theme.Muted, "These tick themselves");
         using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 7) * scale);
-        foreach (var (title, every) in presets)
+        foreach (var suggestion in suggested)
         {
-            if (ImGui.Selectable($"{title}, {ChoreText.Every(every)}"))
+            if (ImGui.Selectable($"{suggestion.Title}, {ChoreText.Every(suggestion.Every)}"))
             {
-                home.Chores.Add(new Chore { Title = title, Every = every });
-                plugin.Store.Save();
+                AddSuggested(home, suggestion);
             }
+        }
+    }
+
+    private void AddSuggested(Estate home, ChoreSuggestion suggestion)
+    {
+        home.Chores.Add(suggestion.ToChore());
+        plugin.Store.Save();
+        placeNotesAt = long.MinValue;
+    }
+
+    /// <summary>Chores that tick themselves, under the player's own, until each is added or the player hides them.</summary>
+    private void DrawSuggestedChores(Estate home, float width, float tall)
+    {
+        const string Hide = "Hide";
+        const float Line = 18.9f;
+        var suggested = plugin.Configuration.HideSuggestedChores ? [] : ChoreTicks.NotYet(home);
+        if (suggested.Count == 0)
+        {
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        ImGui.Dummy(new Vector2(0, 12 * scale));
+        var start = ImGui.GetCursorScreenPos();
+        var head = new Lettering(ImGui.GetWindowDrawList(), start);
+        head.Write(fonts.Note, 0, 0, Line, Theme.Muted, head.Fit(fonts.Note, "Suggested. These tick themselves.", width - 50));
+        ImGui.SetCursorScreenPos(start + new Vector2((width * scale) - Widgets.LinkWidth(Hide), -1.5f * scale));
+        var hide = Widgets.LinkText(Hide, quiet: true);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("You find them under Add a chore.");
+        }
+
+#if TEST_COMMANDS
+        Qa.TestHook.Press("upkeep.hide-suggested", ref hide);
+#endif
+        ImGui.SetCursorScreenPos(start + new Vector2(0, (Line + 5) * scale));
+        ChoreSuggestion? add = null;
+        foreach (var suggestion in suggested)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            Widgets.Rule(at, width * scale);
+            var press = ImGui.InvisibleButton($"##suggested-{suggestion.Work}", new Vector2(width, tall) * scale);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"upkeep.suggested.{suggestion.Title}", ref press);
+#endif
+            var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+            Widgets.Outline(pen.At(0, 3), pen.At(width, tall - 3), 6 * scale);
+            var hovered = ImGui.IsItemHovered();
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip($"Add it. It ticks itself {suggestion.When}.");
+            }
+
+            pen.Icon(FontAwesomeIcon.Plus, 9, tall / 2, 12, hovered ? Theme.Plain : Theme.Pale);
+            var after = pen.Write(fonts.Medium, 29, 0, tall, hovered ? Theme.Plain : Theme.Text, pen.Fit(fonts.Medium, suggestion.Title, width - 29)) + 11;
+            if (after + pen.Width(fonts.Note, suggestion.When) <= width)
+            {
+                pen.Right(fonts.Note, width, 0, tall, Theme.Muted, suggestion.When);
+            }
+
+            if (press)
+            {
+                add = suggestion;
+            }
+
+            ImGui.SetCursorScreenPos(at + new Vector2(0, tall * scale));
+        }
+
+        Widgets.Rule(ImGui.GetCursorScreenPos(), width * scale);
+        if (add is not null)
+        {
+            AddSuggested(home, add);
+        }
+
+        if (hide)
+        {
+            plugin.Configuration.HideSuggestedChores = true;
+            plugin.SaveConfiguration();
         }
     }
 

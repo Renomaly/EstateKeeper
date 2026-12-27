@@ -39,7 +39,7 @@ public sealed class Chore
     public bool Remind { get; set; }
 
     /// <summary>
-    /// Gets or sets what the player does that ticks it, or null when they never chose, so that a chore EstateKeeper
+    /// Gets or sets what the player does that ticks it, or null when nothing was saved for it, so that a chore EstateKeeper
     /// offered goes by its name. See <see cref="ChoreTicks.WorkOf"/>.
     /// </summary>
     public ChoreWork? TicksOn { get; set; }
