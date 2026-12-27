@@ -66,6 +66,10 @@ public readonly record struct PlotCycleKey(string World, ResidentialDistrict Dis
     /// <summary>Gets the key with the world name normalised for comparison.</summary>
     [JsonIgnore]
     public PlotCycleKey Normalised => this with { World = World.Trim().ToUpperInvariant(), CycleStart = CycleStart.ToUniversalTime() };
+
+    /// <summary>Gets the key as text. The text a record writes by itself would include <see cref="Normalised"/>, a key again, without end.</summary>
+    /// <returns>The plot and period.</returns>
+    public override string ToString() => $"{World} {District} W{Ward} P{Plot} {CycleStart.ToUniversalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)}";
 }
 
 /// <summary>One entry count for one plot, as seen at one moment.</summary>
