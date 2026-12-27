@@ -196,7 +196,7 @@ internal sealed partial class MainWindow
         var known = plugin.CrossPlans.Homes.Any(h => h.Garden is { Any: true });
         if (advice is not { Count: > 0 })
         {
-            var says = known && advice is null ? "Looking at your gardens…" : GuidePage.Nothing(plugin.CrossPlans.Homes, now);
+            var says = known && advice is null ? "Looking at your gardens…" : GuidePage.Nothing(plugin.CrossPlans.Homes);
             Write(says, fonts.Body, 21, Theme.Text);
             y += 6;
         }

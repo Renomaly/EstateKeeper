@@ -369,7 +369,7 @@ internal sealed partial class MainWindow
             ? (mine, !on ? "Each task is ticked off when you've done it." : page.Garden.Rule == TendRule.LeaveAlone ? "EstateKeeper leaves this garden to you." : "Automatic gardening leaves this to you.")
             : water + ready > 0 ? (GardenRound.Promise(water, ready, 0), string.Empty)
             : WaitsForSupplies(home, now) ? ("Planting waits for its seeds and soil", "The plan has a shopping list for them.")
-            : page.Learning ? ("Not seen yet", string.Empty)
+            : page.Learning ? (page.Unclicked.Any() ? "Not looked at yet" : "Not seen yet", string.Empty)
             : ($"Nothing to do. {page.Line.Text.Words}{(page.Line.Text.Words.EndsWith('.') ? string.Empty : ".")}", string.Empty);
     }
 

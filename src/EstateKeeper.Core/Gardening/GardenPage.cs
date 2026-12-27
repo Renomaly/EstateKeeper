@@ -113,6 +113,9 @@ public sealed class GardenPage
     /// <summary>Gets the beds in rows, what needs the player first.</summary>
     public IReadOnlyList<GardenRow> Rows { get; }
 
+    /// <summary>Gets the beds with something in them that the player has to click once, so that EstateKeeper knows how it's doing.</summary>
+    public IEnumerable<BedSpot> Unclicked => Spots.Where(s => Garden.Unclicked(s.Planter, s.Bed));
+
     /// <summary>Gets a value indicating whether most of the garden hasn't been seen yet, so the player has to click it first.</summary>
     public bool Learning => Counts.Unknown * 2 > Spots.Count;
 
@@ -162,7 +165,7 @@ public sealed class GardenPage
             if (next.Count == 0)
             {
                 return Counts.Unknown > 0
-                    ? (BedState.Unknown, Spots.Any(s => s.Bed.Taken) ? new StatusText("Crops not looked at yet", Tone.Plain, Short: "Not looked at") : new StatusText("Garden not seen yet", Tone.Plain, Short: "Not seen yet"))
+                    ? (BedState.Unknown, Unclicked.Any() ? new StatusText("Crops not looked at yet", Tone.Plain, Short: "Not looked at") : new StatusText("Garden not seen yet", Tone.Plain, Short: "Not seen yet"))
                     : (BedState.Empty, new StatusText("Nothing planted", Tone.Plain));
             }
 
@@ -188,7 +191,7 @@ public sealed class GardenPage
     }
 
     /// <summary>Gets a bed's crop as the game calls it.</summary>
-    public string CropOf(BedSpot spot) => spot.Bed.Growing is { } crop ? nameOf(crop) : spot.Reading.State is BedState.Empty ? "Empty" : spot.Reading.State is BedState.Unknown ? "Not seen yet" : "Unknown crop";
+    public string CropOf(BedSpot spot) => spot.Bed.Growing is { } crop ? nameOf(crop) : spot.Reading.State is BedState.Empty ? "Empty" : spot.Reading.State is BedState.Unknown && !Garden.Unclicked(spot.Planter, spot.Bed) ? "Not seen yet" : "Unknown crop";
 
     /// <summary>Gets a crop's name in the game.</summary>
     public string NameOf(Crop crop) => nameOf(crop);
@@ -207,7 +210,7 @@ public sealed class GardenPage
         switch (bed.State)
         {
             case BedState.Unknown:
-                return new(spot.Bed.Taken ? "Not looked at" : "Not seen", Tone.Plain, Short: "?");
+                return new(Garden.Unclicked(spot.Planter, spot.Bed) ? "Not looked at" : "Not seen", Tone.Plain, Short: "?");
             case BedState.Empty:
                 return new("Empty", Tone.Plain);
             case BedState.Ready:
@@ -241,6 +244,7 @@ public sealed class GardenPage
     {
         ArgumentNullException.ThrowIfNull(planter);
         var beds = Spots.Where(s => s.Planter == planter).Select(s => s.Reading).ToList();
+        var unclicked = Unclicked.Count(s => s.Planter == planter);
         List<StatusText> says = [];
         void Add(int count, string words, Tone tone)
         {
@@ -260,7 +264,8 @@ public sealed class GardenPage
 
         Add(beds.Count(b => b.State == BedState.Stays), "kept", Tone.Plain);
         Add(beds.Count(b => b.State == BedState.Empty), "empty", Tone.Plain);
-        Add(beds.Count(b => b.State == BedState.Unknown), "not seen", Tone.Plain);
+        Add(unclicked, "to click", Tone.Plain);
+        Add(beds.Count(b => b.State == BedState.Unknown) - unclicked, "not seen", Tone.Plain);
         return (says[0], string.Join(", ", says.Skip(1).Take(2).Select(s => s.Words)));
     }
 
@@ -277,7 +282,7 @@ public sealed class GardenPage
             var at = Spots.Max(s => new[] { Really(s, s.Bed.LookedAt), Really(s, s.Bed.WateredAt), Really(s, s.Bed.PlantedAt), s.Bed.EmptySince }.Max());
             if (at is not { } seen)
             {
-                return ("Not seen yet", "Not seen yet", "Not seen");
+                return Unclicked.Any() ? ("Not looked at yet", "Not looked at", "Not looked at") : ("Not seen yet", "Not seen yet", "Not seen");
             }
 
             var ago = clock.Now - seen;
@@ -406,7 +411,7 @@ public sealed class GardenPage
             (> 0, _) => new(Title, $"Due now: {water} to water", $"{water} to water now"),
             (_, > 0) => new(Title, $"Due now: {ready} to harvest", $"{ready} to harvest now"),
             _ when growing > 0 => new(Title, $"Nothing due now, {HeaderWords.Counted(growing, "crop")} growing", $"{growing} growing"),
-            _ when gardens.Any(g => g.Counts.Unknown > 0) => gardens.Any(g => g.Spots.Any(s => s.Bed.Taken && s.Reading.State == BedState.Unknown)) ? new(Title, "Crops not looked at yet", "Not looked at") : new(Title, "Not seen yet", "Not seen yet"),
+            _ when gardens.Any(g => g.Counts.Unknown > 0) => gardens.Any(g => g.Unclicked.Any()) ? new(Title, "Crops not looked at yet", "Not looked at") : new(Title, "Not seen yet", "Not seen yet"),
             _ => new(Title, "Nothing planted", "Nothing planted"),
         };
     }
@@ -503,7 +508,7 @@ public sealed class GardenPage
         Add(BedState.Stays, Spots.Count(s => s.Reading.State == BedState.Stays), "Kept for crossing", "Kept", Tone.Plain);
         Add(BedState.Dead, Counts.Dead, "Dead", "Dead", Tone.Lost);
         Add(BedState.Empty, Counts.Empty, "Empty", "Empty", Tone.Plain);
-        Add(BedState.Unknown, Counts.Unknown, "Not seen yet", "Not seen", Tone.Plain);
+        Add(BedState.Unknown, Counts.Unknown, Unclicked.Any() ? "Not looked at" : "Not seen yet", Unclicked.Any() ? "To click" : "Not seen", Tone.Plain);
         return cells;
     }
 

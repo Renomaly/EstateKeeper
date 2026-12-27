@@ -56,6 +56,19 @@ public sealed class Garden
     /// <summary>Gets or sets when the whole yard was last seen, or null when it never was. A patch that isn't known since then isn't there.</summary>
     public DateTimeOffset? YardSeenAt { get; set; }
 
+    /// <summary>
+    /// Gets whether something stands in a bed that nobody has clicked yet, as far as the game has shown it. In a yard that was seen
+    /// an empty bed is known to be empty, so the others hold something, also where the game's numbers don't say yet which crop.
+    /// </summary>
+    /// <param name="planter">The bed's patch or flowerpot.</param>
+    /// <param name="bed">The bed.</param>
+    public bool Unclicked(Planter planter, Bed bed)
+    {
+        ArgumentNullException.ThrowIfNull(planter);
+        ArgumentNullException.ThrowIfNull(bed);
+        return bed.Look == BedLook.Unseen && (bed.Taken || (YardSeenAt is not null && planter.Kind != PlanterKind.Flowerpot));
+    }
+
     /// <summary>Gets or sets when the player was last told to water it, so that one round of watering is told once.</summary>
     public DateTimeOffset? WaterToldAt { get; set; }
 

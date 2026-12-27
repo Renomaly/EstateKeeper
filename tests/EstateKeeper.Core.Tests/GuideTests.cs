@@ -459,21 +459,25 @@ public class GuideTests
     [Fact]
     public void OnlyBedsThatWereLookedAtAreInGoodUse()
     {
-        Assert.Contains("doesn't know a garden of yours", GuidePage.Nothing([new Estate()], Now), StringComparison.Ordinal);
-        Assert.Equal("Nothing to suggest. Your gardens are in good use.", GuidePage.Nothing([Home("Known", PlanterKind.Round)], Now));
+        Assert.Contains("doesn't know a garden of yours", GuidePage.Nothing([new Estate()]), StringComparison.Ordinal);
+        Assert.Equal("Nothing to suggest. Your gardens are in good use.", GuidePage.Nothing([Home("Known", PlanterKind.Round)]));
 
         // Nobody has seen its beds.
         var unseen = new Estate { Garden = new() };
         var patch = unseen.Garden.Planter(PlanterKind.Round, 1);
-        Assert.StartsWith("EstateKeeper hasn't seen what grows in your garden yet.", GuidePage.Nothing([unseen], Now), StringComparison.Ordinal);
+        Assert.StartsWith("EstateKeeper hasn't seen what grows in your garden yet.", GuidePage.Nothing([unseen]), StringComparison.Ordinal);
 
         // The game has shown a crop, but not how it's doing.
         patch.Beds[0].Crop = Onion;
-        Assert.Contains("how your crops are doing", GuidePage.Nothing([unseen], Now), StringComparison.Ordinal);
+        Assert.Contains("how your crops are doing", GuidePage.Nothing([unseen]), StringComparison.Ordinal);
+
+        // The yard was seen, but which crops they are isn't known yet.
+        (patch.Beds[0].Crop, unseen.Garden.YardSeenAt) = (0, Now);
+        Assert.Contains("how your crops are doing", GuidePage.Nothing([unseen]), StringComparison.Ordinal);
 
         // Some of them are known.
         patch.Beds[1].Clear(Now);
-        Assert.StartsWith("Nothing to suggest so far.", GuidePage.Nothing([unseen], Now), StringComparison.Ordinal);
+        Assert.StartsWith("Nothing to suggest so far.", GuidePage.Nothing([unseen]), StringComparison.Ordinal);
     }
 
     [Theory]
