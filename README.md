@@ -1,8 +1,8 @@
-# EstateKeeper
+<h1 align="center"><img src="docs-src/assets/img/readme-banner.png" width="440" alt="EstateKeeper"></h1>
 
 **Find your home. Make it yours.**
 
-EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that keeps everything about housing in one window: the plots for sale with live entry counts and your estimated chances, the lottery entries of every character, your homes and the days left before demolition, decorating projects, and smart shopping for all of it.
+EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that keeps everything about housing in one window: the plots for sale with live entry counts and your estimated chances, the lottery entries of every character, your homes and the days left before demolition, decorating projects, and smart shopping for all of it. It even [rings a doorbell when someone visits you](#visitor-notifications).
 
 **Website, guides and changelog: [renomaly.github.io/EstateKeeper](https://renomaly.github.io/EstateKeeper/)**
 
@@ -25,10 +25,42 @@ Stable is recommended. To try features early, turn on **Get plugin testing build
 
 ## What it does
 
-- **House Hunt**: every plot for sale on your worlds, with entry counts from PaissaDB, your estimated chance, saved search alerts, a watchlist and Compare. Entries, results and refunds record themselves on every character, with reminders in good time. Plan works out what a house costs and how to use your entries.
-- **Homes**: a page for every house, apartment and private chamber, with demolition reminders, chores and notes. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
-- **Shopping**: what your projects still need, and lists for any item, planned as one trip over market boards, NPC merchants and exchanges for Poetics or scrips. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
-- **While you play**: a mini window beside the game with only what's next, and reminders in good time.
+### House Hunt
+
+Every plot for sale on your worlds, with entry counts from PaissaDB, your estimated chance, saved search alerts, a watchlist and Compare. Entries, results and refunds record themselves on every character, with reminders in good time. Plan works out what a house costs and how to use your entries.
+
+<a href="docs-src/screenshots/plots-cards.webp"><img src="docs-src/screenshots/plots-cards.webp" width="100%" alt="House Hunt: open plots as cards, each with its status, its estimated chance and likely range, its entries, and buttons for its details, the map and travel"></a>
+
+### Homes
+
+A page for every house, apartment and private chamber, with demolition reminders, chores and notes. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
+
+<a href="docs-src/screenshots/homes.webp"><img src="docs-src/screenshots/homes.webp" width="49%" alt="Your homes: four homes you own and one shared with you, each with its painting, its project and when it needs a visit"></a>
+<a href="docs-src/screenshots/home.webp"><img src="docs-src/screenshots/home.webp" width="49%" alt="Amberdome, a small Free Company house in the Goblet, with its decorating in five steps and the furnishings to acquire"></a>
+
+### Visitor notifications
+
+Know when someone drops by. While you're inside one of your homes, a doorbell rings when another player arrives, and a soft chime plays when they leave. EstateKeeper can also tell you who it was, on a card and in your chat log, and only you see it.
+
+<a href="docs-src/screenshots/card-visitor.webp"><img src="docs-src/screenshots/card-visitor.webp" width="440" alt="A card: Someone arrived. Mira Example entered your home."></a>
+
+They're off until you turn them on, in **Settings › Notifications › Homes**, under **Visitors**:
+
+<a href="docs-src/screenshots/settings-visitors.webp"><img src="docs-src/screenshots/settings-visitors.webp" width="600" alt="Settings, Notifications, Homes: under Visitors, the sounds for someone arriving and someone leaving, and the switch Name visitors, all turned on"></a>
+
+### Shopping
+
+What your projects still need, and lists for any item, planned as one trip over market boards, NPC merchants and exchanges for Poetics or scrips. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
+
+<a href="docs-src/screenshots/shopping-plan.webp"><img src="docs-src/screenshots/shopping-plan.webp" width="100%" alt="The shopping plan: three strategies with their prices, and the stops of the trip in order"></a>
+
+### While you play
+
+A mini window beside the game with only what's next, and reminders in good time.
+
+<a href="docs-src/screenshots/mini.webp"><img src="docs-src/screenshots/mini.webp" width="300" alt="The mini window: three characters and what each still has to do, two homes to see to, and the next stop of a shopping trip"></a>
+
+The homes, characters and prices in these pictures are made up.
 
 See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guides](https://renomaly.github.io/EstateKeeper/guides/).
 

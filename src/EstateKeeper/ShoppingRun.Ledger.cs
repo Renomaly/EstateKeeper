@@ -173,7 +173,8 @@ internal sealed partial class ShoppingRun
     /// <summary>The player's answer on an uncertain purchase: it arrived, or it didn't.</summary>
     public void Resolve(LedgerEntry entry, bool bought)
     {
-        if (Ledger is not { } book)
+        // Answered already: the record has it, and must not count it again.
+        if (Ledger is not { } book || entry.State != PurchaseState.Uncertain)
         {
             return;
         }
@@ -182,23 +183,13 @@ internal sealed partial class ShoppingRun
         Plugin.Log.Information($"{Tag} ledger: an uncertain purchase of item {entry.ItemId} was settled by the player as {(bought ? "bought" : "not bought")}");
         if (bought && Running && pending == entry)
         {
-            NoteBought(entry.ItemId, entry.Got);
-            boughtOfItem += entry.Got;
-            if (entry.Market)
-            {
-                spentOfItem += entry.Paid;
-            }
+            CountOnLine(entry);
         }
 
         // The saved report of a run that is over catches up with the answer (follow-up review, 2026-12-15).
-        if (!Running && ShoppingHistory.Settle(host.Data.ShoppingHistory, book, entry) is { } updated)
+        if (!Running)
         {
-            if (LastRecord?.Id == updated.Id)
-            {
-                LastRecord = updated;
-            }
-
-            Plugin.Log.Information($"{Tag} record: updated after the answer, {updated.Bought} pieces, {updated.Spent:N0} gil");
+            UpdateRecord(book, entry);
         }
 
         SaveLedger();
@@ -207,6 +198,46 @@ internal sealed partial class ShoppingRun
         {
             Note("Thanks. Press Resume to carry on.");
         }
+    }
+
+    /// <summary>Adds a purchase to the line being bought.</summary>
+    private void CountOnLine(LedgerEntry entry)
+    {
+        NoteBought(entry.ItemId, entry.Got);
+        boughtOfItem += entry.Got;
+        if (entry.Market)
+        {
+            spentOfItem += entry.Paid;
+        }
+    }
+
+    /// <summary>
+    /// Before a run stops: a purchase that landed since the last look joins its line, so the report and the saved
+    /// record have it. Anything still open is left to <see cref="CloseLedger"/>.
+    /// </summary>
+    private void CountLanded()
+    {
+        if (pending is { State: PurchaseState.Sent } sent && Observe(timedOut: false) == PurchaseState.Confirmed)
+        {
+            CountOnLine(sent);
+        }
+    }
+
+    /// <summary>Counts a purchase that was settled after its run was saved in that run's record.</summary>
+    private bool UpdateRecord(RunLedger book, LedgerEntry entry)
+    {
+        if (ShoppingHistory.Settle(host.Data.ShoppingHistory, book, entry) is not { } updated)
+        {
+            return false;
+        }
+
+        if (LastRecord?.Id == updated.Id)
+        {
+            LastRecord = updated;
+        }
+
+        Plugin.Log.Information($"{Tag} record: updated, {updated.Bought} pieces, {updated.Spent:N0} gil");
+        return true;
     }
 
     /// <summary>
@@ -236,11 +267,7 @@ internal sealed partial class ShoppingRun
         if (late.State == PurchaseState.Confirmed)
         {
             Report = LateReport(Report ?? [], late);
-            if (ShoppingHistory.Settle(host.Data.ShoppingHistory, book, late) is { } updated && LastRecord?.Id == updated.Id)
-            {
-                LastRecord = updated;
-            }
-
+            UpdateRecord(book, late);
             game.Print($"{late.Name} arrived after the run had finished, so it was bought after all ({late.Got} for {late.Paid:N0} gil). The report now counts it.", "EstateKeeper");
         }
         else
@@ -295,6 +322,12 @@ internal sealed partial class ShoppingRun
             if (book.Reconcile(entry, game.ItemCount(entry.ItemId), Purse(entry.Currency), now))
             {
                 settled++;
+
+                // A run that had ended is saved already. One that was cut off is saved below, from the ledger.
+                if (!cutOff && UpdateRecord(book, entry))
+                {
+                    game.Print($"{entry.Name} was bought after all ({entry.Got} for {entry.Paid:N0} {entry.CurrencyName ?? "gil"}). The run's report now counts it.", "EstateKeeper");
+                }
             }
         }
 

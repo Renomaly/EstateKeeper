@@ -87,11 +87,11 @@ internal sealed partial class ConfigWindow
     {
         Section("Mini window");
         var changed = SwitchRow(
-            "Bring it back",
+            "Show mini window when closing",
             "The mini window has what's next in each place, beside the game. The button beside Minimise opens it, and so does /estate mini.\n\nWith this on, closing EstateKeeper's window brings the mini window back if it was open before. Off, closing that window closes EstateKeeper.",
             Config.MiniComesBack,
             v => Config.MiniComesBack = v,
-            note: "when you close EstateKeeper's window");
+            note: "if it was open before");
         changed |= SwitchRow(
             "Show it in duties",
             "It's hidden in duties and comes back when you leave them. On, it stays there too.",

@@ -25,6 +25,7 @@ public sealed class JsonFileStore<T>
     /// <summary>How many files of each kind kept aside by a recovery (damaged, unopened, safety copy) stay in the folder.</summary>
     public const int KeepAside = 5;
 
+    private const string FailedFileKey = "EstateKeeper.File";
     private const int OpenAttempts = 5;
     private static readonly TimeSpan OpenRetry = TimeSpan.FromMilliseconds(100);
 
@@ -259,6 +260,13 @@ public sealed class JsonFileStore<T>
         return backup;
     }
 
+    /// <summary>Describes a failed save for the log: the kind of error and the file's bare name. Messages can hold full paths with the local user name.</summary>
+    public static string Describe(Exception ex)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        return ex.Data[FailedFileKey] is string file ? $"{ex.GetType().Name} ({file})" : ex.GetType().Name;
+    }
+
     /// <summary>Saves the document by writing a temporary file and replacing the original (the safety copy first, when there is one).</summary>
     public void Save(T value)
     {
@@ -381,15 +389,25 @@ public sealed class JsonFileStore<T>
     private static void WriteAtomically(string path, Action<Stream> write)
     {
         var temp = path + ".tmp";
-        using (var stream = File.Create(temp))
+        try
         {
-            write(stream);
+            BusyFile.Retry(() =>
+            {
+                using var stream = File.Create(temp);
+                write(stream);
 
-            // On the disk before the rename: a power cut in between could otherwise leave a file of zeros.
-            stream.Flush(flushToDisk: true);
+                // On the disk before the rename: a power cut in between could otherwise leave a file of zeros.
+                stream.Flush(flushToDisk: true);
+            });
+
+            BusyFile.Retry(() => File.Move(temp, path, overwrite: true));
         }
-
-        File.Move(temp, path, overwrite: true);
+        catch (Exception ex)
+        {
+            // A temporary file left behind is harmless: the next save writes it again.
+            ex.Data[FailedFileKey] = System.IO.Path.GetFileName(path);
+            throw;
+        }
     }
 
     private string MoveAside()

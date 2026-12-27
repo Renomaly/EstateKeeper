@@ -22,6 +22,26 @@ public sealed class JsonFileStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_failed_save_names_the_file_without_its_folder_and_a_leftover_temporary_file_is_harmless()
+    {
+        var path = Path.Combine(directory, "data.json");
+        var store = new JsonFileStore<EstateData>(path);
+        Directory.CreateDirectory(path);
+
+        var failure = Assert.ThrowsAny<Exception>(() => store.Save(new EstateData()));
+
+        var text = JsonFileStore<EstateData>.Describe(failure);
+        Assert.EndsWith(" (data.json)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(directory, text, StringComparison.Ordinal);
+        Assert.True(File.Exists(path + ".tmp"));
+
+        Directory.Delete(path);
+        store.Save(new EstateData { LotteryAnchor = DateTimeOffset.UnixEpoch });
+        Assert.Equal(DateTimeOffset.UnixEpoch, store.Load().Value.LotteryAnchor);
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
     public void Save_then_load_round_trips()
     {
         var path = Path.Combine(directory, "nested", "data.json");

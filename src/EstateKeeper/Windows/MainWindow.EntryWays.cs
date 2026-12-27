@@ -15,7 +15,7 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// How to use a lottery's entries, on House Hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): a plot each, all
-/// on one plot, or the player's own mix, side by side with the chance each of them gives. "Use this" writes a way down as who
+/// on one plot, or the player's own mix, side by side with the chance each of them gives. "Save entry plan" writes a way down as who
 /// enters where, which is what This cycle then shows. While results are out it's about the next lottery, and the chances are
 /// rough ones from past lotteries.
 /// </summary>
@@ -83,7 +83,7 @@ internal sealed partial class MainWindow
         /// <summary>Gets why there's nothing to choose, or empty.</summary>
         public string Settled { get; init; } = string.Empty;
 
-        /// <summary>Gets what "Use this" writes down, or null for a mix that the player can start.</summary>
+        /// <summary>Gets what "Save entry plan" writes down, or null for a mix that the player can start.</summary>
         public StrategyOutcome? Plan { get; init; }
     }
 
@@ -355,10 +355,10 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var title = (small, view.Preview) switch
         {
-            (false, false) => "How to use this cycle's entries",
-            (false, true) => "How to use the next cycle's entries",
-            (true, false) => "This cycle's entries",
-            _ => "The next cycle's entries",
+            (false, false) => "Entry plans for this cycle",
+            (false, true) => "Entry plans for the next cycle",
+            (true, false) => "This cycle's entry plans",
+            _ => "Next cycle's entry plans",
         };
         var end = pen.Write(fonts.Heading, x, y, Tall, Theme.Pale, title) + Gap;
         var foot = y + pen.Foot(fonts.Heading, Tall);
@@ -462,7 +462,10 @@ internal sealed partial class MainWindow
         }
     }
 
-    private const string MembersWords = "Other members entering";
+    // It only writes down who enters where. The entry itself is made at the placard.
+    private const string SaveWay = "Save entry plan";
+
+    private const string MembersWords = "Additional FC entries";
 
     private float MembersWidth(Lettering pen, EntryView view) =>
         pen.Width(plugin.Fonts.Note, MembersWords) + 12 + (Widgets.StepperWidth(view.Table.Members) / ImGuiHelpers.GlobalScale);
@@ -474,7 +477,7 @@ internal sealed partial class MainWindow
         var end = pen.Write(plugin.Fonts.Note, x, y, tall, Theme.Muted, MembersWords);
         if (OnRow(pen.At(x, y), pen.At(end, y + tall)))
         {
-            Widgets.Tooltip("Members who enter for the company too, besides your own characters. Each has to have been in it for 30 days, and be allowed to buy land.");
+            Widgets.Tooltip("Free Company members who enter too, besides your own characters. Each has to have been in it for 30 days, and be allowed to buy land.");
         }
 
         var members = view.Table.Members;
@@ -577,7 +580,7 @@ internal sealed partial class MainWindow
             using var shape = new Widgets.Buttons(tall: 36);
             using var fill = ImRaii.PushColor(ImGuiCol.Button, Theme.Surface2).Push(ImGuiCol.ButtonHovered, Theme.Surface3).Push(ImGuiCol.ButtonActive, Theme.Surface3);
             ImGui.SetCursorScreenPos(pen.At(x + Side, top));
-            var use = Widgets.Button($"{(card.Plan is null ? "Start one" : "Use this")}##way-{card.Id}");
+            var use = Widgets.Button($"{(card.Plan is null ? "Start one" : SaveWay)}##way-{card.Id}");
 #if TEST_COMMANDS
             Qa.TestHook.Press($"plan.use.{card.Id}", ref use);
 #endif
@@ -596,7 +599,7 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var room = width - (2 * Side);
         var lines = pen.Wrap(fonts.Note, card.Text, room);
-        var words = card.Settled.Length > 0 ? card.Settled : card.Yours ? "Your plan" : card.Plan is null ? "Start one" : "Use this";
+        var words = card.Settled.Length > 0 ? card.Settled : card.Yours ? "Your plan" : card.Plan is null ? "Start one" : SaveWay;
         var quiet = card.Settled.Length > 0;
         var (font, mark) = (quiet ? fonts.Note : fonts.Medium, card.Yours && !quiet ? 21 : 0);
         var wide = pen.Width(font, words) + mark;
@@ -798,7 +801,7 @@ internal sealed partial class MainWindow
             Set(0);
         }
 
-        if (saving.ToSpend > 0 && ImGui.Selectable($"The {Gil.Short(saving.ToSpend)} you can spend", mostInDeposits == saving.ToSpend))
+        if (saving.ToSpend > 0 && ImGui.Selectable($"All your available gil, {Gil.Short(saving.ToSpend)}", mostInDeposits == saving.ToSpend))
         {
             Set(saving.ToSpend);
         }

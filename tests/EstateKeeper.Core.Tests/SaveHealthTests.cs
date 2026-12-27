@@ -43,17 +43,44 @@ public class SaveHealthTests
     }
 
     [Fact]
-    public void RetriesTheMainDataEveryMinuteWhileItFails()
+    public void AFailureThatPassesInAMomentSaysNothing()
+    {
+        // As in game on 2026-12-26: two saves 26 ms apart failed, and the next try worked.
+        var health = new SaveHealth();
+        health.Failed(SavedFile.Main, "x", Now);
+        health.Failed(SavedFile.Main, "x", Now.AddMilliseconds(26));
+        Assert.Null(health.Next(Now.AddSeconds(1)));
+        Assert.Empty(health.Problems);
+
+        Assert.True(health.RetryDue(Now.AddSeconds(2)));
+        health.Succeeded(SavedFile.Main);
+        Assert.Null(health.Next(Now.AddSeconds(2)));
+        Assert.Null(health.Next(Now.AddHours(1)));
+        Assert.False(health.RetryDue(Now.AddHours(1)));
+    }
+
+    [Fact]
+    public void RetriesTheMainDataSoonAtFirstThenEveryMinuteWhileItFails()
     {
         var health = new SaveHealth();
         Assert.False(health.RetryDue(Now));
 
         health.Failed(SavedFile.Main, "x", Now);
-        Assert.True(health.RetryDue(Now));
-        Assert.False(health.RetryDue(Now.AddSeconds(30)));
-        Assert.True(health.RetryDue(Now.AddSeconds(61)));
+        foreach (var second in new[] { 2, 4, 6 })
+        {
+            Assert.False(health.RetryDue(Now.AddSeconds(second - 1)));
+            Assert.Null(health.Next(Now.AddSeconds(second)));
+            Assert.True(health.RetryDue(Now.AddSeconds(second)));
+            health.Failed(SavedFile.Main, "x", Now.AddSeconds(second));
+        }
+
+        Assert.True(health.Next(Now.AddSeconds(6))!.IsError);
+        Assert.False(health.RetryDue(Now.AddSeconds(60)));
+        Assert.True(health.RetryDue(Now.AddSeconds(66)));
 
         health.Failed(SavedFile.History, "y", Now);
+        Assert.Single(health.Problems);
+        health.Failed(SavedFile.History, "y", Now.AddMinutes(5));
         Assert.Equal(2, health.Problems.Count);
     }
 
@@ -61,6 +88,7 @@ public class SaveHealthTests
     public void ReasonsArePlain()
     {
         Assert.Contains("settings folder", SaveHealth.ReasonFor(new UnauthorizedAccessException()), StringComparison.Ordinal);
+        Assert.Contains("another program", SaveHealth.ReasonFor(new UnauthorizedAccessException()), StringComparison.Ordinal);
         Assert.Contains("another program", SaveHealth.ReasonFor(new IOException()), StringComparison.Ordinal);
         Assert.Contains("Dalamud log", SaveHealth.ReasonFor(new InvalidOperationException()), StringComparison.Ordinal);
     }
