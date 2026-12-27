@@ -8,7 +8,7 @@ namespace EstateKeeper.Core.Tests;
 /// <summary>The things that move on EstateKeeper's cards: that each can be drawn at any moment, and says what it should.</summary>
 public class PropSceneTests
 {
-    private static readonly PropAbout About = new(ResidentialDistrict.Goblet) { Number = 5 };
+    private static readonly PropAbout About = new(ResidentialDistrict.Goblet) { Number = 5, Price = "133,000", Off = 24 };
 
     public static TheoryData<AlertProp> Things => [.. Enum.GetValues<AlertProp>()];
 
@@ -70,6 +70,25 @@ public class PropSceneTests
     {
         Assert.Equal("5", Assert.Single(PropScene.At(AlertProp.BallotBox, 1, 1, About).OfType<WordsStep>()).Text);
         Assert.Empty(PropScene.At(AlertProp.BallotBox, 1, 1, About with { Number = null }).OfType<WordsStep>());
+    }
+
+    [Fact]
+    public void The_price_tag_turns_from_the_old_price_to_how_much_less_it_is()
+    {
+        static string Tag(float time, PropAbout about) => Assert.Single(PropScene.At(AlertProp.PriceTag, time, 1, about).OfType<WordsStep>()).Text;
+
+        Assert.Equal("133,000", Tag(1.4f, About));
+        Assert.Equal("-24%", Tag(3, About));
+        Assert.Equal("cheaper", Tag(3, About with { Off = null }));
+    }
+
+    [Fact]
+    public void Fewer_entries_leave_fewer_notes_on_the_sign_and_more_entries_more()
+    {
+        static int Notes(AlertProp prop, float time) => PropScene.At(prop, time, 1, About).OfType<PartStep>().Count(s => s is { Part: { Sheet.Name: "prop-sign", Cell: 3 }, Alpha: > 0.5f });
+
+        Assert.Equal((6, 2), (Notes(AlertProp.NotesBlownAway, 1), Notes(AlertProp.NotesBlownAway, 6)));
+        Assert.Equal((2, 8), (Notes(AlertProp.NotesPinnedOn, 1), Notes(AlertProp.NotesPinnedOn, 6)));
     }
 
     [Fact]

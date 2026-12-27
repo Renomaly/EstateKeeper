@@ -404,6 +404,14 @@ internal sealed class DeadlineNotifier
             Show(new AlertToast(rose ? AlertTone.Deadline : AlertTone.Opportunity, rose ? FontAwesomeIcon.ArrowTrendUp : FontAwesomeIcon.ArrowTrendDown, "Plot opportunity", alert.Title, alert.Body, target)
             {
                 Plot = o is null ? null : OpportunityStrip(o),
+                District = watch?.District,
+                Prop = alert.Kind switch
+                {
+                    OpportunityAlertKind.CompetitionRose => AlertProp.NotesPinnedOn,
+                    OpportunityAlertKind.BetterMatch => AlertProp.Telescope,
+                    OpportunityAlertKind.NowOpen => AlertProp.RaffleDrum,
+                    _ => AlertProp.NotesBlownAway,
+                },
                 Buttons = buttons,
                 Duration = TimeSpan.FromSeconds(15),
             });
@@ -490,6 +498,7 @@ internal sealed class DeadlineNotifier
                 {
                     Plot = opportunity is null ? AlertPlot.ForSale(ToPlacard(plot)) : OpportunityStrip(opportunity),
                     Buttons = buttons,
+                    Prop = AlertProp.Telescope,
                     Duration = TimeSpan.FromSeconds(15),
                     ChatText = $"{SavedSearchAlerts.Short(plot, manyWorlds)} ({plot.Size}, {Gil.Short(plot.Price)}), {when}{entries}.",
                 });
@@ -509,6 +518,8 @@ internal sealed class DeadlineNotifier
                         new AlertButton("Not now", () => { }),
                     ],
                     Duration = TimeSpan.FromSeconds(15),
+                    Prop = AlertProp.Telescope,
+                    District = plots[0].District,
                 });
             }
         }

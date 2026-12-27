@@ -35,4 +35,22 @@ public enum AlertProp
 
     /// <summary>A stamp on a ticket: this character has entered already.</summary>
     Stamp,
+
+    /// <summary>A sign whose notes, one for each entry, are blown away: a plot looks good.</summary>
+    NotesBlownAway,
+
+    /// <summary>A sign that gets more and more notes: a plot got busier.</summary>
+    NotesPinnedOn,
+
+    /// <summary>A telescope that finds a home: a plot that suits the player.</summary>
+    Telescope,
+
+    /// <summary>A star that waits on the sign of a plot: whether to watch it.</summary>
+    StarOnSign,
+
+    /// <summary>A camera whose picture develops: whether to keep a screenshot.</summary>
+    Camera,
+
+    /// <summary>A price tag on a stall that turns around: something got cheaper.</summary>
+    PriceTag,
 }

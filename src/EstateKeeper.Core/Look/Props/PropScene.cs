@@ -15,7 +15,7 @@ public static partial class PropScene
     private static readonly PropSheet Table = new("prop-table", 1);
 
     /// <summary>Gets every painting the things are made of.</summary>
-    public static IReadOnlyList<PropSheet> Sheets => [Table, .. LotterySheets];
+    public static IReadOnlyList<PropSheet> Sheets => [Table, .. LotterySheets, .. PlotSheets];
 
     /// <summary>Gets what to draw for a thing at a moment.</summary>
     /// <param name="prop">The thing.</param>
@@ -39,6 +39,8 @@ public static partial class PropScene
         AlertProp.Fireworks => 1.6f,
         AlertProp.FallingTicket => 5,
         AlertProp.SavingsJar => 5,
+        AlertProp.NotesPinnedOn => 5,
+        AlertProp.Camera => 5,
         _ => 3,
     };
 
@@ -57,6 +59,12 @@ public static partial class PropScene
             case AlertProp.SavingsJar: SavingsJar(p, time); break;
             case AlertProp.RattlingJar: RattlingJar(p, time); break;
             case AlertProp.Stamp: Stamp(p, time); break;
+            case AlertProp.NotesBlownAway: NotesBlownAway(p, time); break;
+            case AlertProp.NotesPinnedOn: NotesPinnedOn(p, time); break;
+            case AlertProp.Telescope: Telescope(p, time, about); break;
+            case AlertProp.StarOnSign: StarOnSign(p, time, about); break;
+            case AlertProp.Camera: Photo(p, time); break;
+            case AlertProp.PriceTag: PriceTag(p, time, about); break;
         }
     }
 
@@ -115,4 +123,10 @@ public sealed record PropAbout(ResidentialDistrict District)
 {
     /// <summary>Gets the lottery number, or null when it isn't known.</summary>
     public int? Number { get; init; }
+
+    /// <summary>Gets a price in a few letters: the plot's, or a piece's before it got cheaper. Null when it isn't known.</summary>
+    public string? Price { get; init; }
+
+    /// <summary>Gets how many percent cheaper something got, or null when it's about several.</summary>
+    public int? Off { get; init; }
 }
