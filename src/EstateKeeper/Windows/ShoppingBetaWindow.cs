@@ -1,6 +1,5 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using EstateKeeper.Core.Look;
@@ -8,13 +7,14 @@ using EstateKeeper.Core.Look;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The automatic shopping (beta) warning (Renomaly approved estatekeeper/shopping-beta-concept.png, 2026-12-16). It opens
-/// by itself once after the update or a fresh install, so everyone learns the beta is there, and again whenever someone
-/// turns the beta on without having accepted it. Turning it on needs the box ticked; closing it leaves it off.
+/// The automatic shopping (beta) warning (Renomaly approved estatekeeper/shopping-beta-concept.png, 2026-12-16; without
+/// the line about Square Enix's terms since 2026-12-26: "Remove the warning in shopping too"). It opens by itself once
+/// after the update or a fresh install, so everyone learns the beta is there, and again whenever someone turns the beta
+/// on without having accepted it. Turning it on needs the box ticked; closing it leaves it off.
 /// </summary>
 internal sealed class ShoppingBetaWindow : ThemedWindow
 {
-    private static readonly Vector2 FirstSize = new(560, 590);
+    private static readonly Vector2 FirstSize = new(560, 512);
 
     private readonly Plugin plugin;
     private bool ticked;
@@ -23,7 +23,7 @@ internal sealed class ShoppingBetaWindow : ThemedWindow
         : base("Automatic shopping (Beta)##shopping-beta", WindowHeader.Flags | ImGuiWindowFlags.NoSavedSettings)
     {
         this.plugin = plugin;
-        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(380, 280) };
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(420, 280) };
         BgAlpha = 1f;
         WindowOptions.NoMenu(this);
     }
@@ -85,12 +85,7 @@ internal sealed class ShoppingBetaWindow : ThemedWindow
 
     private void DrawWarning()
     {
-        var scale = ImGuiHelpers.GlobalScale;
         Widgets.WrappedText(Theme.Text, "Automatic shopping moves your character for you: it teleports and changes world or data centre (with Lifestream), walks to merchants and market boards (with vnavmesh or MappingTheRealm), buys, and hands items to or takes them from your retainers.");
-        ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Icon(FontAwesomeIcon.ExclamationTriangle, Theme.Attention);
-        ImGui.SameLine(0, 9 * scale);
-        Widgets.WrappedText(Theme.Attention, "Third-party tools are against Square Enix's terms of service, and tools that act in the game are riskier than ones that only show information. Use it at your own risk.");
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.Bullet(Theme.Muted, "It's a beta. A run can stop partway, skip an item, or leave some pieces for you to buy by hand.");
         Widgets.Bullet(Theme.Muted, "Stay at your keyboard. Stop or Pause works at any time.");
