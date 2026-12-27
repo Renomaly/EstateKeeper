@@ -108,6 +108,9 @@ internal sealed partial class ShoppingRun
     private bool wardTripOn;
     private bool wardTripBusySeen;
     private bool mountTried;
+
+    // Where Lifestream's last trip to a ward set the character down. Kept from one run to the next.
+    private (uint Territory, Vector3 At)? wardTripEnd;
     private long mountAt;
     private long dismountAt;
 
@@ -169,7 +172,7 @@ internal sealed partial class ShoppingRun
         {
             noWayToAnyShard = true;
             shardToWalkTo = null;
-            Plugin.Log.Information($"{Tag} no way to walk to a shard from {me}; nearest is {Vector3.Distance(me, nearest.Value):0.0} yalms away");
+            Plugin.Log.Information($"{Tag} no way to walk to a shard from {me}; nearest is {Vector3.Distance(me, nearest.Value):0.0} yalms away; paths: {string.Join(", ", known.Select(p => $"{p.Path.Result.Count} points {(MerchantApproach.End(p.Path.Result, p.Place) is { } end ? $"to {Vector3.Distance(end, p.Place):0.0} yalms from {p.Place}" : $"to {p.Place}")}"))}");
             return true;
         }
 
@@ -216,6 +219,17 @@ internal sealed partial class ShoppingRun
                 walkBestAt = game.Now;
                 return;
             }
+        }
+
+        // The same trip would end right here again, for another teleport fee (DalamudQA on PR 150, 2026-12-27: Retry).
+        if (wardTripEnd is { } last && last.Territory == game.Territory && Vector3.Distance(last.At, me) < 10f)
+        {
+            if (!wardTripTried)
+            {
+                Plugin.Log.Information($"{Tag} no trip by Lifestream: the last one ended here");
+            }
+
+            wardTripTried = true;
         }
 
         if (!wardTripTried && PaissaMapping.DistrictWithId((int)vendor.Territory) is { } district)
@@ -277,10 +291,23 @@ internal sealed partial class ShoppingRun
                 return true;
             }
 
+            if (wardTripBusySeen)
+            {
+                WardTripLanded(game.Territory);
+            }
+
             LookForShardAgain();
         }
 
         return true;
+    }
+
+    private void WardTripLanded(uint territory)
+    {
+        if (PaissaMapping.DistrictWithId((int)territory) is not null && game.Position is { } me)
+        {
+            wardTripEnd = (territory, me);
+        }
     }
 
     private void LookForShardAgain()

@@ -299,7 +299,11 @@ internal sealed partial class MainWindow
 
         if (!ShoppingRun.CanWalk && (view.Run.Merchants.Stops.Count > 0 || view.Run.Market.Count > 0))
         {
-            DrawNotice("With vnavmesh or MappingTheRealm, a run also walks to each merchant and market board. Without it you walk, and it carries on from there.", Theme.Muted);
+            DrawNotice(
+                NavmeshWalker.StandInOff
+                    ? $"MappingTheRealm is on, but doesn't walk for other plugins yet. Type {NavmeshWalker.StandInCommand} in chat and a run also walks to each merchant and market board. Without it you walk, and it carries on from there."
+                    : "With vnavmesh or MappingTheRealm, a run also walks to each merchant and market board. Without it you walk, and it carries on from there.",
+                Theme.Muted);
         }
 
         ImGuiHelpers.ScaledDummy(4f);

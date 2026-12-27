@@ -220,6 +220,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     public bool CanWalk => Scenario is not null;
 
     /// <inheritdoc/>
+    public string HowToWalk => "Install vnavmesh or MappingTheRealm";
+
+    /// <inheritdoc/>
     public bool NavReady => Scenario is not null;
 
     /// <inheritdoc/>
@@ -480,7 +483,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         Act("ward", $"{world} {district} {ward}");
         walk = null;
         Mounted = false;
-        hop = (Now + 20_000, first);
+        hop = (Now + 20_000, Scenario.District.WardEntrance is { } gate ? new SimulatedShard { Name = "the ward's entrance", X = gate.X, Y = gate.Y, Z = gate.Z, Floor = gate.Floor } : first);
         return true;
     }
 

@@ -662,7 +662,7 @@ internal static class WardHop
         if (!yardChecked)
         {
             yardChecked = true;
-            if (game!.PlotGate is { } gate && Vector3.Distance(me, gate) is > YardExit.GateRange and < 80f)
+            if (!NavmeshWalker.KnowsYards && game!.PlotGate is { } gate && Vector3.Distance(me, gate) is > YardExit.GateRange and < 80f)
             {
                 var housing = HousingManager.Instance();
                 yard = new YardExit(gate, housing == null ? null : PlotMap.PlaceOf(district, housing->GetCurrentPlot() + 1));

@@ -37,6 +37,18 @@ public static class MerchantApproach
         : path.Count > 1 && Vector3.Distance(path[^1], goal) < 0.01f ? path[^2]
         : path[^1];
 
+    /// <summary>
+    /// Gives a path from MappingTheRealm the end vnavmesh's has. vnavmesh always adds the goal as the last point.
+    /// MappingTheRealm adds it only when the walk ends beside the goal; a walk right up to it ends with the goal once, and
+    /// the corner before it looked like where the walk stops (DalamudQA on PR 150, 2026-12-27).
+    /// </summary>
+    /// <param name="path">The path's points, first to last; none for no way.</param>
+    /// <param name="goal">Where it should go.</param>
+    /// <param name="onMesh">Whether the character can stand right at the goal, so the walk goes all the way.</param>
+    /// <returns>The path, with the goal twice at its end when the walk goes all the way.</returns>
+    public static List<Vector3> WithGoalAdded(List<Vector3> path, Vector3 goal, bool onMesh) =>
+        onMesh && path.Count > 0 && Vector3.Distance(path[^1], goal) < 0.01f ? [.. path, goal] : path;
+
     /// <summary>Whether a path gets to its goal.</summary>
     /// <param name="path">The path's points, first to last.</param>
     /// <param name="goal">Where it should go.</param>

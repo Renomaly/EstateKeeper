@@ -162,6 +162,10 @@ internal sealed partial class ConfigWindow
                 {
                     ImGui.TextColored(Theme.Muted, $"Used for: {usedFor}.");
                     ImGui.TextColored(Theme.Muted, $"Without it: {without}.");
+                    if (internalName == Integrations.Vnavmesh && NavmeshWalker.StandInOff)
+                    {
+                        ImGui.TextColored(Theme.Text, $"MappingTheRealm can do this too. Type {NavmeshWalker.StandInCommand} in chat to turn that on.");
+                    }
                 },
                 status,
                 colour,

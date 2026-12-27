@@ -335,6 +335,22 @@ public sealed class MerchantRunTests
     }
 
     [Fact]
+    public void Started_again_where_the_trip_to_the_ward_ended_the_run_does_not_pay_for_that_trip_again()
+    {
+        // DalamudQA on PR 150, 2026-12-27: Retry teleported to the ward the character was already in.
+        var t = Run("merchant-goblet-no-way-from-entrance", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Single(t.Sim.Actions, a => a.What == "ward");
+
+        t.Again();
+
+        Assert.False(t.Run.Running);
+        Assert.Single(t.Sim.Actions, a => a.What == "ward");
+        Assert.Contains("Go to an aethernet shard", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Across_the_city_from_its_aetheryte_the_aethernet_is_asked_only_once_the_teleport_has_loaded()
     {
         // DalamudQA's two runs, 2026-12-23: started in the zone the teleport lands in, the run asked Lifestream for the
@@ -526,6 +542,7 @@ public sealed class MerchantRunTests
             market ? MarketListing.TaxOn(300) + 300 : 0);
         trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
         trial.Teleports = trial.Run.FeesFor(plan).Trips;
+        trial.Plan = plan;
         trial.Run.Start(plan, cap: 10, goHome: true, keepAtLeast: 100_000);
         trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused || (stopWhen?.Invoke(trial) ?? false), 600_000);
         return trial;
@@ -534,6 +551,14 @@ public sealed class MerchantRunTests
     private sealed class Trial
     {
         private long now = Start;
+
+        public ShoppingRun.RunPlan Plan { get; set; } = null!;
+
+        public void Again()
+        {
+            Run.Start(Plan, cap: 10, goHome: true, keepAtLeast: 100_000);
+            AdvanceUntil(() => !Run.Running || Run.Paused, 600_000);
+        }
 
         public long Elapsed => now - Start;
 

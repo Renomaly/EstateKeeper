@@ -1477,6 +1477,11 @@ internal sealed partial class ShoppingRun
         {
             if (!Busy)
             {
+                if (travelStarted)
+                {
+                    WardTripLanded(territory);
+                }
+
                 // In a housing district, always hop to the shard nearest the merchant first (Renomaly, 2026-12-14).
                 if (PaissaMapping.DistrictWithId((int)territory) is not null && game.CanChangeWorld)
                 {
@@ -2027,7 +2032,7 @@ internal sealed partial class ShoppingRun
             {
                 walkStarted = true;
                 game.OpenMap(stop.Vendor.Vendor.Territory, stop.Vendor.Vendor.Map, (int)(stop.Vendor.Vendor.X * 1000), (int)(stop.Vendor.Vendor.Z * 1000));
-                game.Print($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). Install vnavmesh or MappingTheRealm and EstateKeeper walks there for you.", "EstateKeeper");
+                game.Print($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). {game.HowToWalk} and EstateKeeper walks there for you.", "EstateKeeper");
             }
 
             return;
@@ -3094,7 +3099,7 @@ internal sealed partial class ShoppingRun
             if (!walkStarted)
             {
                 walkStarted = true;
-                game.Print("Walk to the market board. Install vnavmesh or MappingTheRealm and EstateKeeper walks there for you.", "EstateKeeper");
+                game.Print($"Walk to the market board. {game.HowToWalk} and EstateKeeper walks there for you.", "EstateKeeper");
             }
 
             return;
