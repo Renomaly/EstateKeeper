@@ -322,12 +322,12 @@ internal sealed partial class MainWindow : FoldingWindow
             ImGui.PopTextWrapPos();
             if (Widgets.SmallButton("Try again"))
             {
-                plugin.Store.Save();
+                plugin.Store.Save(patient: true);
                 plugin.Store.SaveHistoryNow();
             }
 
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, "EstateKeeper also retries every minute.");
+            ImGui.TextColored(Theme.Faint, "EstateKeeper also retries every 10 seconds.");
         }, height);
         ImGuiHelpers.ScaledDummy(4f);
     }

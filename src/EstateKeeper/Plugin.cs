@@ -1821,6 +1821,11 @@ public sealed class Plugin : IDisposable
             {
                 ChatGui.PrintError($"{notice.Title}: {notice.Body}", "EstateKeeper");
             }
+            else if (notice.Solved)
+            {
+                // The red line stays in chat, so say there too that it's over.
+                ChatGui.Print($"{notice.Title}: {notice.Body}", "EstateKeeper");
+            }
         }
     }
 
