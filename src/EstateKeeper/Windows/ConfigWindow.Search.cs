@@ -19,7 +19,9 @@ internal sealed partial class ConfigWindow
     /// <param name="Words">More words that find it.</param>
     /// <param name="Fold">The fold it's in, or null.</param>
     /// <param name="Row">The row's own label where that says too little away from its page.</param>
-    private sealed record SearchEntry(string Label, Page Page, int Tab, string Words = "", string? Fold = null, string? Row = null);
+    /// <param name="Garden">Whether the row is only there for a player with a garden.</param>
+    /// <param name="Tends">Whether it's only there when EstateKeeper can tend that garden.</param>
+    private sealed record SearchEntry(string Label, Page Page, int Tab, string Words = "", string? Fold = null, string? Row = null, bool Garden = false, bool Tends = false);
 
     // Keep in step with the rows: the label, or the row's own, must match the row's exactly for the flash to find it.
     private static readonly SearchEntry[] SearchIndex =
@@ -38,6 +40,10 @@ internal sealed partial class ConfigWindow
         new("New plots that match a search", Page.Notifications, 0, "saved search preset bell alert matching"),
         new("Only what concerns me", Page.Notifications, 0, "relevant skip reminders quiet"),
         new("No visit for", Page.Notifications, 1, "demolition demolish 45 days visit house estate"),
+        new("Water", Page.Notifications, 1, "garden crop wilt wilting die reminder gardening", Garden: true),
+        new("Harvest", Page.Notifications, 1, "garden crop ready ripe patch reminder gardening", Garden: true),
+        new("Empty beds", Page.Notifications, 1, "garden flowerpot plant reminder gardening", Garden: true),
+        new("One reminder per garden", Page.Notifications, 1, "garden bed crop reminder gardening", Garden: true),
         new("Play a sound", Page.Notifications, 1, "visitor arrives leaves doorbell"),
         new("Name visitors", Page.Notifications, 1, "visitor names chat"),
         new("Wishlist price drops", Page.Notifications, 1, "price drop cheaper market board wishlist furnishings decorate shopping list alert universalis"),
@@ -53,6 +59,14 @@ internal sealed partial class ConfigWindow
         new("Summary when I log in", Page.Notifications, 2, "login summary digest log in away missed"),
         new("Include", Page.Notifications, 2, "login summary lottery watchlist homes shopping run"),
         new("Show when all caught up", Page.Notifications, 2, "login summary caught up nothing"),
+        new("Automatic gardening", Page.Gardening, 0, "garden tend automation round", Tends: true),
+        new("Water", Page.Gardening, 0, "garden tend patch crop round", Tends: true),
+        new("Harvest", Page.Gardening, 0, "garden tend crop ready round", Tends: true),
+        new("Plant", Page.Gardening, 0, "garden tend seed soil free beds round", Tends: true),
+        new("Fertilise", Page.Gardening, 0, "garden tend fertilizer fertiliser fish meal round", Tends: true),
+        new("Start", Page.Gardening, 0, "garden tend yard button automatic round", Tends: true),
+        new("Ask before using soil worth more than", Page.Gardening, 0, "garden tend topsoil gil limit protection", Tends: true),
+        new("Garden button", Page.Gardening, 0, "garden game screen disable always visible estate floating", Garden: true),
         new("Automatic shopping", Page.Shopping, 0, "beta buy travel retainers automation"),
         new("Pay up to", Page.Shopping, 0, "price tolerance cap over planned tax purchasing"),
         new("When a planned listing is gone", Page.Shopping, 0, "fallback price increase seller world purchasing"),
@@ -132,7 +146,10 @@ internal sealed partial class ConfigWindow
             return [];
         }
 
+        var gardens = HasGardens;
+        var tends = gardens && plugin.Gardener.Possible;
         return SearchIndex
+            .Where(e => (gardens || !e.Garden) && (tends || !e.Tends))
             .Select(e => (Entry: e, Text: $"{e.Label} {Pages[(int)e.Page].Name} {TabName(e)} {e.Words}".ToLowerInvariant()))
             .Where(e => words.All(w => e.Text.Contains(w, StringComparison.Ordinal)))
             .OrderByDescending(e => e.Entry.Label.Contains(words[0], StringComparison.OrdinalIgnoreCase))

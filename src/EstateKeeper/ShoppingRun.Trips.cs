@@ -15,8 +15,13 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        ledger.TeleportFees = (ledger.TeleportFees ?? 0) + fee;
-        Plugin.Log.Information($"{Tag} teleport fee: {fee:N0} gil, {ledger.TeleportFees:N0} so far");
+        var late = ledger.AddFee(fee);
+        if (late)
+        {
+            fees.Leave(game.Gil);
+        }
+
+        Plugin.Log.Information($"{Tag} teleport fee{(late ? ", or a late purchase" : string.Empty)}: {fee:N0} gil, {ledger.TeleportFees:N0} so far");
         SaveLedger();
     }
 

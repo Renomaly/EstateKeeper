@@ -236,6 +236,35 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void Another_characters_run_leaves_a_question_open_for_the_first_one()
+    {
+        var t = Run("purchase-uncertain");
+        t.Run.Stop();
+        var asked = Assert.Single(t.Run.Unresolved);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("1 purchase is in doubt and not counted yet", StringComparison.Ordinal));
+
+        // Another character logs in and shops.
+        t.Run.Unload("you logged out");
+        t.Sim.Load(Scenario("other-character"));
+        t.Advance(1_000);
+        Assert.Empty(t.Run.Unresolved);
+        t.Run.Start(Plan("Adamantoise"), cap: 10, goHome: true, keepAtLeast: 100_000);
+        t.AdvanceUntil(() => !t.Run.Running, 600_000);
+        Assert.Equal(3, t.Sim.Held(Camise));
+
+        // The first is back: the question is there, and no run starts before it is answered.
+        t.Run.Unload("you logged out");
+        t.Sim.Load(Scenario("purchase-uncertain"));
+        t.Advance(1_000);
+        Assert.Same(asked, Assert.Single(t.Run.Unresolved));
+        t.Run.Start(Plan("Adamantoise"), cap: 10, goHome: true, keepAtLeast: 100_000);
+        Assert.False(t.Run.Running);
+        t.Run.Resolve(asked, bought: true);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("Hempen Camise counts as bought now (3 for", StringComparison.Ordinal));
+        Assert.Equal([3, 3], t.Host.Data.ShoppingHistory.Select(r => r.Bought));
+    }
+
+    [Fact]
     public void The_gil_spent_counts_purchases_on_the_line_still_being_bought()
     {
         // Live Dev run, 2026-12-18: the run window showed 0 gil spent while the first line was part bought.
@@ -249,6 +278,39 @@ public sealed class SimulatedRunTests
 
         t.AdvanceUntil(() => !t.Run.Running, 600_000);
         Assert.Equal(start - t.Sim.Gil, t.Run.Report!.Sum(r => r.Spent));
+    }
+
+    [Fact]
+    public void A_purchase_that_lands_after_the_next_one_is_not_bought_again_on_another_world()
+    {
+        // The first item's purchase times out, a second item is bought, the first lands, and the run is on its way to
+        // another world for it.
+        const uint Ingot = 5057;
+        var trial = new Trial();
+        trial.Sim.Load(Scenario("purchase-lands-after-next"));
+        trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
+        var plan = new ShoppingRun.RunPlan(
+            new Dictionary<uint, IReadOnlyList<WorldPrice>> { [Camise] = [new() { World = "Adamantoise", Price = 100 }, new() { World = "Midgardsormr", Price = 100 }] },
+            new ShoppingRoute<ShoppingRun.Merchant>([], []),
+            [new MarketStop("Adamantoise", "Aether", [new MarketNeed(Camise, "Hempen Camise", 3, 100, "Adamantoise"), new MarketNeed(Ingot, "Iron Ingot", 3, 100, "Adamantoise")])],
+            [],
+            false,
+            [],
+            [],
+            630);
+        trial.Run.Start(plan, cap: 10, goHome: true, keepAtLeast: 100_000);
+        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
+
+        Assert.False(trial.Run.Running);
+        Assert.Equal((3, 3), (trial.Sim.Held(Camise), trial.Sim.Held(Ingot)));
+        Assert.Equal(["3x 2997 at 99 on Adamantoise: Slow", "3x 5057 at 99 on Adamantoise: Taken"], trial.Buys);
+
+        // It landed on the way there. Its gil isn't a teleport fee, before the answer or after it.
+        Assert.Equal(0, trial.Run.LastRecord!.TeleportFees);
+        Assert.StartsWith("Shopping run stopped before Hempen Camise: ", Assert.Single(trial.Sim.Chat, c => c.StartsWith("Shopping run stopped", StringComparison.Ordinal)), StringComparison.Ordinal);
+        trial.Run.Resolve(Assert.Single(trial.Run.Unresolved), bought: true);
+        Assert.Equal((6, 1_000_000L - trial.Sim.Gil, (long?)0), (trial.Run.LastRecord!.Bought, trial.Run.LastRecord.Spent, trial.Run.LastRecord.TeleportFees));
+        Assert.Equal((6, 1_000_000L - trial.Sim.Gil), (trial.Run.Report!.Sum(r => r.Bought), trial.Run.Report!.Sum(r => r.Spent)));
     }
 
     [Fact]

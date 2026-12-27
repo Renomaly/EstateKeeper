@@ -65,7 +65,7 @@ internal sealed partial class MainWindow
             DateTimeOffset.UtcNow - FurnishingInventory.SeenLately,
             data.Wishlist,
             data.DecorReservations,
-            plugin.Shopping.Unresolved);
+            plugin.Shopping.AllUnresolved);
         var counts = rows.Where(r => r.Count > 0).ToDictionary(r => r.ItemId, r => r.Count);
         var pieces = counts.Values.Sum();
         var holders = rows.SelectMany(r => r.Places).Select(p => p.Location.Stock).Distinct().ToList();

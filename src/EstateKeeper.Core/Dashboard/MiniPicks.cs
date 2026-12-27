@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Hunt;
 
 namespace EstateKeeper.Core.Dashboard;
@@ -8,6 +9,9 @@ public enum HomeCall
 {
     /// <summary>Somebody has to go there soon, or its timer needs a look.</summary>
     Visit,
+
+    /// <summary>Its garden has crops to water or to harvest.</summary>
+    Garden,
 
     /// <summary>Some of its chores are due.</summary>
     Chores,
@@ -23,7 +27,8 @@ public enum HomeCall
 /// <param name="Status">Its visit timer.</param>
 /// <param name="Chores">The chores that are due there.</param>
 /// <param name="Ready">How many pieces are ready to place there.</param>
-public sealed record HomeNeeds(DemolitionStatus Status, IReadOnlyList<Chore> Chores, int Ready);
+/// <param name="Garden">Its garden, or null without one.</param>
+public sealed record HomeNeeds(DemolitionStatus Status, IReadOnlyList<Chore> Chores, int Ready, GardenPage? Garden = null);
 
 /// <summary>
 /// What the mini window has room for: in each place only what's next there (Renomaly approved the mock-up, 2026-12-24).
@@ -56,16 +61,23 @@ public static class MiniPicks
         step is HuntStep.NoPlot or HuntStep.ToEnter or HuntStep.ToCheck or HuntStep.ToRecord or HuntStep.Won or HuntStep.ClaimOver or HuntStep.NotWon;
 
     /// <summary>
-    /// Gets the homes to show and why. Visits come before chores, the most pressing first. Only without either there's time to
-    /// place furnishings, and with nothing to do at all it's the home whose visit is due next.
+    /// Gets the homes to show and why. A garden to water comes first, because it can't wait until tomorrow, and only a house
+    /// that can go any day comes before it. Then come visits, the most pressing first, crops to harvest and chores. Only without
+    /// any of them there's time to place furnishings, and with nothing to do at all it's the home whose visit is due next.
     /// </summary>
     /// <param name="homes">The player's homes and the ones shared with them, in the order of the Homes page.</param>
     /// <returns>The homes, or none when there's nothing to say about them.</returns>
     public static IReadOnlyList<(HomeNeeds Home, HomeCall Why)> Homes(IReadOnlyList<HomeNeeds> homes)
     {
         ArgumentNullException.ThrowIfNull(homes);
-        var visits = homes.Where(h => Visit(h.Status)).OrderBy(h => h.Status.Rank).ThenBy(h => h.Status.Remaining).ToList();
-        var due = visits.Select(h => (h, HomeCall.Visit)).Concat(homes.Where(h => h.Chores.Count > 0 && !Visit(h.Status)).Select(h => (h, HomeCall.Chores))).ToList();
+        var visits = homes.Where(h => Visit(h.Status)).OrderBy(h => h.Status.Rank).ThenBy(h => h.Status.Remaining).Select(h => (Home: h, Why: HomeCall.Visit)).ToList();
+        var due = visits.Where(v => v.Home.Status.IsUrgent)
+            .Concat(homes.Where(h => h.Garden?.Counts.ToWater > 0).OrderBy(h => h.Garden!.WaterBy ?? DateTimeOffset.MinValue).Select(h => (h, HomeCall.Garden)))
+            .Concat(visits)
+            .Concat(homes.Where(h => h.Garden?.Counts.Ready > 0).Select(h => (h, HomeCall.Garden)))
+            .Concat(homes.Where(h => h.Chores.Count > 0).Select(h => (h, HomeCall.Chores)))
+            .DistinctBy(d => d.Item1)
+            .ToList();
         if (due.Count == 0)
         {
             due = [.. homes.Where(h => h.Ready > 0).Select(h => (h, HomeCall.Place))];

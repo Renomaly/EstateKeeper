@@ -87,7 +87,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     private (long Until, uint Territory, long CastFrom, uint Fee)? teleport;
     private (long Until, string World, bool Arrives)? worldChange;
     private (long Start, List<Vector3> Way, float Range)? walk;
-    private (long At, uint ItemId, int Quantity, uint Paid)? slow;
+    private readonly List<(long At, uint ItemId, int Quantity, uint Paid)> slow = [];
     private (long Until, SimulatedShard Shard)? hop;
     private (long Until, SimulatedShard? Shard)? cityHop;
     private int cityHopsToFail;
@@ -105,6 +105,9 @@ internal sealed class SimulatedShopping : IShoppingGame
 
     /// <inheritdoc/>
     public event Action<string>? ChatLine;
+
+    /// <summary>Raised when something was bought: the item, how many and what was paid.</summary>
+    public event Action<uint, int, uint>? Bought;
 
     /// <summary>Gets the scenario loaded, or null when none is (the run then can't start: see <see cref="ShoppingSimulation"/>).</summary>
     public ShoppingScenario? Scenario { get; private set; }
@@ -125,7 +128,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     public bool PlayerLoaded => Scenario is not null;
 
     /// <inheritdoc/>
-    public ulong ContentId => Scenario is null ? 0UL : 0x5A5A_0000_0000_0001UL;
+    public ulong ContentId => Scenario is { } s ? 0x5A5A_0000_0000_0000UL + s.Character : 0UL;
 
     /// <inheritdoc/>
     public uint Territory
@@ -274,7 +277,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         blocked = false;
         Mounted = false;
         floor = string.Empty;
-        slow = null;
+        slow.Clear();
         purchaseIndex = 0;
         searches = 0;
         talking = null;
@@ -339,6 +342,25 @@ internal sealed class SimulatedShopping : IShoppingGame
         return items.GetValueOrDefault(itemId);
     }
 
+    /// <summary>
+    /// The shops, bags and gil are as a scenario says from now on. The character stays where they are, and the record of
+    /// actions goes on. Not while a run is under way.
+    /// </summary>
+    /// <param name="scenario">The scenario.</param>
+    public void Restock(ShoppingScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        Scenario = scenario;
+        boards = scenario.Worlds.ToDictionary(w => w.Key, w => w.Value.Listings.Select(l => new SimulatedListing { ItemId = l.ItemId, Quantity = l.Quantity, UnitPrice = l.UnitPrice, Hq = l.Hq }).ToList(), StringComparer.OrdinalIgnoreCase);
+        items.Clear();
+        foreach (var (item, count) in scenario.Owned)
+        {
+            items[item] = count;
+        }
+
+        GilLeft = scenario.Gil;
+    }
+
     /// <summary>Gets a copy of everything the character holds now, by item id.</summary>
     /// <returns>The held items.</returns>
     public Dictionary<uint, int> HeldItems()
@@ -390,11 +412,15 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public IReadOnlyList<MarketListing> Listings() => open.Contains("ItemSearch") ? shown : [];
 
+    private long SlowMs => Scenario?.SlowPurchaseMs ?? SlowPurchaseMs;
+
+    private bool StillWaiting => slow.Count > 0 && Scenario?.SlowPurchaseMs is null;
+
     /// <inheritdoc/>
     public bool BuyListing(int index)
     {
         Update();
-        if (Scenario is null || index < 0 || index >= shown.Count || slow is not null)
+        if (Scenario is null || index < 0 || index >= shown.Count || StillWaiting)
         {
             Act("buy", $"refused: listing {index} isn't on the board");
             return false;
@@ -417,7 +443,7 @@ internal sealed class SimulatedShopping : IShoppingGame
                 Take(listing);
                 return true;
             case PurchaseOutcome.Slow:
-                slow = (Now + SlowPurchaseMs, listing.ItemId, (int)listing.Quantity, paid);
+                slow.Add((Now + SlowMs, listing.ItemId, (int)listing.Quantity, paid));
                 Take(listing);
                 return true;
             default:
@@ -857,7 +883,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     public void BuyFromShop(int line, int amount, int argCount)
     {
         Update();
-        if (Scenario is null || talking is not { } merchant || !open.Contains("Shop") || line < 0 || line >= merchant.Items.Count || amount <= 0 || slow is not null)
+        if (Scenario is null || talking is not { } merchant || !open.Contains("Shop") || line < 0 || line >= merchant.Items.Count || amount <= 0 || StillWaiting)
         {
             Act("shop buy", $"refused: line {line} x{amount}");
             return;
@@ -876,7 +902,7 @@ internal sealed class SimulatedShopping : IShoppingGame
                 GilLeft -= Math.Min(GilLeft, paid);
                 return;
             case PurchaseOutcome.Slow:
-                slow = (Now + SlowPurchaseMs, item.ItemId, amount, paid);
+                slow.Add((Now + SlowMs, item.ItemId, amount, paid));
                 return;
             default:
                 if (paid > GilLeft || amount > (StackSize(item.ItemId) ?? 999) || FreeSlots == 0 && !items.ContainsKey(item.ItemId))
@@ -918,7 +944,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     public void BuyFromExchange(int index, int amount)
     {
         Update();
-        if (talking is not { Currency: not 0 } merchant || !open.Contains(merchant.Window) || !OnPage(merchant) || index < 0 || index >= merchant.Items.Count || amount <= 0 || slow is not null)
+        if (talking is not { Currency: not 0 } merchant || !open.Contains(merchant.Window) || !OnPage(merchant) || index < 0 || index >= merchant.Items.Count || amount <= 0 || StillWaiting)
         {
             Act("exchange", $"refused: line {index} x{amount}");
             return;
@@ -1110,6 +1136,7 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         items[itemId] = items.GetValueOrDefault(itemId) + quantity;
         GilLeft -= Math.Min(GilLeft, paid);
+        Bought?.Invoke(itemId, quantity, paid);
     }
 
     // With no way to a place, a path ends right below or above it, or where it starts when the height is the same (a yard).
@@ -1223,9 +1250,9 @@ internal sealed class SimulatedShopping : IShoppingGame
             walk = null;
         }
 
-        if (slow is { } s && now >= s.At)
+        foreach (var s in slow.Where(s => now >= s.At).ToList())
         {
-            slow = null;
+            slow.Remove(s);
             Receive(s.ItemId, s.Quantity, s.Paid);
             Act("slow purchase landed", $"{s.Quantity}x {s.ItemId}");
         }
