@@ -205,6 +205,25 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void Gil_is_not_named_when_only_another_currency_is_paid()
+    {
+        // DalamudQA on PR 157: "0 gil, 600 Allied Seals".
+        var coin = Windows.Lettering.Coin;
+        Assert.Equal("600 Allied Seals", Windows.ShoppingWindow.Paid(0, [("Allied Seals", 600)]));
+        Assert.Equal($"1,200{coin}, 600 Allied Seals", Windows.ShoppingWindow.Paid(1200, [("Allied Seals", 600)]));
+        Assert.Equal($"0{coin}", Windows.ShoppingWindow.Paid(0, []));
+    }
+
+    [Fact]
+    public void The_review_says_when_there_is_too_little_of_a_currency()
+    {
+        List<ShoppingRun.CurrencyNeed> needs = [new(ExchangeCurrencies.AlliedSeal, "Allied Seals", 600), new(ExchangeCurrencies.BicolorGemstone, "Bicolor Gemstones", 700)];
+        Assert.StartsWith("You have 500 of the 600 Allied Seals this trip needs.", Windows.ShoppingWindow.TooFew(needs, id => id == ExchangeCurrencies.AlliedSeal ? 500 : 700), StringComparison.Ordinal);
+        Assert.Null(Windows.ShoppingWindow.TooFew(needs, _ => 700));
+        Assert.Null(Windows.ShoppingWindow.TooFew(needs, _ => null));
+    }
+
+    [Fact]
     public void A_refused_exchange_spends_nothing()
     {
         var t = Run("exchange-refused", (Bracelet, 1));

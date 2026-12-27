@@ -3553,6 +3553,11 @@ internal sealed partial class ShoppingRun
             .GroupBy(s => s.Vendor.CurrencyName ?? string.Empty)
             .ToDictionary(g => g.Key, g => g.Sum(s => s.Items.Sum(i => i.UnitPrice * i.Quantity)));
 
+        /// <summary>Gets the same by the currency's item, to compare with what the player holds.</summary>
+        public IReadOnlyList<CurrencyNeed> CurrencyNeeds => [.. Exchanges.Stops
+            .GroupBy(s => (s.Vendor.Currency, Name: s.Vendor.CurrencyName ?? "currency"))
+            .Select(g => new CurrencyNeed(g.Key.Currency, g.Key.Name, g.Sum(s => s.Items.Sum(i => i.UnitPrice * i.Quantity))))];
+
         /// <summary>Gets the run's estimate: merchants plus the plan's market lines with tax, the same figure as Cost to finish.</summary>
         public long Total => Merchants.Total + MarketCost;
 
@@ -3566,6 +3571,12 @@ internal sealed partial class ShoppingRun
                 .Concat(Exchanges.Unreachable.Select(i => (Where: "Exchange (travel there yourself)", Item: i.Name, i.Quantity, Price: 0L)))
                 .Concat(NotBuyable.Select(i => (Where: i.ShortOfCurrency ? $"Not enough to {i.How}" : $"Not sold for gil: {i.How}", Item: i.Name, i.Quantity, Price: 0L)));
     }
+
+    /// <summary>What a trip pays in one currency.</summary>
+    /// <param name="Currency">The currency's item.</param>
+    /// <param name="Name">Its short name.</param>
+    /// <param name="Cost">How much of it.</param>
+    internal sealed record CurrencyNeed(uint Currency, string Name, long Cost);
 
     /// <summary>An item the run can't buy for gil.</summary>
     /// <param name="Name">The item's name.</param>

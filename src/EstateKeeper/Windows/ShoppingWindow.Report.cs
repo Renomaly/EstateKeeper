@@ -276,7 +276,7 @@ internal sealed partial class ShoppingWindow
 
         if (named)
         {
-            Group("Bought", $"{Pieces(record.Bought)}, {Sum(record.Spent)}");
+            Group("Bought", $"{Pieces(record.Bought)}, {Paid(record.Spent, CurrencySpent(record))}");
         }
         else
         {

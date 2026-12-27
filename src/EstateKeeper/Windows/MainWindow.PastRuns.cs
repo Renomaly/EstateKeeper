@@ -244,7 +244,13 @@ internal sealed partial class MainWindow
         if (month.Count > 0)
         {
             var (pieces, gil) = (month.Sum(r => r.Bought), month.Sum(r => r.Spent));
-            words += $"In {today.ToString("MMMM", CultureInfo.InvariantCulture)}: {month.Count} run{(month.Count == 1 ? string.Empty : "s")}, {Figure(pieces)} piece{(pieces == 1 ? string.Empty : "s")}, {Figure(gil)} gil.";
+            var spent = month.SelectMany(ShoppingWindow.CurrencySpent).GroupBy(c => c.Currency).Select(g => $"{Figure(g.Sum(c => c.Spent))} {g.Key}").ToList();
+            if (gil > 0 || spent.Count == 0)
+            {
+                spent.Insert(0, $"{Figure(gil)} gil");
+            }
+
+            words += $"In {today.ToString("MMMM", CultureInfo.InvariantCulture)}: {month.Count} run{(month.Count == 1 ? string.Empty : "s")}, {Figure(pieces)} piece{(pieces == 1 ? string.Empty : "s")}, {string.Join(", ", spent)}.";
         }
 
         pastMonth = (now, words);

@@ -208,9 +208,13 @@ internal sealed partial class MainWindow
             (state, words, about) = ChoreText.Counted(progress, now, TimeZoneInfo.Local);
         }
 
+        // Without room for all of it the home's name stays: when it was done is at the row's end as well.
+        List<string> shorter = [];
         if (!asks && chore.HomeId is { } only && plugin.Store.Estates.Find(only) is { } place)
         {
-            about += $", {HomeText.Name(place)}";
+            var home = HomeText.Name(place);
+            shorter = byHand ? [home] : [$"Automatic, {home}", home];
+            about += $", {home}";
         }
 
         var ticked = !chore.IsDue(now);
@@ -262,7 +266,7 @@ internal sealed partial class MainWindow
             Tell(pen, after - 2, after + 14, tall, "EstateKeeper reminds you when it's due.");
         }
 
-        var line = pen.Fit(fonts.Note, about, end - from);
+        var line = shorter.Prepend(about).FirstOrDefault(w => pen.Width(fonts.Note, w) <= end - from) ?? pen.Fit(fonts.Note, shorter.LastOrDefault() ?? about, end - from);
         pen.Write(fonts.Note, from, top + NameLine, AboutLine, asks ? Theme.Pale : Theme.Muted, line);
         var cut = name != chore.Title || line != about ? $"{chore.Title}. {about}{(asks ? string.Empty : ".")}" : null;
         Tell(pen, 0, end, tall, string.Join(' ', new[] { cut, ChoreTicks.About(chore) }.OfType<string>()) is { Length: > 0 } tip ? tip : null);

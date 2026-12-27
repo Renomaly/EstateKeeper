@@ -417,6 +417,24 @@ internal sealed partial class ShoppingWindow : FoldingWindow
     private static string Pieces(int count) => $"{count:N0} piece{(count == 1 ? string.Empty : "s")}";
 
     /// <summary>Gets an amount with its coin, or with the name of the currency an exchange takes.</summary>
+    /// <summary>Names what is paid in gil and in other currencies. Gil is only left out when something else is paid instead.</summary>
+    /// <param name="gil">The gil.</param>
+    /// <param name="others">The other currencies and how much of each.</param>
+    internal static string Paid(long gil, IEnumerable<(string Currency, long Amount)> others)
+    {
+        List<string> parts = [.. others.Where(o => o.Amount > 0).Select(o => Sum(o.Amount, o.Currency))];
+        return string.Join(", ", gil > 0 || parts.Count == 0 ? parts.Prepend(Sum(gil)) : parts);
+    }
+
+    /// <summary>Says which currencies the player holds too little of for a trip, or null when there's enough or it isn't known.</summary>
+    /// <param name="needs">What the trip pays in each currency.</param>
+    /// <param name="held">Gets how much of a currency the player holds.</param>
+    internal static string? TooFew(IEnumerable<ShoppingRun.CurrencyNeed> needs, Func<uint, long?> held)
+    {
+        List<string> few = [.. needs.Select(n => (Need: n, Held: held(n.Currency))).Where(n => n.Held < n.Need.Cost).Select(n => $"{n.Held:N0} of the {Sum(n.Need.Cost, n.Need.Name)}")];
+        return few.Count == 0 ? null : $"You have {string.Join(" and ", few)} this trip needs. The run buys as many pieces as that pays for, and the rest stay on your list.";
+    }
+
     private static string Sum(long amount, string? currency = null) => currency is null ? $"{amount:N0}{Lettering.Coin}" : $"{amount:N0} {currency}";
 
     /// <summary>Gets a place as a run speaks of it: "on Siren" for a world, "from Material Supplier" for a merchant.</summary>
