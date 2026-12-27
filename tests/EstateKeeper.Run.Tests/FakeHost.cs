@@ -8,7 +8,7 @@ namespace EstateKeeper.Run.Tests;
 /// <summary>The plugin's services for the run, in memory.</summary>
 internal sealed class FakeHost : IShoppingHost
 {
-    public EstateData Data { get; } = new();
+    public EstateData Data { get; init; } = new();
 
     public Configuration Configuration { get; } = new() { ShoppingUseRetainers = false };
 

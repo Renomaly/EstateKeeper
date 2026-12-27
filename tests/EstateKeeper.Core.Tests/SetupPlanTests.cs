@@ -121,14 +121,30 @@ public class SetupPlanTests
     }
 
     [Theory]
-    [InlineData(true, false, false, false, true)] // Owns a house.
-    [InlineData(false, true, false, false, true)] // Looks after a Free Company house.
-    [InlineData(false, false, true, false, true)] // Moving means there's a home already.
-    [InlineData(false, false, false, true, true)] // EstateKeeper found a house or an apartment by itself.
-    [InlineData(false, false, false, false, false)]
-    public void Visitor_notifications_are_offered_only_with_a_home(bool owns, bool company, bool moving, bool known, bool offered)
+    [InlineData(true, false, false, false, false, true)] // Owns a house.
+    [InlineData(false, true, false, false, false, true)] // Looks after a Free Company house.
+    [InlineData(false, false, true, false, false, true)] // Moving means there's a home already.
+    [InlineData(false, false, false, true, false, true)] // EstateKeeper found a house by itself.
+    [InlineData(false, false, false, false, true, true)] // Or an apartment.
+    [InlineData(false, false, false, false, false, false)]
+    public void Visitor_notifications_are_offered_only_with_a_home(bool owns, bool company, bool moving, bool house, bool apartment, bool offered)
     {
-        var answers = new SetupAnswers(LookingForHouse: true, owns, company, moving, Decorating: true, KnownHome: known);
+        var answers = new SetupAnswers(LookingForHouse: true, owns, company, moving, Decorating: true, KnownHouse: house, KnownApartment: apartment);
         Assert.Equal(offered, answers.OffersVisitors);
+    }
+
+    [Theory]
+    [InlineData(true, true, false, "Demolition warnings are off, since you didn't say that you own a house. Settings › Notifications can turn them on.")]
+    [InlineData(true, true, true, "Demolition warnings are off, since you didn't say that you own a house. Settings › Notifications can turn them on.")]
+    [InlineData(true, false, true, "Demolition warnings are off, since apartments are never demolished. They come on when you get a house.")]
+    [InlineData(false, true, false, "Lottery alerts and demolition warnings are off, since you're not after a plot and you didn't say that you own a house. Reminders of a result, a claim and a refund come on when you enter for a plot, and Settings › Notifications can turn on the warnings. A plot search you save can still alert you.")]
+    [InlineData(false, false, true, "Lottery alerts and demolition warnings are off, since you're not after a plot and apartments are never demolished. What you need comes on when you enter for a plot or get a house. A plot search you save can still alert you.")]
+    public void A_home_it_knows_of_is_not_denied(bool looking, bool house, bool apartment, string line)
+    {
+        var plan = SetupPlan.For(new SetupAnswers(looking, false, false, false, Decorating: true, KnownHouse: house, KnownApartment: apartment));
+
+        Assert.Contains(line, plan.Summary);
+        Assert.False(plan.Alerts.DemolitionWarnings);
+        Assert.DoesNotContain(plan.Summary, s => s.Contains("have a house yet", StringComparison.Ordinal));
     }
 }

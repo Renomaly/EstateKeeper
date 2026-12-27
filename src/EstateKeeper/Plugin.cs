@@ -24,9 +24,14 @@ public sealed class Plugin : IDisposable
     private readonly WindowSystem windowSystem = new("EstateKeeper");
     private readonly MainWindow mainWindow;
     private readonly MiniWindow miniWindow;
+    private GardenWork gardens;
 #if QA_BUILD
     private readonly Qa.QaIpc? qaIpc;
     private readonly Qa.QaLottery qaLottery;
+    private readonly Qa.QaGarden qaGarden;
+    private readonly Qa.QaWorld qaWorld;
+    private string qaShops = string.Empty;
+    private long qaShopsAt;
 #endif
 #if DEV_BUILD
     private readonly Dev.DevIpc? devIpc;
@@ -45,6 +50,9 @@ public sealed class Plugin : IDisposable
     private readonly AlertToasts toasts;
     private readonly Paintings paintings;
     private readonly HousingCapture capture = new();
+#if DEV_BUILD
+    private Dev.GardenRecording? garden;
+#endif
     private readonly PlacardWatcher placards;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
@@ -93,6 +101,7 @@ public sealed class Plugin : IDisposable
         }
 
         Store = new EstateStore(configFolder, PluginInterface.Manifest.AssemblyVersion.ToString(), settingsFile);
+        gardens = NewGardens(new PluginGardenHost(this));
         if (settingsNotice is not null)
         {
             Store.SaveHealth.Tell(settingsNotice);
@@ -184,6 +193,9 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += DrawQaMode;
         Qa.QaStage.Fonts = QaFonts;
         qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries, Store.Data.PlotChoices!);
+        qaGarden = new Qa.QaGarden(Store.Data, Store.Estates, () => GardenTime.Now);
+        qaWorld = new Qa.QaWorld(Store.Data, () => [.. Store.Estates.All, .. Store.Estates.Shared], Configuration, GardenTime, c => Crops.Name(c), () => Store.Save(), new PluginGardenShops(this), NewGardens);
+        Qa.ShoppingSimulation.Game.Bought += QaBought;
         qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage, QaPretend);
 #endif
 #if DEV_BUILD
@@ -193,6 +205,7 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
+        PluginInterface.UiBuilder.Draw += mainWindow.DrawGardenButton;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
         PluginInterface.UiBuilder.Draw += paintings.Tidy;
 #if QA_BUILD
@@ -366,6 +379,50 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets the Shopping Planner's figures (plan Phase 4).</summary>
     internal ShoppingPlanner Planner => planner ??= new ShoppingPlanner(this);
+
+    internal CropBook Crops { get; } = new();
+
+    /// <summary>Gets the clock all of Gardening goes by.</summary>
+    internal GardenTime GardenTime { get; } = new();
+
+    /// <summary>Gets what tends the garden for the player.</summary>
+    internal GardenTender Gardener => gardens.Gardener;
+
+    /// <summary>Gets the rounds through several gardens.</summary>
+    internal GardenRounds Rounds => gardens.Rounds;
+
+    /// <summary>Gets the player's crossbreeding plans.</summary>
+    internal CrossPlans CrossPlans => gardens.Plans;
+
+    /// <summary>Gets what the player's gardens could do better.</summary>
+    internal GardenAdviser Adviser => gardens.Adviser;
+
+    /// <summary>Gets the supplies of those plans, and their shopping lists.</summary>
+    internal GardenSupplies Supplies => gardens.Supplies;
+
+    /// <summary>Gets what has another plugin gather for the growing plans.</summary>
+    internal GardenGathering Gathering => gardens.Gathering;
+
+    /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
+    internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
+
+    // Whether gardens are seen in the game. They can't be read there yet, so until then Gardening would keep on asking for a
+    // patch that a player has had for years. The test builds have a pretend world to garden in.
+#if TEST_COMMANDS
+    private const bool SeesGardens = true;
+#else
+    private const bool SeesGardens = false;
+#endif
+
+    /// <summary>Gets a value indicating whether Gardening shows. It's there without a garden too, and says what's needed first.</summary>
+    internal bool ShowsGardening => SeesGardens || Store.Estates.All.Concat(Store.Estates.Shared).Any(h => h.Garden is { Any: true });
+
+    /// <summary>Gets the main window's places that show, in their order.</summary>
+    internal IEnumerable<Core.Dashboard.MainPlace> PlacesShown => Core.Dashboard.Places.All.Where(p => p != Core.Dashboard.MainPlace.Gardening || ShowsGardening);
+
+    /// <summary>Gets where the main window can open, with the choices' names.</summary>
+    internal List<(Core.Dashboard.OpensAt At, string Name)> Openings =>
+        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. PlacesShown.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
 
     internal FurnitureCatalog Furniture => furniture.Value;
 
@@ -641,7 +698,7 @@ public sealed class Plugin : IDisposable
     /// </summary>
     internal bool CanContinue(Core.Decorating.ShoppingRunRecord record) =>
         Features.AutomaticShopping && record.CutOff && record.ContinuedAt is null
-        && Store.Data.ActiveRun is not { Blocked: true }
+        && Core.Decorating.RunLedgers.NothingInDoubt(Store.Data, record)
         && record.Unresolved().Any(m => m.ItemId != 0)
         && Core.Decorating.ShoppingSources.Reopen(record, Store.Data.DecorProjects) is not null;
 
@@ -709,6 +766,21 @@ public sealed class Plugin : IDisposable
         shoppingWindow.OpenWhole();
     }
 
+    /// <summary>Opens the review of one trip for some lists, whichever tab or list is open. A round and a growing plan's page ask for it.</summary>
+    /// <param name="lists">The lists, the one that goes first in front.</param>
+    internal void ReviewLists(IReadOnlyList<Guid> lists)
+    {
+        if (lists.Count == 0 || shopping is { Running: true })
+        {
+            return;
+        }
+
+        Planner.ClearRetry();
+        Planner.SetExtras(lists[0], lists.Skip(1));
+        Planner.Pin(lists[0]);
+        ShowShoppingPlan();
+    }
+
     private ShoppingRun CreateShopping()
     {
 #if QA_BUILD
@@ -751,6 +823,7 @@ public sealed class Plugin : IDisposable
         // disposed on its own, so one failing can't skip the final save (release audit, 2026-12-16).
         Safely(() => shopping?.Unload("the plugin was switched off or reloaded, or the game was closed"));
         Safely(() => shopping?.Dispose());
+        Safely(() => Gathering.LeaveOff());
 #if !QA_BUILD
         Safely(() => LifestreamTravel.Bell?.Stop());
         Safely(WardHop.Shutdown);
@@ -761,6 +834,9 @@ public sealed class Plugin : IDisposable
 #endif
         Safely(() => ClientState.Logout -= OnLogout);
         Safely(codeWarmup.Dispose);
+#if DEV_BUILD
+        Safely(() => garden?.Dispose());
+#endif
         Safely(capture.Dispose);
         Safely(placardPrompt.Detach);
         Safely(placards.Dispose);
@@ -773,6 +849,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= EndQaDraw;
             qaIpc?.Dispose();
             EndQaLottery();
+            EndQaGarden();
 #endif
 #if DEV_BUILD
             PluginInterface.UiBuilder.Draw -= DrawDevMode;
@@ -781,6 +858,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
+            PluginInterface.UiBuilder.Draw -= mainWindow.DrawGardenButton;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
             PluginInterface.UiBuilder.Draw -= paintings.Tidy;
             PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
@@ -1038,6 +1116,10 @@ public sealed class Plugin : IDisposable
         else if (arg.Equals(Dev.DevMode.CopyArgument, StringComparison.OrdinalIgnoreCase))
         {
             Dev.DevMode.RequestCopy();
+        }
+        else if (arg.Equals(Dev.GardenRecording.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print((garden ??= new Dev.GardenRecording(capture)).Toggle(), "EstateKeeper Dev");
         }
 #endif
         else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
@@ -1410,6 +1492,7 @@ public sealed class Plugin : IDisposable
             },
             shopping = QaShopping(),
             lottery = QaLotteryState(),
+            garden = QaGardenState(),
             mainWindow = new { open = mainWindow.IsOpen, minimised = mainWindow.Folded, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
             runWindow = new { open = shoppingWindow.IsOpen, minimised = shoppingWindow.Folded },
@@ -1457,6 +1540,26 @@ public sealed class Plugin : IDisposable
         };
     }
 
+    private object QaGardenState()
+    {
+        var now = GardenTime.Now;
+        return new
+        {
+            pretends = qaGarden.Pretends,
+            world = qaWorld.State(),
+            standing = qaGarden.Standing,
+            research = mainWindow.QaResearch,
+            guide = mainWindow.QaGuide,
+            round = Rounds.Tour is { } tour ? new { phase = tour.Phase.ToString(), stop = tour.Stop, of = tour.Homes.Count, comesBack = tour.ComesBack, fellShort = Rounds.FellShort } : null,
+            button = Configuration.GardenButton.ToString(),
+            tending = Gardener.Last is var (_, run) ? new { working = Gardener.Working, end = run.End.ToString(), paused = run.Paused, steps = run.Items.Select(i => $"{i.Step.Job} {i.Step.Bed.Number}: {i.Stand}") } : null,
+            homes = Store.Estates.All.Concat(Store.Estates.Shared).Where(h => h.Garden is not null).Select(h => new
+            {
+                home = Core.Estates.HomeText.Name(h), counts = Core.Gardening.GardenCounts.Of(h.Garden!, now),
+            }),
+        };
+    }
+
     // What the game would have said, in its own words, to the code that reads the real thing: the placard can't be
     // opened without a real mouse, and a result comes once in nine days. Nothing is sent to the game.
     private string? QaPretend(Qa.QaCommandRequest request)
@@ -1470,6 +1573,43 @@ public sealed class Plugin : IDisposable
 
             placards.Clear();
             return null;
+        }
+
+        if (request.Op == "world")
+        {
+            return QaPretendWorld(request);
+        }
+
+        if (request is { Op: "garden", Id: "remind" })
+        {
+            return notifier.QaRemindOfGardens(GardenTime.Now) > 0 ? null : "no garden needs anything";
+        }
+
+        if (request.Op == "garden")
+        {
+            if (qaWorld.Stands)
+            {
+                return "a pretend world stands: end it first";
+            }
+
+            var no = request.Id switch
+            {
+                "stand" => qaGarden.Stand(request.Text),
+                "hinder" => qaGarden.Hands.Hinder(request.Text),
+                _ => qaGarden.Put(request.Id, GardenTime.Now),
+            };
+            if (request.Id is not ("stand" or "hinder"))
+            {
+                // The pretend gardener works in the pretend gardens, and never in the game.
+                Gardener.Stop(GardenTime.Now);
+                Gardener.Hands = qaGarden.Pretends ? qaGarden.Hands : null;
+                Gardener.Held = qaGarden.Pretends ? qaGarden.Hands.Held : GardenTender.InBags;
+                Store.Data.Rounds = null;
+            }
+
+            mainWindow.QaStanding = qaGarden is { Standing: { } where, First: { } first } ? (where == "away" ? null : first, where == "yard") : null;
+            mainWindow.QaGardenChanged();
+            return no;
         }
 
         if (!PlayerState.IsLoaded)
@@ -1522,6 +1662,119 @@ public sealed class Plugin : IDisposable
         }
     }
 
+    // A pretend world, in which whole growing plans run in minutes. Its shops are the simulated shopping run's.
+    private string? QaPretendWorld(Qa.QaCommandRequest request)
+    {
+        if (request.Id == "end")
+        {
+            EndQaGarden();
+            return null;
+        }
+
+        if (request.Id == "shop")
+        {
+            if (qaWorld.Shops() is not { } shops)
+            {
+                return "no pretend world stands: start one";
+            }
+
+            if (shopping?.Running == true)
+            {
+                return "a shopping run is under way";
+            }
+
+            OpenQaShops(shops);
+            return null;
+        }
+
+        if (request.Id == "start")
+        {
+            Gardener.Stop(GardenTime.Now);
+            qaGarden.SetAside();
+        }
+
+        if (request.Id == "restart")
+        {
+            // A trip breaks off, and is found again in what was saved.
+            shopping?.Dispose();
+            shopping = null;
+        }
+
+        var no = qaWorld.Do(request.Id, request.Text);
+        gardens = qaWorld.Work ?? gardens;
+        if (request.Id == "start" && qaWorld.Shops() is { } opens && shopping?.Running != true)
+        {
+            // Automatic shopping counts as on while there are simulated shops, so a plan can have its supplies bought.
+            OpenQaShops(opens);
+        }
+
+        FollowQaShops(atOnce: true);
+        mainWindow.QaStanding = qaWorld.Stands ? qaWorld.Standing : null;
+        mainWindow.QaGardenChanged();
+        return no;
+    }
+
+    private void OpenQaShops(Qa.ShoppingScenario shops)
+    {
+        UseShops(() => Qa.ShoppingSimulation.Use(shops), running: false);
+        qaShops = qaWorld.ShopsBasis;
+    }
+
+    // The world's shops, bags and gil change with every command and every bed. Shopping sees that before it plans the next
+    // trip.
+    private void FollowQaShops(bool atOnce = false)
+    {
+        qaGarden.NoteLists();
+        var ticks = Environment.TickCount64;
+        if (!qaWorld.Stands || Qa.ShoppingSimulation.Game.Scenario?.Name != Qa.QaWorldShops.Name || shopping?.Running == true || (!atOnce && ticks - qaShopsAt < 1_000))
+        {
+            return;
+        }
+
+        qaShopsAt = ticks;
+        var basis = qaWorld.ShopsBasis;
+        if (basis != qaShops)
+        {
+            qaShops = basis;
+            Qa.ShoppingSimulation.Restock(qaWorld.Shops()!);
+            Qa.ShoppingSimulation.IsolateStocks(Store.Data.Furnishings, PlayerState.IsLoaded ? PlayerState.ContentId : 0);
+            ownedCache = null;
+            Planner.Invalidate();
+        }
+    }
+
+    // What the simulated run buys in a world's shops goes into that world's bags.
+    private void QaBought(uint item, int count, uint gil)
+    {
+        if (Qa.ShoppingSimulation.Game.Scenario?.Name == Qa.QaWorldShops.Name)
+        {
+            qaWorld.Bought(item, count, gil);
+        }
+    }
+
+    // The homes' own gardens come back as soon as the test session is over.
+    private void EndQaGarden()
+    {
+        if (qaWorld.End())
+        {
+            gardens = NewGardens(new PluginGardenHost(this));
+            if (Qa.ShoppingSimulation.Game.Scenario?.Name == Qa.QaWorldShops.Name)
+            {
+                shopping?.Stop("The pretend world is gone.");
+                SimulateShopping("off");
+            }
+        }
+
+        mainWindow.QaStanding = null;
+        Gardener.Stop(GardenTime.Now);
+        (Gardener.Hands, Gardener.Held) = (null, GardenTender.InBags);
+        if (qaGarden.PutBack())
+        {
+            mainWindow.QaGardenChanged();
+            Store.Save();
+        }
+    }
+
     // The store's own schedule and entries come back as soon as the test session is over.
     private void EndQaLottery()
     {
@@ -1536,7 +1789,12 @@ public sealed class Plugin : IDisposable
     private string SimulateShopping(string name)
     {
         var running = shopping?.Running == true;
-        var message = Qa.ShoppingSimulation.Use(name.Trim(), running);
+        return UseShops(() => Qa.ShoppingSimulation.Use(name.Trim(), running), running);
+    }
+
+    private string UseShops(Func<string> use, bool running)
+    {
+        var message = use();
         if (!running)
         {
             // The run reads the game's aetherytes once, and another scenario can have others.
@@ -1556,7 +1814,16 @@ public sealed class Plugin : IDisposable
         if (!Qa.QaProbe.Commands.Background)
         {
             EndQaLottery();
+            EndQaGarden();
         }
+        else if (qaWorld.Stands && mainWindow.QaStanding != qaWorld.Standing)
+        {
+            // They got to a home on a round.
+            mainWindow.QaStanding = qaWorld.Standing;
+            mainWindow.QaGardenChanged();
+        }
+
+        FollowQaShops();
 
         Qa.QaMode.MarkWindows(windowSystem);
         Qa.QaWindows.BeginFrame(windowSystem, Qa.QaProbe.Commands.Background);
@@ -1604,7 +1871,7 @@ public sealed class Plugin : IDisposable
     private Core.Performance.FrameParts EveryFrame() => new(
     [
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
-        new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick()),
+        new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null || Store.Data.OtherRuns is not null ? Shopping : null))?.Tick()),
 #if !QA_BUILD
         new("trips", 0, _ =>
         {
@@ -1613,6 +1880,7 @@ public sealed class Plugin : IDisposable
             TripStopper.Tick();
         }),
 #endif
+        new("garden", 1, _ => gardens.Tick()),
         new("prices", 0, _ =>
         {
             if (Environment.TickCount64 >= liveTickAt)
@@ -1695,6 +1963,31 @@ public sealed class Plugin : IDisposable
         }
 
         everyFrame.Run(frame, DateTimeOffset.UtcNow);
+    }
+
+    // Tells the player what they'd miss with the window closed.
+    private GardenWork NewGardens(IGardenHost host)
+    {
+        var made = new GardenWork(host);
+        made.Gardener.Ended += TellOfGardening;
+        made.Plans.Done += use => ChatGui.Print($"Your plan is {(use.Keeps ? "finished" : "done")}: {Core.Gardening.CrossPage.TitleOf(use, Crops.Names)}.", "EstateKeeper");
+        return made;
+    }
+
+    // The page and the garden button's window say what was done. Chat says what the player has to do themselves, because
+    // they may have both closed.
+    private void TellOfGardening(Guid id, Core.Gardening.TendRun run)
+    {
+        if (Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault(h => h.Id == id) is not { Garden: { } garden } home)
+        {
+            return;
+        }
+
+        var page = new Core.Gardening.GardenPage(garden, GardenTime.Now, TimeZoneInfo.Local, Crops.Name);
+        if (new Core.Gardening.TendPage(run, page).Trouble is { Length: > 0 } trouble)
+        {
+            ChatGui.Print($"{Core.Estates.HomeText.Name(home)}'s garden: {trouble}", "EstateKeeper");
+        }
     }
 
     private void OfferSetup()
@@ -1810,6 +2103,11 @@ public sealed class Plugin : IDisposable
             if (notice.IsError)
             {
                 ChatGui.PrintError($"{notice.Title}: {notice.Body}", "EstateKeeper");
+            }
+            else if (notice.Solved)
+            {
+                // The red line stays in chat, so say there too that it's over.
+                ChatGui.Print($"{notice.Title}: {notice.Body}", "EstateKeeper");
             }
         }
     }

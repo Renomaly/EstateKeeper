@@ -6,8 +6,8 @@ namespace EstateKeeper;
 
 /// <summary>
 /// Where an item comes from, read once from the game's data (Renomaly's approved Decorate concept, 2026-12-13):
-/// its crafting recipe, the gil shops that sell it (any item) and special shops that trade a furnishing for scrips
-/// or tokens.
+/// its crafting recipe, the gil shops that sell it (any item) and special shops that trade a furnishing or a crop's seeds for
+/// scrips, seals or tokens.
 /// Everything else (events, achievements, quests, dungeons) shows as "other source".
 /// </summary>
 internal sealed class ItemSources
@@ -18,6 +18,9 @@ internal sealed class ItemSources
         /// <summary>"Housing Merchant, Mist" or just the name.</summary>
         public string Label => Place.Length > 0 ? $"{Name}, {Place}" : Name;
     }
+
+    // The hunt's currency. Its shops name the item itself, though its number is as low as the places in the other lists.
+    private const uint AlliedSeal = 27;
 
     private static readonly string[] Jobs = ["CRP", "BSM", "ARM", "GSM", "LTW", "WVR", "ALC", "CUL"];
 
@@ -57,6 +60,8 @@ internal sealed class ItemSources
 
     public ItemSources(HashSet<uint> furnishings)
     {
+        // Seeds come for seals too: seven crops for Allied Seals and two for those of a Grand Company.
+        HashSet<uint> named = [.. furnishings, .. Core.Gardening.Crops.All.Select(c => c.Seed)];
         foreach (var recipe in Plugin.DataManager.GetExcelSheet<Recipe>())
         {
             var result = recipe.ItemResult.RowId;
@@ -148,7 +153,7 @@ internal sealed class ItemSources
                 foreach (var receive in entry.ReceiveItems)
                 {
                     var id = receive.Item.RowId;
-                    if (!furnishings.Contains(id))
+                    if (!named.Contains(id))
                     {
                         continue;
                     }
@@ -160,7 +165,9 @@ internal sealed class ItemSources
                     }
 
                     var cost = entry.ItemCosts.FirstOrDefault(c => c.ItemCost.RowId != 0 && c.CurrencyCost > 0);
-                    var currency = cost.ItemCost.RowId >= 100 && items.GetRowOrDefault(cost.ItemCost.RowId) is { } c ? c.Name.ToString() : string.Empty;
+                    var currency = cost.ItemCost.RowId >= 100 && items.GetRowOrDefault(cost.ItemCost.RowId) is { } c ? c.Name.ToString()
+                        : cost.ItemCost.RowId == AlliedSeal && !tomestones.ContainsKey(AlliedSeal) ? AlliedSeals(items)
+                        : string.Empty;
                     specialShops[id] = currency.Length > 0 && cost.CurrencyCost > 0 ? $"{cost.CurrencyCost:N0} {currency}" : "special currency";
                 }
             }
@@ -173,7 +180,7 @@ internal sealed class ItemSources
             foreach (var entry in shop)
             {
                 var id = entry.Item.RowId;
-                if (furnishings.Contains(id) && !specialShops.ContainsKey(id) && entry.CostGCSeals > 0)
+                if (named.Contains(id) && !specialShops.ContainsKey(id) && entry.CostGCSeals > 0)
                 {
                     specialShops[id] = $"{entry.CostGCSeals:N0} company seals";
                 }
@@ -185,13 +192,17 @@ internal sealed class ItemSources
             foreach (var entry in shop.ItemData)
             {
                 var id = entry.Item.RowId;
-                if (furnishings.Contains(id) && !specialShops.ContainsKey(id) && entry.Cost > 0)
+                if (named.Contains(id) && !specialShops.ContainsKey(id) && entry.Cost > 0)
                 {
                     specialShops[id] = $"{entry.Cost:N0} company credits";
                 }
             }
         }
     }
+
+    // No shop takes only one of them, so they're named as many.
+    private static string AlliedSeals(Lumina.Excel.ExcelSheet<Item> items) =>
+        items.GetRowOrDefault(AlliedSeal) is not { } seal ? string.Empty : seal.Plural.ToString() is { Length: > 0 } many ? many : seal.Name.ToString();
 
     /// <summary>
     /// Gets the item a special shop's cost id stands for. Ids under 100 are an index, not an item: scrip shops

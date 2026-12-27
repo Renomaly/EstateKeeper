@@ -478,7 +478,7 @@ internal sealed partial class ShoppingWindow
     private void DrawCutOff(ShoppingRun run)
     {
         var open = run.Unresolved.Count;
-        DrawHeader(open == 1 ? "One question" : $"{open} questions", "Your last run was interrupted during a purchase", string.Empty, run.ProjectName);
+        DrawHeader(open == 1 ? "One question" : $"{open} questions", "Your last run ended with a purchase in doubt", string.Empty, run.ProjectName);
         var done = run.Ledger?.Entries.Where(e => e.State == PurchaseState.Confirmed).ToList() ?? [];
         Rows(() =>
         {

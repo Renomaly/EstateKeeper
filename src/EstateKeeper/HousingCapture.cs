@@ -17,7 +17,7 @@ internal sealed unsafe class HousingCapture : IDisposable
     private const string Tag = "[capture]";
 
     // Windows whose text is dumped in full. Every other window only logs its name.
-    private static readonly string[] Interesting = ["Housing", "Lottery", "Lotto", "Sign", "Placard", "SelectYesno", "SelectString", "SelectIconString", "Shop"];
+    private static readonly string[] Interesting = ["Housing", "Lottery", "Lotto", "Sign", "Placard", "SelectYesno", "SelectString", "SelectIconString", "Shop", "Talk"];
 
     // Only game system messages are logged. Player chat and combat lines never are.
     private static bool IsSystemMessage(XivChatType type) => (int)type is >= 57 and <= 72;
@@ -42,8 +42,14 @@ internal sealed unsafe class HousingCapture : IDisposable
 
     public void Dispose() => Stop();
 
-    private void Start()
+    /// <summary>Starts writing to the log, without a word in the chat. Does nothing when it's already on.</summary>
+    internal void Start()
     {
+        if (Enabled)
+        {
+            return;
+        }
+
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, OnAddonSetup);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRefresh, OnAddonRefresh);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, OnAddonRefresh);
@@ -53,7 +59,8 @@ internal sealed unsafe class HousingCapture : IDisposable
         Plugin.Log.Information($"{Tag} started");
     }
 
-    private void Stop()
+    /// <summary>Stops writing to the log.</summary>
+    internal void Stop()
     {
         if (!Enabled)
         {
@@ -187,6 +194,15 @@ internal sealed unsafe class HousingCapture : IDisposable
         }
     }
 
-    private void OnLogMessage(ILogMessage message) =>
-        Plugin.Log.Information($"{Tag} log message id {message.LogMessageId}");
+    // Numbers only: a message's words can name another player.
+    private void OnLogMessage(ILogMessage message)
+    {
+        var numbers = new List<string>();
+        for (var i = 0; i < message.ParameterCount; i++)
+        {
+            numbers.Add(message.TryGetIntParameter(i, out var number) ? number.ToString() : "text");
+        }
+
+        Plugin.Log.Information($"{Tag} log message id {message.LogMessageId}{(numbers.Count == 0 ? string.Empty : $" ({string.Join(", ", numbers)})")}");
+    }
 }

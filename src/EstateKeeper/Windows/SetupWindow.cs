@@ -21,8 +21,6 @@ internal sealed class SetupWindow : ThemedWindow
     private static readonly Vector2 LowSize = new(900, 700);
     private const float TwoFrom = 720;
 
-    private static readonly Widgets.Segment[] Openings = [.. new[] { "Where I left off" }.Concat(Places.All.Select(Places.Name)).Select(n => new Widgets.Segment(n))];
-
     private readonly Plugin plugin;
     private int page;
     private bool looking;
@@ -30,8 +28,9 @@ internal sealed class SetupWindow : ThemedWindow
     private bool fc;
     private bool relocating;
     private bool decorating;
-    private int opens;
-    private bool knownHome;
+    private OpensAt opens;
+    private bool knownHouse;
+    private bool knownApartment;
     private bool visitors;
     private bool visitorNames;
 
@@ -70,10 +69,11 @@ internal sealed class SetupWindow : ThemedWindow
         relocating = store.Data.Relocations.Count > 0;
         decorating = store.Data.DecorProjects.Count > 0;
         looking = store.Data.Budgets.Count > 0 || store.Data.Entries.Count > 0 || (!owns && !fc && !decorating);
-        knownHome = store.Estates.All.Any(e => !e.Shared && (e.IsHouse || e.Kind == Core.Estates.EstateKind.Apartment));
+        knownHouse = store.Estates.All.Any(e => e.CanBeDemolished);
+        knownApartment = store.Estates.All.Any(e => !e.Shared && e.Kind == Core.Estates.EstateKind.Apartment);
         visitors = Features.VisitorAlerts && plugin.Configuration.VisitorAlerts;
         visitorNames = plugin.Configuration.VisitorChat;
-        opens = Math.Clamp((int)plugin.Configuration.OpensAt, 0, Openings.Length - 1);
+        opens = plugin.Configuration.OpensAt;
         IsOpen = true;
         BringToFront();
     }
@@ -117,7 +117,7 @@ internal sealed class SetupWindow : ThemedWindow
             [new WindowFrame.Button("apply", plugin.Configuration.SetupDone ? "Set it up" : $"Set up and open {Places.Name(Places.Of(plan.Start))}", () => Finish(plan), Main: true)]);
     }
 
-    private SetupAnswers Answers => new(looking, owns, fc, relocating, decorating, (OpensAt)opens, knownHome);
+    private SetupAnswers Answers => new(looking, owns, fc, relocating, decorating, opens, knownHouse, knownApartment);
 
     // The first time, EstateKeeper opens as it's set up. From Settings the player goes back to what they were doing. There
     // was a page after this that only said it was done (Renomaly, 2026-12-25).
@@ -208,21 +208,26 @@ internal sealed class SetupWindow : ThemedWindow
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() with { X = from });
         ImGuiHelpers.ScaledDummy(6f);
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() with { X = from });
-        if (Widgets.SegmentSwitchWidth(Openings) <= width)
+        var openings = plugin.Openings;
+        var chosen = Math.Max(0, openings.FindIndex(o => o.At == opens));
+        Widgets.Segment[] segments = [.. openings.Select(o => new Widgets.Segment(o.Name))];
+        if (Widgets.SegmentSwitchWidth(segments) <= width)
         {
-            Widgets.SegmentSwitch("setup-opens", Openings, ref opens);
+            Widgets.SegmentSwitch("setup-opens", segments, ref chosen);
         }
         else
         {
-            using var list = Widgets.PlainCombo("##setup-opens", Openings[opens].Label);
-            for (var i = 0; list && i < Openings.Length; i++)
+            using var list = Widgets.PlainCombo("##setup-opens", openings[chosen].Name);
+            for (var i = 0; list && i < openings.Count; i++)
             {
-                if (ImGui.Selectable(Openings[i].Label, i == opens))
+                if (ImGui.Selectable(openings[i].Name, i == chosen))
                 {
-                    opens = i;
+                    chosen = i;
                 }
             }
         }
+
+        opens = openings[chosen].At;
 
     }
 
@@ -385,7 +390,7 @@ internal sealed class SetupWindow : ThemedWindow
             config.VisitorChat = visitors && visitorNames;
         }
 
-        config.OpensAt = (OpensAt)opens;
+        config.OpensAt = opens;
         config.SetupDone = true;
         plugin.SaveConfiguration();
     }

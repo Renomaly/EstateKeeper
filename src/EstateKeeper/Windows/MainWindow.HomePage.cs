@@ -33,8 +33,18 @@ internal sealed partial class MainWindow
     // Whether the page is back where the player left it.
     private bool homeRestored;
 
-    // Whether it shows Upkeep and notes. That stays open from one home to the next.
-    private bool upkeepOpen;
+    /// <summary>What a home's page can show of it.</summary>
+    private enum HomeView
+    {
+        /// <summary>Its projects, step by step.</summary>
+        Decorate,
+
+        /// <summary>Its visits, chores and notes.</summary>
+        Upkeep,
+    }
+
+    // The view the player chose. It stays open from one home to the next.
+    private HomeView homeView;
 
     // The project last open in each home, and the step last open in each project.
     private readonly Dictionary<Guid, Guid> openIn = [];
@@ -129,12 +139,12 @@ internal sealed partial class MainWindow
     /// <summary>Opens a project's page, or the one of the furnishings that aren't in a project.</summary>
     private void OpenProjectPage(Guid project)
     {
-        if (openProject != project || upkeepOpen)
+        if (openProject != project || homeView != HomeView.Decorate)
         {
             LeaveRow();
         }
 
-        (homeRestored, openHome, openProject, wishesOpen, upkeepOpen) = (true, null, project, project == UnsortedProject, false);
+        (homeRestored, openHome, openProject, wishesOpen, homeView) = (true, null, project, project == UnsortedProject, HomeView.Decorate);
         OpenPage(MainTab.Decorate);
     }
 
@@ -205,19 +215,20 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var items = home is not null && project is null ? [] : DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).ToList();
+        var view = homeView;
         if (home is not null || project is not null)
         {
             DrawProjectLine(home, project, items.Sum(i => i.Quantity));
             DrawPageAsks(home, project);
         }
 
-        if (upkeepOpen && home is not null)
+        if (view == HomeView.Upkeep && home is not null)
         {
             DrawUpkeep(home, now);
             return;
         }
 
-        if (upkeepOpen && project is not null)
+        if (view == HomeView.Upkeep && project is not null)
         {
             DrawProjectNotes(project, now);
             return;
@@ -295,9 +306,7 @@ internal sealed partial class MainWindow
         var at = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
-        string[] views = ["Decorate", home is null ? "Notes" : small ? "Upkeep" : "Upkeep and notes"];
-        float between = small ? 14 : 20;
-        var tabs = Widgets.TabsWidth(views, between) / scale;
+        var tabs = HomeViewsWidth(home, small);
 
         // The way to more furnishings stands after the name and what the project holds. A small window has only its plus.
         const string Add = "Add";
@@ -373,15 +382,30 @@ internal sealed partial class MainWindow
             }
         }
 
-        var view = upkeepOpen ? 1 : 0;
-        ImGui.SetCursorScreenPos(pen.At(width - tabs, small ? -3 : -1));
-        if (Widgets.UnderlineTabs("home-views", views, ref view, between: between))
+        DrawHomeViews(pen, home, width, line, small);
+    }
+
+    private static (HomeView View, string Name)[] ViewsOf(Estate? home, bool small) =>
+        [(HomeView.Decorate, "Decorate"), (HomeView.Upkeep, home is null ? "Notes" : small ? "Upkeep" : "Upkeep and notes")];
+
+    private static float BetweenViews(bool small) => small ? 14 : 20;
+
+    private static float HomeViewsWidth(Estate? home, bool small) =>
+        Widgets.TabsWidth([.. ViewsOf(home, small).Select(v => v.Name)], BetweenViews(small)) / ImGuiHelpers.GlobalScale;
+
+    /// <summary>The page's views at the end of its first line. Leaves the cursor under that line.</summary>
+    private void DrawHomeViews(Lettering pen, Estate? home, float width, float line, bool small)
+    {
+        var views = ViewsOf(home, small);
+        var open = Math.Max(0, Array.FindIndex(views, v => v.View == homeView));
+        ImGui.SetCursorScreenPos(pen.At(width - HomeViewsWidth(home, small), small ? -3 : -1));
+        if (Widgets.UnderlineTabs("home-views", [.. views.Select(v => v.Name)], ref open, between: BetweenViews(small)))
         {
-            upkeepOpen = view == 1;
+            homeView = views[open].View;
         }
 
         var full = Theme.Display == DisplayOption.Immersive;
-        ImGui.SetCursorScreenPos(pen.At(0, line + (small ? 9 : full ? 10 : 8) + (upkeepOpen ? 5 : 0)));
+        ImGui.SetCursorScreenPos(pen.At(0, line + (small ? 9 : full ? 10 : 8) + (homeView == HomeView.Upkeep ? 5 : 0)));
     }
 
     /// <summary>What the project's menu and the header's button ask for: another home, a new project or a layout to import.</summary>

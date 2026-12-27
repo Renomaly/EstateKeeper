@@ -79,6 +79,13 @@ public sealed class LedgerEntry
     /// </summary>
     public bool TimedOut { get; set; }
 
+    /// <summary>
+    /// Gets or sets the gil that left during a trip and was counted as its teleport fee, but may have paid for this
+    /// purchase, written off by then. It comes out of the fees if the pieces turn up.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CountedAsFee { get; set; }
+
     /// <summary>Gets or sets how many of the item were in the bags before sending.</summary>
     public int CountBefore { get; set; }
 
@@ -208,6 +215,10 @@ public sealed class RunLedger
     /// <summary>Gets or sets what the runs this one continues had spent, for the report.</summary>
     public long SpentBefore { get; set; }
 
+    /// <summary>Gets or sets the lists with a spending limit of their own, or null when none has one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<RunCap>? Caps { get; set; }
+
     /// <summary>Gets or sets what the run's teleports cost, which isn't in what it spent; null when it wasn't counted, as in older saves.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? TeleportFees { get; set; }
@@ -291,6 +302,61 @@ public sealed class RunLedger
     [System.Text.Json.Serialization.JsonIgnore]
     public long Remaining => Math.Max(0, Limit - Committed);
 
+    /// <summary>Gets what each list has paid for so far. A purchase in doubt counts as bought, like it does towards the limit.</summary>
+    /// <returns>The parts of every purchase, in order.</returns>
+    public IReadOnlyList<RunPart> Parts() => [.. RunCosts.Of(Shares, ProjectId, Counted()).SelectMany(p => p)];
+
+    /// <summary>Gets the list that a purchase would take over its own limit, or null when none.</summary>
+    /// <param name="itemId">The item.</param>
+    /// <param name="hq">Whether it is the item's HQ need.</param>
+    /// <param name="quantity">How many pieces.</param>
+    /// <param name="price">What it should cost, tax included.</param>
+    /// <returns>The list, with what it may still cost now.</returns>
+    public RunCap? OverCap(uint itemId, bool hq, int quantity, long price)
+    {
+        if (Caps is not { Count: > 0 } caps || quantity <= 0)
+        {
+            return null;
+        }
+
+        var parts = RunCosts.Of(Shares, ProjectId, [.. Counted(), (EstateKeeper.Core.Shopping.MixedQuality.Of(itemId, hq), quantity, price)]);
+        long Paid(RunCap cap, IEnumerable<RunPart> some) => some.Where(p => p.ProjectId == cap.ListId).Sum(p => p.Gil);
+        return caps.Where(c => Paid(c, parts[^1]) is > 0 and var pays && Paid(c, parts.SkipLast(1).SelectMany(p => p)) + pays > c.Left)
+            .Select(c => c with { Left = Math.Max(0, c.Left - Paid(c, parts.SkipLast(1).SelectMany(p => p))) }).FirstOrDefault();
+    }
+
+    /// <summary>Gets the most that pieces of an item may cost now: what's left for the run, and for the lists that would pay for them.</summary>
+    /// <param name="itemId">The item.</param>
+    /// <param name="hq">Whether it is the item's HQ need.</param>
+    /// <param name="quantity">How many pieces.</param>
+    /// <returns>The gil, tax included.</returns>
+    public long RoomFor(uint itemId, bool hq, int quantity)
+    {
+        // The largest price that takes no list over its limit. Each pays its share of it, so that's found by halving.
+        var (fits, over) = (0L, Remaining);
+        if (OverCap(itemId, hq, quantity, over) is null)
+        {
+            return over;
+        }
+
+        while (over - fits > 1)
+        {
+            var middle = fits + ((over - fits) / 2);
+            (fits, over) = OverCap(itemId, hq, quantity, middle) is null ? (middle, over) : (fits, middle);
+        }
+
+        return fits;
+    }
+
+    // Every purchase in gil that went through, is under way or may have gone through.
+    private List<(uint Key, int Pieces, long Gil)> Counted() =>
+    [
+        .. from e in Entries
+           where e.Currency == 0 && e.State != PurchaseState.Failed
+           let confirmed = e.State == PurchaseState.Confirmed
+           select (EstateKeeper.Core.Shopping.MixedQuality.Of(e.ItemId, e.Hq), confirmed ? e.Got : e.Quantity, confirmed ? e.Paid : e.Price),
+    ];
+
     /// <summary>Gets the purchases the player has to decide on.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IEnumerable<LedgerEntry> Uncertain => Entries.Where(e => e.State == PurchaseState.Uncertain);
@@ -318,7 +384,13 @@ public sealed class RunLedger
         }
 
         // Bought: pieces arrived and gil fell by no more than the purchase could cost (give or take tax rounding). A merchant may sell fewer than
-        // asked, so less than the full price is fine; more than it never is.
+        // asked, so less than the full price is fine; more than it never is. A market listing is sold whole at its own
+        // price, so fewer pieces or much less gil is something else: the player bought one by hand, say.
+        if (entry.Market && (arrived != entry.Quantity || paid < entry.Price - (entry.Price / 10)))
+        {
+            return PurchaseEvidence.Unclear;
+        }
+
         return arrived > 0 && arrived <= Math.Max(1, entry.Quantity) && paid > 0 && paid <= entry.Price + Slack(entry)
             ? PurchaseEvidence.Bought
             : PurchaseEvidence.Unclear;
@@ -334,10 +406,10 @@ public sealed class RunLedger
     /// <param name="now">The time.</param>
     /// <param name="currency">The currency item an exchange is paid in, or 0 for gil (the only one the limit counts).</param>
     /// <param name="currencyName">The currency's short name, for the report.</param>
-    /// <returns>The entry, or null when the run may not spend: an uncertain purchase is open, or it's over the limit.</returns>
+    /// <returns>The entry, or null when the run may not spend: an uncertain purchase is open, or it's over the limit of the run or of the list it's for.</returns>
     public LedgerEntry? Plan(uint itemId, string name, string where, bool market, int quantity, long price, DateTimeOffset now, uint currency = 0, string? currencyName = null, bool hq = false)
     {
-        if (Closed || Blocked || quantity <= 0 || price < 0 || (currency == 0 && Committed + price > Limit))
+        if (Closed || Blocked || quantity <= 0 || price < 0 || (currency == 0 && (Committed + price > Limit || OverCap(itemId, hq, quantity, price) is not null)))
         {
             return null;
         }
@@ -448,6 +520,7 @@ public sealed class RunLedger
         var evidence = Evidence(last, count, gil);
 
         last.TimedOut = false;
+        TeleportFees -= last.CountedAsFee;
         if (evidence == PurchaseEvidence.Bought)
         {
             Settle(last, PurchaseState.Confirmed, count - last.CountBefore, last.GilBefore - gil, "arrived after the wait ran out", now);
@@ -458,6 +531,105 @@ public sealed class RunLedger
         }
 
         return last;
+    }
+
+    /// <summary>
+    /// Looks at purchases written off on a timeout with others made since. The gil can't tell any more, but more pieces
+    /// in the bags than the run's other purchases explain mean one may have landed after all. It becomes uncertain, which
+    /// blocks spending until the player answers.
+    /// </summary>
+    /// <param name="countOf">How many of an item are in the bags now.</param>
+    /// <param name="now">The time.</param>
+    /// <returns>The purchase now in doubt; null when the bags hold nothing unexplained.</returns>
+    public LedgerEntry? LateDoubt(Func<uint, int> countOf, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(countOf);
+        for (var i = 0; i < Entries.Count; i++)
+        {
+            if (Entries[i] is not { State: PurchaseState.Failed, TimedOut: true } late)
+            {
+                continue;
+            }
+
+            var since = Entries.Skip(i + 1).Where(e => e.ItemId == late.ItemId).ToList();
+            if (since.Exists(e => e.State is PurchaseState.Sent or PurchaseState.Uncertain)
+                || countOf(late.ItemId) <= late.CountBefore + since.Where(e => e.State == PurchaseState.Confirmed).Sum(e => e.Got))
+            {
+                continue;
+            }
+
+            late.TimedOut = false;
+            TeleportFees -= late.CountedAsFee;
+            Settle(late, PurchaseState.Uncertain, 0, 0, "it seemed to fail, but more pieces turned up later", now);
+            return late;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Takes over what an earlier run wrote off on a timeout and may still land, counted from the bags as they are now.
+    /// Call it before anything is bought.
+    /// </summary>
+    /// <param name="earlier">The earlier run, with nothing landed yet.</param>
+    /// <param name="countOf">How many of an item are in the bags now.</param>
+    /// <param name="purseOf">What's on hand of a currency now; 0 is gil.</param>
+    public void WatchFor(RunLedger earlier, Func<uint, int> countOf, Func<uint, long> purseOf)
+    {
+        ArgumentNullException.ThrowIfNull(earlier);
+        ArgumentNullException.ThrowIfNull(countOf);
+        ArgumentNullException.ThrowIfNull(purseOf);
+        foreach (var late in earlier.Entries.Where(e => e is { State: PurchaseState.Failed, TimedOut: true }))
+        {
+            Entries.Add(new LedgerEntry
+            {
+                ItemId = late.ItemId,
+                Hq = late.Hq,
+                Name = late.Name,
+                Where = late.Where,
+                Market = late.Market,
+                Quantity = late.Quantity,
+                Price = late.Price,
+                Currency = late.Currency,
+                CurrencyName = late.CurrencyName,
+                CountBefore = countOf(late.ItemId),
+                GilBefore = purseOf(late.Currency),
+                State = PurchaseState.Failed,
+                TimedOut = true,
+                Reason = late.Reason,
+                At = late.At,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Counts gil that left during a trip as its teleport fee. About the price of a purchase written off on a timeout,
+    /// it may be that one landing instead, and only the pieces can tell.
+    /// </summary>
+    /// <param name="gil">The gil that left.</param>
+    /// <returns>True when it may have been such a purchase, so the trip's own fee may still follow.</returns>
+    public bool AddFee(long gil)
+    {
+        TeleportFees = (TeleportFees ?? 0) + gil;
+        if (Entries.Find(e => e is { State: PurchaseState.Failed, TimedOut: true, Currency: 0, CountedAsFee: 0 }
+            && gil >= e.Price - (e.Price / 10) && gil <= e.Price + Slack(e)) is not { } late)
+        {
+            return false;
+        }
+
+        late.CountedAsFee = gil;
+        return true;
+    }
+
+    /// <summary>The run moved pieces between the bags and a retainer, so a purchase that may still land counts from there.</summary>
+    /// <param name="itemId">The item.</param>
+    /// <param name="change">How many pieces came into the bags; less than 0 when they left.</param>
+    public void BagsChanged(uint itemId, int change)
+    {
+        foreach (var late in Entries.Where(e => e.ItemId == itemId && e is { State: PurchaseState.Failed, TimedOut: true }))
+        {
+            late.CountBefore += change;
+        }
     }
 
     /// <summary>
@@ -517,6 +689,7 @@ public sealed class RunLedger
         else
         {
             Settle(entry, PurchaseState.Failed, 0, 0, "you said it didn't go through", now);
+            TeleportFees += entry.CountedAsFee;
         }
     }
 
