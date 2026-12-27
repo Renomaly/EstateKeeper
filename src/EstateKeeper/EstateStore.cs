@@ -417,8 +417,9 @@ internal sealed class EstateStore : IDisposable
             catch (Exception ex)
             {
                 // Only the exception type and file name are logged: messages can contain full paths with the local user name.
-                Plugin.Log.Error($"Could not save the lottery history: {JsonFileStore<LotteryHistoryData>.Describe(ex)}");
-                SaveHealth.Failed(SavedFile.History, SaveHealth.ReasonFor(ex), DateTimeOffset.UtcNow);
+                LogFailure(
+                    SaveHealth.Failed(SavedFile.History, SaveHealth.ReasonFor(ex), DateTimeOffset.UtcNow),
+                    $"Could not save the lottery history: {JsonFileStore<LotteryHistoryData>.Describe(ex)}");
                 return false;
             }
         }
@@ -472,7 +473,8 @@ internal sealed class EstateStore : IDisposable
             SaveHistoryNow();
         }
 
-        Save();
+        // The last chance: nothing tries again after this.
+        Save(patient: true);
         disposing.Dispose();
     }
 
@@ -627,21 +629,40 @@ internal sealed class EstateStore : IDisposable
     }
 
     /// <summary>Saves the main data. Returns false (and warns the player through <see cref="SaveHealth"/>) when it fails.</summary>
-    public bool Save()
+    /// <param name="patient">
+    /// Always wait a moment for a file another program holds. Otherwise only the first failed save waits: it holds the game
+    /// for about a tenth of a second, which loses clicks when it happens at every try.
+    /// </param>
+    public bool Save(bool patient = false)
     {
         Data.LotteryAnchor = Clock.Anchor == LotteryClock.DefaultAnchor ? null : Clock.Anchor;
         try
         {
-            file.Save(Data);
+            file.Save(Data, patient || !SaveHealth.IsFailing(SavedFile.Main));
             SaveHealth.Succeeded(SavedFile.Main);
             return true;
         }
         catch (Exception ex)
         {
             // Only the exception type and file name are logged: messages can contain full paths with the local user name.
-            Plugin.Log.Error($"Could not save EstateKeeper data: {JsonFileStore<EstateData>.Describe(ex)}");
-            SaveHealth.Failed(SavedFile.Main, SaveHealth.ReasonFor(ex), DateTimeOffset.UtcNow);
+            LogFailure(
+                SaveHealth.Failed(SavedFile.Main, SaveHealth.ReasonFor(ex), DateTimeOffset.UtcNow),
+                $"Could not save EstateKeeper data: {JsonFileStore<EstateData>.Describe(ex)}");
             return false;
+        }
+    }
+
+    // An error only when the player is told: Dalamud reports a dev plugin's errors, and a file that is busy for a moment
+    // isn't one (DalamudQA's in-game check of PR 140).
+    private static void LogFailure(SaveFailure failure, string message)
+    {
+        if (failure == SaveFailure.Announced)
+        {
+            Plugin.Log.Error(message);
+        }
+        else
+        {
+            Plugin.Log.Warning(message);
         }
     }
 }

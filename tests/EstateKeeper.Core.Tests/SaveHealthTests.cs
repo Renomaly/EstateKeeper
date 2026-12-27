@@ -31,6 +31,7 @@ public class SaveHealthTests
         Assert.False(health.HasProblem);
         var recovered = health.Next(Now.AddMinutes(32));
         Assert.False(recovered!.IsError);
+        Assert.True(recovered.Solved);
         Assert.Null(health.Next(Now.AddHours(5)));
     }
 
@@ -60,7 +61,7 @@ public class SaveHealthTests
     }
 
     [Fact]
-    public void RetriesTheMainDataSoonAtFirstThenEveryMinuteWhileItFails()
+    public void RetriesTheMainDataSoonAtFirstThenEveryTenSecondsWhileItFails()
     {
         var health = new SaveHealth();
         Assert.False(health.RetryDue(Now));
@@ -75,13 +76,29 @@ public class SaveHealthTests
         }
 
         Assert.True(health.Next(Now.AddSeconds(6))!.IsError);
-        Assert.False(health.RetryDue(Now.AddSeconds(60)));
-        Assert.True(health.RetryDue(Now.AddSeconds(66)));
+        Assert.False(health.RetryDue(Now.AddSeconds(15)));
+        Assert.True(health.RetryDue(Now.AddSeconds(16)));
 
         health.Failed(SavedFile.History, "y", Now);
         Assert.Single(health.Problems);
         health.Failed(SavedFile.History, "y", Now.AddMinutes(5));
         Assert.Equal(2, health.Problems.Count);
+    }
+
+    [Fact]
+    public void SaysWhetherThePlayerHearsAboutAFailure()
+    {
+        var health = new SaveHealth();
+        Assert.False(health.IsFailing(SavedFile.Main));
+        Assert.Equal(SaveFailure.Quiet, health.Failed(SavedFile.Main, "x", Now));
+        Assert.True(health.IsFailing(SavedFile.Main));
+        Assert.False(health.IsFailing(SavedFile.History));
+        Assert.Equal(SaveFailure.Quiet, health.Failed(SavedFile.Main, "x", Now.AddSeconds(4)));
+        Assert.Equal(SaveFailure.Announced, health.Failed(SavedFile.Main, "x", Now.AddSeconds(6)));
+        Assert.Equal(SaveFailure.Ongoing, health.Failed(SavedFile.Main, "x", Now.AddSeconds(16)));
+
+        health.Succeeded(SavedFile.Main);
+        Assert.False(health.IsFailing(SavedFile.Main));
     }
 
     [Fact]

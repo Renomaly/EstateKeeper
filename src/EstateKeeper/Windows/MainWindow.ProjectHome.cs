@@ -230,7 +230,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>A house's size, or null for a room or an apartment.</summary>
-    private static PlotSize? HouseSize(Estate estate) =>
+    internal static PlotSize? HouseSize(Estate estate) =>
         estate.Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse ? SizeOfPlot(estate.District, estate.Plot) : null;
 
     /// <summary>

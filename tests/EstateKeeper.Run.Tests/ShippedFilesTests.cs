@@ -76,7 +76,7 @@ public sealed class ShippedFilesTests
 
     private static IEnumerable<Picture> Pictures()
     {
-        List<Picture> pictures = [Picture.Market, Picture.Storeroom, Picture.Terrace, Picture.Market.AtNight, Picture.Storeroom.AtNight, Picture.Terrace.AtNight, Picture.Plot, Picture.Win(ResidentialDistrict.Goblet), Picture.Clouds("soft")];
+        List<Picture> pictures = [Picture.Market, Picture.Storeroom, Picture.Terrace, Picture.Garden, Picture.Market.AtNight, Picture.Storeroom.AtNight, Picture.Terrace.AtNight, Picture.Garden.AtNight, Picture.Plot, Picture.Win(ResidentialDistrict.Goblet), Picture.Clouds("soft")];
         pictures.AddRange(new[] { "day", "dawn", "night" }.SelectMany(light => new[] { Picture.Sea(light), Picture.Clouds(light) }));
         foreach (var district in Enum.GetValues<ResidentialDistrict>())
         {

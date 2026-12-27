@@ -240,7 +240,7 @@ internal sealed partial class MainWindow
             var right = ImGui.GetCursorPosX() + (wide * scale);
             ImGuiHelpers.ScaledDummy(2f);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Text, "Other members entering");
+            ImGui.TextColored(Theme.Text, "Additional FC entries");
             Widgets.HoverTip("Free Company members who enter here too, besides your own characters. Whoever of them wins, the plot is the Free Company's.");
             ImGui.SameLine(right - Widgets.StepperWidth(others));
             if (Widgets.Stepper("others", ref others, 0, 60, inForm: true))

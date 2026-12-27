@@ -59,6 +59,41 @@ public class RunLedgerTests
     }
 
     [Fact]
+    public void PiecesTheOtherPurchasesDoNotExplainPutTheEarlierOneInDoubt()
+    {
+        var ledger = Ledger();
+        var slow = Sent(ledger);
+        ledger.Observe(slow, 0, 50_000, true, Now);
+        var next = Sent(ledger);
+        ledger.Observe(next, 1, 49_000, false, Now);
+        Assert.Equal(PurchaseState.Confirmed, next.State);
+
+        // One piece is the second purchase's. One moved to a retainer and back changes nothing.
+        Assert.Null(ledger.LateDoubt(_ => 1, Now));
+        ledger.BagsChanged(7, -1);
+        Assert.Null(ledger.LateDoubt(_ => 0, Now));
+        ledger.BagsChanged(7, 1);
+        Assert.Null(ledger.LateDoubt(_ => 1, Now));
+
+        Assert.Same(slow, ledger.LateDoubt(_ => 2, Now));
+        Assert.True(ledger.Blocked);
+        ledger.Resolve(slow, false, Now);
+        Assert.Null(ledger.LateDoubt(_ => 2, Now));
+    }
+
+    [Theory]
+    [InlineData(3, 315, PurchaseEvidence.Bought)]
+    [InlineData(3, 300, PurchaseEvidence.Bought)]
+    [InlineData(1, 90, PurchaseEvidence.Unclear)]
+    [InlineData(3, 90, PurchaseEvidence.Unclear)]
+    [InlineData(0, 0, PurchaseEvidence.NoChange)]
+    public void AMarketListingIsBoughtWholeAtItsPrice(int arrived, long paid, PurchaseEvidence expected)
+    {
+        var listing = new LedgerEntry { ItemId = 7, Market = true, Quantity = 3, Price = 315, GilBefore = 1_000 };
+        Assert.Equal(expected, RunLedger.Evidence(listing, arrived, 1_000 - paid));
+    }
+
+    [Fact]
     public void ALateArrivalThatDoesNotAddUpBlocksSpending()
     {
         var ledger = Ledger();

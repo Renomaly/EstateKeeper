@@ -34,13 +34,13 @@ internal sealed partial class MainWindow
         var spend = Gil.Short(saving.ToSpend) + Lettering.Coin;
         if (small)
         {
-            y = DrawGilLine(pen, x, y, width, $"{spend} to spend");
+            y = DrawGilLine(pen, x, y, width, $"{spend} available");
             return showGil ? DrawGilRows(pen, x, y, width, 5, now) + 7 : y;
         }
 
         var end = pen.Right(fonts.Heading, x + width, y, Title, Theme.Text, spend) - 14;
-        const string Words = "Gil you can spend";
-        pen.Write(fonts.Heading, x, y, Title, Theme.Pale, x + pen.Width(fonts.Heading, Words) <= end ? Words : pen.Fit(fonts.Heading, "Gil to spend", end - x));
+        const string Words = "Available gil";
+        pen.Write(fonts.Heading, x, y, Title, Theme.Pale, pen.Fit(fonts.Heading, Words, end - x));
         y += Title + 10;
         Widgets.Rule(pen.At(x, y), width * ImGuiHelpers.GlobalScale);
         return DrawGilRows(pen, x, y + 12, width, 7, now) + 14;
