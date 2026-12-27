@@ -88,13 +88,18 @@ internal sealed partial class MainWindow
             {
                 MainTab.Estates => Palette.For(HomesDistrict),
                 MainTab.Decorate => homePage.Home is { } home ? Palette.For(home.District) : Palette.Project,
+                _ when Places.Of(page) == MainPlace.Gardening => Palette.For(GardensDistrict),
                 _ => Palette.Mist,
             };
         }
     }
 
     /// <summary>Gets how much picture the open page has: a home can have its own choice.</summary>
-    protected override DisplayOption? PageDisplay => page == MainTab.Decorate && homePage.Home is not null ? HomePageLook().Display : null;
+    protected override DisplayOption? PageDisplay => page switch
+    {
+        MainTab.Decorate when homePage.Home is not null => HomePageLook().Display,
+        _ => null,
+    };
 
     /// <summary>Gets the district over all the homes: the Mist, unless the player has homes and none of them is there.</summary>
     private ResidentialDistrict HomesDistrict =>
@@ -189,6 +194,12 @@ internal sealed partial class MainWindow
                 return new PageHeader(HeaderKind.Behind, new HeaderWords("Browse furnishings", "Every piece in the game, with or without a house", "With or without a house"), Backdrop.Place, null, Picture.Terrace, 37);
             case MainTab.Owned:
                 return new PageHeader(HeaderKind.Behind, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
+            case MainTab.Gardens:
+                return new PageHeader(HeaderKind.PagesAndTitle, GardensNow().Words, Backdrop.Place, GardensDistrict, Picture.Garden, 28);
+            case MainTab.GardenPlans or MainTab.GrowNew or MainTab.Research or MainTab.Guide:
+                return new PageHeader(HeaderKind.PagesAndLowTitle, page == MainTab.GrowNew ? GrowNewWords : page == MainTab.Research ? ResearchWords : page == MainTab.Guide ? GuideWords : PlansWords, Backdrop.Place, GardensDistrict, Picture.Garden, 28);
+            case MainTab.Garden when GardenHome is { } at:
+                return new PageHeader(HeaderKind.Behind, GardenWords(at), Backdrop.Place, GardensDistrict, Picture.Garden, 28);
             case MainTab.AddressBook:
                 return new PageHeader(HeaderKind.Behind, addressWords, Backdrop.Sea);
             case MainTab.Shopping:
@@ -428,7 +439,7 @@ internal sealed partial class MainWindow
         {
             case Backdrop.Home or Backdrop.Place:
                 var home = header.Backdrop == Backdrop.Home;
-                land.Sky(home ? header.District is { } d ? Skies.For(d) : Skies.Project : Skies.Place, Skies.HomeNight, night);
+                land.Sky(header.District is { } d ? Skies.For(d) : home ? Skies.Project : Skies.Place, Skies.HomeNight, night);
 
                 // In a wide window the treetops stand beside the first row of words. In a smaller one that row reaches over
                 // them, so they stay below it, and the painting starts where the pages under it end.
@@ -595,8 +606,8 @@ internal sealed partial class MainWindow
         var (left, top) = narrow ? (18f, 11f) : (32f, 15f);
         var (start, pressed) = DrawWindowButtons(pen, narrow, width, top, ink, night, flat);
 
-        // A small window keeps room for a deadline's clock, so that the names don't change when one comes up.
-        var room = start - 10 - left - (narrow ? DueClock + 8 : 0);
+        // There's always room for a deadline's clock, so that the names don't change when one comes up.
+        var room = start - 10 - left - DueClock - (narrow ? 8 : 16);
         var from = narrow ? 2 : 0;
         var look = PlacesLooks.Skip(from).FirstOrDefault(l => PlacesWidth(pen, l) <= room, PlacesLooks[^1]);
         var font = PlaceFont(look);
@@ -606,9 +617,8 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var open = Places.Of(page);
         var x = left;
-        for (var i = 0; i < Places.All.Count; i++)
+        foreach (var place in ShownPlaces)
         {
-            var place = Places.All[i];
             var name = PlaceLabel(place, look);
             var nameWidth = pen.Width(font, name);
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
@@ -622,7 +632,7 @@ internal sealed partial class MainWindow
             }
 
 #if QA_BUILD
-            if (placeNotes[i] is { } said)
+            if (placeNotes[(int)place] is { } said)
             {
                 Qa.QaProbe.MarkItem($"places.{Places.Name(place)}.note", $"{said.Tone}: {said.Text}");
             }
@@ -631,7 +641,7 @@ internal sealed partial class MainWindow
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (placeNotes[i] is { } about)
+                if (placeNotes[(int)place] is { } about)
                 {
                     Widgets.HeaderTooltip(about.Tip, pen.At(x, 0).X, pen.At(0, shape.Strip > 0 ? top + 40 : PagesTop(shape) + 26).Y);
                 }
@@ -679,7 +689,7 @@ internal sealed partial class MainWindow
 #endif
         var hovered = ImGui.IsItemHovered();
         var last = due.Tone == NoteTone.LastDay;
-        var colour = last ? Theme.Text : due.Tone == NoteTone.Soon ? Theme.Attention : Theme.Pending;
+        var colour = last ? Theme.Text : due.Tone switch { NoteTone.Soon => Theme.Attention, NoteTone.Ready => Theme.Good, _ => Theme.Pending };
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(pen.At(x, middle - half), pen.At(end, middle + half), ImGui.GetColorU32(last ? Theme.StopFill : hovered ? Theme.Surface2 : Theme.Surface), half * scale);
         if (hovered)
@@ -689,7 +699,16 @@ internal sealed partial class MainWindow
             Widgets.HeaderTooltip(words == due.Text ? due.Tip : $"{due.Text}\n{due.Tip}", pen.At(x, 0).X, pen.At(0, middle + half).Y);
         }
 
-        DrawClock(draw, pen.At(x + half, middle), colour);
+        // A crop that wilts and one that's ready have no clock: neither counts down.
+        if (place == MainPlace.Gardening && due.Tone is NoteTone.LastDay or NoteTone.Ready)
+        {
+            pen.Icon(due.Tone == NoteTone.Ready ? FontAwesomeIcon.Check : FontAwesomeIcon.ExclamationTriangle, x + half, middle, 11, colour);
+        }
+        else
+        {
+            DrawClock(draw, pen.At(x + half, middle), colour);
+        }
+
         if (words is not null)
         {
             pen.Write(font, x + half + NoteClock + 5, middle - 7.2f, 13.5f, colour, words);
@@ -697,13 +716,17 @@ internal sealed partial class MainWindow
 
         if (clicked)
         {
-            if (due.Home is { } home)
+            if (place == MainPlace.Gardening && due.Home is { } garden)
+            {
+                Navigate(NavTarget.GardenOf(garden));
+            }
+            else if (due.Home is { } home)
             {
                 OpenHome(home);
             }
             else
             {
-                OpenPage(place == MainPlace.HouseHunt ? MainTab.Overview : MainTab.Estates);
+                OpenPage(Places.Pages(place)[0]);
             }
         }
 
@@ -788,6 +811,12 @@ internal sealed partial class MainWindow
 #if TEST_COMMANDS
             Qa.TestHook.Press($"tabs.{name}", ref clicked, open);
 #endif
+            if (clicked && at == MainTab.GardenPlans)
+            {
+                // Its name goes back from one plan to all of them.
+                openPlan = null;
+            }
+
             if (clicked && at != page)
             {
                 OpenPage(at);
@@ -816,6 +845,12 @@ internal sealed partial class MainWindow
 
         if (header.Kind == HeaderKind.Islands)
         {
+            return;
+        }
+
+        if (Places.Of(page) == MainPlace.Gardening)
+        {
+            DrawGardenActions(pen, x, width - (wide ? 32 : 18), middle);
             return;
         }
 
@@ -877,6 +912,12 @@ internal sealed partial class MainWindow
 #if TEST_COMMANDS
             Qa.TestHook.Press($"tabs.{name}", ref clicked, open);
 #endif
+            if (clicked && at == MainTab.GardenPlans)
+            {
+                // Its name goes back from one plan to all of them.
+                openPlan = null;
+            }
+
             if (clicked && at != page)
             {
                 OpenPage(at);
@@ -954,6 +995,7 @@ internal sealed partial class MainWindow
             MainTab.Decorate when homePage.Home is { } home => HomeText.Name(home),
             MainTab.Decorate when homePage.Project is { } project => project.Name,
             MainTab.Decorate => Places.Name(MainPlace.Homes),
+            MainTab.Gardens => "All gardens",
             _ => Places.Name(before),
         },
         "header.back",

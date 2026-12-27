@@ -33,7 +33,7 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool PlayerLoaded => true;
 
-    public ulong ContentId => 1;
+    public ulong ContentId { get; set; } = 1;
 
     public uint Territory { get; set; } = 129;
 
@@ -120,7 +120,7 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool ChangeWorldViaLimsa(string world) => Act($"world {world}") == 0 && TripsStart;
 
-    public (bool? SameDc, bool? CrossDc) CanVisitParts(string world) => (false, false);
+    public (bool? SameDc, bool? CrossDc) CanVisitParts(string world) => (CanChangeWorld, CanChangeWorld);
 
     public bool HousingShard(uint housingAethernetRow) => Act("shard") == 0;
 

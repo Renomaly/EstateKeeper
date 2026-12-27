@@ -148,7 +148,7 @@ internal sealed partial class ConfigWindow
                 .Where(p => p.InternalName.Equals(internalName, StringComparison.OrdinalIgnoreCase) || p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(p => p.IsLoaded)
                 .FirstOrDefault();
-            // MappingTheRealm walks in vnavmesh's place.
+            // MappingTheRealm walks in vnavmesh's place. Gather & Chill still asks for vnavmesh itself, so its button stays then.
             var standIn = internalName == Integrations.Vnavmesh && NavmeshWalker.Provider == Integrations.MappingTheRealm;
             var (status, colour) = standIn ? ("MappingTheRealm does this", Theme.Good)
                 : found is null ? ("Not installed", Theme.Muted)
@@ -165,7 +165,7 @@ internal sealed partial class ConfigWindow
                 },
                 status,
                 colour,
-                standIn || found is { IsLoaded: true } ? null : (found is null ? $"Install##{internalName}" : $"Enable##{internalName}", found is null, false, open));
+                (standIn && !Integrations.IsLoaded(Integrations.GatherChill)) || found is { IsLoaded: true } ? null : (found is null ? $"Install##{internalName}" : $"Enable##{internalName}", found is null, false, open));
         }
     }
 }

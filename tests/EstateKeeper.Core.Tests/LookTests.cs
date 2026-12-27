@@ -122,11 +122,21 @@ public class LookTests
     }
 
     [Theory]
+    [InlineData(1200, 800, 124)]
+    [InlineData(560, 680, 114)]
+    [InlineData(460, 480, 110)]
+    public void A_page_that_needs_the_room_has_its_line_beside_the_title(float width, float height, float expected)
+    {
+        var shape = HeaderShape.For(HeaderKind.PagesAndLowTitle, DisplayOption.Immersive, width, height);
+        Assert.Equal((expected, false), (shape.Height, shape.Roomy));
+    }
+
+    [Theory]
     [MemberData(nameof(Kinds))]
     public void House_hunts_pages_stand_on_a_strip_under_the_picture(HeaderKind kind)
     {
         // Renomaly chose "1. Pages on their own strip", 2026-12-25. The pages behind another have their way back instead.
-        var pages = kind is HeaderKind.PagesAndTitle or HeaderKind.PagesAndLine or HeaderKind.Countdown or HeaderKind.LowCountdown or HeaderKind.Islands;
+        var pages = kind is HeaderKind.PagesAndTitle or HeaderKind.PagesAndLowTitle or HeaderKind.PagesAndLine or HeaderKind.Countdown or HeaderKind.LowCountdown or HeaderKind.Islands;
         foreach (var (width, height) in new[] { (460f, 480f), (560, 680), (1200, 480), (1200, 800) })
         {
             var full = HeaderShape.For(kind, DisplayOption.Immersive, width, height);

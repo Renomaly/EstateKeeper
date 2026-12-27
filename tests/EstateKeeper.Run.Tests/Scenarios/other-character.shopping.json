@@ -1,0 +1,17 @@
+{
+  "name": "other-character",
+  "description": "A second character shops without trouble. Load it after a run of the first one was cut off or left a question.",
+  "character": 2,
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

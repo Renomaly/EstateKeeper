@@ -87,6 +87,43 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets where the Directory button sits on screen, or null for its starting place.</summary>
     public System.Numerics.Vector2? DirectoryButtonPosition { get; set; }
 
+    /// <summary>Gets or sets when the garden button is on screen.</summary>
+    public GardenButtonShown GardenButton { get; set; } = GardenButtonShown.OnEstate;
+
+    /// <summary>Gets or sets a value indicating whether the garden button stays where it is.</summary>
+    public bool GardenButtonLocked { get; set; }
+
+    /// <summary>Gets or sets where the garden button sits on screen, or null for beside the Address Book's.</summary>
+    public System.Numerics.Vector2? GardenButtonPosition { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether EstateKeeper may water, harvest, plant and fertilize for the player. Off until
+    /// they turn it on: "Automatic gardening is disabled by default" (Renomaly, 2026-12-26). The choices below are kept
+    /// while it's off.
+    /// </summary>
+    public bool AutomaticGardening { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether automatic gardening waters.</summary>
+    public bool GardeningWaters { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether automatic gardening harvests.</summary>
+    public bool GardeningHarvests { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether automatic gardening plants the crop chosen for free beds, which uses up seeds and soil.</summary>
+    public bool GardeningPlants { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether automatic gardening fertilizes, which uses up Fish Meal.</summary>
+    public bool GardeningFertilizes { get; set; } = true;
+
+    /// <summary>Gets or sets what a soil may be worth, in gil, before the player is asked about using it in free beds.</summary>
+    public int GardeningSoilUpTo { get; set; } = 1_000;
+
+    /// <summary>Gets or sets when automatic gardening starts.</summary>
+    public Core.Gardening.TendStart GardeningStarts { get; set; }
+
+    /// <summary>Gets what automatic gardening may do.</summary>
+    public Core.Gardening.TendChoices GardeningChoices() => new(GardeningWaters, GardeningHarvests, GardeningPlants, GardeningFertilizes);
+
     /// <summary>Gets or sets a value indicating whether to alert when an entry period begins.</summary>
     public bool AlertEntryOpens { get; set; }
 
@@ -196,7 +233,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the login summary covers changes to watched plots.</summary>
     public bool LoginSummaryWatchlist { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether the login summary covers homes at risk and due chores.</summary>
+    /// <summary>Gets or sets a value indicating whether the login summary covers homes at risk, due chores and gardens.</summary>
     public bool LoginSummaryHomes { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether the login summary covers an interrupted shopping run.</summary>
@@ -271,6 +308,28 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether to warn at 44 days without a visit.</summary>
     public bool DemolitionWarn44 { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to tell the player two hours before their crops wilt.</summary>
+    public bool GardenBeforeWilting { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to tell the player when their crops wilt.</summary>
+    public bool GardenWilting { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to tell the player three hours before their crops can die.</summary>
+    public bool GardenBeforeDying { get; set; } = true;
+
+    /// <summary>Gets or sets when to tell the player that crops can be harvested.</summary>
+    public Core.Gardening.HarvestReminder GardenHarvest { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to tell the player once a day that a bed is empty.</summary>
+    public bool GardenEmptyBeds { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a garden gets one reminder rather than one for each crop.</summary>
+    public bool GardenOneReminder { get; set; } = true;
+
+    /// <summary>Gets what the player wants to be told about their gardens.</summary>
+    public Core.Gardening.GardenReminderChoices GardenReminders() =>
+        new(GardenBeforeWilting, GardenWilting, GardenBeforeDying, GardenHarvest, GardenEmptyBeds, GardenOneReminder);
 
     /// <summary>
     /// Gets or sets a value indicating whether setup left demolition warnings off because the player had no house yet. They
@@ -577,6 +636,36 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how the Watchlist is sorted.</summary>
     public Core.Watchlist.WatchlistSort WatchlistSort { get; set; }
 
+    /// <summary>Gets or sets the crop the player chose last under Create growing plan: its row in the game's GardeningSeed sheet.</summary>
+    public int CrossTarget { get; set; } = 50;
+
+    /// <summary>Gets or sets how many of it are wanted.</summary>
+    public int CrossWanted { get; set; } = 10;
+
+    /// <summary>Gets or sets a value indicating whether only its seeds are wanted, and not the crops.</summary>
+    public bool CrossSeedsOnly { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the plan has no end, and keeps growing the crop until the player stops it.</summary>
+    public bool CrossKeeps { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a plan that keeps growing uses the player's flowerpots too.</summary>
+    public bool CrossPots { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the player gathers a plan's seeds and soils themselves where that's possible, and doesn't buy them.</summary>
+    public bool CrossGathers { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether Gather &amp; Chill gathers them for the player.</summary>
+    public bool CrossGathersForMe { get; set; }
+
+    /// <summary>Gets or sets how a new plan fertilises its crops, or null until the player chooses. With automatic gardening the plan decides then.</summary>
+    public Core.Gardening.CrossFeeding? CrossFeeds { get; set; }
+
+    /// <summary>Gets or sets the Guide's suggestions that the player doesn't want, by what each is remembered by.</summary>
+    public List<string> GuideHidden { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether the player has read what it means to let another plugin gather.</summary>
+    public bool GatheringNoticed { get; set; }
+
     /// <summary>Gets or sets which watched world the Plots page shows, when more than one is watched (null: the first).</summary>
     public string? PlotsWorld { get; set; }
 
@@ -634,6 +723,19 @@ public enum PlotsView
 
     /// <summary>Split view: the plot list with the selected plot's details beside it (larger windows).</summary>
     Split = 2,
+}
+
+/// <summary>When the garden button is on screen (Renomaly's three choices, 2026-12-24). Saved as a number.</summary>
+public enum GardenButtonShown
+{
+    /// <summary>Never.</summary>
+    Never,
+
+    /// <summary>On the plot and inside a home with a garden.</summary>
+    OnEstate,
+
+    /// <summary>Everywhere.</summary>
+    Always,
 }
 
 /// <summary>Which corner of the screen EstateKeeper's alerts stack in.</summary>

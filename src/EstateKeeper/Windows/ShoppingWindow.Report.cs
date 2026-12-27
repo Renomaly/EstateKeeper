@@ -76,14 +76,20 @@ internal sealed partial class ShoppingWindow
     private void DrawReportFoot(ShoppingRunRecord record, IReadOnlyList<(uint ItemId, string Name, int Quantity)> missing, int missed)
     {
         // A run of several lists can be picked up while any of them is left (restructure phase 5); it reopens on the first left.
-        var exists = ShoppingSources.Reopen(record, plugin.Store.Data.DecorProjects) is not null;
+        var reopen = ShoppingSources.Reopen(record, plugin.Store.Data.DecorProjects);
+        var exists = reopen is not null;
         var again = Features.AutomaticShopping && missed > 0 && exists && missing.Any(m => m.ItemId != 0);
         var close = new WindowFrame.Button("close", "Close", () => IsOpen = false);
         var back = new WindowFrame.Button("back", exists ? "Back to the plan" : "Open Shopping", () =>
         {
             IsOpen = false;
             Viewing = null;
-            if (exists)
+            if (reopen?.Open.ProjectId is { } list && plugin.Supplies.PlanOf(list) is not null)
+            {
+                // A growing plan goes on where it stood, on its own page.
+                plugin.OpenReviewedPlan(list, true);
+            }
+            else if (exists)
             {
                 plugin.ReopenRun(record);
             }

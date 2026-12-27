@@ -434,7 +434,9 @@ public static class ShoppingHistory
             HaveBefore = book.HaveBefore,
             HaveAfter = Math.Min(book.Needed, book.HaveBefore + pieces),
             Projects = book.ListsNow(),
-            Lines = [.. bought.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Hq = e.Hq, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where, Currency = e.CurrencyName }), .. missing],
+
+            // One line per item and place, however many purchases it took, as a finished run's report has it.
+            Lines = [.. bought.GroupBy(e => (e.ItemId, e.Name, e.Hq, e.Where, e.CurrencyName)).Select(g => new RunRecordLine { ItemId = g.Key.ItemId, Name = g.Key.Name, Hq = g.Key.Hq, Wanted = g.Sum(e => e.Got), Bought = g.Sum(e => e.Got), Spent = g.Sum(e => e.Paid), Where = g.Key.Where, Currency = g.Key.CurrencyName }), .. missing],
         };
     }
 
@@ -456,12 +458,19 @@ public static class ShoppingHistory
         ArgumentNullException.ThrowIfNull(book);
         ArgumentNullException.ThrowIfNull(entry);
         var at = history.FindIndex(r => r.Id == book.RunId);
-        if (at < 0 || entry.State != PurchaseState.Confirmed || entry.Got <= 0)
+        if (at < 0)
         {
             return null;
         }
 
+        // Gil counted as a teleport fee can turn out to be this purchase's, also while it's still in doubt.
         var record = history[at];
+        record.TeleportFees = book.TeleportFees ?? record.TeleportFees;
+        if (entry.State != PurchaseState.Confirmed || entry.Got <= 0)
+        {
+            return null;
+        }
+
         if (record.CutOff)
         {
             var continued = record.ContinuedAt;
