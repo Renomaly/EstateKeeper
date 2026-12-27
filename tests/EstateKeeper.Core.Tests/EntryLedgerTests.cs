@@ -403,16 +403,50 @@ public class EntryLedgerTests
         var entry = ledger.Add(Entry(character: 1), InEntry);
 
         // During entries nothing can be refunded yet.
-        Assert.Null(ledger.RefundCandidate(1, (ResidentialDistrict.Mist, 12, 19), InEntry));
+        Assert.Null(ledger.RefundCandidate(1, At(InEntry), entry.Deposit, InEntry));
 
-        // Results out, result prompt missed: the placard's plot, or the character's only entry.
-        Assert.Same(entry, ledger.RefundCandidate(1, (ResidentialDistrict.Mist, 12, 19), InResults));
-        Assert.Same(entry, ledger.RefundCandidate(1, null, InResults));
-        Assert.Null(ledger.RefundCandidate(2, null, InResults));
+        // Results out, result prompt missed: the entry at the placard's plot.
+        Assert.Same(entry, ledger.RefundCandidate(1, At(InResults), entry.Deposit, InResults));
+        Assert.Null(ledger.RefundCandidate(2, At(InResults), entry.Deposit, InResults));
+        Assert.Null(ledger.RefundCandidate(2, At(InResults, character: 2), entry.Deposit, InResults));
 
         ledger.MarkRefunded(entry.Id);
         Assert.Equal(EntryOutcome.Refunded, entry.Outcome);
-        Assert.Null(ledger.RefundCandidate(1, null, InResults));
+        Assert.Null(ledger.RefundCandidate(1, At(InResults), entry.Deposit, InResults));
+    }
+
+    [Theory]
+    [InlineData(EntryOutcome.Entered)]
+    [InlineData(EntryOutcome.Lost)]
+    public void Gil_picked_up_elsewhere_is_not_a_deposit(EntryOutcome outcome)
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(character: 1), InEntry);
+        ledger.Correct(entry.Id, outcome);
+        var deposit = entry.Deposit;
+
+        // The character's only deposit, but no placard was opened, or another plot's, or this one's a while ago.
+        Assert.Null(ledger.RefundCandidate(1, null, 312, InResults));
+        Assert.Null(ledger.RefundCandidate(1, null, deposit, InResults));
+        Assert.Null(ledger.RefundCandidate(1, At(InResults, plot: 20), deposit, InResults));
+        Assert.Null(ledger.RefundCandidate(1, At(InResults.AddMinutes(-3)), deposit, InResults));
+
+        // At the placard without collecting: a sale or a quest reward a moment later.
+        Assert.Null(ledger.RefundCandidate(1, At(InResults), 312, InResults));
+        Assert.Null(ledger.RefundCandidate(1, At(InResults), 3_100_000, InResults));
+
+        // The deposit itself still counts afterwards.
+        Assert.Same(entry, ledger.RefundCandidate(1, At(InResults.AddMinutes(-1)), deposit, InResults));
+    }
+
+    [Fact]
+    public void A_deposit_recorded_with_the_wrong_amount_still_comes_back()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(character: 1), InEntry);
+        entry.Deposit = 40_000_000;
+
+        Assert.Same(entry, ledger.RefundCandidate(1, At(InResults), 47_500_000, InResults));
     }
 
     [Fact]
@@ -421,7 +455,10 @@ public class EntryLedgerTests
         var ledger = NewLedger(out _);
         var entry = ledger.Add(Entry(character: 1), InEntry);
         ledger.SetOutcome(entry.Id, EntryOutcome.Won);
-        Assert.Null(ledger.RefundCandidate(1, (ResidentialDistrict.Mist, 12, 19), InResults));
+        Assert.Null(ledger.RefundCandidate(1, At(InResults), entry.Deposit, InResults));
         Assert.Throws<InvalidOperationException>(() => ledger.MarkRefunded(entry.Id));
     }
+
+    private static PlacardVisit At(DateTimeOffset when, ulong character = 1, int plot = 19) =>
+        new(character, ResidentialDistrict.Mist, 12, plot, when);
 }
