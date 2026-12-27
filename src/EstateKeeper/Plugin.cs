@@ -45,6 +45,9 @@ public sealed class Plugin : IDisposable
     private readonly AlertToasts toasts;
     private readonly Paintings paintings;
     private readonly HousingCapture capture = new();
+#if DEV_BUILD
+    private Dev.GardenRecording? garden;
+#endif
     private readonly PlacardWatcher placards;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
@@ -761,6 +764,9 @@ public sealed class Plugin : IDisposable
 #endif
         Safely(() => ClientState.Logout -= OnLogout);
         Safely(codeWarmup.Dispose);
+#if DEV_BUILD
+        Safely(() => garden?.Dispose());
+#endif
         Safely(capture.Dispose);
         Safely(placardPrompt.Detach);
         Safely(placards.Dispose);
@@ -1042,6 +1048,10 @@ public sealed class Plugin : IDisposable
         else if (arg.Equals(Dev.PlacedPiecesProbe.Argument, StringComparison.OrdinalIgnoreCase))
         {
             ChatGui.Print(new Dev.PlacedPiecesProbe(this).Run(), "EstateKeeper Dev");
+        }
+        else if (arg.Equals(Dev.GardenRecording.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print((garden ??= new Dev.GardenRecording(capture)).Toggle(), "EstateKeeper Dev");
         }
 #endif
         else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
