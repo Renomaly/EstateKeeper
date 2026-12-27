@@ -59,11 +59,11 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
 
     /// <summary>Does what DalamudQA asks for.</summary>
     /// <param name="what">
-    /// "start": a world with these patches, homes apart by a bar: "round" or "round | oblong | deluxe deluxe". A number
-    /// after them is the player's gil: "round 50000".
+    /// "start": a world with these patches, homes apart by a bar: "round" or "round | oblong | deluxe deluxe flowerpot". A
+    /// number after them is the player's gil: "round 50000". The flowerpots are counted after the patches in the yard.
     /// "move": the clock goes on by "24h", "3d", "2w" or to the "next" change of a crop.
     /// "luck": "average", "none", "poor 1", "rolled 1", or "without 7750 1" for luck that never gives that seed.
-    /// "give": "7731 4", and "7731 4 retainer" for what their retainer has.
+    /// "give": "7731 4", and "7731 4 retainer" for what their retainer has. "use": the player uses up "8166 4" of their bags.
     /// "price": "8183 95000" is what one costs on the market board from now on. "8183 none": nobody sells it any more.
     /// "room": how many more kinds of items there's room for in the bags.
     /// "player" and "neighbour": someone does something that EstateKeeper doesn't see, in a home's patch's bed: "water
@@ -79,7 +79,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
     /// the yard. EstateKeeper sees it, unless "unseen" follows. "forget": they say on its page that a stored one won't come back.
     /// "cross" and "early": they choose crosses for beds outside the plans, see <see cref="QaWorldCrosses"/>.
     /// "hinder": see <see cref="QaWorldHands.Hinder"/>.
-    /// "stand": at a home, by its number, or nothing.
+    /// "stand": at a home, by its number, or nothing. "1 inside" is in the house, where the flowerpots are.
     /// "look": EstateKeeper sees all beds of a home, as if the player had looked at each.
     /// "character": the player logs in with another of their characters, by its number, with a number of gil when it's new:
     /// "2 50000". "0" logs out. Each has bags, a retainer and gil of their own.
@@ -116,6 +116,8 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             case "give" when parts is [var item, var many, .. var rest] && Id(item) is { } given && Number(many) is > 0 and var count && rest is [] or ["retainer"]:
                 world.Give(given, count, rest.Length > 0);
                 return null;
+            case "use" when parts is [var item, var many] && Id(item) is { } gone && Number(many) is > 0 and var count:
+                return world.Use("the player", gone, count) == WorldReply.Done ? null : $"the game doesn't do that: {world.Books.Lines[^1].Note}";
             case "price" when parts is [var item, var price] && Id(item) is { } sold && (price == "none" || Number(price) is > 0):
                 if (price == "none")
                 {
@@ -152,8 +154,8 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             case "stand" when parts is []:
                 host.Stand(null);
                 return null;
-            case "stand" when parts is [var at] && HomeAt(at) is { } home:
-                host.Stand(home);
+            case "stand" when parts is [var at, .. var where] && HomeAt(at) is { } home && where is [] or ["inside"]:
+                host.Stand(home, where.Length == 0);
                 return null;
             case "look" when parts is [var at] && HomeAt(at) is { } home:
                 gardens.Show(home);
@@ -174,7 +176,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 }
 
                 return null;
-            case "forget" when parts is [var where] && PatchAt(where) is var (home, patch) && home.Garden?.Stored.Find(p => p.Number == patch.Number) is { } gone:
+            case "forget" when parts is [var where] && PatchAt(where) is var (home, patch) && home.Garden?.Stored.Find(p => p.Place == patch.Number) is { } gone:
                 Work!.Plans.Forget(home, gone);
                 return null;
             case "cross" when parts is [var where, .. var says]:
@@ -195,7 +197,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 Restart();
                 return null;
             default:
-                return "say start, move, luck, give, price, room, player, neighbour, hand, gather, gatherer, gathernow, gatherstop, correct, undo, check, store, back, forget, cross, early, hinder, stand, look, character, fetch or restart, and what they need";
+                return "say start, move, luck, give, use, price, room, player, neighbour, hand, gather, gatherer, gathernow, gatherstop, correct, undo, check, store, back, forget, cross, early, hinder, stand, look, character, fetch or restart, and what they need";
         }
     }
 
@@ -252,7 +254,10 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             }),
             plans = plans.Select(p => new
             {
-                wants = $"{p.Wanted} {nameOf(Crops.Find(p.Target)!)}{(p.Crops ? string.Empty : " seeds")}",
+                wants = $"{(p.Keeps ? "always more" : p.Wanted)} {nameOf(Crops.Find(p.Target)!)}{(p.Crops ? string.Empty : " seeds")}",
+
+                // A plan without an end: how many a week it's likely to give, how many it has given, and when it pauses by itself.
+                keeps = p.Keeps ? new { weekly = p.Weekly, grown = p.Grown, pots = p.Pots, enough = p.Enough, full = p.Full, ends = p.Ends, until = p.Until, month = p.Month?.From, spentThisMonth = Work.Supplies.Of(p).Spent } : null,
                 way = p.Way.ToString(),
                 early = p.Early,
                 late = p.Late,
@@ -296,7 +301,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
             books = world.Books.Lines.TakeLast(40).Select(l => l.ToString()),
 
             // What the world's own books find wrong. Once all plans are done, also whether the player got what they wanted.
-            wrong = world.Books.Judge(world, QaWorldHands.Who, allDone ? new WorldTerms(Crops.Find(plans[0].Target)!.Item, plans[0].Crops ? plans[0].Wanted : 0, plans.Sum(p => p.Limits?.Gil ?? 0), SpareAtMost: 4) : null),
+            wrong = world.Books.Judge(world, QaWorldHands.Who, allDone ? new WorldTerms(Crops.Find(plans[0].Target)!.Item, plans[0].Crops ? plans[0].Wanted : 0, plans.Any(p => p.Keeps) ? null : plans.Sum(p => p.Limits?.Gil ?? 0), SpareAtMost: 4) : null),
         };
     }
 
@@ -350,7 +355,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 }
                 else
                 {
-                    return $"no patch is called {word}: say round, oblong or deluxe";
+                    return $"no patch is called {word}: say round, oblong, deluxe or flowerpot";
                 }
             }
 
@@ -450,6 +455,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
         hands = new QaWorldHands(world!, gardens, data);
         Work = make(host);
         (Work.Gardener.Hands, Work.Gardener.Held) = (hands, world!.Held);
+        host.Round = () => Work?.Rounds.Tour?.Phase;
     }
 
     private Estate? HomeAt(string word) => Number(word) is { } n && n >= 1 && n <= gardens!.Homes.Count ? gardens.Homes[n - 1] : null;

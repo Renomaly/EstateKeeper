@@ -140,6 +140,9 @@ internal sealed class WorldTrial
     /// <summary>Gets which crosses kept failing, and how the player went on.</summary>
     public List<string> Forked { get; } = [];
 
+    /// <summary>Gets or sets a value indicating whether they agree when a plan would go beyond what they allowed.</summary>
+    public bool Agrees { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether they answer when a plan has stopped.</summary>
     public bool Answers { get; set; } = true;
 
@@ -212,6 +215,20 @@ internal sealed class WorldTrial
         return Start(target, wanted, way is { } kind ? choice[kind] : choice.Best ?? throw new InvalidOperationException("no way is recommended"), choice.Day, crops, place, homes);
     }
 
+    /// <summary>Starts a plan that keeps growing a crop, on the way EstateKeeper recommends.</summary>
+    /// <param name="target">The crop.</param>
+    /// <param name="enough">How many there are when it pauses by itself, or 0 for never.</param>
+    /// <param name="pots">Whether it grows in the flowerpots too.</param>
+    public CrossUse Keep(Crop target, int enough = 0, bool pots = true)
+    {
+        GrowWish wish = new(new(target.Id, 0, Crops: true) { Keeps = true }, Gathers, Limit, Feeds, pots);
+        var choice = Ways(wish);
+        var use = Work.Plans.New(choice.Best ?? throw new InvalidOperationException("no way is recommended"), choice.Day, wish, Homes, Time.Now, enough);
+        (use.GathersForMe, use.Shops) = (Gathers && ForMe, Buys == Buying.ForThem);
+        Work.Plans.Start(use, Work.Plans.All.Count, Time.Now);
+        return use;
+    }
+
     /// <summary>Starts a plan on a certain way.</summary>
     public CrossUse Start(Crop target, int wanted, CrossWay way, double day, bool crops = true, int? place = null, IReadOnlyList<Estate>? homes = null)
     {
@@ -226,10 +243,10 @@ internal sealed class WorldTrial
     /// Gets the ways to a crop. Several tests start from the same gardens, prices and supplies, and the same ways follow from
     /// those, so they're only worked out once.
     /// </summary>
-    public CrossChoice Ways(Crop target, int wanted, bool crops = true)
-    {
-        GrowWish wish = new(new(target.Id, wanted, crops), Gathers, Limit, Feeds);
+    public CrossChoice Ways(Crop target, int wanted, bool crops = true) => Ways(new(new(target.Id, wanted, crops), Gathers, Limit, Feeds));
 
+    private CrossChoice Ways(GrowWish wish)
+    {
         // Asking is also what makes the prices known.
         var ask = Work.Plans.Ask(wish, Time.Now);
         if (Homes.Any(h => h.Garden!.Planters.Exists(p => p.Beds.Exists(b => b.Look != BedLook.Empty))) || Data.Crossbreeding is { Count: > 0 })
@@ -251,7 +268,7 @@ internal sealed class WorldTrial
     /// <summary>The player answers what the plans ask before they go on.</summary>
     private void Answer()
     {
-        foreach (var use in Work.Plans.All.Where(u => u is { Asks: not null, Away: false }))
+        foreach (var use in Work.Plans.All.Where(u => Agrees && u is { Asks: not null, Away: false }))
         {
             Asked.Add($"{Time.Now:d MMM HH:mm}: {string.Join(", ", use.Limits!.Beyond(use.Asks!))} ({use.Asks!.Gil} of {use.Limits.Gil} gil, {use.Asks.DoneBy:d MMM} of {use.Limits.DoneBy:d MMM}{string.Concat(use.Asks.Takes.Select(t => $", {t.Count} {GardenBooks.Name(t.Item)}"))})");
             CrossLimits.Allow(use, behind: new CrossProgress(use, Host.Homes, Time.Now).Behind);
@@ -604,7 +621,7 @@ internal sealed class WorldTrial
         var host = new QaWorldHost(World, gardens, data, Settings, () => data.Estates, c => GardenRules.Of(c.Seed)?.Name ?? $"Crop {c.Id}", () => true, Shopping, Gatherer);
         var work = new GardenWork(host);
         var tends = hands(World, gardens, data);
-        (work.Gardener.Hands, work.Gardener.Held) = (tends, World.Held);
+        (work.Gardener.Hands, work.Gardener.Held, host.Round) = (tends, World.Held, () => work.Rounds.Tour?.Phase);
         return (gardens, work, host, tends);
     }
 }

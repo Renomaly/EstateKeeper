@@ -72,7 +72,7 @@ public class NextSuppliesTests
     public void AnotherPluginGathersWhatTheStageStillNeeds()
     {
         var stage = Stage((Seed(Mimett), 4, 1), (Soils.Best.Item, 7, 0), (Soils.Potting, 1, 1));
-        IReadOnlyList<GatherLine> Gathers(PlanStage? next) => NextSupplies.Gathers(use, next, Shares, i => new() { Price = 100, CanGather = i != Soils.Best.Item });
+        IReadOnlyList<GatherLine> Gathers(PlanStage? next) => NextSupplies.Gathers(use, next, i => new() { Price = 100, CanGather = i != Soils.Best.Item });
 
         // Only for a plan whose player chose that.
         Assert.Empty(Gathers(stage));
@@ -85,11 +85,9 @@ public class NextSuppliesTests
         Assert.Empty(Gathers(stage));
         use.Paused = false;
 
-        // Of the seeds it crosses itself only those it starts with are gathered.
-        use.Strategy.Crosses[Mimett] = CrossRule.Of(new(49, 9, [Mimett]));
-        Assert.Empty(Gathers(stage));
-        use.Strategy.Starts[Mimett] = 2;
-        Assert.Equal([new(Seed(Mimett), 2)], Gathers(stage));
+        // What a harvest of its own gives isn't gathered.
+        Assert.Empty(Gathers(new(Now, [new(Seed(Mimett), 4, 1, Grows: 3, Now)])));
+        Assert.Equal([new(Seed(Mimett), 2)], Gathers(new(Now, [new(Seed(Mimett), 4, 1, Grows: 1, Now)])));
     }
 
     [Fact]
@@ -140,11 +138,8 @@ public class NextSuppliesTests
     [Fact]
     public void SeedsOfItsOwnCrossesAreGrownAndNotBought()
     {
-        // Two are missing, and a harvest of its own is to give them. With two to start with they're bought.
-        use.Strategy.Crosses[Mimett] = CrossRule.Of(new(49, 9, [Mimett]));
-        Assert.Empty(Lines(Stage((Seed(Mimett), 2, 0))));
-        use.Strategy.Starts[Mimett] = 2;
-        Assert.Equal([new(Seed(Mimett), 2, 2)], Lines(Stage((Seed(Mimett), 2, 0))));
+        Assert.Empty(Lines(new(Now, [new(Seed(Mimett), 2, 0, Grows: 2, Now)])));
+        Assert.Equal([new(Seed(Mimett), 1, 1)], Lines(new(Now, [new(Seed(Mimett), 2, 0, Grows: 1, Now)])));
     }
 
     [Fact]

@@ -127,6 +127,9 @@ public sealed class WorldPatch
     /// <summary>Gets when it was put into the outdoor storeroom, or null while it stands in the yard. Its crops' time stands still there.</summary>
     public DateTimeOffset? StoredAt { get; internal set; }
 
+    /// <summary>Gets a value indicating whether it stands in the house, and not in the yard.</summary>
+    public bool Indoors => Kind == WorldPatchKind.Flowerpot;
+
     /// <inheritdoc/>
     public override string ToString() => $"{Home.Name}, patch {Number}";
 }
@@ -136,11 +139,11 @@ public sealed class WorldHome
 {
     /// <summary>Initializes a new instance of the <see cref="WorldHome"/> class.</summary>
     /// <param name="name">What it's called.</param>
-    /// <param name="patches">The kinds of its patches.</param>
+    /// <param name="patches">The kinds of its patches. The flowerpots are counted after those in the yard.</param>
     public WorldHome(string name, params IReadOnlyList<WorldPatchKind> patches)
     {
         Name = name;
-        Patches = [.. patches.Select((kind, n) => new WorldPatch(this, n + 1, kind))];
+        Patches = [.. patches.OrderBy(kind => kind == WorldPatchKind.Flowerpot).Select((kind, n) => new WorldPatch(this, n + 1, kind))];
     }
 
     /// <summary>Gets what it's called.</summary>
@@ -362,9 +365,9 @@ public sealed class GardenWorld
     public WorldReply Store(string who, WorldPatch patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
-        if (patch.StoredAt is not null)
+        if (patch.StoredAt is not null || patch.Indoors)
         {
-            return Refuse(who, patch.Beds[0], "it's in the storeroom already");
+            return Refuse(who, patch.Beds[0], patch.Indoors ? "a flowerpot doesn't go into the outdoor storeroom" : "it's in the storeroom already");
         }
 
         patch.StoredAt = Now;
@@ -604,6 +607,26 @@ public sealed class GardenWorld
 
         Put(bags, item, count);
         Write(who, WorldDeed.Traded, null, gave: [(item, count)], note: $"for {offer.Trade} each");
+        return WorldReply.Done;
+    }
+
+    /// <summary>The player uses something up, sells it or gives it away, as they do with what they grew.</summary>
+    /// <param name="who">Who does.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="count">How many.</param>
+    public WorldReply Use(string who, uint item, int count)
+    {
+        if (count <= 0 || bags.GetValueOrDefault(item) < count)
+        {
+            return Refuse(who, null, $"there aren't {count} of item {item} in the bags");
+        }
+
+        for (var n = 0; n < count; n++)
+        {
+            Take(item);
+        }
+
+        Write(who, WorldDeed.Used, null, took: [(item, count)]);
         return WorldReply.Done;
     }
 

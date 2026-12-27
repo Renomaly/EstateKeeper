@@ -63,7 +63,7 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
         var shares = work.Plans.Shares(world.Now);
         return work.Plans.All.Where(u => u is { DoneAt: null, Rests: false })
             .SelectMany(u => (Says(work, u, shares).Next(i => shares.Of(u, i), shares.For(u))?.Items ?? []).Where(i => work.Plans.Offer(i.Item, 0).For(u.GathersNext) is var offer && offer.ByHand == byHand && !(offer.Gathers && u.GathersForMe)))
-            .Where(i => i.Comes is null && i.Have < i.Need).GroupBy(i => i.Item).ToDictionary(g => g.Key, g => g.Sum(i => i.Need - i.Have));
+            .Where(i => i.Gets > 0).GroupBy(i => i.Item).ToDictionary(g => g.Key, g => g.Sum(i => i.Gets));
     }
 
     /// <summary>Stands in the gardens, where EstateKeeper sees every bed.</summary>

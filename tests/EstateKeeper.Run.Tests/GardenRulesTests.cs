@@ -54,7 +54,7 @@ public sealed class GardenRulesTests
     [Fact]
     public void The_world_and_the_planner_have_the_same_beds_side_by_side()
     {
-        foreach (var (world, planner) in new[] { (WorldPatchKind.Round, PlanterKind.Round), (WorldPatchKind.Oblong, PlanterKind.Oblong), (WorldPatchKind.Deluxe, PlanterKind.Deluxe) })
+        foreach (var (world, planner) in new[] { (WorldPatchKind.Round, PlanterKind.Round), (WorldPatchKind.Oblong, PlanterKind.Oblong), (WorldPatchKind.Deluxe, PlanterKind.Deluxe), (WorldPatchKind.Flowerpot, PlanterKind.Flowerpot) })
         {
             Assert.Equal(GardenRules.Beds(world), Garden.BedsIn(planner));
             Assert.All(Enumerable.Range(1, GardenRules.Beds(world)), bed => Assert.Equal(GardenRules.Beside(world, bed).Order(), Garden.Beside(planner, bed).Order()));

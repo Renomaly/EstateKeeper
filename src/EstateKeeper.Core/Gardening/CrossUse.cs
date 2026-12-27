@@ -280,15 +280,18 @@ public sealed class CrossPlanting
     /// <summary>Gets or sets how many of what the plan wants it gave, or null when nobody saw that.</summary>
     public int? Got { get; set; }
 
+    /// <summary>Gets or sets how many of the wanted crops some of its beds gave while others still grow: one that got its seed later is ripe later.</summary>
+    public int SoFar { get; set; }
+
     /// <summary>Gets or sets how many of its beds could cross, as it was seen at the harvest.</summary>
     public int Tried { get; set; }
 
     /// <summary>Gets or sets how many of its beds nobody saw harvested, when it's the wanted crop itself. They count with what they usually give.</summary>
     public int Unseen { get; set; }
 
-    /// <summary>Gets how many of the wanted crops count towards the plan once it's harvested.</summary>
+    /// <summary>Gets how many of the wanted crops count towards the plan: all of them once it's harvested, and until then those of the beds that were ripe before the others.</summary>
     [JsonIgnore]
-    public int Counts => Grows && HarvestedAt is not null ? (Got ?? 0) + (Unseen * (Gardening.Crops.Find(Crop)?.YieldIn(Soil) ?? 1)) : 0;
+    public int Counts => !Grows ? 0 : HarvestedAt is null ? SoFar : (Got ?? 0) + (Unseen * (Gardening.Crops.Find(Crop)?.YieldIn(Soil) ?? 1));
 
     /// <summary>Gets a value indicating whether the wanted crop itself grows there, and nothing is crossed.</summary>
     [JsonIgnore]

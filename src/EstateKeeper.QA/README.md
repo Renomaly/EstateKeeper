@@ -31,10 +31,11 @@ DalamudQA sends the command `{"op":"world","id":"…","text":"…"}` in backgrou
 
 | id | text | What it does |
 | --- | --- | --- |
-| `start` | `round 50000 \| oblong \| deluxe deluxe` | A world with these patches, homes apart by a bar. The number is the player's gil. It stands in for the first homes the QA store knows. |
+| `start` | `round 50000 \| oblong \| deluxe deluxe flowerpot` | A world with these patches, homes apart by a bar. Flowerpots stand in the house and are counted after the patches. The number is the player's gil. It stands in for the first homes the QA store knows. |
 | `move` | `24h`, `3d`, `2w`, `next` | Moves Gardening's clock on, or to the next change of a crop. Nothing else in EstateKeeper goes by that clock. |
 | `luck` | `average`, `none`, `poor 1`, `rolled 1`, `without 7750 1` | How crosses turn out. The same number always gives the same luck, so two plans can be compared. |
 | `give`, `fetch` | `7731 4`, `7731 4 retainer` | Puts items into the bags or with the retainer, or fetches what the retainer has. |
+| `use` | `8166 4` | The player uses up what's in their bags, such as onions. |
 | `price` | `8183 95000`, `8183 none` | What one costs on the market board from now on, or that nobody sells it. |
 | `shop` | | Loads the world's shops into the simulated shopping run again, after a scenario or `off` was loaded instead. `start` does it too, and from then on the shops, bags and gil follow the world by themselves. Automatic shopping counts as on while they're loaded. |
 | `player`, `neighbour` | `water 1.1.3`, `harvest 1.1.3`, `remove 1.1.3`, `plant 1.1.3 8182` | Someone does something EstateKeeper doesn't see, at a home, patch and bed. |
@@ -52,7 +53,7 @@ DalamudQA sends the command `{"op":"world","id":"…","text":"…"}` in backgrou
 | `character` | `2`, `2 50000`, `0` | The player logs in with another character, who has their own bags, retainer and gil (the second number, the first time). `0` logs out. |
 | `hinder` | `moved`, `fight`, `left`, `silent`, `unseen` or nothing | Breaks the work off, stops the game answering, or loses the connection right after the next step was done. |
 | `room` | `0` | How many more kinds of items fit into the bags. |
-| `stand`, `look` | `1` | Puts the player at a home, or has EstateKeeper see all its beds. |
+| `stand`, `look` | `1`, `1 inside` | Puts the player at a home, in its yard or `inside`, or has EstateKeeper see all its beds. In a round they go in and out by themselves. |
 | `restart` | | EstateKeeper starts afresh, with only what it saved. |
 | `end` | | The world goes away, and the store's own gardens, plans and harvests come back. That also happens when background mode ends. |
 
@@ -61,6 +62,8 @@ The snapshot's `garden.world` holds the clock, the bags, every bed as it is besi
 While the page `Research` is open, the snapshot's `garden.research` holds what it shows: the crops of its list with where their seeds come from and today's prices, or every cross that was found, as `36+46: 50 44.5%, 37 44.5%, Assumed`. With `research.ask.1.empty` to `research.ask.3.empty` pressed that's all 2,795, to compare with `src/EstateKeeper.Core/Gardening/Crosses.txt` pair by pair. `research.ask.1` opens the list of seeds, and `research.pick.46` chooses one by its number there.
 
 A growing plan with "Buy them for me" writes its own shopping list, and trips for it run through Shopping's real review and the simulated shopping run. Each plan in the snapshot has `list` (what its next stage needs, and how many of it have to be bought), `trips`, `spent` and `left`, and `garden.round` says where a round is: `Shops` while it waits for a trip. To test one: start a world, create a plan with "Buy them for me", start the round, tick the review and start shopping. The round goes on by itself afterwards. `price` between the review and the start makes a price rise, `restart` during a trip breaks it off, and two plans at once share their soil. The same five cases run offline as `plan-*.shopping.json` and `plans-share-soil.shopping.json` in `tests/EstateKeeper.Run.Tests/Scenarios`.
+
+A plan that keeps growing has no end (`wants` begins with "always more"). In the snapshot its `keeps` holds how many a week it's likely to give (`weekly`), how many it has given (`grown`), when it pauses by itself (`enough`, and `full` while it does), whether the player is finishing it (`ends`), until when its week is planned (`until`), and the month whose spending counts. `limit` is a limit for one month then. To test one: a world with `deluxe flowerpot`, "Keep growing" on Create growing plan, then rounds with `move 20h` between them, and `use` for the onions it paused with.
 
 A growing plan with "Gather for me" hands the pretend Gather & Chill (`QaWorldGatherer.cs`) what its next stage needs. One thing comes in every 20 seconds of the world's clock, and at most eight in each visit of a spot that only appears for a few hours of the game's day; how many the real one gets there isn't known. In the snapshot `garden.world.gathering` has `missing` (which plugin isn't there), `works` (whether it's at work for EstateKeeper), `refused` (why nothing began) and `order` (what it's for, `got`, `wanted`, and why it ended). Each plan has `gathers` (nobody, the player, or Gather & Chill) and `gathersNow` (what's still to be gathered). A round that waits for it is in the phase `Gathers`. The real Gather & Chill is never asked in this build.
 

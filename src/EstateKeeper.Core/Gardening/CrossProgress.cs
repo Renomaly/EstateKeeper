@@ -385,12 +385,12 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         }
 
         // What its beds got is only seen while they stand.
-        var fed = false;
+        var changed = false;
         foreach (var planting in use.Plantings.Where(p => p is { PlantedAt: not null, HarvestedAt: null, Adopted: false }))
         {
             foreach (var bed in Standing(planting).Where(b => b.Fertilized > planting.Fed.GetValueOrDefault(b.Number)))
             {
-                (planting.Fed[bed.Number], fed) = (bed.Fertilized, true);
+                (planting.Fed[bed.Number], changed) = (bed.Fertilized, true);
             }
         }
 
@@ -403,6 +403,14 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
             Count(planting, now, gave, gave.Count == 0 ? planting.Beds.Count : 0);
         }
 
+        // What some beds gave while others still grow is there already.
+        foreach (var planting in use.Plantings.Where(p => p is { Grows: true, PlantedAt: not null, HarvestedAt: null }))
+        {
+            var (before, gave) = (planting.Counts, Gave(planting, log).Sum(b => b.Crops));
+            (planting.SoFar, changed) = (gave, changed || gave != before);
+            use.Grown += planting.Counts - before;
+        }
+
         // The crops that stay are a harvest of their own.
         List<CrossSowing> harvested =
         [
@@ -411,7 +419,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
                where part.Any(over.Contains) && part.All(p => p.HarvestedAt is not null)
                select new CrossSowing(part),
         ];
-        var found = fed || never.Count + stands.Count + over.Count > 0;
+        var found = changed || never.Count + stands.Count + over.Count > 0;
         foreach (var (home, patch) in Later.Select(s => (s.Home, s.Patch)).Distinct().Where(p => mine?.Invoke(p.Home, p.Patch) != false).ToList())
         {
             if (Turn(home, patch, begins: true) is not { PlantedAt: null } sowing || PlanterOf(home, patch) is not { } planter)
@@ -447,7 +455,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     /// <returns>The harvest it belongs to, or null when that isn't one of the plan, or isn't over yet.</returns>
     public CrossSowing? Recount(Guid home, int patch, int bed, int crop, DateTimeOffset at, HarvestLog log)
     {
-        if (use.Plantings.LastOrDefault(p => p is { PlantedAt: not null, HarvestedAt: not null } && p.IsIn(home, patch) && p.Crop == crop && p.Beds.Contains(bed) && Begun(p) <= at && !(Again(p, bed) <= at)) is not { } planting)
+        if (use.Plantings.LastOrDefault(p => p is { PlantedAt: not null, HarvestedAt: not null } && p.IsIn(home, patch) && p.Crop == crop && p.Beds.Contains(bed) && Begun(p) < at && !(Again(p, bed) < at)) is not { } planting)
         {
             return null;
         }
@@ -500,9 +508,10 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     // How many of what the plan is for it gave. One for a number of seeds counts those in the bags instead.
     private int Counts(CrossPlanting planting) => use is { Keeps: true, Crops: false } ? planting is { Grows: false, HarvestedAt: not null } && planting.Gives == use.Target ? planting.Got ?? 0 : 0 : planting.Counts;
 
-    // What the beds of a planting gave: all harvests until the plan planted there again.
+    // What the beds of a planting gave: all harvests until the plan planted there again. What was harvested in the same moment
+    // as a crop was planted is the one before it.
     private List<BedHarvest> Gave(CrossPlanting planting, HarvestLog? log) => log is null ? [] :
-        [.. Harvests(log).Where(h => planting.IsIn(h.Home, h.Place)).SelectMany(h => h.Each).Where(b => b.Crop == planting.Crop && planting.Beds.Contains(b.Bed) && b.At >= Begun(planting) && !(Again(planting, b.Bed) <= b.At))];
+        [.. Harvests(log).Where(h => planting.IsIn(h.Home, h.Place)).SelectMany(h => h.Each).Where(b => b.Crop == planting.Crop && planting.Beds.Contains(b.Bed) && b.At > Begun(planting) && !(Again(planting, b.Bed) < b.At))];
 
     // When the first of its crops can have been planted.
     private static DateTimeOffset? Begun(CrossPlanting planting) => planting.Since ?? planting.PlantedAt;

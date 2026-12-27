@@ -55,7 +55,7 @@ internal sealed partial class MainWindow
         public bool Waits => Any && Tasks.All(t => t.Done || t.When.Tone == Tone.Attention && t.Job == TendJob.Plant);
 
         /// <summary>Gets how many seeds and soils the player still has to buy for the next stage.</summary>
-        public IReadOnlyList<(uint Item, int Need)> ToBuy => [.. (Stage?.Items ?? []).Where(i => i.Have < i.Need && i.Comes is null && !ByHand(i.Item)).Select(i => (i.Item, i.Need))];
+        public IReadOnlyList<(uint Item, int Need)> ToBuy => [.. (Stage?.Items ?? []).Where(i => i.Gets > 0 && !ByHand(i.Item)).Select(i => (i.Item, i.Have + i.Gets))];
     }
 
     private PlanView PlanViewOf(CrossUse use, CrossShares shares, DateTimeOffset now)

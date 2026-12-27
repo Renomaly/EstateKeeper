@@ -36,7 +36,7 @@ internal sealed class QaWorldGardens
                 var garden = homes[n].Garden = new Garden();
                 foreach (var patch in world.Homes[n].Patches)
                 {
-                    garden.Planter(KindOf(patch.Kind), patch.Number);
+                    garden.Planter(KindOf(patch.Kind), patch.Number - (patch.Indoors ? InYard(world.Homes[n]) : 0));
                 }
 
                 Show(homes[n]);
@@ -53,7 +53,7 @@ internal sealed class QaWorldGardens
     public (Estate Home, WorldBed Bed) Of(Planter planter, Bed bed)
     {
         var home = homes.Select((h, n) => (Home: h, At: n)).First(h => h.Home.Garden is { } garden && (garden.Planters.Contains(planter) || garden.Stored.Contains(planter)));
-        return (home.Home, world.Homes[home.At].Patches[planter.Number - 1].Beds[bed.Number - 1]);
+        return (home.Home, PatchOf(world.Homes[home.At], planter).Beds[bed.Number - 1]);
     }
 
     /// <summary>EstateKeeper sees which patches of a home stand in the yard, and which are in the storeroom.</summary>
@@ -61,13 +61,13 @@ internal sealed class QaWorldGardens
     /// <param name="plans">EstateKeeper's plans.</param>
     public void Count(Estate home, CrossPlans plans)
     {
-        var patches = world.Homes[homes.Select((h, n) => (Home: h, At: n)).First(h => h.Home == home).At].Patches;
-        foreach (var planter in home.Garden!.Planters.Where(p => patches[p.Number - 1].StoredAt is not null).ToList())
+        var there = world.Homes[homes.Select((h, n) => (Home: h, At: n)).First(h => h.Home == home).At];
+        foreach (var planter in home.Garden!.Planters.Where(p => PatchOf(there, p).StoredAt is not null).ToList())
         {
             plans.Store(home, planter);
         }
 
-        foreach (var planter in home.Garden.Stored.Where(p => patches[p.Number - 1].StoredAt is null).ToList())
+        foreach (var planter in home.Garden.Stored.Where(p => PatchOf(there, p).StoredAt is null).ToList())
         {
             plans.PutBack(home, planter);
         }
@@ -134,7 +134,13 @@ internal sealed class QaWorldGardens
     {
         WorldPatchKind.Round => PlanterKind.Round,
         WorldPatchKind.Oblong => PlanterKind.Oblong,
+        WorldPatchKind.Flowerpot => PlanterKind.Flowerpot,
         _ => PlanterKind.Deluxe,
     };
+
+    // EstateKeeper counts the flowerpots by themselves, and the world counts them after the patches in the yard.
+    private static WorldPatch PatchOf(WorldHome home, Planter planter) => home.Patches[planter.Number - 1 + (planter.Kind == PlanterKind.Flowerpot ? InYard(home) : 0)];
+
+    private static int InYard(WorldHome home) => home.Patches.Count(p => !p.Indoors);
 }
 #endif

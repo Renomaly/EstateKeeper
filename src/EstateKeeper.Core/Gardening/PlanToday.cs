@@ -23,8 +23,13 @@ public sealed record PlanTask(TendJob Job, string Title, IReadOnlyList<Estate> H
 /// <param name="Item">The item.</param>
 /// <param name="Need">How many it takes.</param>
 /// <param name="Have">How many of them are there for it.</param>
-/// <param name="Comes">When the plan's own harvest gives the rest, or null when they're bought or gathered.</param>
-public sealed record StageItem(uint Item, int Need, int Have, DateTimeOffset? Comes = null);
+/// <param name="Grows">How many of the rest the plan's own harvests give.</param>
+/// <param name="Comes">When that is, or null when all of the rest is bought or gathered.</param>
+public sealed record StageItem(uint Item, int Need, int Have, int Grows = 0, DateTimeOffset? Comes = null)
+{
+    /// <summary>Gets how many still have to be bought or gathered.</summary>
+    public int Gets => Math.Max(0, Need - Have - Grows);
+}
 
 /// <summary>The next stage of a plan.</summary>
 /// <param name="From">When its first patch is planted.</param>
@@ -197,7 +202,7 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
 
     /// <summary>Gets what the next stage takes, or null when nothing is needed any more.</summary>
     /// <param name="kept">How many of an item are there for the plan.</param>
-    /// <param name="gets">What the plan as a whole still lacks (<see cref="CrossShares.For"/>): at its end the crops it buys.</param>
+    /// <param name="gets">What the plan as a whole still lacks (<see cref="CrossShares.For"/>): of the seeds it crosses itself only those it buys, and at its end the crops it buys.</param>
     /// <param name="holds">Whether a round broke off at a bed that hasn't been looked at since, or null. It may have been planted.</param>
     public PlanStage? Next(Func<uint, int> kept, IReadOnlyList<(uint Item, int Need, int Missing)> gets, Func<Bed, bool>? holds = null)
     {
@@ -253,10 +258,25 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
         // What grows already still gets some too.
         Add(TendPlan.Fertilizer, progress.Meals);
 
-        // Seeds from a harvest that's still to come aren't bought.
-        var grows = progress.Growing.Where(s => !s.Grows).GroupBy(s => s.Gives).ToDictionary(g => Crops.Find(g.Key)?.Seed ?? 0, g => g.Max(s => progress.ReadyAt(s) ?? s.To));
+        // Of the seeds it crosses itself only those it starts with are bought. The others come from a harvest.
+        var crossed = use.Strategy.Crosses.Keys.Where(c => Crops.Find(c) is not null).ToDictionary(c => Crops.Find(c)!.Seed);
+        var lacks = gets.ToDictionary(g => g.Item, g => g.Missing);
         var from = bare.Count > 0 ? clock.Now : stage.Min(s => s.From) + progress.Behind;
-        return new(from > clock.Now ? from : clock.Now, [.. takes.Select(t => new StageItem(t.Key, t.Value, Math.Min(t.Value, kept(t.Key)), kept(t.Key) < t.Value && grows.TryGetValue(t.Key, out var at) ? at : null)).OrderBy(i => i.Have >= i.Need).ThenBy(i => Crops.All.All(c => c.Seed != i.Item))]);
+        return new(from > clock.Now ? from : clock.Now, [.. takes.Select(t => Of(t.Key, t.Value)).OrderBy(i => i.Have >= i.Need).ThenBy(i => Crops.All.All(c => c.Seed != i.Item))]);
+
+        StageItem Of(uint item, int need)
+        {
+            var have = Math.Min(need, kept(item));
+            var grows = crossed.ContainsKey(item) ? Math.Max(0, need - have - lacks.GetValueOrDefault(item)) : 0;
+            return new(item, need, have, grows, grows == 0 ? null : Harvest(crossed[item]));
+        }
+
+        // What grows for it gives them, or what's planted for it this week.
+        DateTimeOffset Harvest(int crop)
+        {
+            List<DateTimeOffset> grows = [.. progress.Growing.Where(s => !s.Grows && s.Gives == crop).Select(s => progress.ReadyAt(s) ?? s.To)];
+            return grows.Count == 0 ? later.Where(s => !s.Grows && s.Gives == crop).Select(s => s.To + progress.Behind).DefaultIfEmpty(clock.Now).Min() : use.Keeps ? grows.Min() : grows.Max();
+        }
 
         void Add(uint item, int count)
         {
@@ -278,13 +298,14 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
     public string Source(StageItem item, SeedOffer offer, int bags, string? keeper, string? area = null, bool shops = false, bool forMe = false)
     {
         ArgumentNullException.ThrowIfNull(item);
-        var left = item.Need - item.Have;
-        return left <= 0 ? bags >= item.Need ? "In your bags" : keeper is null ? "Owned" : shops ? "Fetched from a retainer" : $"With your retainer {keeper}"
-            : item.Comes is { } at ? clock.Days(at) <= 0 ? "From the next harvest" : $"From the harvest on {clock.ShortDate(at)}"
-            : offer.Gathers && forMe ? $"Gathered for you{(area is null ? string.Empty : $", {area}")}"
-            : offer.Gathers || offer is { Price: null, CanGather: true } ? $"Gather {left}{(area is null ? string.Empty : $", {area}")}"
-            : offer.Trades ? $"Get {left}, {offer.Trade} each"
-            : $"{(shops ? "Buying" : "Buy")} {left}, {(offer.Price is { } each ? $"about {CrossPage.Near(left * each)} gil" : "price unknown")}";
+        var left = item.Gets;
+        var rest = item.Grows == 0 ? string.Empty : $", {item.Grows} from harvests";
+        return item.Have >= item.Need ? bags >= item.Need ? "In your bags" : keeper is null ? "Owned" : shops ? "Fetched from a retainer" : $"With your retainer {keeper}"
+            : left == 0 ? item.Comes is { } at && clock.Days(at) > 0 ? $"From the harvest on {clock.ShortDate(at)}" : "From the next harvest"
+            : offer.Gathers && forMe ? $"Gathered for you{(area is null ? string.Empty : $", {area}")}{rest}"
+            : offer.Gathers || offer is { Price: null, CanGather: true } ? $"Gather {left}{(area is null ? string.Empty : $", {area}")}{rest}"
+            : offer.Trades ? $"Get {left}, {offer.Trade} each{rest}"
+            : $"{(shops ? "Buying" : "Buy")} {left}, {(offer.Price is { } each ? $"about {CrossPage.Near(left * each)} gil" : "price unknown")}{rest}";
     }
 
     // A patch that's still to be harvested or cleared comes after that.

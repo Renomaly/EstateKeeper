@@ -279,7 +279,7 @@ public static class GrowPage
             return string.Empty;
         }
 
-        var gets = stage.Items.Where(i => i.Have < i.Need && i.Comes is null).Select(i => (Count: i.Need - i.Have, Offer: offers(i.Item))).ToList();
+        var gets = stage.Items.Where(i => i.Gets > 0).Select(i => (Count: i.Gets, Offer: offers(i.Item))).ToList();
         var buys = gets.Where(g => !g.Offer.ByHand).ToList();
         var pieces = buys.Sum(b => b.Count);
         return gets.Count == 0 ? "You have everything for the first."

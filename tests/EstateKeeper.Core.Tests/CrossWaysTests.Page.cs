@@ -129,7 +129,7 @@ public partial class CrossWaysTests
     public void SaysWhatTheFirstStageTakes()
     {
         const string List = "Each stage has its own shopping list, with places and prices.";
-        PlanStage stage = new(Now, [new(Seed(Krakka), 4, 0, null), new(Seed(Cabbage), 4, 1, null), new(Soils.Potting, 2, 2, null), new(Seed(Mimett), 4, 0, Now.AddDays(5))]);
+        PlanStage stage = new(Now, [new(Seed(Krakka), 4, 0), new(Seed(Cabbage), 5, 1, 1, Now.AddDays(5)), new(Soils.Potting, 2, 2), new(Seed(Mimett), 4, 0, 4, Now.AddDays(5))]);
         Assert.Equal(List, GrowPage.Supplies(null, Offer));
         Assert.Equal($"{List} The first is 7 pieces for about 17,000 gil.", GrowPage.Supplies(stage, Offer));
         Assert.Equal($"{List} The first is 4 pieces for about 14,000 gil.", GrowPage.Supplies(stage, i => Offer(i).For(gathers: true)));
@@ -137,8 +137,8 @@ public partial class CrossWaysTests
 
         // What only comes for seals isn't bought either.
         Assert.Equal($"{List} Nothing has to be bought for the first.", GrowPage.Supplies(stage, _ => new() { Trade = "15 Allied Seals" }));
-        Assert.Equal($"{List} You have everything for the first.", GrowPage.Supplies(new(Now, [new(1, 2, 2, null)]), Offer));
-        Assert.Equal($"{List} Nothing has to be bought for the first.", GrowPage.Supplies(new(Now, [new(Seed(Cabbage), 4, 1, null)]), i => Offer(i).For(gathers: true)));
+        Assert.Equal($"{List} You have everything for the first.", GrowPage.Supplies(new(Now, [new(1, 2, 2)]), Offer));
+        Assert.Equal($"{List} Nothing has to be bought for the first.", GrowPage.Supplies(new(Now, [new(Seed(Cabbage), 4, 1)]), i => Offer(i).For(gathers: true)));
     }
 
     [Fact]

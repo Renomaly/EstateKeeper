@@ -218,7 +218,7 @@ internal sealed class GardenSupplies(GardenWork work)
                 int Bags(uint item) => bags.Of(use, item) + Math.Max(0, bags.Free(item));
                 var stage = StageOf(use, all, now);
                 var lines = NextSupplies.Of(use, stage, all, Bags, i => work.Plans.Offer(i, 0));
-                var gathers = NextSupplies.Gathers(use, stage, all, i => work.Plans.Offer(i, 0));
+                var gathers = NextSupplies.Gathers(use, stage, i => work.Plans.Offer(i, 0));
                 var progress = all.Plans.First(p => p.Use == use).Progress;
                 stages[use.Id] = new(stage, lines, work.Plans.Spent(use, course))
                 {

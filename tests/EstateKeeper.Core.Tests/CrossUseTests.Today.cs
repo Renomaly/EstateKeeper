@@ -117,6 +117,26 @@ public partial class CrossUseTests
         Assert.NotNull(stage.Items.Single(i => i.Item == Seed(Mimett)).Comes);
         Assert.Null(stage.Items.Single(i => i.Item == Soils.Best.Item).Comes);
         Assert.All(Today().Next(_ => 99, [])!.Items, i => Assert.Equal((i.Need, null), (i.Have, i.Comes)));
+
+        // Those it buys all the same are on the list, and a harvest gives the rest.
+        var need = stage.Items.Single(i => i.Item == Seed(Mimett)).Need;
+        var two = Today().Next(_ => 0, [(Seed(Mimett), 2, 2)])!.Items.Single(i => i.Item == Seed(Mimett));
+        Assert.Equal((need, 0, need - 2, 2), (two.Need, two.Have, two.Grows, two.Gets));
+        Assert.NotNull(two.Comes);
+        Assert.Equal(0, stage.Items.Single(i => i.Item == Seed(Mimett)).Gets);
+    }
+
+    [Fact]
+    public void SeedsOfACrossThatIsStillToBePlantedArentBought()
+    {
+        // A plan that keeps growing has one list for the week: its crosses, and what comes of them right after.
+        var use = Begin(crops: true);
+        use.Keeps = true;
+        var seed = use.Plantings.First(p => !p.Grows).Gives;
+        use.Plantings.Add(new() { Step = 9, Home = amberdome.Id, Crop = seed, Gives = seed, Soil = Soils.Potting, Beds = [1, 2], From = now.AddDays(6), To = now.AddDays(12) });
+        var item = Today().Next(_ => 0, [])!.Items.Single(i => i.Item == Seed(seed));
+        Assert.Equal((0, item.Need), (item.Gets, item.Grows));
+        Assert.True(item.Comes > now.AddDays(3));
     }
 
     [Fact]
@@ -258,7 +278,7 @@ public partial class CrossUseTests
     public void SaysHowThePlayerComesByWhatsMissing()
     {
         var today = new PlanToday(new() { Target = Onion, Wanted = 1 }, new(new() { Target = Onion, Wanted = 1 }, Homes, now), Names, new(now, Zone));
-        StageItem four = new(1, 4, 0, null), have = new(1, 4, 4, null);
+        StageItem four = new(1, 4, 0), have = new(1, 4, 4);
         SeedOffer board = new(0, 900, true, CanGather: true);
         Assert.Equal("Buy 4, about 3,600 gil", today.Source(four, board, 0, null, "Middle La Noscea"));
         Assert.Equal("Gather 4, Middle La Noscea", today.Source(four, board.For(gathers: true), 0, null, "Middle La Noscea"));
@@ -271,7 +291,8 @@ public partial class CrossUseTests
         Assert.Equal("Get 4, 15 Allied Seals each", today.Source(four, new() { Trade = "15 Allied Seals" }, 0, null));
         Assert.Equal("Buy 4, about 3,600 gil", today.Source(four, board with { Trade = "500 company seals" }, 0, null));
         Assert.Equal(["In your bags", "Owned", "With your retainer Mimiko"], new[] { today.Source(have, board, 4, null), today.Source(have, board, 1, null), today.Source(have, board, 1, "Mimiko") });
-        Assert.Equal(["From the next harvest", "From the harvest on 5 Jan"], new[] { now, now.AddDays(3) }.Select(at => today.Source(four with { Comes = at }, board, 0, null)));
+        Assert.Equal(["From the next harvest", "From the harvest on 5 Jan"], new[] { now, now.AddDays(3) }.Select(at => today.Source(four with { Grows = 4, Comes = at }, board, 0, null)));
+        Assert.Equal("Buy 1, about 900 gil, 3 from harvests", today.Source(four with { Grows = 3, Comes = now }, board, 0, null));
     }
 
     [Fact]

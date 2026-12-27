@@ -171,6 +171,57 @@ public sealed class QaWorldTests
         Assert.Contains(state.GetProperty("books").EnumerateArray(), l => l.GetString()!.Contains("Harvested", StringComparison.Ordinal));
     }
 
+    // A plan without an end, with a flowerpot: a round goes into the house for it, and the player uses up what it grew.
+    [Fact]
+    public void A_plan_that_keeps_growing_goes_on_until_the_player_finishes_it()
+    {
+        Begin("flowerpot deluxe");
+        Assert.Equal(["Deluxe", "Flowerpot"], homes[0].Garden!.Planters.Select(p => p.Kind.ToString()));
+        Assert.Contains("storeroom", world.Do("store", "1.2")!, StringComparison.Ordinal);
+        foreach (var item in new uint[] { 8171, 7750, 16026, 7766, 8183 })
+        {
+            Assert.Null(world.Do("give", $"{item} 60"));
+        }
+
+        CrossAim aim = new(50, 0, true) { Keeps = true };
+        var choice = world.Work!.Plans.Ask(new(aim, Pots: true), time.Now).Ways();
+        world.Work.Plans.Start(world.Work.Plans.New(choice.Best!, choice.Day, new(aim, Pots: true), homes, time.Now, enough: 3), 0, time.Now);
+        Visit(until: () => Plan().GetProperty("keeps").GetProperty("full").GetBoolean());
+        Assert.Equal("always more Thavnairian Onion", Plan().GetProperty("wants").GetString());
+        var grown = Plan().GetProperty("keeps").GetProperty("grown").GetInt32();
+        Assert.Equal((grown, true), (State.GetProperty("bags").GetProperty("Thavnairian Onion").GetInt32(), grown >= 3));
+        Assert.Contains(State.GetProperty("books").EnumerateArray(), l => l.GetString()!.Contains("Home 1, patch 2, bed 1", StringComparison.Ordinal));
+
+        // It goes on once some are gone, and ends when they finish it.
+        Assert.Contains("aren't", world.Do("use", "8166 99")!, StringComparison.Ordinal);
+        Assert.Null(world.Do("use", $"8166 {grown}"));
+        Visit(until: () => !Plan().GetProperty("keeps").GetProperty("full").GetBoolean() && Stands() > 0);
+        data.Crossbreeding!.Single().Ends = true;
+        world.Work.Plans.Changed(time.Now);
+        Visit(until: () => data.Crossbreeding!.Single().DoneAt is not null);
+        Assert.Equal(0, Stands());
+        Assert.Empty(State.GetProperty("wrong").EnumerateArray());
+
+        // In the house and back in the yard.
+        Assert.Null(world.Do("stand", "1 inside"));
+        Assert.Equal((homes[0], false), world.Standing);
+        Assert.Null(world.Do("stand", "1"));
+        Assert.Equal((homes[0], true), world.Standing);
+
+        JsonElement Plan() => State.GetProperty("plans").EnumerateArray().Single();
+        int Stands() => State.GetProperty("beds").EnumerateArray().Count(b => b.GetProperty("look").GetString() != "Empty");
+        void Visit(Func<bool> until)
+        {
+            for (var visit = 0; !until(); visit++)
+            {
+                Assert.InRange(visit, 0, 80);
+                Tend();
+                Assert.Null(world.Do("move", "20h"));
+                world.Work!.Tick();
+            }
+        }
+    }
+
     // What DalamudQA needs for a shopping trip: the plan's list, what it may still spend, and shops that follow the world.
     [Fact]
     public void A_plan_that_shops_shows_its_list_and_the_shops_follow_the_world()

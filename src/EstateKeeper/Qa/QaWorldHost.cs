@@ -76,6 +76,9 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
     /// <param name="outside">Whether they're in its yard.</param>
     public void Stand(Estate? home, bool outside = true) => (trip, stands) = (null, home is null ? null : (home, outside));
 
+    /// <summary>Gets or sets what the round does now. The player goes into the house or out into the yard when it waits for that.</summary>
+    public Func<TourPhase?>? Round { get; set; }
+
     /// <inheritdoc/>
     public bool Waits => true;
 
@@ -144,6 +147,10 @@ internal sealed class QaWorldHost(GardenWorld world, QaWorldGardens gardens, Est
         if (trip is { } way && world.Now >= way.At)
         {
             (trip, stands) = (null, (way.Home, true));
+        }
+        else if (stands is { } at && Round?.Invoke() is { } waits && waits == (at.Outside ? TourPhase.Inside : TourPhase.Outside))
+        {
+            stands = (at.Home, !at.Outside);
         }
     }
 

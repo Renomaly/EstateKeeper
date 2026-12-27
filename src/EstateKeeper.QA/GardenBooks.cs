@@ -46,6 +46,9 @@ public enum WorldDeed
 
     /// <summary>The player logged in with a character, or out.</summary>
     LoggedIn,
+
+    /// <summary>The player used it up for something else than the garden.</summary>
+    Used,
 }
 
 /// <summary>A line in the pretend world's books.</summary>

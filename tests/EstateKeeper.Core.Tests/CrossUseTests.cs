@@ -196,6 +196,40 @@ public partial class CrossUseTests
     }
 
     [Fact]
+    public void CropsCountAtOnceWhileALateBedStillGrows()
+    {
+        // One bed got its seed half a day later, so it's ripe on the visit after that.
+        var use = Begin(wanted: 10, crops: true);
+        bags[Seed(Onion)] = 10;
+        Course().Renew([], Offer, Table);
+        Plant(amberdome);
+        Plant(frostlantern);
+        var planter = amberdome.Garden!.Planters[0];
+        var late = planter.Beds[7];
+        (late.PlantedAt, late.ReadyAt) = (late.PlantedAt + TimeSpan.FromHours(12), late.ReadyAt + TimeSpan.FromHours(12));
+        now = now.AddDays(10).AddHours(1);
+        foreach (var bed in planter.Beds.SkipLast(1))
+        {
+            log.Add(amberdome.Id, planter, bed, 1, 0, now);
+            bed.Clear(now);
+        }
+
+        Assert.Equal((true, 0), Shares().Observe(log) is var (news, harvested) ? (news, harvested.Count) : default);
+        Course().Renew([], Offer, Table);
+        Assert.Equal((7, null), (use.Grown, use.Plantings[0].HarvestedAt));
+        Assert.DoesNotContain(use.Plantings, p => p.PlantedAt is null);
+        Assert.False(Shares().Observe(log).New);
+
+        now = now.AddHours(12);
+        log.Add(amberdome.Id, planter, late, 1, 0, now);
+        late.Clear(now);
+        Shares().Observe(log);
+        Assert.Equal((8, 8), (use.Grown, use.Plantings[0].Got));
+        Harvest(frostlantern, Onion, 0);
+        Assert.Equal((10, true), (use.Grown, At().Done));
+    }
+
+    [Fact]
     public void TheSeedsDecideHowFarItGoesAndTheRestFollows()
     {
         Begin();

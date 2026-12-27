@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
                 // The plan isn't one of the player's, so nothing else notices.
                 ready.Work.Result.Apply();
                 CrossShares shares = new([.. plans.All, ready.Use], plans.Homes, plans.Owned, now, plugin.Store.Data.Harvests);
-                growFirst = (ready.For, new PlanToday(ready.Use, shares.Plans[^1].Progress, plugin.Crops.Names, new(now, TimeZoneInfo.Local)).Next(item => shares.Of(ready.Use, item), []));
+                growFirst = (ready.For, new PlanToday(ready.Use, shares.Plans[^1].Progress, plugin.Crops.Names, new(now, TimeZoneInfo.Local)).Next(item => shares.Of(ready.Use, item), shares.For(ready.Use)));
             }
             else
             {

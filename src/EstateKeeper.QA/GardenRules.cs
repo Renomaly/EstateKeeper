@@ -13,6 +13,9 @@ public enum WorldPatchKind
 
     /// <summary>Three by three without the one in the middle.</summary>
     Deluxe,
+
+    /// <summary>A flowerpot in the house, with one bed.</summary>
+    Flowerpot,
 }
 
 /// <summary>The family a crop belongs to, which decides what comes of crossing it.</summary>
@@ -246,6 +249,7 @@ public static class GardenRules
     {
         WorldPatchKind.Round => [[1, 2], [4, 3]],
         WorldPatchKind.Oblong => [[1, 2, 3], [6, 5, 4]],
+        WorldPatchKind.Flowerpot => [[1]],
         _ => [[1, 2, 3], [8, 0, 4], [7, 6, 5]],
     };
 
