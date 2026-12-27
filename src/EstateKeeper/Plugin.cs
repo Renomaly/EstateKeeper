@@ -1951,11 +1951,11 @@ public sealed class Plugin : IDisposable
         }
     };
 
-    // For a service whose first look can wait a few seconds: its code is compiled in the background by then, and not on the
-    // game's own thread (25 to 110 ms for each of them after loading, in DalamudQA's log of 28 December).
+    // For the two that look at a home: their code is compiled first in the background, and not on the game's own thread (25 to
+    // 110 ms for each of them after loading, in DalamudQA's log of 28 December).
     private Action<DateTimeOffset> OnceCompiled(Action<DateTimeOffset> tick) => now =>
     {
-        if (CodeReady)
+        if (codeWarmup.VisitsReady || CodeReady)
         {
             tick(now);
         }
