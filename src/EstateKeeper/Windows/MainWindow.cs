@@ -297,19 +297,32 @@ internal sealed partial class MainWindow : FoldingWindow
         return $"{local:dddd, d MMMM}, {local:h:mm tt}";
     }
 
+    private readonly Core.Storage.SaveBanner saveBanner = new();
+    private float saveBannerHeight;
+
     /// <summary>A red banner on every tab while saving fails, with what's at risk and a Try again button.</summary>
     private void DrawSaveProblem()
     {
         var problems = plugin.Store.SaveHealth.Problems;
+        var inUse = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
+            && (ImGui.GetIO().MouseDelta != System.Numerics.Vector2.Zero || ImGui.IsMouseDown(ImGuiMouseButton.Left) || ImGui.IsMouseReleased(ImGuiMouseButton.Left));
+        if (!saveBanner.Update(problems.Count > 0, inUse, DateTimeOffset.UtcNow))
+        {
+            return;
+        }
+
         if (problems.Count == 0)
         {
+            // Solved, but the mouse is busy on the page: keep the banner's place until it rests.
+            AutoCard("##save-problem", Theme.Surface3, () => ImGui.TextColored(Theme.Good, "EstateKeeper is saving again"), saveBannerHeight);
+            ImGuiHelpers.ScaledDummy(4f);
             return;
         }
 
         var since = problems.Min(p => p.Since);
         var lines = problems.Select(p =>
             $"Saving {Core.Storage.SaveHealth.NameOf(p.File)} is failing: {p.Reason}. Your {Core.Storage.SaveHealth.WhatsAtRisk(p.File)} since {since.ToLocalTime().ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} may be lost if the game closes.").ToList();
-        var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * (2.4f + (lines.Count * 2f)));
+        var height = saveBannerHeight = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * (2.4f + (lines.Count * 2f)));
         AutoCard("##save-problem", Theme.Surface3, () =>
         {
             ImGui.TextColored(Theme.Lost, "EstateKeeper can't save right now");
@@ -324,6 +337,10 @@ internal sealed partial class MainWindow : FoldingWindow
             {
                 plugin.Store.Save(patient: true);
                 plugin.Store.SaveHistoryNow();
+                if (plugin.Store.SaveHealth.Problems.Count == 0)
+                {
+                    saveBanner.Close();
+                }
             }
 
             ImGui.SameLine();

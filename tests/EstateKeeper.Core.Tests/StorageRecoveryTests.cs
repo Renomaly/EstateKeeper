@@ -33,6 +33,71 @@ public sealed class StorageRecoveryTests : IDisposable
         return data;
     }
 
+    // The disk as it is when the game closes while another program holds the file: the safety copy and the temporary file
+    // hold the last save, the file itself the one before.
+    private void CloseWhileHeld(ulong before, ulong last)
+    {
+        var store = Store();
+        store.Save(WithCharacter(before));
+        var old = File.ReadAllBytes(MainPath);
+        store.Save(WithCharacter(last));
+        File.Move(MainPath, MainPath + ".tmp");
+        File.WriteAllBytes(MainPath, old);
+        File.SetLastWriteTimeUtc(MainPath, DateTime.UtcNow.AddMinutes(-1));
+    }
+
+    [Fact]
+    public void A_last_save_that_never_replaced_the_file_is_finished_at_the_next_load()
+    {
+        CloseWhileHeld(1, 2);
+
+        var result = Store().Load();
+
+        Assert.True(result.FinishedLastSave);
+        Assert.Equal(LoadSource.File, result.Source);
+        Assert.Equal(2UL, Assert.Single(result.Value.Characters).ContentId);
+        Assert.False(File.Exists(MainPath + ".tmp"));
+        Assert.Single(Directory.GetFiles(directory, "estate-data.json.unfinished-save-*"));
+
+        var again = Store().Load();
+        Assert.False(again.FinishedLastSave);
+        Assert.Equal(2UL, Assert.Single(again.Value.Characters).ContentId);
+    }
+
+    [Theory]
+    [InlineData("half written")]
+    [InlineData("older than the file")]
+    [InlineData("not the safety copy's save")]
+    [InlineData("file saved by an older version")]
+    public void Any_other_temporary_file_is_left_alone(string why)
+    {
+        CloseWhileHeld(1, 2);
+        var temp = MainPath + ".tmp";
+        switch (why)
+        {
+            case "half written":
+                File.WriteAllBytes(temp, File.ReadAllBytes(temp)[..50]);
+                break;
+            case "older than the file":
+                File.SetLastWriteTimeUtc(temp, DateTime.UtcNow.AddHours(-1));
+                break;
+            case "not the safety copy's save":
+                File.Copy(MainPath, SafetyPath, overwrite: true);
+                break;
+            default:
+                var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(MainPath))!.AsObject();
+                root.Remove(JsonFileStore<EstateData>.StampProperty);
+                File.WriteAllText(MainPath, root.ToJsonString());
+                File.SetLastWriteTimeUtc(MainPath, DateTime.UtcNow.AddMinutes(-1));
+                break;
+        }
+
+        var result = Store().Load();
+
+        Assert.False(result.FinishedLastSave);
+        Assert.Equal(1UL, Assert.Single(result.Value.Characters).ContentId);
+    }
+
     private static void Damage(string path, string how)
     {
         var good = File.ReadAllBytes(path);

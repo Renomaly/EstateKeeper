@@ -71,6 +71,15 @@ internal sealed class EstateStore : IDisposable
             Plugin.Log.Warning($"Couldn't back up saved data before the version change: {ex.GetType().Name}");
         }
 
+        if (result.FinishedLastSave)
+        {
+            Plugin.Log.Information("The last save couldn't replace the file before EstateKeeper closed; it was finished now.");
+            SaveHealth.Tell(new SaveNotice(
+                "EstateKeeper kept your last changes",
+                "Another program was holding the saved file when EstateKeeper closed. The last save is finished now, so nothing was lost.",
+                false));
+        }
+
         if (result.Restored.Count > 0)
         {
             Plugin.Log.Information($"An older EstateKeeper saved the data and left out {result.Restored.Count} things it didn't know; restored them from {SafetyCopyName}. The file as it was is kept as {Path.GetFileName(result.RestoreBackup)}.");

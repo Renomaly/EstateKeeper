@@ -25,6 +25,7 @@ public sealed class JsonFileStore<T>
     /// <summary>How many files of each kind kept aside by a recovery (damaged, unopened, safety copy) stay in the folder.</summary>
     public const int KeepAside = 5;
 
+    private const string TemporarySuffix = ".tmp";
     private const string FailedFileKey = "EstateKeeper.File";
     private const int OpenAttempts = 5;
     private static readonly TimeSpan OpenRetry = TimeSpan.FromMilliseconds(100);
@@ -103,13 +104,14 @@ public sealed class JsonFileStore<T>
                 blocked = ex;
             }
 
+            var finished = node is not null && FinishLastSave(ref node);
             if (node is not null)
             {
                 var savedByOnDisk = SavedByIn(node);
                 var restored = RestoreFromSafetyCopy(node, out var restoreBackup);
                 if (Read(node) is { } value)
                 {
-                    return new LoadResult(value, null) { Restored = restored, RestoreBackup = restoreBackup, SavedBy = savedByOnDisk };
+                    return new LoadResult(value, null) { Restored = restored, RestoreBackup = restoreBackup, SavedBy = savedByOnDisk, FinishedLastSave = finished };
                 }
             }
         }
@@ -120,6 +122,55 @@ public sealed class JsonFileStore<T>
 
         return LoadCopy(blocked);
     }
+
+    // When another program still held the file as the game closed, the last save never took its place: it is complete in
+    // the temporary file, and in the safety copy (DalamudQA's in-game check of PR 158). Only a temporary file with the
+    // safety copy's stamp, newer than a file with another stamp, is such a save. A file without a stamp was saved by an
+    // older EstateKeeper since, so it stays.
+    private bool FinishLastSave(ref JsonNode node)
+    {
+        var temp = Path + TemporarySuffix;
+        if (SafetyCopy is null || !File.Exists(temp) || !File.Exists(SafetyCopy) || StampIn(node) is not { } stamp)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (File.GetLastWriteTimeUtc(temp) < File.GetLastWriteTimeUtc(Path)
+                || ReadNode(temp) is not { } last
+                || StampIn(last) is not { } lastStamp
+                || lastStamp == stamp
+                || ReadNode(SafetyCopy) is not { } safe
+                || StampIn(safe) != lastStamp)
+            {
+                return false;
+            }
+
+            var kept = $"{Path}.unfinished-save-{Now()}";
+            File.Copy(Path, kept, overwrite: true);
+            PruneAside("unfinished-save", kept);
+            node = last;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        try
+        {
+            BusyFile.Retry(() => File.Move(temp, Path, overwrite: true));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Still held. The data is loaded, so the next save writes it.
+        }
+
+        return true;
+    }
+
+    private static string? StampIn(JsonNode node) =>
+        node is JsonObject root && root[StampProperty] is JsonValue v && v.TryGetValue<string>(out var stamp) ? stamp : null;
 
     // The file itself can't be used: find the best copy, keep everything that would be saved over, then put the copy in
     // the file's place, so whatever happens next (a version backup, a migration, a crash) finds good data there.
@@ -391,7 +442,7 @@ public sealed class JsonFileStore<T>
 
     private static void WriteAtomically(string path, int attempts, Action<Stream> write)
     {
-        var temp = path + ".tmp";
+        var temp = path + TemporarySuffix;
         try
         {
             BusyFile.Retry(() =>
@@ -407,7 +458,7 @@ public sealed class JsonFileStore<T>
         }
         catch (Exception ex)
         {
-            // A temporary file left behind is harmless: the next save writes it again.
+            // A temporary file left behind is harmless: the next save writes it again, or the next load finishes it.
             ex.Data[FailedFileKey] = System.IO.Path.GetFileName(path);
             throw;
         }
@@ -486,6 +537,9 @@ public sealed class JsonFileStore<T>
 
         /// <summary>Gets a value indicating whether the file couldn't be opened, for example because another program held it.</summary>
         public bool CouldNotOpen { get; init; }
+
+        /// <summary>Gets a value indicating whether the last save had not taken the file's place, and was finished by this load.</summary>
+        public bool FinishedLastSave { get; init; }
 
         /// <summary>Gets the JSON paths filled back in from the safety copy after an older version saved the file.</summary>
         public IReadOnlyList<string> Restored { get; init; } = [];
