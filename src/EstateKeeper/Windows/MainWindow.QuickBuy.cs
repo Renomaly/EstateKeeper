@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
     private void BuyOne(MarketCatalog.MarketItem item)
     {
         var data = plugin.Store.Data;
-        var list = data.DecorProjects.Find(p => p.IsShoppingList && p.Name == QuickList) ?? NewShoppingList(QuickList);
+        var list = data.DecorProjects.Find(p => p.IsOwnList && p.Name == QuickList) ?? NewShoppingList(QuickList);
         SelectShoppingAlone(ShoppingSource.Of(list));
         ShowShoppingView(0);
         var line = data.Wishlist.FirstOrDefault(w => w.ProjectId == list.Id && w.ItemId == item.ItemId) ?? AddLine(list, item, 1, ItemQuality.Any);

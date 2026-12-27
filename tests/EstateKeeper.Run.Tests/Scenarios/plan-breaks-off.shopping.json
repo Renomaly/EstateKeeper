@@ -1,0 +1,71 @@
+{
+  "name": "plan-breaks-off",
+  "description": "The game closes after two of four purchases. The next trip buys only the other two: nothing twice, and what the first trip paid is off the plan's limit once.",
+  "lists": [
+    {
+      "name": "Ten Thavnairian Onions",
+      "left": 4400,
+      "items": [
+        {
+          "itemId": 7766,
+          "quantity": 4,
+          "price": 1000
+        }
+      ]
+    }
+  ],
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

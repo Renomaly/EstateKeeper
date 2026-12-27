@@ -27,6 +27,9 @@ internal enum AlertTone
 
     /// <summary>Everything else.</summary>
     Info,
+
+    /// <summary>Something the player waited for is done.</summary>
+    Ready,
 }
 
 /// <summary>What the colours of alerts mean.</summary>
@@ -35,7 +38,7 @@ internal static class AlertTones
     /// <summary>Gets what an alert's colour says.</summary>
     public static Tone Meaning(this AlertTone tone) => tone switch
     {
-        AlertTone.Opportunity => Tone.Good,
+        AlertTone.Opportunity or AlertTone.Ready => Tone.Good,
         AlertTone.Deadline => Tone.Attention,
         AlertTone.Risk => Tone.Lost,
         _ => Tone.Plain,
@@ -148,6 +151,15 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
 
     /// <summary>Gets a grey line under the item strips, such as "and 1 more", or null.</summary>
     public string? ItemsMore { get; init; }
+
+    /// <summary>Gets a line under the strips in the colour of what it means, such as when a crop dies, or null.</summary>
+    public StatusText? Status { get; init; }
+
+    /// <summary>
+    /// Gets how the alert reads by now, or null when what it asked for is done: then it goes, and one that is snoozed doesn't
+    /// come back. Null for an alert that stays as it is.
+    /// </summary>
+    public Func<AlertToast?>? Again { get; init; }
 }
 
 /// <summary>The login summary inside an alert card: the lottery line, up to five rows, and "+N more".</summary>
@@ -217,6 +229,27 @@ internal sealed partial class AlertToasts
         snoozed.RemoveAll(s => s.Toast.Key == key);
     }
 
+    /// <summary>Has the alerts say how things are by now, and closes those that are done.</summary>
+    public void Refresh()
+    {
+        for (var i = shown.Count - 1; i >= 0; i--)
+        {
+            if (shown[i].Toast.Again is not { } again)
+            {
+                continue;
+            }
+
+            if (again() is { } still)
+            {
+                shown[i].Toast = still;
+            }
+            else
+            {
+                shown.RemoveAt(i);
+            }
+        }
+    }
+
     /// <summary>Draws the stack. Called from the UI draw loop.</summary>
     public void Draw()
     {
@@ -225,8 +258,12 @@ internal sealed partial class AlertToasts
         {
             if (snoozed[i].At <= now)
             {
-                Add(snoozed[i].Toast);
+                var toast = snoozed[i].Toast;
                 snoozed.RemoveAt(i);
+                if ((toast.Again is null ? toast : toast.Again()) is { } still)
+                {
+                    Add(still);
+                }
             }
         }
 
@@ -408,6 +445,11 @@ internal sealed partial class AlertToasts
         {
             Widgets.Note(more);
         }
+
+        if (toast.Status is { } status)
+        {
+            DrawStatus(status);
+        }
     }
 
     /// <summary>The line along the card's foot that gets shorter until the card closes by itself.</summary>
@@ -582,6 +624,19 @@ internal sealed partial class AlertToasts
         pen.Stand(font, x, foot, Theme.Muted, pen.Fit(font, plot.Detail, room));
     }
 
+    /// <summary>A line that says how things stand, after a sign when it's pressing.</summary>
+    private void DrawStatus(StatusText status)
+    {
+        using var note = (status.Tone == Tone.Plain ? plugin.Fonts.Note : plugin.Fonts.NoteStrong).Push();
+        if (status.Tone == Tone.Lost)
+        {
+            Widgets.Icon(FontAwesomeIcon.ExclamationTriangle, Theme.Lost);
+            ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+        }
+
+        Widgets.WrappedText(Theme.Quiet(status.Tone), status.Words);
+    }
+
     /// <summary>A piece: its picture, its title over its details, and the figure over its note at the right.</summary>
     private void DrawItem(AlertItemRow row)
     {
@@ -694,6 +749,8 @@ internal sealed partial class AlertToasts
         SummaryRowKind.RecordResult => FontAwesomeIcon.PenSquare,
         SummaryRowKind.Home => FontAwesomeIcon.Home,
         SummaryRowKind.Chore => FontAwesomeIcon.Tasks,
+        SummaryRowKind.Water => FontAwesomeIcon.Tint,
+        SummaryRowKind.Harvest => FontAwesomeIcon.Check,
         SummaryRowKind.WatchOpened => FontAwesomeIcon.Ticket,
         SummaryRowKind.WatchBusier => FontAwesomeIcon.ArrowTrendUp,
         SummaryRowKind.WatchSold => FontAwesomeIcon.Tag,
@@ -713,7 +770,7 @@ internal sealed partial class AlertToasts
 
     private sealed class Live(AlertToast toast, long id)
     {
-        public AlertToast Toast { get; } = toast;
+        public AlertToast Toast { get; set; } = toast;
 
         public long Id { get; } = id;
 

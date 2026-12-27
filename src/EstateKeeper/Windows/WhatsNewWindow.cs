@@ -170,7 +170,7 @@ internal sealed class WhatsNewWindow : ThemedWindow
         ImGuiHelpers.ScaledDummy(3f);
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
         {
-            foreach (var place in Places.All)
+            foreach (var place in new[] { MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping })
             {
                 DrawMovedTo(place);
             }
