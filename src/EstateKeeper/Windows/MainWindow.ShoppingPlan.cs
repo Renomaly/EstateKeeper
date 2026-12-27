@@ -268,7 +268,9 @@ internal sealed partial class MainWindow
                 plugin.Planner.ClearRetry);
         }
 
-        if (plugin.Prices is { IsFetching: false, Status: { } prices } && view.PricesFrom is null)
+        // Only when the trip has something to buy on a market board (DalamudQA recheck of PR 157).
+        var listed = view.Run.Market.Count > 0 || view.Run.Unpriced.Count > 0 || view.Run.Unreachable.Count > 0;
+        if (listed && plugin.Prices is { IsFetching: false, Status: { } prices } && view.PricesFrom is null)
         {
             DrawNotice(prices, Theme.Attention);
         }

@@ -167,7 +167,7 @@ internal sealed partial class ShoppingWindow
         var tolerance = $"A listing may cost up to {prefs.TolerancePercent}% more than planned, compared before tax.\n{Covers}";
         if (continuing is null)
         {
-            Fact("Most this run may spend", Paid(auth.Limit, currencies), note: prefs.TolerancePercent > 0 ? $"+{prefs.TolerancePercent}%" : null, tip: tolerance);
+            Fact("Most this run may spend", Paid(auth.Limit, currencies), note: prefs.TolerancePercent > 0 && auth.Limit > 0 ? $"+{prefs.TolerancePercent}%" : null, tip: tolerance);
         }
         else
         {
