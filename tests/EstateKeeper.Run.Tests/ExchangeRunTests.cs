@@ -224,6 +224,28 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void Only_what_the_balance_still_pays_for_is_offered_again()
+    {
+        // DalamudQA on PR 157: Retry with 0 seals left opened a review with nothing in it.
+        var record = Run("exchange-short", (Bracelet, 2), (Choker, 2)).Run.LastRecord!;
+        var left = record.Unresolved().Select(m => m.ItemId).Distinct().ToList();
+        Assert.NotEmpty(left);
+
+        var none = Windows.ShoppingWindow.OutOfReach(record, _ => ("Poetics", 100, 0));
+        Assert.Equal(left.Order(), none.Keys.Order());
+        Assert.Equal("You have 0 Poetics, too few for one more piece. Retry comes back once you have enough.", Windows.ShoppingWindow.WhyOutOfReach(none, true, "Retry"));
+
+        Assert.Empty(Windows.ShoppingWindow.OutOfReach(record, _ => ("Poetics", 100, 100)));
+        Assert.Empty(Windows.ShoppingWindow.OutOfReach(record, _ => ("Poetics", 100, null)));
+        Assert.Empty(Windows.ShoppingWindow.OutOfReach(record, _ => null));
+        Assert.Null(Windows.ShoppingWindow.WhyOutOfReach(new Dictionary<uint, (string, long)>(), true, "Retry"));
+
+        // A piece meant for a market board is paid in gil.
+        record.Lines.ForEach(l => l.Currency = null);
+        Assert.Empty(Windows.ShoppingWindow.OutOfReach(record, _ => ("Poetics", 100, 0)));
+    }
+
+    [Fact]
     public void A_refused_exchange_spends_nothing()
     {
         var t = Run("exchange-refused", (Bracelet, 1));

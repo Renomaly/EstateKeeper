@@ -62,6 +62,23 @@ internal sealed partial class ShoppingWindow
                 Say(Theme.Attention, $"This is the plan for {preview.ProjectName}. The main window shows {other}.");
             }
 
+            // With nothing planned there's no route and nothing to pay, only why (DalamudQA on PR 157).
+            if (view is { Pieces: 0, Planning: false } && preview.Collect.Count == 0 && !preview.CanStart)
+            {
+                Say(Theme.Attention, "Nothing here can be bought right now.");
+                foreach (var item in preview.Plan.NotBuyable)
+                {
+                    Quiet($"{item.Name}: {item.How}.");
+                }
+
+                foreach (var name in preview.Plan.Unpriced)
+                {
+                    Quiet($"{name}: no price found.");
+                }
+
+                return;
+            }
+
             DrawTerms(preview, auth, continuing, gil, refused, out var needed, out var free);
             if (continuing is not null)
             {

@@ -700,8 +700,15 @@ public sealed class Plugin : IDisposable
     internal bool CanContinue(Core.Decorating.ShoppingRunRecord record) =>
         Features.AutomaticShopping && record.CutOff && record.ContinuedAt is null
         && Core.Decorating.RunLedgers.NothingInDoubt(Store.Data, record)
-        && record.Unresolved().Any(m => m.ItemId != 0)
+        && OutOfReach(record) is var dear && record.Unresolved().Any(m => m.ItemId != 0 && !dear.ContainsKey(m.ItemId))
         && Core.Decorating.ShoppingSources.Reopen(record, Store.Data.DecorProjects) is not null;
+
+    /// <summary>
+    /// Gets what a run left that the player can't pay for one piece of at its exchange. Going on with only those led to an
+    /// empty review (DalamudQA on PR 157).
+    /// </summary>
+    internal Dictionary<uint, (string Currency, long Held)> OutOfReach(Core.Decorating.ShoppingRunRecord record) =>
+        ShoppingWindow.OutOfReach(record, item => Sources.ReachableCurrencyOffers(item).FirstOrDefault() is { } offer ? (offer.Short, offer.Each, ShoppingWindow.CurrencyHeld(offer.Currency)) : null);
 
     /// <summary>Opens the review for what an interrupted run didn't buy, with fresh prices.</summary>
     internal void ContinueRun(Core.Decorating.ShoppingRunRecord record)
