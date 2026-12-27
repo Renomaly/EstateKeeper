@@ -391,9 +391,15 @@ public partial class CrossUseTests
         Assert.Contains(calendar.Lanes.SelectMany(l => Says(calendar, l.Home)), s => s.StartsWith("Next: Grow ", StringComparison.Ordinal) && s.EndsWith(" Thavnairian Onions", StringComparison.Ordinal));
         Assert.Single(calendar.Lanes.SelectMany(l => l.Spans), s => s.Kind == CrossSpanKind.IfNeeded);
 
+        // The onions in the beds that come free first are planted while the others still stand, and that's how it shows them.
+        var last = calendar.Lanes.Single(l => l.Home == amberdome).Spans.Where(s => s.Crops).ToList();
+        Assert.Equal([2, 2], last.Select(s => s.Plantings.Sum(p => p.Parts.Sum(b => b.Beds.Count))));
+        Assert.InRange(last[1].From - last[0].From, TimeSpan.Zero, TimeSpan.FromDays(2));
+        Assert.True(last[1].From < last[0].To);
+
         // Without the past it begins today, with what grows. No two stretches lie on each other.
         Assert.DoesNotContain(Of(past: false).Lanes.SelectMany(l => l.Spans), s => s.Kind == CrossSpanKind.Harvested || s.From < now);
-        Assert.All(calendar.Lanes, l => Assert.All(l.Spans.Zip(l.Spans.Skip(1)), p => Assert.True(p.First.To <= p.Second.From)));
+        Assert.All(calendar.Lanes, l => Assert.All(l.Spans.Zip(l.Spans.Skip(1)), p => Assert.True(p.First.Until <= p.Second.From)));
 
         // Of a completed plan it shows all that was, and today isn't in it any more.
         var later = now.AddDays(90);

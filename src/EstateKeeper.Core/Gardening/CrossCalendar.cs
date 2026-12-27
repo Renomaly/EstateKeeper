@@ -34,15 +34,18 @@ public sealed record CrossSpan(CrossUse Use, CrossSpanKind Kind, IReadOnlyList<C
     /// <summary>Gets a value indicating whether all of it is in the ground, and nothing of it is still to be planted.</summary>
     public bool Grows => Kind == CrossSpanKind.Grows && Plantings.All(p => p.PlantedAt is not null);
 
-    /// <summary>Gets when the next stretch begins in the calendar. Where the two crops of a patch are planted again each by itself, that's before this one ends.</summary>
+    /// <summary>Gets when the next stretch begins in the calendar. Where some beds of a patch are planted while crops still stand in the others, that's before this one ends.</summary>
     public DateTimeOffset Until
     {
         get => until ?? To;
         init => until = value;
     }
 
-    /// <summary>Gets a value indicating whether what else grows in the patch is planted again without waiting for it.</summary>
-    internal bool Half => Plantings is [{ Parts: [{ Pace: not CrossPace.Whole }, ..] }, ..];
+    /// <summary>Gets whether what another one plants stands in other beds of the patch, so that neither waits for the other.</summary>
+    /// <param name="other">The other one.</param>
+    internal bool Beside(CrossSpan other) => Use == other.Use && !Beds.Intersect(other.Beds).Any();
+
+    private IEnumerable<int> Beds => Plantings.SelectMany(p => p.Parts).SelectMany(p => p.Beds);
 }
 
 /// <summary>A patch and what the plans do there.</summary>
@@ -107,16 +110,16 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
         {
             foreach (var planting in progress.Later)
             {
-                // Halves stand beside each other, so one doesn't have to wait for the other's harvest.
+                // What stands in other beds doesn't have to wait for its harvest.
                 var lane = LaneOf(planting);
                 CrossSpan next = new(use, CrossSpanKind.Next, [planting], planting.From, planting.To);
-                var free = lane.Where(s => !(next.Half && s.Half && s.Use == use)).Select(s => s.To).Append(now).Max();
+                var free = lane.Where(s => !next.Beside(s)).Select(s => s.To).Append(now).Max();
                 var from = planting.From > free ? planting.From : free;
                 lane.Add(next with { From = from, To = from + (planting.To - planting.From) });
             }
         }
 
-        foreach (var lane in found.Values.Where(l => l.Exists(s => s.Half)))
+        foreach (var lane in found.Values)
         {
             List<CrossSpan> order = [.. lane.OrderBy(s => s.From).ThenBy(s => s.To)];
             lane.Clear();
