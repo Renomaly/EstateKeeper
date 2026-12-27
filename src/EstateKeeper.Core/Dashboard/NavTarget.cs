@@ -39,6 +39,24 @@ public enum MainTab
 
     /// <summary>Every furnishing the player's characters own, and where it is.</summary>
     Owned,
+
+    /// <summary>Today: every garden as it lies, the round through those that need the player, and the week.</summary>
+    Gardens,
+
+    /// <summary>Plans: what the player grows step by step, and which patch is kept for what.</summary>
+    GardenPlans,
+
+    /// <summary>Create growing plan: what the player wants, and the ways to get there.</summary>
+    GrowNew,
+
+    /// <summary>What crops need, sell for and give when they are crossed.</summary>
+    Research,
+
+    /// <summary>What the player's gardens could do better, how gardening works, and what every choice does.</summary>
+    Guide,
+
+    /// <summary>One home's garden.</summary>
+    Garden,
 }
 
 /// <summary>
@@ -48,7 +66,7 @@ public enum MainTab
 /// <param name="Tab">The page to open.</param>
 /// <param name="Focus">The item to bring into view, as a key from <see cref="EntryKey"/>, <see cref="EstateKey"/>, <see cref="PlotKey"/> or <see cref="GoalKey"/>.</param>
 /// <param name="GoalId">For the Plan page, the goal to open.</param>
-/// <param name="HomeId">For a home's page, the home to open.</param>
+/// <param name="HomeId">For a home's page or its garden, the home to open.</param>
 public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, Guid? HomeId = null)
 {
     /// <summary>Gets a target that only opens a page.</summary>
@@ -59,6 +77,9 @@ public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId =
 
     /// <summary>Gets the target for a home that wants a look: its own page, with its last visit and its chores.</summary>
     public static NavTarget Estate(Guid estateId) => new(MainTab.Decorate, EstateKey(estateId), HomeId: estateId);
+
+    /// <summary>Gets the target for a home's garden, on its page.</summary>
+    public static NavTarget GardenOf(Guid estateId) => new(MainTab.Garden, HomeId: estateId);
 
     /// <summary>Gets the target for a plot, on the Plots page, with its details open.</summary>
     public static NavTarget Plot(string world, ResidentialDistrict district, int ward, int plot) =>

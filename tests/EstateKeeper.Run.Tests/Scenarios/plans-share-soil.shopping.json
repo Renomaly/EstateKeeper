@@ -1,0 +1,80 @@
+{
+  "name": "plans-share-soil",
+  "description": "Two growing plans need the same topsoil, three pieces each, and it's sold two at a time. Every piece is bought once, each plan pays for its own, and neither goes over its limit.",
+  "lists": [
+    {
+      "name": "Ten Thavnairian Onions",
+      "left": 3200,
+      "items": [
+        {
+          "itemId": 7766,
+          "quantity": 3,
+          "price": 1000
+        },
+        {
+          "itemId": 8183,
+          "quantity": 1,
+          "price": 20
+        }
+      ]
+    },
+    {
+      "name": "20 Glazenuts",
+      "left": 9000,
+      "items": [
+        {
+          "itemId": 7766,
+          "quantity": 3,
+          "price": 1000
+        },
+        {
+          "itemId": 7756,
+          "quantity": 2,
+          "price": 300
+        }
+      ]
+    }
+  ],
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 7766,
+          "quantity": 2,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 2,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 2,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 2,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 8183,
+          "quantity": 1,
+          "unitPrice": 20,
+          "hq": false
+        },
+        {
+          "itemId": 7756,
+          "quantity": 2,
+          "unitPrice": 300,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

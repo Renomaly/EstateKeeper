@@ -9,4 +9,8 @@
     <RootNamespace>EstateKeeper.QA</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EstateKeeper.QA.Tests" />
+  </ItemGroup>
 </Project>

@@ -16,8 +16,8 @@ internal static class Widgets
     /// Draws a plot's Travel button, or Stop while a trip is under way, always as wide as "Travel" so it doesn't jump
     /// to another row when the label changes (PR 72 QA: a second click in the same place missed it).
     /// </summary>
-    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id, string words = "Travel") =>
-        IconTextButton(busy ? FontAwesomeIcon.Stop : travelIcon, (busy ? "Stop" : words) + id, new Vector2(TravelButtonWidth(travelIcon, words), 0));
+    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id, string words = "Travel", Vector2 size = default) =>
+        IconTextButton(busy ? FontAwesomeIcon.Stop : travelIcon, (busy ? "Stop" : words) + id, size.X > 0 ? size : new Vector2(TravelButtonWidth(travelIcon, words), 0));
 
     /// <summary>Gets the width of <see cref="TravelButton"/>, the same for Travel and Stop.</summary>
     public static float TravelButtonWidth(FontAwesomeIcon travelIcon, string words = "Travel") =>
@@ -1624,12 +1624,14 @@ internal static class Widgets
     /// <param name="min">The least it can be.</param>
     /// <param name="max">The most it can be.</param>
     /// <param name="inForm">Whether it stands among a form's boxes, and is as tall as they are.</param>
-    public static bool Stepper(string id, ref int value, int min, int max, bool inForm = false)
+    /// <param name="steps">Gets the next number that can be chosen from the one before and the one that was asked for, or null when every number can.</param>
+    public static bool Stepper(string id, ref int value, int min, int max, bool inForm = false, Func<int, int, int>? steps = null)
     {
         using var pushed = ImRaii.PushId(id);
         using var font = Theme.Fonts.Strong.Push();
         var key = ImGui.GetID("number");
         var number = Counted(key) ?? value;
+        var before = number;
         var busy = false;
         var at = ImGui.GetCursorScreenPos();
 
@@ -1651,6 +1653,7 @@ internal static class Widgets
             NumberBox(box, ref number, min, max, null, Digits(max).Length, ImGuiInputTextFlags.NoHorizontalScroll);
         }
 
+        number = number == before ? number : steps?.Invoke(before, number) ?? number;
         busy |= ImGui.IsItemActive();
         ImGui.SetCursorScreenPos(at);
         ImGui.Dummy(size);
@@ -1804,7 +1807,8 @@ internal static class Widgets
     /// <param name="Count">A count shown beside the label, or null.</param>
     /// <param name="Tip">The hover text, or null.</param>
     /// <param name="Icon">True to draw the label with the icon font.</param>
-    public readonly record struct Segment(string Label, string? Count = null, string? Tip = null, bool Icon = false);
+    /// <param name="Off">Whether it can't be picked now. Its hover text says why.</param>
+    public readonly record struct Segment(string Label, string? Count = null, string? Tip = null, bool Icon = false, bool Off = false);
 
     /// <summary>Gets how wide <see cref="SegmentSwitch"/> draws these segments.</summary>
     public static float SegmentSwitchWidth(IReadOnlyList<Segment> segments) =>
@@ -1861,7 +1865,7 @@ internal static class Widgets
                 Qa.TestHook.Press($"{id}.{segment.Label}", ref clicked, selected == i);
             }
 #endif
-            if (clicked && selected != i)
+            if (clicked && selected != i && !segment.Off)
             {
                 selected = i;
                 changed = true;
@@ -1870,7 +1874,7 @@ internal static class Widgets
             var hovered = ImGui.IsItemHovered();
             if (hovered)
             {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                ImGui.SetMouseCursor(segment.Off ? ImGuiMouseCursor.Arrow : ImGuiMouseCursor.Hand);
                 if (segment.Tip is not null)
                 {
                     Tooltip(segment.Tip);
@@ -1878,7 +1882,7 @@ internal static class Widgets
             }
 
             var on = selected == i;
-            if (on || hovered)
+            if (on || (hovered && !segment.Off))
             {
                 draw.AddRectFilled(min, max, U32(on ? Theme.Plain : Theme.Surface3), (max.Y - min.Y) / 2);
             }
@@ -1894,7 +1898,7 @@ internal static class Widgets
             using (SegmentFont(segment, on).Push())
             {
                 var size = ImGui.CalcTextSize(segment.Label);
-                draw.AddText(new Vector2(MathF.Round(textX + ((label - size.X) / 2)), start.Y + ((height - size.Y) / 2)), U32(on ? Theme.OnAccent : Theme.Text), segment.Label);
+                draw.AddText(new Vector2(MathF.Round(textX + ((label - size.X) / 2)), start.Y + ((height - size.Y) / 2)), U32(on ? Theme.OnAccent : segment.Off ? Theme.Muted : Theme.Text), segment.Label);
                 size.X = label;
                 textX += size.X;
             }

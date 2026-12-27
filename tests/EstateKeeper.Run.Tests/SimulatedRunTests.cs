@@ -307,7 +307,7 @@ public sealed class SimulatedRunTests
 
         // It landed on the way there. Its gil isn't a teleport fee, before the answer or after it.
         Assert.Equal(0, trial.Run.LastRecord!.TeleportFees);
-        Assert.Single(trial.Sim.Chat, c => c.StartsWith("Shopping run stopped", StringComparison.Ordinal));
+        Assert.StartsWith("Shopping run stopped before Hempen Camise: ", Assert.Single(trial.Sim.Chat, c => c.StartsWith("Shopping run stopped", StringComparison.Ordinal)), StringComparison.Ordinal);
         trial.Run.Resolve(Assert.Single(trial.Run.Unresolved), bought: true);
         Assert.Equal((6, 1_000_000L - trial.Sim.Gil, (long?)0), (trial.Run.LastRecord!.Bought, trial.Run.LastRecord.Spent, trial.Run.LastRecord.TeleportFees));
         Assert.Equal((6, 1_000_000L - trial.Sim.Gil), (trial.Run.Report!.Sum(r => r.Bought), trial.Run.Report!.Sum(r => r.Spent)));

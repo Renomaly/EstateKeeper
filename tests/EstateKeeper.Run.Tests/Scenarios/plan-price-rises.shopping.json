@@ -1,0 +1,53 @@
+{
+  "name": "plan-price-rises",
+  "description": "Between the review and the trip topsoil went from 1,000 to 1,090 gil. That's within the run's 10 percent, but the plan's limit doesn't leave enough for all of them. The one at 1,500 is never bought.",
+  "lists": [
+    {
+      "name": "Ten Thavnairian Onions",
+      "left": 4250,
+      "items": [
+        {
+          "itemId": 7766,
+          "quantity": 4,
+          "price": 1000
+        }
+      ]
+    }
+  ],
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1000,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1090,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1090,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1090,
+          "hq": false
+        },
+        {
+          "itemId": 7766,
+          "quantity": 1,
+          "unitPrice": 1500,
+          "hq": false
+        }
+      ]
+    }
+  }
+}
