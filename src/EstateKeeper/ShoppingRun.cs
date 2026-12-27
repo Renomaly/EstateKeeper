@@ -1008,6 +1008,7 @@ internal sealed partial class ShoppingRun
             game.AbortTravel();
         }
 
+        CountLanded();
         RecordUnfinished(reason ?? "you stopped the run");
         stopReason = reason ?? "you stopped the run";
         Plugin.Log.Information($"{Tag} stopped: {reason ?? "by the player"}");
@@ -1035,7 +1036,7 @@ internal sealed partial class ShoppingRun
                 {
                     var need = stop.Items[i];
                     var bought = s == stopIndex && i == itemIndex ? boughtOfItem : 0;
-                    results.Add(MerchantResult(stop, need, bought, s == stopIndex ? why : later));
+                    results.Add(MerchantResult(stop, need, bought, bought >= need.Quantity ? null : s == stopIndex ? why : later));
                 }
             }
         }
@@ -1049,7 +1050,8 @@ internal sealed partial class ShoppingRun
                 var need = stop.Items[i];
                 var current = w == marketIndex && i == itemIndex && !IsMerchantStep(step);
                 var here = w == marketIndex && !IsMerchantStep(step);
-                results.Add(new ShoppingResult(need.Name, need.Quantity, current ? boughtOfItem : 0, current ? spentOfItem : 0, stop.World, here ? why : later));
+                var bought = current ? boughtOfItem : 0;
+                results.Add(new ShoppingResult(need.Name, need.Quantity, bought, current ? spentOfItem : 0, stop.World, bought >= need.Quantity ? null : here ? why : later));
             }
         }
     }

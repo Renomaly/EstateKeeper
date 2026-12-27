@@ -119,6 +119,9 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets when combat starts, in milliseconds after the scenario loads, or null for never.</summary>
     public long? CombatAtMs { get; set; }
 
+    /// <summary>Gets or sets after how many purchases sent combat starts and stays, or null for never.</summary>
+    public int? CombatAfterPurchases { get; set; }
+
     /// <summary>Gets or sets how long combat lasts.</summary>
     public long CombatForMs { get; set; } = 10_000;
 
