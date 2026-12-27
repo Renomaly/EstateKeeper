@@ -253,7 +253,7 @@ internal sealed partial class MainWindow
         }
 
         // A run credits what it buys to the project it started from, so its list stays put until the run is settled.
-        var busy = plugin.Shopping.Running || data.ActiveRun is { Blocked: true };
+        var busy = plugin.Shopping.Running || RunLedgers.All(data).Any(r => r.Blocked);
         using (ImRaii.Disabled(busy))
         {
             if (ProjectLine("Split interior and exterior"))

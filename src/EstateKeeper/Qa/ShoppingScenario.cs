@@ -33,6 +33,9 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets the Universalis region the planner asks for prices, which the scenario's listings answer.</summary>
     public string Region { get; set; } = "North-America";
 
+    /// <summary>Gets or sets which character is logged in, so two scenarios can be one after the other's.</summary>
+    public uint Character { get; set; } = 1;
+
     /// <summary>Gets or sets the character's home world.</summary>
     public string HomeWorld { get; set; } = "Adamantoise";
 

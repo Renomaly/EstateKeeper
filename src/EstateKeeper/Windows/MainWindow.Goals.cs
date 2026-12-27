@@ -425,6 +425,12 @@ internal sealed partial class MainWindow
         HousingGoals.AdoptLooseItems(goals, plugin.Store.Data.Wishlist);
         GoalsChanged();
         openGoal = created.Id;
+        if (created.IsHouse)
+        {
+            // The entry plans below are for the goal that was just added.
+            entriesGoal = created.Id;
+        }
+
         if (page == MainTab.Planner)
         {
             Navigate(NavTarget.Goal(created.Id));

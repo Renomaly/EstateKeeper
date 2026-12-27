@@ -89,6 +89,13 @@ public sealed class EstateData
     public EstateKeeper.Core.Decorating.RunLedger? ActiveRun { get; set; }
 
     /// <summary>
+    /// Gets or sets the runs of characters that aren't logged in, one each, while they are cut off or have a purchase in
+    /// doubt; null when there are none. See <see cref="EstateKeeper.Core.Decorating.RunLedgers"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<EstateKeeper.Core.Decorating.RunLedger>? OtherRuns { get; set; }
+
+    /// <summary>
     /// Gets or sets the other lists each list's shopping run also shops for (plan Phase 7), in picked order, by the
     /// open list's id. Guid.Empty stands for the unsorted wishlist. Saved so a reload keeps them (Renomaly, 2026-12-15).
     /// </summary>

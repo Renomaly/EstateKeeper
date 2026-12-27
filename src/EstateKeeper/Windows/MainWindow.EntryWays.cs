@@ -61,6 +61,9 @@ internal sealed partial class MainWindow
         /// <summary>Gets the plots that fit the goal but miss something the player needs, with what that is.</summary>
         public IReadOnlyList<string> LeftOut { get; init; } = [];
 
+        /// <summary>Gets the goal that the suggested character enters for now, which they leave when a plan is saved here.</summary>
+        public Budget? Leaves { get; init; }
+
         /// <summary>Gets a value indicating whether they enter for a Free Company.</summary>
         public bool FreeCompany => Group?.Goal?.Buyer == BuyerType.FreeCompany;
 
@@ -123,6 +126,7 @@ internal sealed partial class MainWindow
             Preview = preview,
             Start = start,
             Table = table,
+            Leaves = table.Suggested is { } suggested ? board.Groups.FirstOrDefault(g => g.Rows.Any(r => r.CharacterId == suggested.ContentId))?.Goal : null,
             LeftOut =
             [
                 .. left.Select(p => $"{HousingInfo.PlainAddress(p.District, p.Ward, p.Plot)} ({string.Join(", ", MustHavesOf(p.World, p.District, p.Ward, p.Plot).Missing.Select(c => $"no {LowerFirst(c.Name)}"))})"),
@@ -337,6 +341,7 @@ internal sealed partial class MainWindow
         if (view.Cards.Count > 0)
         {
             y = DrawWays(pen, view, x, y, width, small, now);
+            y = DrawLeaves(pen, view, x, y, width);
             y = DrawBetter(pen, view, x, y, width, now);
             y = DrawEntryOptions(pen, view, x, y, width, small);
         }
@@ -692,6 +697,19 @@ internal sealed partial class MainWindow
             UseWay(better, now);
         }
 
+        return form.Y;
+    }
+
+    /// <summary>Says that saving a plan here takes the only character off another goal, because each enters once. Returns where it ends.</summary>
+    private float DrawLeaves(Lettering pen, EntryView view, float x, float y, float width)
+    {
+        if (view is not { Leaves: { } goal, Table.Suggested: { } who })
+        {
+            return y;
+        }
+
+        var form = new FormRows(pen, "plan.leaves", x, y + 8, width);
+        form.Text($"{who.Name.Split(' ')[0]} enters for \"{goal.Name}\" now. Saving a plan here changes that.", null, Theme.Muted);
         return form.Y;
     }
 

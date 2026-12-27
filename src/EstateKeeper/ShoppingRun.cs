@@ -829,6 +829,8 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // Normally done right after the login. A run that starts must never write over another one's ledger.
+        RecoverLedger();
         if (host.Data.ActiveRun is { Blocked: true } open && open.ContentId == game.ContentId)
         {
             game.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");
@@ -1087,6 +1089,11 @@ internal sealed partial class ShoppingRun
         game.Print(missed == 0
             ? $"Shopping run {ended}: bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {cost}."
             : $"Shopping run {ended}: bought {bought} of {wanted} pieces for {cost}. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
+        if (Unresolved.Count is > 0 and var open)
+        {
+            game.PrintError($"{(open == 1 ? "1 purchase is" : $"{open} purchases are")} in doubt and not counted yet. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought.", "EstateKeeper");
+        }
+
         if (HandedToRetainers > 0)
         {
             game.Print($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
