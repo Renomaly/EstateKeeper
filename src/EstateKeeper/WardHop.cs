@@ -56,7 +56,6 @@ internal static class WardHop
     // Out of a plot's yard, once a trip.
     private static bool yardChecked;
     private static YardExit? yard;
-    private static bool yardShut;
 
     // Shards with no way to a plot. They stay known until the game closes, so the next trip takes the right one at once.
     private static readonly Dictionary<(uint Territory, int Plot), HashSet<uint>> deadEnds = [];
@@ -177,7 +176,7 @@ internal static class WardHop
         territory = game.Territory;
         settledFrom = 0;
         underWay = false;
-        (yardChecked, yard, yardShut) = (false, null, false);
+        (yardChecked, yard) = (false, null);
         (otherShards, shardOutOfReach) = (0, false);
         ForgetStarts();
         switch (route)
@@ -694,7 +693,7 @@ internal static class WardHop
 
         Plugin.Log.Information($"{Tag} {(exit.AtGate ? "at the gate" : $"stuck {left:0.0} yalms from the gate")}");
         game!.StopWalking();
-        (yard, yardShut) = (null, !exit.AtGate);
+        yard = null;
         return false;
     }
 
@@ -978,12 +977,13 @@ internal static class WardHop
     /// </summary>
     private static unsafe void HandBack(string why)
     {
-        // Lifestream walks inside a ward with vnavmesh too, so from a yard it ended there without a word (DalamudQA on
-        // PR 150, 2026-12-28).
+        // Lifestream ends the trip without a word when the character is on the plot (its Utils.GoTo; DalamudQA on PR 150,
+        // 2026-12-28).
         var housing = HousingManager.Instance();
-        if (yardShut && game?.PlotGate is not null && housing != null && housing->GetCurrentWard() + 1 == ward)
+        if (housing != null && WardFerry.IsOnPlot(ward, plot, housing->GetCurrentWard() + 1, housing->GetCurrentPlot() + 1))
         {
-            Stop("EstateKeeper couldn't find a way out of this yard. Walk out to the road, then press Travel again.");
+            Plugin.Log.Information($"{Tag} not to Lifestream, already on the plot: {why}");
+            Stop($"You're already on plot {plot}, but EstateKeeper couldn't find a way to its gate. Walk there, or try Move to Front Gate in the game's Housing menu.");
             return;
         }
 
