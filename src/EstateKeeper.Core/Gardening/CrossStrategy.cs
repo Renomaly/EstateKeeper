@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace EstateKeeper.Core.Gardening;
 
@@ -118,9 +119,80 @@ public sealed class CrossStrategy
 
     /// <summary>Gets everything that makes it different from another one, as a text.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Key => string.Create(
-        CultureInfo.InvariantCulture,
-        $"{string.Join(" ", Crosses.OrderBy(c => c.Key).Select(c => string.Create(CultureInfo.InvariantCulture, $"{c.Key}:{c.Value.One}+{c.Value.Other}/{c.Value.Soil}/{(int)c.Value.Layout}{(c.Value.Temporary ? "t" : string.Empty)}{(c.Value.Layout == CrossLayout.ByTurns ? c.Value.Pace : CrossPace.Whole) switch { CrossPace.Halves => "h", CrossPace.Each => "e", _ => string.Empty }}")))}|{string.Join(" ", Starts.Where(s => s.Value > 0).OrderBy(s => s.Key).Select(s => $"{s.Key}x{s.Value}"))}|{BuysLast}|{LastSoil}|{string.Join(" ", Homes.Order().Select(h => h.ToString("N")))}{(Adopts ? string.Empty : "|w")}{(Feeds == CrossFeeding.None ? string.Empty : $"|f{(int)Feeds}")}{(Ahead > 0 ? string.Create(CultureInfo.InvariantCulture, $"|{Ahead}/{Fields}") : string.Empty)}");
+    public string Key
+    {
+        get
+        {
+            // A search asks for it thousands of times, so nothing but the text itself is made here.
+            DefaultInterpolatedStringHandler text = new(0, 0, CultureInfo.InvariantCulture, stackalloc char[256]);
+            Span<int> crops = stackalloc int[Math.Max(Crosses.Count, Starts.Count)];
+            var count = 0;
+            foreach (var (crop, _) in Crosses)
+            {
+                crops[count++] = crop;
+            }
+
+            crops[..count].Sort();
+            foreach (var crop in crops[..count])
+            {
+                var rule = Crosses[crop];
+                text.AppendLiteral(crop == crops[0] ? string.Empty : " ");
+                text.AppendFormatted(crop);
+                text.AppendLiteral(":");
+                text.AppendFormatted(rule.One);
+                text.AppendLiteral("+");
+                text.AppendFormatted(rule.Other);
+                text.AppendLiteral("/");
+                text.AppendFormatted(rule.Soil);
+                text.AppendLiteral("/");
+                text.AppendFormatted((int)rule.Layout);
+                text.AppendLiteral(rule.Temporary ? "t" : string.Empty);
+                text.AppendLiteral((rule.Layout == CrossLayout.ByTurns ? rule.Pace : CrossPace.Whole) switch { CrossPace.Halves => "h", CrossPace.Each => "e", _ => string.Empty });
+            }
+
+            text.AppendLiteral("|");
+            count = 0;
+            foreach (var (crop, starts) in Starts)
+            {
+                if (starts > 0)
+                {
+                    crops[count++] = crop;
+                }
+            }
+
+            crops[..count].Sort();
+            foreach (var crop in crops[..count])
+            {
+                text.AppendLiteral(crop == crops[0] ? string.Empty : " ");
+                text.AppendFormatted(crop);
+                text.AppendLiteral("x");
+                text.AppendFormatted(Starts[crop]);
+            }
+
+            text.AppendLiteral("|");
+            text.AppendFormatted(BuysLast);
+            text.AppendLiteral("|");
+            text.AppendFormatted(LastSoil);
+            text.AppendLiteral("|");
+            text.AppendLiteral(Homes.Count == 0 ? string.Empty : string.Join(" ", Homes.Order().Select(h => h.ToString("N"))));
+            text.AppendLiteral(Adopts ? string.Empty : "|w");
+            if (Feeds != CrossFeeding.None)
+            {
+                text.AppendLiteral("|f");
+                text.AppendFormatted((int)Feeds);
+            }
+
+            if (Ahead > 0)
+            {
+                text.AppendLiteral("|");
+                text.AppendFormatted(Ahead);
+                text.AppendLiteral("/");
+                text.AppendFormatted(Fields);
+            }
+
+            return text.ToStringAndClear();
+        }
+    }
 
     /// <summary>Gets a strategy that crosses these pairs, with everything else as it is by itself.</summary>
     /// <param name="route">Which two crops are crossed for each crop.</param>

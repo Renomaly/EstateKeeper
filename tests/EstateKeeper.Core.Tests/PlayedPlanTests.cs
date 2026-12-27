@@ -6,44 +6,8 @@ using Xunit;
 namespace EstateKeeper.Core.Tests;
 
 /// <summary>Plans played from the first seed to the last, with all the luck and bad luck that gardens have.</summary>
-public class PlayedPlanTests
+public class PlayedPlanTests : PlayedPlans
 {
-    private const int Krakka = 49, Cabbage = 9, Mimett = 46, Apple = 17, Tomato = 10, Fig = 65, Kukuru = 36, Apricot = 37, Onion = 50, Dragon = 31, Curiel = 44, Glazenut = 42;
-
-    private static readonly CrossTable Table = new(
-    [
-        (Mimett, Krakka, Cabbage), (Cabbage, Krakka, Cabbage), (Kukuru, Apple, Fig), (Kukuru, Tomato, Fig), (Onion, Mimett, Kukuru), (Apricot, Mimett, Kukuru), (Onion, Dragon, Curiel), (Glazenut, Glazenut, Apricot),
-    ]);
-
-    private static readonly CropNames Names = new(Name, c => $"{Name(c)}s", c => $"{Name(c)} Seeds");
-    private static readonly CrossAim TenOnions = new(Onion, 10, Crops: true);
-
-    private readonly Dictionary<uint, SeedOffer> prices = new()
-    {
-        [Seed(Krakka)] = new(0, 900, true),
-        [Seed(Cabbage)] = new(0, 50, true),
-        [Seed(Apple)] = new(0, 60, true),
-        [Seed(Fig)] = new(0, 700, true),
-        [Seed(Tomato)] = new(0, 400, true),
-        [Seed(Apricot)] = new(0, 300, true),
-        [Seed(Glazenut)] = new(0, 20_000),
-        [Soils.Best.Item] = new(0, 1_200),
-        [Soils.ForCrossing[1].Item] = new(0, 400, true),
-        [Soils.ForCrossing[2].Item] = new(0, 200, true),
-        [Soils.Potting] = new(0, 20, true),
-        [7763] = new(0, 900),
-        [Crops.Find(Onion)!.Item] = new(0, 127_000),
-    };
-
-    private static uint Seed(int crop) => Crops.Find(crop)!.Seed;
-
-    private static string Name(Crop crop) => crop.Id switch { Krakka => "Krakka Root", Cabbage => "Midland Cabbage", Mimett => "Mimett Gourd", Kukuru => "Royal Kukuru", Onion => "Thavnairian Onion", Tomato => "Dzemael Tomato", Apple => "Mirror Apple", Fig => "Old World Fig", _ => $"Crop {crop.Id}" };
-
-    private static CrossStrategy Route() => CrossStrategy.Of(new Dictionary<int, CrossPair> { [Mimett] = Table.For(Mimett)[0], [Kukuru] = Table.For(Kukuru)[1], [Onion] = Table.For(Onion).Single(p => p.One == Kukuru) });
-
-    private PlayedGarden Garden(int luck, CrossOdds? really = null, Action<CrossUse>? answers = null) =>
-        new([PlayedGarden.Home("Amberdome", PlanterKind.Deluxe), PlayedGarden.Home("Frostlantern", PlanterKind.Oblong)], Table, prices, luck) { Really = really, Answers = answers };
-
     /// <summary>"The underlying planner should be designed to support custom strategies from the beginning" (Renomaly, 2026-12-26).</summary>
     [Theory]
     [InlineData(CrossLayout.ByTurns, false, 0)]
@@ -76,33 +40,6 @@ public class PlayedPlanTests
             Assert.All(use.Plantings, p => Assert.NotNull(p.HarvestedAt));
             Assert.All(use.Plantings.Where(p => !p.Grows), p => Assert.True(strategy.Crosses[p.Gives].Crosses(p.Crop, p.Beside)));
         }
-    }
-
-    [Theory]
-    [InlineData(CrossWayKind.Balanced)]
-    [InlineData(CrossWayKind.Cheapest)]
-    public void ThePlannersOwnWaysGetThereForAboutWhatTheySay(CrossWayKind kind)
-    {
-        var ways = CrossWays.Of(Garden(0).Course().Asking(Table, TenOnions, CrossPatch.Of(Homes(), PlayedGarden.Start), i => prices.GetValueOrDefault(i) ?? new()));
-        var way = ways[kind];
-        List<(double Days, double Gil, double Visits)> went = [];
-        for (var luck = 0; luck < 12; luck++)
-        {
-            var garden = Garden(luck);
-            garden.Begin(TenOnions, way.Strategy.Copy(), way.Kind, ways.Day);
-            garden.Play();
-            Assert.NotNull(garden.Use.DoneAt);
-            Assert.True(garden.Held(Crops.Find(Onion)!.Item) >= 10);
-            went.Add(((garden.Now - PlayedGarden.Start).TotalDays, garden.Spent, garden.Visits));
-        }
-
-        // It learns from each harvest, so it may do better than it said at the start, but hardly worse. The average of a dozen plans
-        // is off by 8% as often as not: over 80 of them it was 80 days where 78.5 were promised.
-        Assert.InRange(went.Average(w => w.Days), way.Dates!.Days * 0.75, way.Dates.Days * 1.15);
-        Assert.InRange(went.Average(w => w.Gil), way.Dates.Spend * 0.75, way.Dates.Spend * 1.15);
-        Assert.InRange(went.Average(w => w.Visits), way.Visits * 0.75, way.Visits * 1.15);
-
-        IReadOnlyList<Estate> Homes() => [PlayedGarden.Home("Amberdome", PlanterKind.Deluxe), PlayedGarden.Home("Frostlantern", PlanterKind.Oblong)];
     }
 
     [Fact]

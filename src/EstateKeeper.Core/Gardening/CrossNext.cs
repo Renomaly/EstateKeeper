@@ -439,8 +439,31 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
     private double GilOf(CrossStrategy strategy, CrossTakes takes)
     {
         var last = own.Aim.Crops ? Math.Max(0, strategy.BuysLast - (own.Whole.BuysLast - own.Last)) : strategy.BuysLast;
-        return spending.With([.. takes.Seeds.Where(s => !strategy.Crosses.ContainsKey(s.Key)).Select(s => (Crops.Find(s.Key)!.Seed, s.Value)), .. takes.Soils.Select(s => (s.Key, s.Value)), .. own.BareItems.Select(i => (i, 1)), (TendPlan.Fertilizer, own.Meals)])
-            + strategy.Starts.Concat(takes.Lost).Sum(s => s.Value * Price(Crops.Find(s.Key)!.Seed)) + (last * Price(Wanted));
+        return spending.With(Items(strategy, takes)) + strategy.Starts.Concat(takes.Lost).Sum(s => s.Value * Price(Crops.Find(s.Key)!.Seed)) + (last * Price(Wanted));
+    }
+
+    // The seeds, soils and Fish Meals a plan still takes, without the seeds it crosses itself.
+    private IEnumerable<(uint Item, int Count)> Items(CrossStrategy strategy, CrossTakes takes)
+    {
+        foreach (var (crop, count) in takes.Seeds)
+        {
+            if (!strategy.Crosses.ContainsKey(crop))
+            {
+                yield return (Crops.Find(crop)!.Seed, count);
+            }
+        }
+
+        foreach (var (soil, count) in takes.Soils)
+        {
+            yield return (soil, count);
+        }
+
+        foreach (var item in own.BareItems)
+        {
+            yield return (item, 1);
+        }
+
+        yield return (TendPlan.Fertilizer, own.Meals);
     }
 
     // What a plan costs, where it grows and when it's done.
@@ -526,7 +549,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
 
             foreach (var kind in new[] { CrossOnward.Pair, CrossOnward.Route, CrossOnward.Buy })
             {
-                if (search.Best(w => KindOf(w.Strategy) == kind ? Weighed(w) : double.PositiveInfinity) is { } best && KindOf(best.Strategy) == kind && OptionOf(kind, best.Strategy) is { } way)
+                if (search.Best(Weighed, s => KindOf(s) == kind) is { } best && KindOf(best.Strategy) == kind && OptionOf(kind, best.Strategy) is { } way)
                 {
                     way.Option.Buys = kind == CrossOnward.Buy ? BoughtBy(best.Strategy) : 0;
                     ways.Add(way);
