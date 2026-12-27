@@ -738,6 +738,39 @@ public partial class CrossUseTests
         Assert.Equal(("4 Mimett Gourd Seeds to buy", "About 312 gil each today"), CrossPage.Changes(use, HomeOf, Names, clock) is [var row, ..] ? (row.Title, row.About) : default);
     }
 
+    /// <summary>What's planted together is only put together again when something about it changes, and then at once.</summary>
+    [Fact]
+    public void KnowsWhatsPlantedTogetherAsSoonAsItChanges()
+    {
+        Begin();
+        var progress = At();
+        var before = progress.Sowings;
+        Assert.Same(before, progress.Sowings);
+        Same();
+
+        // One more, one less, others in its place, and one that's told apart from what was planted with it.
+        CrossPlanting more = new() { Step = 40, Home = hanami.Id, Crop = Krakka, Beside = Cabbage, Gives = Cabbage, Beds = [1, 3] }, other = new() { Step = 40, Home = hanami.Id, Crop = Cabbage, Beside = Krakka, Gives = Cabbage, Beds = [2, 4] };
+        Use.Plantings.AddRange([more, other]);
+        Assert.Equal(before.Count + 1, Same());
+        (more.PlantedAt, other.PlantedAt, more.Pace, other.Pace) = (now, now, CrossPace.Halves, CrossPace.Halves);
+        Assert.Equal(before.Count + 2, Same());
+        (more.PlantedAt, other.PlantedAt) = (null, null);
+        Assert.Equal(before.Count + 1, Same());
+        other.Patch = 2;
+        Assert.Equal(before.Count + 2, Same());
+        Use.Plantings.Remove(more);
+        Assert.Equal(before.Count + 1, Same());
+        Use.Plantings[^1] = more;
+        Assert.Equal(before.Count + 1, Same());
+        Assert.Same(more, progress.Sowings[^1].Parts[0]);
+
+        int Same()
+        {
+            Assert.Equal(At().Sowings.Select(s => s.Parts), progress.Sowings.Select(s => s.Parts));
+            return progress.Sowings.Count;
+        }
+    }
+
     [Fact]
     public void IsSavedWhole()
     {

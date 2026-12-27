@@ -448,6 +448,10 @@ public class ShoppingPreferencesTests
     }
 
     [Fact]
+    public void ATripThatPaysNoGilStartsWithLessThanWhatIsKept() =>
+        Assert.Null(new RunAuthorisation(0, 10, 100_000).RefuseStart(50_000));
+
+    [Fact]
     public void CountsBagSlots()
     {
         // 3 chairs that don't stack, 150 dyes in stacks of 99 with room for 10 in the bags, 5 that fit an existing stack.

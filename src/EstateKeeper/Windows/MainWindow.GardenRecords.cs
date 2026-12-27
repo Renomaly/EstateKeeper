@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
         var harvests = plugin.Store.Data.Harvests;
         var last = harvests?.LastOf(home.Id, spot.Planter, bed.Number);
         var missed = harvests is null ? bed.Had : harvests.Missed(home.Id, spot.Planter, bed);
-        var grows = bed.Look is not (BedLook.Empty or BedLook.Unseen);
+        var grows = bed.Taken;
         List<(string About, string Does, string Mark, Action Do)> rows =
         [
             grows ? ("Crop, soil or planting date", "Change", "garden.change-bed", () => StartChange(home, spot)) : ("Something grows here", "Set crop", "garden.change-bed", () => StartChange(home, spot)),
@@ -183,7 +183,7 @@ internal sealed partial class MainWindow
         }
 
         var open = true;
-        using var question = Question.Ask(BedChange, spot.Bed.Look is BedLook.Empty or BedLook.Unseen ? "What grows here" : "Change this bed", 440, ref open);
+        using var question = Question.Ask(BedChange, !spot.Bed.Taken ? "What grows here" : "Change this bed", 440, ref open);
         if (!question)
         {
             return;

@@ -151,61 +151,60 @@ public static class CrossBeds
         // The crop there's more of goes first, into a bed that may not cross. What stands already keeps its beds.
         var turned = (one | other).None ? seeds.Other > seeds.One : !Fits(kind, layout, false, one, other);
         var (ofOne, ofOther) = Of(kind, layout, turned);
-        BedSet planted = default, plantedOther = default, alone = default, passing = default;
-        var crosses = 0;
+
+        // This is asked for each time a plan is played, hundreds of thousands of times, so it counts with the bits themselves.
+        var near = Near[At(kind)];
+        var (left, left2, mine, mine2) = (seeds.One, seeds.Other, free.Bits & ofOne.Bits, free.Bits & ofOther.Bits);
+        var (stands, stands2) = (one.Bits, other.Bits);
+        int alone = 0, passing = 0, crosses = 0;
         while (crosses < most)
         {
-            var can = (seeds.One > 0 ? free & ofOne & Beside(kind, other) : default) | (seeds.Other > 0 ? free & ofOther & Beside(kind, one) : default);
-            if (!can.None)
+            var bed = (left > 0 ? mine & near[stands2] : 0) | (left2 > 0 ? mine2 & near[stands] : 0);
+            if (bed != 0)
             {
-                Plant(can.Lowest());
-                crosses++;
-                continue;
-            }
-
-            // Nothing stands beside a free bed that it could cross with, so one of them begins.
-            if (seeds.One == 0 || seeds.Other == 0)
-            {
-                break;
-            }
-
-            var (first, second) = turned ? (ofOther, ofOne) : (ofOne, ofOther);
-            var begins = free & first & Beside(kind, free & second);
-            begins = begins.None ? free & second & Beside(kind, free & first) : begins;
-            if (begins.None)
-            {
-                break;
-            }
-
-            var bed = begins.Lowest();
-            if (temporary && most - crosses > 1 && ((bed & ofOne).None ? seeds.Other : seeds.One) > 1)
-            {
-                passing |= bed;
-                seeds = (bed & ofOne).None ? (seeds.One, seeds.Other - 1) : (seeds.One - 1, seeds.Other);
+                bed &= -bed;
                 crosses++;
             }
             else
             {
-                alone |= bed;
+                // Nothing stands beside a free bed that it could cross with, so one of them begins.
+                if (left == 0 || left2 == 0)
+                {
+                    break;
+                }
+
+                var (first, second) = turned ? (mine2, mine) : (mine, mine2);
+                bed = first & near[second];
+                bed = bed == 0 ? second & near[first] : bed;
+                if (bed == 0)
+                {
+                    break;
+                }
+
+                bed &= -bed;
+                if (temporary && most - crosses > 1 && ((bed & mine) == 0 ? left2 : left) > 1)
+                {
+                    passing |= bed;
+                    (left, left2) = (bed & mine) == 0 ? (left, left2 - 1) : (left - 1, left2);
+                    crosses++;
+                }
+                else
+                {
+                    alone |= bed;
+                }
             }
 
-            Plant(bed);
-        }
-
-        return new(planted, plantedOther, alone, passing);
-
-        void Plant(BedSet bed)
-        {
-            free -= bed;
-            if ((bed & ofOne).None)
+            if ((bed & mine) == 0)
             {
-                (other, plantedOther, seeds.Other) = (other | bed, plantedOther | bed, seeds.Other - 1);
+                (stands2, mine2, left2) = (stands2 | bed, mine2 & ~bed, left2 - 1);
             }
             else
             {
-                (one, planted, seeds.One) = (one | bed, planted | bed, seeds.One - 1);
+                (stands, mine, left) = (stands | bed, mine & ~bed, left - 1);
             }
         }
+
+        return new(new(stands & ~one.Bits), new(stands2 & ~other.Bits), new(alone), new(passing));
     }
 
     /// <summary>Gets the order in which the beds are planted, so that each of them has something beside it to cross with.</summary>

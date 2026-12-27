@@ -126,7 +126,7 @@ internal sealed partial class MainWindow
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 if (!noted || note != cell.Note)
                 {
-                    Widgets.Tooltip(noted ? cell.Note : $"{ProjectSteps.Name(cell.Step)}: {NoteOn(cell.Step)}");
+                    Widgets.Tooltip(noted ? cell.Note : ProjectSteps.Hint(cell.Step, pieces, NoteOn(cell.Step)));
                 }
             }
 

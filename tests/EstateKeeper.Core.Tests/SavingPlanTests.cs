@@ -259,6 +259,22 @@ public class SavingPlanTests
     }
 
     [Fact]
+    public void AWonDepositIsInNeitherListAndAddsToNoTotal()
+    {
+        var goal = House("FC", PlotSize.Medium, BuyerType.FreeCompany, 16_000_000, permit: 1_000_000);
+        var other = House("Other", PlotSize.Small, BuyerType.Personal, 3_000_000);
+        var won = Entry(Rho, 16_000_000, EntryOutcome.Won);
+        var plan = Plan([goal, other], [Has(Rho, 100_000)], [won], now: Drawn);
+        Assert.Empty(plan.InDraw);
+        Assert.Empty(plan.ToCollect);
+        Assert.All(plan.Goals, g => Assert.Equal((0L, 0L), ((long)g.InDraw, (long)g.ToCollect)));
+        var lost = Entry(Rho, 16_000_000, EntryOutcome.Lost);
+        var after = Plan([goal, other], [Has(Rho, 100_000)], [lost], now: Drawn);
+        Assert.Empty(after.InDraw);
+        Assert.Equal(16_000_000, after.ToCollect.Sum(e => e.Deposit));
+    }
+
+    [Fact]
     public void AnOldWinIsNotForANewGoal()
     {
         var goal = House("Another", PlotSize.Medium, BuyerType.FreeCompany, 16_000_000);

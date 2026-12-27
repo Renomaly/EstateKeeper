@@ -121,7 +121,7 @@ public static class Storeroom
 
         var number = old.Number;
         GiveUp(home, old, book, now);
-        if (old.Beds.Exists(b => b.Look is not (BedLook.Empty or BedLook.Unseen or BedLook.Dead)))
+        if (old.Beds.Exists(b => b.Taken && b.Look != BedLook.Dead))
         {
             Put(home, old, now);
             MakeRoom(home, number, book);

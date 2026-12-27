@@ -258,11 +258,9 @@ public static class BuyRows
     public static IEnumerable<BuyRow> Shown(this IEnumerable<BuyRow> rows, BuyFilter filter, string? kind, string? world, string search)
     {
         ArgumentNullException.ThrowIfNull(search);
-        var words = search.Trim();
-        return rows.Where(r => r.Fits(filter)
+        return NameSearch.Find(rows, r => r.Name, search).Where(r => r.Fits(filter)
             && (kind is null || r.Kind == kind)
-            && (world is null || r.Parts.Any(p => p.Place == BuyPlace.Market && p.Where.Equals(world, StringComparison.OrdinalIgnoreCase)))
-            && (words.Length == 0 || r.Name.Contains(words, StringComparison.CurrentCultureIgnoreCase)));
+            && (world is null || r.Parts.Any(p => p.Place == BuyPlace.Market && p.Where.Equals(world, StringComparison.OrdinalIgnoreCase))));
     }
 
     /// <summary>Gets the number beside a filter: the pieces its rows miss, or how many rows are done.</summary>

@@ -437,12 +437,15 @@ internal sealed partial class MainWindow
         GardenChanged();
     }
 
+    // What EstateKeeper can't see by itself.
+    private const string ClickThem = "Click each crop once, so that EstateKeeper knows how it's doing.";
+
     private static string NothingToDo(AllGardens all)
     {
         var clock = all.Homes[0].Page.Clock;
         return all.Skipped.Count > 0 ? $"Every garden that needs you is skipped {clock.Today}."
             : all.Homes.All(h => h.Page.Garden.NotInRounds) ? "No garden is part of your rounds. You can change that on a garden's page."
-            : all.Homes.Any(h => h.Page.Counts.Unknown > 0) && all.Homes.All(h => h.Page.Learning) ? "Click each bed once, so that EstateKeeper knows what grows there."
+            : all.Homes.Any(h => h.Page.Counts.Unknown > 0) && all.Homes.All(h => h.Page.Learning) ? ClickThem
             : GardenWeek.After(all.Week, all.Stops, 1) is [var next] ? $"Nothing to do {clock.Today}. {HomeText.Name(next.Home)} is next, {clock.When(clock.Due(next.At))}."
             : $"Nothing to do {clock.Today}.";
     }

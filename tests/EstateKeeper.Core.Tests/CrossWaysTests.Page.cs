@@ -19,6 +19,10 @@ public partial class CrossWaysTests
         Assert.Equal(["Estimated completion", "Estimated cost", "Saved against buying ten"], figures.Select(f => f.Label));
         Assert.Equal([Tone.Estimate, Tone.Plain, Tone.Good], figures.Select(f => f.Tone));
         Assert.Equal([CrossPage.Range(best.Dates!, Clock), CrossPage.Near(best.Spend), CrossPage.Nearly(1_270_000 - best.Spend)], figures.Select(f => f.Words));
+        var unknown = best with { Spend = 0, Needs = [.. best.Needs.Select(n => n with { Offer = new(Findable: true, CanGather: true) })] };
+        Assert.Equal(new("Estimated cost", "No price known"), GrowPage.Figures(ways, unknown, TenOnions, Clock)[1]);
+        var gathered = unknown with { Needs = [.. unknown.Needs.Select(n => n with { Offer = n.Offer.For(gathers: true) })] };
+        Assert.Equal(new("Estimated cost", "0", Gil: true), GrowPage.Figures(ways, gathered, TenOnions, Clock)[1]);
 
         Assert.Matches("^(Amberdome and Frostlantern|Frostlantern and Amberdome)$", GrowPage.GardensOf(best));
         Assert.Matches("^[A-Z][a-z]+, then the Thavnairian Onions grow for ten days$", GrowPage.StagesOf(best, TenOnions, Names));
@@ -134,6 +138,9 @@ public partial class CrossWaysTests
         Assert.Equal($"{List} The first is 7 pieces for about 17,000 gil.", GrowPage.Supplies(stage, Offer));
         Assert.Equal($"{List} The first is 4 pieces for about 14,000 gil.", GrowPage.Supplies(stage, i => Offer(i).For(gathers: true)));
         Assert.Equal($"{List} The first is 7 pieces.", GrowPage.Supplies(stage, _ => new()));
+
+        // What could be gathered as well is no gift: without a price nothing is said about gil (DalamudQA on PR 161).
+        Assert.Equal($"{List} The first is 7 pieces.", GrowPage.Supplies(stage, _ => new(Findable: true, CanGather: true)));
 
         // What only comes for seals isn't bought either.
         Assert.Equal($"{List} Nothing has to be bought for the first.", GrowPage.Supplies(stage, _ => new() { Trade = "15 Allied Seals" }));

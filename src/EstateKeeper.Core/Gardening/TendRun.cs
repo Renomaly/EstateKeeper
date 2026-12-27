@@ -66,7 +66,10 @@ public interface IGardenHands
     /// <summary>Gets why the work can't go on, or <see cref="TendEnd.None"/>. Asked while a bed is worked on.</summary>
     TendEnd Hindered { get; }
 
-    /// <summary>Starts on a bed: walks to it and looks at it. Nothing is done to it before <see cref="Work"/>.</summary>
+    /// <summary>
+    /// Starts on a bed: walks to it and looks at it. Nothing is done to it before <see cref="Work"/>. All beds of a patch stand at the
+    /// same place in the game, so the bed is found by its number (<see cref="BedMark"/>) and never by where it is.
+    /// </summary>
     void Begin(TendStep step);
 
     /// <summary>Goes on with the bed it began on.</summary>

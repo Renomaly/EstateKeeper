@@ -184,12 +184,17 @@ internal sealed partial class ShoppingWindow
                 tip: $"{fees.Trips} teleport{(fees.Trips == 1 ? string.Empty : "s")}, at the fees from where you are now. The spending limit doesn't include them. Trips to retainers and detours can add more.");
         }
 
-        Fact(
-            "Always left in your bags",
-            Sum(prefs.KeepGil),
-            refused is null ? null : Theme.Lost,
-            gil is { } owned ? $"you have {Gil.Short(owned)}{Lettering.Coin}" : null,
-            gil is { } all ? $"You have {all:N0} gil. The run always leaves {prefs.KeepGil:N0}." : "Your gil isn't known while you're logged out.");
+        // A trip that pays no gil has nothing to leave (DalamudQA recheck of PR 157).
+        if (auth.Limit > 0 || currencies.Count == 0 || refused is not null)
+        {
+            Fact(
+                "Always left in your bags",
+                Sum(prefs.KeepGil),
+                refused is null ? null : Theme.Lost,
+                gil is { } owned ? $"you have {Gil.Short(owned)}{Lettering.Coin}" : null,
+                gil is { } all ? $"You have {all:N0} gil. The run always leaves {prefs.KeepGil:N0}." : "Your gil isn't known while you're logged out.");
+        }
+
         (needed, free) = InventorySpace(plan);
         needed += collected;
         if (free is { } slots)

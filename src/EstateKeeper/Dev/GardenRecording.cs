@@ -1,21 +1,28 @@
 // Compiled only into Dev builds (Configuration=Dev). See EstateKeeper.csproj.
 #if DEV_BUILD
+using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using Dalamud.Game.Agent;
+using Dalamud.Game.Agent.AgentArgTypes;
 using Dalamud.Game.Chat;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Shopping;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using AgentId = Dalamud.Game.Agent.AgentId;
 using Vector3 = System.Numerics.Vector3;
 
 namespace EstateKeeper.Dev;
 
 /// <summary>
 /// "/estatedev garden": writes what the game does while the player gardens to the log, for the gardening tracker
-/// (Renomaly, 2026-12-25). It only reads: the player does the gardening. It answers four questions: what the game keeps
-/// about a bed nobody has clicked, which object a bed is, which messages and windows each action brings, and how the beds
-/// are numbered round their patch.
+/// (Renomaly, 2026-12-25). It only reads: the player does the gardening. It answers five questions: what the game keeps
+/// about a bed nobody has clicked, which object a bed is, which messages and windows each action brings, how the beds
+/// are numbered round their patch, and how a fertilizer, a seed and a soil are chosen from the bags.
 /// </summary>
 internal sealed unsafe class GardenRecording : IDisposable
 {
@@ -39,11 +46,15 @@ internal sealed unsafe class GardenRecording : IDisposable
         [0x301BD] = "Oasis flowerpot",
     };
 
+    // The parts of the game that seeds, soils and fertilizers go through.
+    private static readonly AgentId[] Bags = [AgentId.HousingPlant, AgentId.InventoryContext, AgentId.Inventory];
+
     private readonly HousingCapture capture;
     private readonly Dictionary<ushort, string> states = [];
     private readonly Dictionary<string, string> objects = [];
     private DateTime next = DateTime.MinValue;
     private string planting = string.Empty;
+    private string menu = string.Empty;
     private string target = string.Empty;
     private bool counted;
     private bool on;
@@ -51,6 +62,15 @@ internal sealed unsafe class GardenRecording : IDisposable
     public GardenRecording(HousingCapture capture)
     {
         this.capture = capture;
+    }
+
+    private static bool Planting
+    {
+        get
+        {
+            var agent = AgentHousingPlant.Instance();
+            return agent != null && agent->IsAgentActive();
+        }
     }
 
     /// <summary>Turns the recording on or off and returns one line for the chat.</summary>
@@ -66,11 +86,14 @@ internal sealed unsafe class GardenRecording : IDisposable
         next = DateTime.MinValue;
         states.Clear();
         objects.Clear();
-        planting = target = string.Empty;
+        planting = menu = target = string.Empty;
         counted = false;
         capture.Start();
         Plugin.Framework.Update += Tick;
         Plugin.ChatGui.LogMessage += OnLogMessage;
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostShow, OnShown);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostHide, OnShown);
+        Plugin.AgentLifecycle.RegisterListener(AgentEvent.PreReceiveEvent, Bags, OnReceived);
         Say("started");
         return "Garden recording is on. Garden as usual, then type the command again to stop.";
     }
@@ -87,23 +110,28 @@ internal sealed unsafe class GardenRecording : IDisposable
         on = false;
         Plugin.Framework.Update -= Tick;
         Plugin.ChatGui.LogMessage -= OnLogMessage;
+        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostShow, OnShown);
+        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostHide, OnShown);
+        Plugin.AgentLifecycle.UnregisterListener(AgentEvent.PreReceiveEvent, Bags, OnReceived);
         capture.Stop();
         Say("stopped");
     }
 
     private void Tick(IFramework framework)
     {
-        if (DateTime.UtcNow < next)
-        {
-            return;
-        }
-
-        next = DateTime.UtcNow.AddMilliseconds(250);
         try
         {
+            // What's picked can be gone again within a moment.
+            ReadPlanting();
+            ReadItemMenu();
+            if (DateTime.UtcNow < next)
+            {
+                return;
+            }
+
+            next = DateTime.UtcNow.AddMilliseconds(250);
             ReadPlanters();
             ReadTarget();
-            ReadPlanting();
         }
         catch (Exception ex)
         {
@@ -208,12 +236,65 @@ internal sealed unsafe class GardenRecording : IDisposable
             picks.Add($"{pick.ItemId} in {pick.InventoryType} {pick.InventorySlot}");
         }
 
+        foreach (var pick in agent->SelectedItems2)
+        {
+            picks.Add($"{pick.ItemId} in {pick.InventoryType} {pick.InventorySlot}");
+        }
+
         var line = $"planting window: open {agent->IsAgentActive()}, state {agent->State}, plot type {agent->PlotType}, asks {agent->ConfirmationAddonId}, menu {agent->ContextAddonId}, can pick {agent->SelectableItemCount}, picked {string.Join(" and ", picks)}";
         if (line != planting)
         {
             planting = line;
             Say(line);
         }
+    }
+
+    /// <summary>The menu of an item in the bags, while a seed, a soil or a fertilizer is being chosen.</summary>
+    private void ReadItemMenu()
+    {
+        var line = string.Empty;
+        var items = AgentInventoryContext.Instance();
+        if (Planting && items != null && items->IsAgentActive())
+        {
+            var lines = new List<string>();
+            for (var i = 0; i < items->ContextItemCount; i++)
+            {
+                lines.Add($"{i} \"{GameReads.Text(items->EventParams[items->ContexItemStartIndex + i])}\" event {items->EventIds[items->ContexItemStartIndex + i]}{(items->IsContextItemDisabled(i) ? " (off)" : string.Empty)}");
+            }
+
+            line = $"item menu: {items->TargetInventoryId} {items->TargetInventorySlotId}, window {items->AddonId}, opened from {items->OwnerAddonId}, first {items->ContexItemStartIndex}: {string.Join(", ", lines)}";
+        }
+
+        if (line != menu)
+        {
+            menu = line;
+            Say(line.Length == 0 ? "item menu: closed" : line);
+        }
+    }
+
+    // Only while a bed is being worked on: which windows come and go otherwise is no part of this.
+    private void OnShown(AddonEvent type, AddonArgs args)
+    {
+        if (Planting)
+        {
+            Say($"window {(type == AddonEvent.PostShow ? "shown" : "hidden")}: {args.AddonName}");
+        }
+    }
+
+    private void OnReceived(AgentEvent type, AgentArgs args)
+    {
+        if (!Planting || args is not AgentReceiveEventArgs what)
+        {
+            return;
+        }
+
+        var values = new List<string>();
+        foreach (var value in new ReadOnlySpan<AtkValue>((void*)what.AtkValues, (int)what.ValueCount))
+        {
+            values.Add(value.Type is AtkValueType.Int or AtkValueType.UInt or AtkValueType.Bool ? $"{value.Type} {value.Int}" : $"{value.Type}");
+        }
+
+        Say($"{args.AgentId} receives kind {what.EventKind}: {string.Join(", ", values)}");
     }
 
     // Where the character stood when the game answered, for how close a bed needs to be.

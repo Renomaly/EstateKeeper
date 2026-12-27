@@ -74,8 +74,10 @@ public static class PlacingRows
     /// <param name="project">The project's pieces.</param>
     /// <param name="home">Whether it has a home.</param>
     /// <param name="seen">When the pieces in its home were last counted, such as "yesterday", or null when they never were.</param>
+    /// <param name="indoors">Whether it has pieces for inside: a visit counts those.</param>
+    /// <param name="yard">Whether it has pieces for the yard: the game says what's there only once its list is open.</param>
     /// <returns>What there is to say, and how the count is made. The second is empty when there's nothing to count.</returns>
-    public static (string Many, string Then) PlacedWords(ProjectBreakdown project, bool home, string? seen)
+    public static (string Many, string Then) PlacedWords(ProjectBreakdown project, bool home, string? seen, bool indoors = true, bool yard = false)
     {
         ArgumentNullException.ThrowIfNull(project);
         var placed = project.At(ProjectStep.Placed);
@@ -85,9 +87,12 @@ public static class PlacingRows
             return ($"{Counted(placed, "dye")} {(placed == 1 ? "is" : "are")} on pieces you own already, so you don't need {(placed == 1 ? "it" : "them")}.", string.Empty);
         }
 
-        const string Then = "EstateKeeper counts them each time you visit.";
-        return placed == 0 ? ("Nothing is placed yet.", seen is null ? "EstateKeeper counts the pieces when you visit." : Then)
-            : ($"{placed.ToString("N0", CultureInfo.InvariantCulture)} of {Counted(project.Required)} {(project.Required == 1 ? "is" : "are")} placed{(seen is null ? string.Empty : $", as of {seen}")}.", Then);
+        // A visit alone counts nothing in the yard (DalamudQA, 2026-12-25).
+        var then = !yard ? "Counted each time you visit."
+            : indoors ? "Counted when you visit. For the yard, open its furnishing list."
+            : "Counted when you open the furnishing list there.";
+        return placed == 0 ? ("Nothing is placed yet.", then)
+            : ($"{placed.ToString("N0", CultureInfo.InvariantCulture)} of {Counted(project.Required)} {(project.Required == 1 ? "is" : "are")} placed{(seen is null ? string.Empty : $", as of {seen}")}.", then);
     }
 
     /// <summary>Says where a furnishing goes, such as "ground floor and basement", or nothing when no layout says so.</summary>

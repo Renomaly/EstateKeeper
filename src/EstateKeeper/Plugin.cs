@@ -56,6 +56,7 @@ public sealed class Plugin : IDisposable
     private readonly PlacardWatcher placards;
     private readonly HouseworkWatcher housework;
     private readonly ChoreKeeper chores;
+    private readonly GardenWatcher gardenWatcher;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
@@ -136,6 +137,11 @@ public sealed class Plugin : IDisposable
         Landscape.Paintings = paintings;
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
+#if QA_BUILD
+        gardenWatcher = new GardenWatcher(this) { Off = () => qaWorld!.Stands || qaGarden!.Pretends };
+#else
+        gardenWatcher = new GardenWatcher(this);
+#endif
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
         housework = new HouseworkWatcher(this);
@@ -285,6 +291,9 @@ public sealed class Plugin : IDisposable
     [PluginService] internal static INotificationManager NotificationManager { get; private set; } = null!;
     [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
     [PluginService] internal static IAddonEventManager AddonEventManager { get; private set; } = null!;
+#if DEV_BUILD
+    [PluginService] internal static IAgentLifecycle AgentLifecycle { get; private set; } = null!;
+#endif
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
@@ -412,23 +421,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
 
-    // Whether gardens are seen in the game. They can't be read there yet, so until then Gardening would keep on asking for a
-    // patch that a player has had for years. The test builds have a pretend world to garden in.
-#if TEST_COMMANDS
-    private const bool SeesGardens = true;
-#else
-    private const bool SeesGardens = false;
-#endif
-
-    /// <summary>Gets a value indicating whether Gardening shows. It's there without a garden too, and says what's needed first.</summary>
-    internal bool ShowsGardening => SeesGardens || Store.Estates.All.Concat(Store.Estates.Shared).Any(h => h.Garden is { Any: true });
-
-    /// <summary>Gets the main window's places that show, in their order.</summary>
-    internal IEnumerable<Core.Dashboard.MainPlace> PlacesShown => Core.Dashboard.Places.All.Where(p => p != Core.Dashboard.MainPlace.Gardening || ShowsGardening);
-
     /// <summary>Gets where the main window can open, with the choices' names.</summary>
-    internal List<(Core.Dashboard.OpensAt At, string Name)> Openings =>
-        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. PlacesShown.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
+    internal static List<(Core.Dashboard.OpensAt At, string Name)> Openings { get; } =
+        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. Core.Dashboard.Places.All.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
 
     internal FurnitureCatalog Furniture => furniture.Value;
 
@@ -851,6 +846,7 @@ public sealed class Plugin : IDisposable
         Safely(placards.Dispose);
         Safely(chores.Dispose);
         Safely(housework.Dispose);
+        Safely(gardenWatcher.Dispose);
         Safely(live.Dispose);
         Safely(prices.Dispose);
         Safely(() =>
@@ -1127,6 +1123,10 @@ public sealed class Plugin : IDisposable
         else if (arg.Equals(Dev.DevMode.CopyArgument, StringComparison.OrdinalIgnoreCase))
         {
             Dev.DevMode.RequestCopy();
+        }
+        else if (arg.Equals(Dev.PlacedPiecesProbe.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print(new Dev.PlacedPiecesProbe(this).Run(), "EstateKeeper Dev");
         }
         else if (arg.Equals(Dev.GardenRecording.Argument, StringComparison.OrdinalIgnoreCase))
         {
@@ -1896,7 +1896,16 @@ public sealed class Plugin : IDisposable
             TripStopper.Tick();
         }),
 #endif
-        new("garden", 1, _ => gardens.Tick()),
+
+        // Its first looks held the game up for 50 ms beside a garden while their code was being compiled (DalamudQA on PR 165).
+        new("garden", 1, _ =>
+        {
+            if (codeWarmup.Done)
+            {
+                gardenWatcher.Tick();
+                gardens.Tick();
+            }
+        }),
         new("prices", 0, _ =>
         {
             if (Environment.TickCount64 >= liveTickAt)

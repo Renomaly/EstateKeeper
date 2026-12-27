@@ -406,8 +406,20 @@ public sealed class CrossSearch(CrossAsking asking)
     // are tried out thoroughly.
     private const int Polishes = 2, QuickTries = 24, Finalists = 6;
 
+    // How many pairs are worth a try for a crop that it bought until then.
+    private const int FewPairs = 2;
+
     private readonly Dictionary<string, CrossRated?> rated = [];
     private readonly Dictionary<(string, int), CrossRated?> lucky = [];
+
+    // What it looked up or worked out once and needs again: what an item costs, the pairs that give a crop, the strategies it
+    // begins with, and those beside one that differ from it in a single thing.
+    private readonly Dictionary<uint, SeedOffer> offers = [];
+    private readonly Dictionary<int, Cross[]> crosses = [];
+    private readonly Dictionary<CrossStrategy, CrossRated[]> near = new(ReferenceEqualityComparer.Instance);
+    private readonly CrossOutlook.Bench bench = new();
+    private CrossRated[]? begins;
+    private (uint Item, long Costs)[]? soils;
 
     // Nobody is sent for Allied Seals when gil would do: seeds that only come for those are for whoever wants that very crop.
     private readonly Dictionary<int, SeedOffer> seeds = Crops.All.ToDictionary(c => c.Id, c => OfferOf(asking, c.Seed) is { Trades: true } offer && c.Id != asking.Aim.Target ? offer with { Trade = null } : OfferOf(asking, c.Seed));
@@ -416,8 +428,19 @@ public sealed class CrossSearch(CrossAsking asking)
     // What one seed of a crop comes to, and the pair that gives it, or null when it's bought.
     private sealed record Made(double Costs, CrossRule? Rule);
 
-    // The same for every crop, when a bed's day has a price.
-    private sealed record Worths(double BedDay, Dictionary<int, Made> Of);
+    // The same for every crop, when a bed's day has a price, and the pairs that give a crop for the least then.
+    private sealed class Worths(double bedDay)
+    {
+        public double BedDay => bedDay;
+
+        public Dictionary<int, Made> Of { get; } = [];
+
+        public Dictionary<int, CrossRule[]> Pairs { get; } = [];
+    }
+
+    // A pair that gives a crop: whether that's one of the two itself, how many days the slower one grows, and how many seeds a bed
+    // gives in each of the soils.
+    private sealed record Cross(CrossPair Pair, bool Loops, double Days, double[] Gives);
 
     // What the player has goes into the first weeks of a plan that keeps growing, and doesn't make it any cheaper.
     private static SeedOffer OfferOf(CrossAsking asking, uint item) => asking.Aim.Keeps ? asking.Offers(item) with { Owned = 0 } : asking.Offers(item);
@@ -453,25 +476,45 @@ public sealed class CrossSearch(CrossAsking asking)
 
     /// <summary>Gets the strategy that's best at something, or null when there's no way at all.</summary>
     /// <param name="score">What it's to be low in.</param>
-    public CrossRated? Best(Func<CrossRated, double> score)
+    /// <param name="only">Which strategies are looked for, or null for all. The others only lead to them, and one of those is what's found when there's none.</param>
+    public CrossRated? Best(Func<CrossRated, double> score, Func<CrossStrategy, bool>? only = null)
     {
         ArgumentNullException.ThrowIfNull(score);
-        var begins = First().Select(Rate).OfType<CrossRated>().Concat(All).DistinctBy(w => w.Strategy.Key).OrderBy(score).ToList();
-        foreach (var begin in begins.DistinctBy(RouteOf).Take(Beginnings).ToList())
+        Dictionary<CrossStrategy, bool> looked = new(ReferenceEqualityComparer.Instance);
+        bool Counts(CrossRated way) => only is null || (looked.TryGetValue(way.Strategy, out var counts) ? counts : looked[way.Strategy] = only(way.Strategy));
+        double Score(CrossRated way) => Counts(way) ? score(way) : double.PositiveInfinity;
+        begins ??= [.. First().Select(Rate).OfType<CrossRated>()];
+
+        // Each strategy is only played once with average harvests, so it's always the same object.
+        var ways = begins.Concat(All).Distinct(ReferenceEqualityComparer.Instance).Cast<CrossRated>().OrderBy(Score).ToList();
+        HashSet<CrossRated> passed = new(ReferenceEqualityComparer.Instance);
+        foreach (var begin in ways.DistinctBy(RouteOf).Take(Beginnings).ToList())
         {
-            for (var at = begin; at is not null;)
+            // From one that it has come by before, it would go the same way again.
+            for (var at = begin; at is not null && passed.Add(at);)
             {
-                var next = Beside(at.Strategy).Select(Rate).OfType<CrossRated>().MinBy(score);
-                at = next is not null && score(next) < score(at) - 1e-6 ? next : null;
+                var next = RatedBeside(at.Strategy).MinBy(Score);
+                at = next is not null && Score(next) < Score(at) - 1e-6 ? next : null;
             }
         }
 
         // Average harvests flatter some ways by a seed that just makes it, so the best ones are tried out with luck, and
         // the fewer are left the more often.
-        var left = All.OrderBy(score).ToList();
-        foreach (var (count, tries) in Rounds)
+        var left = All.OrderBy(Score).ToList();
+        for (var round = 0; round < Rounds.Count; round++)
         {
-            left = [.. left.Take(count).Select(w => Tried(w.Strategy, tries)).OfType<CrossRated>().OrderBy(score)];
+            // Those that aren't looked for come last, and no more of them are tried out than the next round has room for.
+            var ((count, tries), room) = (Rounds[round], round + 1 < Rounds.Count ? Rounds[round + 1].Ways : int.MaxValue);
+            List<CrossRated> stay = [];
+            foreach (var way in left.Take(count).TakeWhile(w => stay.Count < room || Counts(w)))
+            {
+                if (Tried(way.Strategy, tries) is { } tried)
+                {
+                    stay.Add(tried);
+                }
+            }
+
+            left = [.. stay.OrderBy(Score)];
         }
 
         // Average harvests mislead about some ways by a few parts in a hundred. So the best ones are changed a thing at a time
@@ -480,14 +523,16 @@ public sealed class CrossSearch(CrossAsking asking)
         foreach (var way in left.DistinctBy(RouteOf).Take(Polishes).ToList())
         {
             var at = way.Strategy;
-            while (Beside(at).MinBy(Quick) is { } next && Quick(next) < Quick(at) - 1)
+            var beside = Beside(at).ToList();
+            while (beside.MinBy(Quick) is { } next && Quick(next) < Quick(at) - 1)
             {
                 at = next;
+                beside = [.. Beside(at)];
             }
 
-            foreach (var tried in Beside(at).Append(at).DistinctBy(s => s.Key).OrderBy(Quick).Take(Finalists).ToList().Select(s => Tried(s, CrossOutlook.Tries)).OfType<CrossRated>())
+            foreach (var tried in beside.Append(at).DistinctBy(s => s.Key).OrderBy(Quick).Take(Finalists).ToList().Select(s => Tried(s, CrossOutlook.Tries)).OfType<CrossRated>())
             {
-                best = score(tried) < score(best!) - 1e-6 ? tried : best;
+                best = Score(tried) < Score(best!) - 1e-6 ? tried : best;
             }
         }
 
@@ -496,7 +541,7 @@ public sealed class CrossSearch(CrossAsking asking)
         static string RouteOf(CrossRated way) => string.Join(" ", way.Strategy.Crosses.OrderBy(c => c.Key).Select(c => $"{c.Key}:{c.Value.One}+{c.Value.Other}"));
 
         double Quick(CrossStrategy strategy) =>
-            Rate(strategy) is { } average && score(average) < double.PositiveInfinity && Tried(strategy, QuickTries) is { } way ? score(way) : double.PositiveInfinity;
+            Rate(strategy) is { } average && Score(average) < double.PositiveInfinity && Tried(strategy, QuickTries) is { } way ? Score(way) : double.PositiveInfinity;
     }
 
     /// <summary>Gets the best of all that were tried out thoroughly, whatever they were found for.</summary>
@@ -514,7 +559,7 @@ public sealed class CrossSearch(CrossAsking asking)
             return known;
         }
 
-        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds);
+        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true };
         return lucky[(strategy.Key, tries)] = outlook.Dates(StandOf(strategy), tries, t => Spend(strategy, t, out _)) is { } dates ? CrossRated.Of(strategy, dates) : null;
     }
 
@@ -532,7 +577,7 @@ public sealed class CrossSearch(CrossAsking asking)
         CrossRated? found = null;
         if ((asking.Aim.Crops || strategy.Crosses.ContainsKey(asking.Aim.Target)) && strategy.BuysLast < Math.Max(1, asking.Aim.Wanted - asking.Stand.Grown))
         {
-            CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds);
+            CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true };
             var unpriced = false;
             if (outlook.Dates(StandOf(strategy), 0, t => Spend(strategy, t, out unpriced)) is { } dates && !unpriced)
             {
@@ -553,7 +598,7 @@ public sealed class CrossSearch(CrossAsking asking)
         ArgumentNullException.ThrowIfNull(strategy);
 
         // What it says of one that keeps growing holds for a whole year.
-        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds) { Goes = TimeSpan.FromDays(364) };
+        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { Goes = TimeSpan.FromDays(364) };
         if (outlook.Dates(StandOf(strategy), tries, spend ?? (t => Spend(strategy, t, out _))) is not { } dates)
         {
             return null;
@@ -573,6 +618,10 @@ public sealed class CrossSearch(CrossAsking asking)
         var last = asking.Aim.Keeps ? 0 : dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g).Step).DefaultIfEmpty(1).Max();
         return new(kind, strategy, dates, needs, (long)Math.Round(dates.Spend), needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own, needs.Count(n => n.Missing), last);
     }
+
+    // Gets those of the strategies beside one that get there, played with average harvests.
+    private CrossRated[] RatedBeside(CrossStrategy strategy) =>
+        near.TryGetValue(strategy, out var known) ? known : near[strategy] = [.. Beside(strategy).Select(Rate).OfType<CrossRated>()];
 
     /// <summary>Gets every strategy that differs from one in a single thing.</summary>
     /// <param name="strategy">The strategy.</param>
@@ -642,7 +691,7 @@ public sealed class CrossSearch(CrossAsking asking)
         {
             foreach (var values in Values)
             {
-                foreach (var rule in PairsFor(crop, values, 2))
+                foreach (var rule in PairsFor(crop, values, FewPairs))
                 {
                     var crossed = strategy.Copy();
                     crossed.Crosses[crop] = rule.Copy();
@@ -780,7 +829,7 @@ public sealed class CrossSearch(CrossAsking asking)
 
         foreach (var (soil, count) in takes.Soils)
         {
-            Pay(OfferOf(asking, soil) is var offer && soil == TendPlan.Fertilizer && offer.Costs is null ? offer with { Price = 0 } : offer, count);
+            Pay(Offer(soil) is var offer && soil == TendPlan.Fertilizer && offer.Costs is null ? offer with { Price = 0 } : offer, count);
         }
 
         if (strategy.BuysLast > 0)
@@ -900,56 +949,85 @@ public sealed class CrossSearch(CrossAsking asking)
         }
     }
 
-    // The pairs that give a crop for the least.
-    private IEnumerable<CrossRule> PairsFor(int crop, Worths values, int count) =>
-        asking.Table.For(crop)
-            .Select(p => Costs(p, crop, values))
-            .Where(m => m is not null)
-            .OrderBy(m => m!.Costs)
-            .Take(count)
-            .Select(m => m!.Rule!);
+    private SeedOffer Offer(uint item) => offers.TryGetValue(item, out var known) ? known : offers[item] = OfferOf(asking, item);
 
-    // What a seed of a crop comes to when a pair is crossed for it, in the soil that's best for that.
-    private Made? Costs(CrossPair pair, int crop, Worths values)
+    // The soils to cross in that can be had.
+    private (uint Item, long Costs)[] SoilsToCross => soils ??= [.. Soils.ForCrossing.Where(s => Offer(s.Item) is { Costs: not null } or { Owned: not 0 }).Select(s => (s.Item, Offer(s.Item).Costs ?? 0))];
+
+    // The pairs that give a crop. One that gives itself back needs a seed of it to start with.
+    private Cross[] CrossesFor(int crop)
     {
-        var loops = pair.One == crop || pair.Other == crop;
-        if ((loops && !seeds[crop].CanGet && asking.Stand.Seeds(crop) == 0)
-            || !values.Of.TryGetValue(pair.One == crop ? pair.Other : pair.One, out var one)
-            || !values.Of.TryGetValue(pair.Other == crop ? pair.One : pair.Other, out var other))
+        if (crosses.TryGetValue(crop, out var known))
+        {
+            return known;
+        }
+
+        return crosses[crop] =
+        [
+            .. from pair in asking.Table.For(crop)
+               let loops = pair.One == crop || pair.Other == crop
+               where !loops || seeds[crop].CanGet || asking.Stand.Seeds(crop) != 0
+
+               // Every bed takes a seed, on average half of each kind. A pair that gives itself back takes some of what it gives.
+               select new Cross(pair, loops, Math.Max(Crops.Find(pair.One)!.GrowHours, Crops.Find(pair.Other)!.GrowHours) / 24, [.. SoilsToCross.Select(s => asking.Odds(pair, s.Item, crop) - (loops ? 0.5 : 0))]),
+        ];
+    }
+
+    // The pairs that give a crop for the least.
+    private IEnumerable<CrossRule> PairsFor(int crop, Worths values, int count)
+    {
+        if (!values.Pairs.TryGetValue(crop, out var known))
+        {
+            values.Pairs[crop] = known =
+            [
+                .. CrossesFor(crop)
+                    .Select(c => (Cross: c, Best: Costs(c, crop, values)))
+                    .Where(c => c.Best is not null)
+                    .OrderBy(c => c.Best!.Value.Costs)
+                    .Take(Math.Max(Pairs, FewPairs))
+                    .Select(c => RuleOf(c.Cross, c.Best!.Value)),
+            ];
+        }
+
+        return known.Take(count);
+    }
+
+    // What a seed of a crop comes to when a pair is crossed for it, in the soil that's best for that, and whether the second of the
+    // two goes first: the cheaper one goes into the bed that may not cross. Null when it can't be done.
+    private (double Costs, uint Soil, bool Turned)? Costs(Cross cross, int crop, Worths values)
+    {
+        var (pair, loops) = (cross.Pair, cross.Loops);
+        if (!values.Of.TryGetValue(pair.One == crop ? pair.Other : pair.One, out var one) || !values.Of.TryGetValue(pair.Other == crop ? pair.One : pair.Other, out var other))
         {
             return null;
         }
 
-        Made? best = null;
-        foreach (var soil in Soils.ForCrossing)
+        (double Costs, uint Soil, bool Turned)? best = null;
+        for (var n = 0; n < SoilsToCross.Length; n++)
         {
-            var offer = OfferOf(asking, soil.Item);
-            if (offer.Costs is not { } price && offer.Owned == 0)
+            var (soil, gives) = (SoilsToCross[n], cross.Gives[n]);
+            var costs = ((loops ? one.Costs / 2 : (one.Costs + other.Costs) / 2) + soil.Costs + (values.BedDay * (cross.Days + 0.5))) / gives;
+            if (gives > 0 && (best is null || costs < best.Value.Costs))
             {
-                continue;
-            }
-
-            // Every bed takes a seed, on average half of each kind. A pair that gives itself back takes some of what it gives.
-            var gives = asking.Odds(pair, soil.Item, crop) - (loops ? 0.5 : 0);
-            var days = Math.Max(Crops.Find(pair.One)!.GrowHours, Crops.Find(pair.Other)!.GrowHours) / 24;
-            var costs = ((loops ? one.Costs / 2 : (one.Costs + other.Costs) / 2) + (offer.Costs ?? 0) + (values.BedDay * (days + 0.5))) / gives;
-            if (gives > 0 && (best is null || costs < best.Costs))
-            {
-                // The cheaper one goes into the bed that may not cross.
-                var turned = one.Costs > other.Costs && !loops;
-                var rule = CrossRule.Of(turned ? new(pair.Other, pair.One, pair.Gives) : pair);
-                (rule.Soil, rule.Pace) = (soil.Item, Paces[0]);
-                best = new(costs, rule);
+                best = (costs, soil.Item, one.Costs > other.Costs && !loops);
             }
         }
 
         return best;
     }
 
+    private CrossRule RuleOf(Cross cross, (double Costs, uint Soil, bool Turned) best)
+    {
+        var rule = CrossRule.Of(best.Turned ? new(cross.Pair.Other, cross.Pair.One, cross.Pair.Gives) : cross.Pair);
+        (rule.Soil, rule.Pace) = (best.Soil, Paces[0]);
+        return rule;
+    }
+
     // What every seed comes to at the least, bought or crossed, when a bed's day has this price.
     private Worths Worth(double bedDay)
     {
-        Worths values = new(bedDay, []);
+        Worths values = new(bedDay);
+        var all = asking.Table.Crossed.Select(c => (Crop: c, From: CrossesFor(c))).ToList();
         foreach (var crop in Crops.All.Where(c => !c.PotOnly))
         {
             if (seeds[crop.Id].Costs is { } price)
@@ -965,13 +1043,13 @@ public sealed class CrossSearch(CrossAsking asking)
         for (var better = true; better;)
         {
             better = false;
-            foreach (var crop in asking.Table.Crossed)
+            foreach (var (crop, from) in all)
             {
-                foreach (var pair in asking.Table.For(crop))
+                foreach (var cross in from)
                 {
-                    if (pair.One != crop && pair.Other != crop && Costs(pair, crop, values) is { } made && (!values.Of.TryGetValue(crop, out var known) || made.Costs < known.Costs - 1e-6))
+                    if (!cross.Loops && Costs(cross, crop, values) is { } made && (!values.Of.TryGetValue(crop, out var known) || made.Costs < known.Costs - 1e-6))
                     {
-                        values.Of[crop] = made;
+                        values.Of[crop] = new(made.Costs, RuleOf(cross, made));
                         better = true;
                     }
                 }

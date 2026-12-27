@@ -29,6 +29,8 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
 {
     private const int LeastBeds = 2;
 
+    private readonly CrossSowings sowings = new();
+
     /// <summary>Gets the time it's worked out for.</summary>
     public DateTimeOffset Now => now;
 
@@ -36,7 +38,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     public bool Done => use.DoneAt is not null;
 
     /// <summary>Gets everything it planted and is likely to plant, patch by patch and visit by visit.</summary>
-    public IReadOnlyList<CrossSowing> Sowings => CrossSowing.Of(use.Plantings);
+    public IReadOnlyList<CrossSowing> Sowings => sowings.Of(use.Plantings);
 
     /// <summary>Gets what's in the ground and is harvested once it's ripe, the patch that's ready first in front.</summary>
     public IReadOnlyList<CrossSowing> Growing => [.. Sowings.Where(s => s.PlantedAt is not null && s.Parts.Any(p => !Over(p) && !Waits(p))).OrderBy(ReadyAt)];
@@ -70,7 +72,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     {
         var there = use.Plantings.FindAll(p => p.IsIn(home, patch) && !Over(p));
         return there is not [var any, ..] || PlanterOf(any) is not { } planter ? new HashSet<int>()
-            : planter.Beds.Where(b => b.Look is BedLook.Empty or BedLook.Unseen || there.Exists(p => Stands(p, b))).Select(b => b.Number).ToHashSet();
+            : planter.Beds.Where(b => !b.Taken || there.Exists(p => Stands(p, b))).Select(b => b.Number).ToHashSet();
     }
 
     /// <summary>Gets how many seeds and soils everything takes that it still plants, and the seeds it's for.</summary>
@@ -692,7 +694,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     private CrossSowing? Turn(Guid home, int patch, bool harvests = false, bool begins = false)
     {
         var there = Sowings.Where(s => (s.Home, s.Patch) == (home, patch)).ToList();
-        if (there.Find(s => s.PlantedAt is not null && !Passed(s) && Whole(s).Parts.Any(p => Bare(p).Count > 0)) is { } begun)
+        if (use.Plantings.Exists(p => p.IsIn(home, patch) && Bare(p).Count > 0) && there.Find(s => s.PlantedAt is not null && !Passed(s) && Whole(s).Parts.Any(p => Bare(p).Count > 0)) is { } begun)
         {
             return Whole(begun);
         }
@@ -732,6 +734,12 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         if (sowing is { PlantedAt: not null, Parts: [{ Pace: not CrossPace.Whole } one, ..] })
         {
             return new([.. AtOnce(one).Where(p => sowing.Parts.Contains(p) || !Over(p))]);
+        }
+
+        // Seldom something stays there from an earlier visit.
+        if (!use.Plantings.Exists(p => p is { Stays: true, PlantedAt: not null, HarvestedAt: null } && p.Step < sowing.Step && p.IsIn(sowing.Home, sowing.Patch)))
+        {
+            return sowing;
         }
 
         List<CrossPlanting> lacks =
