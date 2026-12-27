@@ -57,9 +57,9 @@ internal sealed partial class ConfigWindow
         changed |= PickRow(
             "Opens at",
             "What you see when you open EstateKeeper. Where I left off is the page you had open last; the others always start on that place's first page.\n\nAlerts and buttons that open EstateKeeper for something still go straight to it.",
-            [.. plugin.Openings.Select(o => o.Name)],
-            Math.Max(0, plugin.Openings.FindIndex(o => o.At == Config.OpensAt)),
-            v => Config.OpensAt = plugin.Openings[v].At,
+            [.. Plugin.Openings.Select(o => o.Name)],
+            Math.Max(0, Plugin.Openings.FindIndex(o => o.At == Config.OpensAt)),
+            v => Config.OpensAt = Plugin.Openings[v].At,
             note: "when you open EstateKeeper");
         changed |= SwitchRow(
             "Lock position and size",

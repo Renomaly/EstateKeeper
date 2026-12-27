@@ -208,7 +208,7 @@ internal sealed class SetupWindow : ThemedWindow
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() with { X = from });
         ImGuiHelpers.ScaledDummy(6f);
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() with { X = from });
-        var openings = plugin.Openings;
+        var openings = Plugin.Openings;
         var chosen = Math.Max(0, openings.FindIndex(o => o.At == opens));
         Widgets.Segment[] segments = [.. openings.Select(o => new Widgets.Segment(o.Name))];
         if (Widgets.SegmentSwitchWidth(segments) <= width)

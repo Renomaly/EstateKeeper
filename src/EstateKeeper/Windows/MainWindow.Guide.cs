@@ -93,7 +93,7 @@ internal sealed partial class MainWindow
             }
 
             var at = ImGui.GetCursorScreenPos();
-            var left = part == GuidePart.Topics ? 290 : width - 380 - Gap;
+            var left = part == GuidePart.Topics ? Math.Clamp(width * 0.27f, 304, 330) : width - 380 - Gap;
             ImGui.BeginGroup();
             if (part == GuidePart.Topics)
             {
@@ -196,7 +196,7 @@ internal sealed partial class MainWindow
         var known = plugin.CrossPlans.Homes.Any(h => h.Garden is { Any: true });
         if (advice is not { Count: > 0 })
         {
-            var says = !known ? "EstateKeeper doesn't know a garden of yours yet. Once it does, you'll find suggestions here." : advice is null ? "Looking at your gardens…" : "Nothing to suggest. Your gardens are in good use.";
+            var says = known && advice is null ? "Looking at your gardens…" : GuidePage.Nothing(plugin.CrossPlans.Homes);
             Write(says, fonts.Body, 21, Theme.Text);
             y += 6;
         }

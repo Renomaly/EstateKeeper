@@ -1,5 +1,6 @@
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Shopping;
 
 namespace EstateKeeper.Core.Decorating;
 
@@ -190,8 +191,7 @@ public static class OwnedRows
     public static List<OwnedRow> Found(IEnumerable<OwnedRow> all, OwnedFilter filter, IReadOnlyCollection<Estate> homes)
     {
         ArgumentNullException.ThrowIfNull(all);
-        var words = (filter.Search ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var rows = all.Where(r => (filter.Kind is null || r.Kind == filter.Kind) && Array.TrueForAll(words, w => r.Name.Contains(w, StringComparison.OrdinalIgnoreCase)));
+        var rows = NameSearch.Find(all, r => r.Name, filter.Search).Where(r => filter.Kind is null || r.Kind == filter.Kind);
         if (filter.Character != 0)
         {
             // Nobody knows which character a purchase that wasn't confirmed is with.

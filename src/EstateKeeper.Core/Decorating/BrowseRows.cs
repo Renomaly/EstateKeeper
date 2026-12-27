@@ -1,5 +1,6 @@
 using System.Globalization;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Shopping;
 
 namespace EstateKeeper.Core.Decorating;
 
@@ -49,10 +50,8 @@ public static class BrowseRows
         ArgumentNullException.ThrowIfNull(all);
         ArgumentNullException.ThrowIfNull(last);
         ArgumentNullException.ThrowIfNull(owned);
-        var words = (filter.Search ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var shown = all.Where(p =>
-            (filter.Kind is { } kind ? p.Kind == kind : words.Length > 0 || !last.Contains(p.Kind))
-            && words.All(w => p.Name.Contains(w, StringComparison.OrdinalIgnoreCase))
+        var shown = NameSearch.Find(all, p => p.Name, filter.Search).Where(p =>
+            (filter.Kind is { } kind ? p.Kind == kind : !string.IsNullOrWhiteSpace(filter.Search) || !last.Contains(p.Kind))
             && ((!filter.Crafted && !filter.Merchant) || (filter.Crafted && p.Crafted) || (filter.Merchant && p.AtMerchant is not null))
             && (!filter.Owned || owned(p.ItemId)));
 

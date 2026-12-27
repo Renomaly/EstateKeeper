@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
         OfferUndo($"{Capital(page.Where(beds))} {(beds.Count == 1 ? "is" : "are")} marked as watered.", record);
     }
 
-    /// <summary>What a new garden asks for: the game only tells what grows in a bed once it's clicked.</summary>
+    /// <summary>What a new garden asks for: the game shows what grows in its beds, but tells how a crop is doing only once it's clicked.</summary>
     private void DrawLearning(GardenPage page, float width)
     {
         const float Row = 40;
@@ -113,8 +113,8 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var pots = page.Spots.All(s => s.Pot);
-        pen.Write(fonts.Heading, 0, 0, 26.4f, Theme.Pale, pots ? "Click each flowerpot once" : "Click each bed once");
-        var y = Paragraph(26.4f + 8, fonts.Body, 22.5f, Theme.Text, "The game only tells what grows in a bed when you click it, so click each one, or water them as you would anyway.") + 14;
+        pen.Write(fonts.Heading, 0, 0, 26.4f, Theme.Pale, pots ? "Click each flowerpot once" : "Click each crop once");
+        var y = Paragraph(26.4f + 8, fonts.Body, 22.5f, Theme.Text, "The game only tells how a crop is doing when you click it, so click each one, or water them as you would anyway.") + 14;
         var seen = page.Spots.Where(s => s.Reading.State != BedState.Unknown).ToList();
         if (seen.Count > 0)
         {

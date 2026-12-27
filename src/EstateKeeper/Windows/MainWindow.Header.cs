@@ -617,7 +617,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var open = Places.Of(page);
         var x = left;
-        foreach (var place in ShownPlaces)
+        foreach (var place in Places.All)
         {
             var name = PlaceLabel(place, look);
             var nameWidth = pen.Width(font, name);

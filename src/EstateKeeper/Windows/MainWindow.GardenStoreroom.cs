@@ -96,7 +96,7 @@ internal sealed partial class MainWindow
 
         var old = asked.Planter;
         var called = $"the {GuidePage.KindOf(old)} patch";
-        var grows = old.Beds.Exists(b => b.Look is not (BedLook.Empty or BedLook.Unseen));
+        var grows = old.Beds.Exists(b => b.Taken);
         Question.Explain($"Eight beds instead of {Spelled(old.Beds.Count)}, in the same yard of {HomeText.Name(home)}.");
         ImGuiHelpers.ScaledDummy(2f);
         Question.Tell(grows ? $"1. Harvest all crops in {called}." : $"1. {Capital(called)} is empty, so you can start.");

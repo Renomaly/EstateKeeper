@@ -324,7 +324,7 @@ internal sealed partial class MainWindow
     {
         if (page.Learning)
         {
-            DrawQuickLines("Click each bed once, so that EstateKeeper knows what grows there.", width, under: 8);
+            DrawQuickLines(ClickThem, width, under: 8);
         }
 
         bool? pots = page.Spots.Any(s => s.Pot) && page.Spots.Any(s => !s.Pot) ? !outside : null;

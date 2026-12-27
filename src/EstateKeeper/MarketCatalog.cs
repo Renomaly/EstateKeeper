@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Shopping;
 using Lumina.Excel.Sheets;
 
 namespace EstateKeeper;
@@ -51,15 +52,8 @@ internal sealed class MarketCatalog
     /// <summary>Finds items whose name holds every word typed; names that start with the text come first.</summary>
     public IReadOnlyList<MarketItem> Search(string text, int limit = 30)
     {
-        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-        {
-            return [];
-        }
-
         var trimmed = text.Trim();
-        return all
-            .Where(i => words.All(w => i.Name.Contains(w, StringComparison.OrdinalIgnoreCase)))
+        return trimmed.Length == 0 ? [] : NameSearch.Find(all, i => i.Name, trimmed)
             .OrderBy(i => !i.Name.StartsWith(trimmed, StringComparison.OrdinalIgnoreCase))
             .Take(limit)
             .ToList();

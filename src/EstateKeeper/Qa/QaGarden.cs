@@ -44,15 +44,16 @@ internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTim
     /// "mixed": the first home has a deluxe patch with beds in every state and two flowerpots, and its free beds get Krakka
     /// Root, the next ones a round patch
     /// that's ready, an oblong one that grows and two flowerpots. "fresh": the first has a patch and pots nobody has clicked
-    /// yet. "large": it has three deluxe patches. "none": no home has a garden.
+    /// yet. "unclicked": the game has shown that crops grow in all beds of its patch, and nobody has clicked one. It names all but
+    /// two of them. "partly": half of them were clicked. "large": it has three deluxe patches. "none": no home has a garden.
     /// </param>
     /// <param name="now">The time.</param>
     /// <returns>Why not, or null.</returns>
     public string? Put(string? which, DateTimeOffset now)
     {
-        if (which is not ("mixed" or "fresh" or "large" or "none"))
+        if (which is not ("mixed" or "fresh" or "unclicked" or "partly" or "large" or "none"))
         {
-            return "say mixed, fresh, large, none, stand, hinder or remind";
+            return "say mixed, fresh, unclicked, partly, large, none, stand, hinder or remind";
         }
 
         List<Estate> homes = [.. Homes];
@@ -75,6 +76,26 @@ internal sealed class QaGarden(EstateData data, EstateBook estates, Func<DateTim
         first.Planter(PlanterKind.Flowerpot, 2);
         if (which == "fresh")
         {
+            return null;
+        }
+
+        if (which is "unclicked" or "partly")
+        {
+            // Without a click the game shows what grows somewhere, and not how it's doing.
+            for (var i = 0; i < beds.Count; i++)
+            {
+                var crop = i % 2 == 0 ? RoyalKukuru : Apricot;
+                if (which == "partly" && i < beds.Count / 2)
+                {
+                    Grow(beds[i], crop, 40, 10);
+                }
+                else
+                {
+                    beds[i].Notice(which == "unclicked" && i >= 6 ? null : Crops.Find(crop), now);
+                }
+            }
+
+            first.YardSeenAt = which == "unclicked" ? now : null;
             return null;
         }
 

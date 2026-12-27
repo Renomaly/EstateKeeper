@@ -58,12 +58,35 @@ public sealed class QaGardenTests
 
     [Theory]
     [InlineData("fresh", 10, 10)]
+    [InlineData("unclicked", 10, 10)]
+    [InlineData("partly", 10, 6)]
     [InlineData("large", 26, 0)]
     public void The_first_home_can_be_new_or_large(string which, int beds, int unknown)
     {
         Assert.Null(garden.Put(which, Now));
         var made = garden.First!.Garden!;
         Assert.Equal((beds, unknown), (made.Planters.Sum(p => p.Beds.Count), GardenCounts.Of(made, Now).Unknown));
+    }
+
+    [Theory]
+    [InlineData("fresh", "hasn't seen what grows", "Not seen yet", "8 not seen")]
+    [InlineData("unclicked", "how your crops are doing", "Crops not looked at yet", "8 to click")]
+    [InlineData("partly", "Nothing to suggest so far.", "Nothing due now, 4 crops growing", "4 growing")]
+    public void Without_all_clicks_the_guide_says_what_it_waits_for(string which, string guide, string header, string middle)
+    {
+        homes[0].Kind = EstateKind.PersonalHouse;
+        Assert.Null(garden.Put(which, Now));
+
+        // No suggestion takes the place of those words.
+        var facts = new AdviceFacts(homes, new CrossShares([], homes, _ => 0, Now, null), GardenSpace.Of(homes, null, Now), Now) { SizeOf = _ => PlotSize.Large, PatchGil = 48_000, MealGil = 21, RemindsOfHarvest = true };
+        Assert.Empty(GardenAdvices.Weigh(GardenAdvices.Find(facts), (_, _) => null, facts.Space.Share));
+        Assert.Contains(guide, GuidePage.Nothing(homes), StringComparison.Ordinal);
+
+        var made = garden.First!.Garden!;
+        GardenPage page = new(made, Now, TimeZoneInfo.Utc, c => $"Crop {c.Id}");
+        Assert.Contains(header, GardenPage.Heading([page]).ToString(), StringComparison.Ordinal);
+        Assert.Equal(middle, page.MiddleOf(made.Planters[0]).First.Words);
+        Assert.Equal(which switch { "fresh" => "Not seen yet", "unclicked" => "Not looked at yet", _ => "Last updated yesterday" }, page.Updated.Words);
     }
 
     [Fact]

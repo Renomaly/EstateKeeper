@@ -114,7 +114,7 @@ public sealed record GardenAdvice(AdviceKind Kind, Estate Home)
 /// <summary>Finds what the player could do better in their gardens.</summary>
 public static class GardenAdvices
 {
-    /// <summary>Beds that have been empty for less than this are none the player forgot.</summary>
+    /// <summary>Beds that have been empty for less than this are none the player forgot, while others beside them are in use.</summary>
     public static readonly TimeSpan EmptyFor = TimeSpan.FromDays(2);
 
     /// <summary>A plan has to be done this much sooner, in days, for something to be worth suggesting.</summary>
@@ -212,11 +212,13 @@ public static class GardenAdvices
             yield break;
         }
 
+        // Where nothing grows at all, there's no need to wait: whoever opens the Guide then wants to start (DalamudQA on PR 165).
+        var bare = garden.Planters.GroupBy(p => p.Kind == PlanterKind.Flowerpot).Where(g => g.All(p => p.Beds.TrueForAll(b => b.Look == BedLook.Empty))).Select(g => g.Key).ToHashSet();
         var free = (from planter in garden.Planters
                     where facts.Shares.Queue(home.Id, planter.Place).Count == 0
                     from bed in planter.Beds
-                    where bed.Look == BedLook.Empty && facts.Now - bed.EmptySince >= EmptyFor && garden.NextIn(bed).Crop is null
-                    select (Pot: planter.Kind == PlanterKind.Flowerpot, Days: (int)(facts.Now - bed.EmptySince!.Value).TotalDays)).ToList();
+                    where bed.Look == BedLook.Empty && (facts.Now - bed.EmptySince >= EmptyFor || bare.Contains(planter.Kind == PlanterKind.Flowerpot)) && garden.NextIn(bed).Crop is null
+                    select (Pot: planter.Kind == PlanterKind.Flowerpot, Days: (int)(facts.Now - (bed.EmptySince ?? facts.Now)).TotalDays)).ToList();
         var whole = garden.Planters.TrueForAll(p => p.Beds.TrueForAll(b => b.Look == BedLook.Empty));
         foreach (var kind in free.GroupBy(b => b.Pot).OrderBy(g => g.Key))
         {
