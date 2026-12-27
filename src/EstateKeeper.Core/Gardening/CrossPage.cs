@@ -44,7 +44,7 @@ public static class CrossPage
     public static string TitleOf(CrossAim aim, CropNames names)
     {
         ArgumentNullException.ThrowIfNull(aim);
-        return $"{HeaderWords.Capital(HeaderWords.Spelled(aim.Wanted))} {Thing(aim, names)}";
+        return aim.Keeps ? HeaderWords.Capital(Thing(aim, names)) : $"{HeaderWords.Capital(HeaderWords.Spelled(aim.Wanted))} {Thing(aim, names)}";
     }
 
     /// <summary>Gets what a plan in use is for.</summary>
@@ -54,7 +54,7 @@ public static class CrossPage
     public static string TitleOf(CrossUse use, CropNames names, bool number = false)
     {
         ArgumentNullException.ThrowIfNull(use);
-        return number ? $"{use.Wanted} {Thing(use.Aim, names)}" : TitleOf(use.Aim, names);
+        return number && !use.Keeps ? $"{use.Wanted} {Thing(use.Aim, names)}" : TitleOf(use.Aim, names);
     }
 
     /// <summary>Gets what's wanted without how many, such as "Thavnairian Onions".</summary>
@@ -79,7 +79,7 @@ public static class CrossPage
         ArgumentNullException.ThrowIfNull(aim);
         var buys = way.Strategy.BuysLast;
         var grows = aim with { Wanted = aim.Wanted - buys };
-        return $"from seeds you can get to {HeaderWords.Spelled(grows.Wanted)} {Thing(grows, names)}{(buys == 0 ? string.Empty : $", and {HeaderWords.Spelled(buys)} you buy")}";
+        return aim.Keeps ? $"from seeds you can get to {Thing(aim, names)}" : $"from seeds you can get to {HeaderWords.Spelled(grows.Wanted)} {Thing(grows, names)}{(buys == 0 ? string.Empty : $", and {HeaderWords.Spelled(buys)} you buy")}";
     }
 
     /// <summary>Gets the words for crops that are bought once the last cross is harvested, or nothing when there are none or it's their turn.</summary>
@@ -112,8 +112,9 @@ public static class CrossPage
 
         if (uses.Count == 1)
         {
-            var title = TitleOf(uses.First(), names);
-            return new(Title, $"One plan{(paused > 0 ? ", paused" : done > 0 ? ", done" : string.Empty)}: {char.ToLowerInvariant(title[0])}{title[1..]}", paused > 0 ? "1 plan, paused" : done > 0 ? "1 plan, done" : "1 plan");
+            var only = uses.First();
+            var title = TitleOf(only, names);
+            return new(Title, $"One plan{(paused > 0 ? ", paused" : done > 0 ? ", done" : string.Empty)}: {(only.Keeps ? $"{title}{(paused + done == 0 ? " keep growing" : string.Empty)}" : $"{char.ToLowerInvariant(title[0])}{title[1..]}")}", paused > 0 ? "1 plan, paused" : done > 0 ? "1 plan, done" : "1 plan");
         }
 
         List<(int Count, string What)> parts = [];
@@ -139,6 +140,11 @@ public static class CrossPage
         ArgumentNullException.ThrowIfNull(use);
         ArgumentNullException.ThrowIfNull(at);
         ArgumentNullException.ThrowIfNull(clock);
+        if (use.Keeps)
+        {
+            return KeepPage.Now(use, at, after: false, clock);
+        }
+
         if (at.Done)
         {
             return $"Completed {clock.ShortDate(use.DoneAt!.Value)}";
@@ -517,7 +523,8 @@ public static class CrossPage
         List<TendDeed> rows = [];
         if (beyond.Contains(CrossAsk.Gil))
         {
-            rows.Add(new(null, $"Spend {Gil(change.Gil)} gil", $"{Gil(change.Gil - limits.Gil)} over the limit", Tone.Attention));
+            // Whoever agrees to a month's gil agrees to it for the months after that too.
+            rows.Add(use.Keeps ? new(null, $"Spend up to {Gil(change.Gil)} gil a month", $"Limit now: {Gil(limits.Gil)}", Tone.Attention) : new(null, $"Spend {Gil(change.Gil)} gil", $"{Gil(change.Gil - limits.Gil)} over the limit", Tone.Attention));
         }
 
         if (beyond.Contains(CrossAsk.Dear))
@@ -533,6 +540,11 @@ public static class CrossPage
         foreach (var take in beyond.Contains(CrossAsk.Plan) ? change.Takes : [])
         {
             rows.Add(new(null, $"Take {take.Count} {itemName(take.Item)}", Crops.Find(take.From) is { } crop ? $"Reserved for {names.Many(crop)}" : "Reserved for another plan", Tone.Attention));
+        }
+
+        if (use.Keeps)
+        {
+            return rows;
         }
 
         rows.Add(change.DoneBy + behind > limits.DoneBy
@@ -553,8 +565,9 @@ public static class CrossPage
     {
         ArgumentNullException.ThrowIfNull(patch);
         var kind = GardenPage.PatchName(patch.Kind);
-        return patch.Home is null ? $"{(patch.Kind == PlanterKind.Oblong ? "An" : "A")} {char.ToLowerInvariant(kind[0])}{kind[1..]}"
-            : among.Count(p => p.Home == patch.Home) > 1 ? $"{HomeText.Name(patch.Home)}, patch {patch.Number}"
+        return patch is { Kind: PlanterKind.Flowerpot, Home: { } inside } ? $"{HomeText.Name(inside)}, flowerpot {-patch.Number}"
+            : patch.Home is null ? $"{(patch.Kind == PlanterKind.Oblong ? "An" : "A")} {char.ToLowerInvariant(kind[0])}{kind[1..]}"
+            : among.Count(p => p.Home == patch.Home && p.Kind != PlanterKind.Flowerpot) > 1 ? $"{HomeText.Name(patch.Home)}, patch {patch.Number}"
             : HomeText.Name(patch.Home);
     }
 

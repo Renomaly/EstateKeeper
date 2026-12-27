@@ -343,7 +343,7 @@ internal sealed class GardenTender(GardenWork work)
     private IReadOnlyList<TendStep> Await(Estate home, IReadOnlyList<TendStep> steps, DateTimeOffset now)
     {
         var planned = Planned(home, now);
-        bool InPlan(TendStep step) => !step.Pot && planned.Contains(step.Planter.Number);
+        bool InPlan(TendStep step) => planned.Contains(step.Planter.Place);
         return steps.Any(s => s.Job == TendJob.Harvest && InPlan(s)) ? [.. steps.Select(s => s.Job is TendJob.Plant or TendJob.Lend or TendJob.Remove && InPlan(s) ? s with { Awaits = true } : s)] : steps;
     }
 

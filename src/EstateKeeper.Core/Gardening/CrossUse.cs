@@ -20,6 +20,37 @@ public sealed class CrossUse
     /// <summary>Gets or sets a value indicating whether the crops themselves are wanted, and not only their seeds.</summary>
     public bool Crops { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether it has no end and keeps growing until the player finishes it
+    /// (<see cref="CrossAim.Keeps"/>). What it plants and buys is known for a week ahead then.
+    /// </summary>
+    public bool Keeps { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the crops of a plan that keeps growing also go in the flowerpots of its homes.</summary>
+    public bool Pots { get; set; }
+
+    /// <summary>Gets or sets how many of what it's for the player has when a plan that keeps growing pauses by itself, or 0 when it never does.</summary>
+    public int Enough { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether they have that many now. It goes on once there are fewer.</summary>
+    public bool Full { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player finishes it: nothing new is planted or bought, and it's completed once everything has been harvested.</summary>
+    public bool Ends { get; set; }
+
+    /// <summary>Gets or sets until when it's known what a plan that keeps growing plants, and what that takes.</summary>
+    public DateTimeOffset? Until { get; set; }
+
+    /// <summary>Gets or sets how many a week it's likely to give from here on, when it keeps growing.</summary>
+    public double Weekly { get; set; }
+
+    /// <summary>Gets or sets the month whose spending counts, when it keeps growing, or null.</summary>
+    public CrossMonth? Month { get; set; }
+
+    /// <summary>Gets from when on what was planted and bought counts towards what it spends.</summary>
+    [JsonIgnore]
+    public DateTimeOffset CountsFrom => Month?.From ?? StartedAt;
+
     /// <summary>Gets or sets which way the player chose.</summary>
     public CrossWayKind Way { get; set; }
 
@@ -93,7 +124,11 @@ public sealed class CrossUse
 
     /// <summary>Gets a value indicating whether nothing is planted for it now.</summary>
     [JsonIgnore]
-    public bool Rests => Paused || Away;
+    public bool Rests => Idle || Away;
+
+    /// <summary>Gets a value indicating whether nothing is planted for it, whoever is there: the player paused it, or it paused by itself, or it's being finished.</summary>
+    [JsonIgnore]
+    public bool Idle => Paused || Full || Ends;
 
     /// <summary>Gets or sets what it may do by itself, or null until it's known how the plan is likely to go.</summary>
     public CrossLimits? Limits { get; set; }
@@ -161,7 +196,7 @@ public sealed class CrossUse
 
     /// <summary>Gets what it's for.</summary>
     [JsonIgnore]
-    public CrossAim Aim => new(Target, Wanted, Crops);
+    public CrossAim Aim => new(Target, Wanted, Crops) { Keeps = Keeps };
 }
 
 /// <summary>One crop of a plan in some beds of a patch, planted on one visit. Saved.</summary>

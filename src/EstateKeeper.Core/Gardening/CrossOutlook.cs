@@ -29,7 +29,7 @@ public sealed record CrossAim(int Target, int Wanted, bool Crops = false)
     /// for as many more.
     /// </summary>
     /// <param name="free">How many of the wanted seeds the player has that no plan needs.</param>
-    public CrossAim Again(int free) => Crops ? this : this with { Wanted = Math.Min(Most, Wanted + Math.Max(0, free)) };
+    public CrossAim Again(int free) => Crops || Keeps ? this : this with { Wanted = Math.Min(Most, Wanted + Math.Max(0, free)) };
 }
 
 /// <summary>One crop that's planted in some beds of a patch on one visit, from then until it's harvested.</summary>
@@ -113,8 +113,14 @@ public sealed record CrossFlow(double Weekly, double Gil, double Visits)
     /// <summary>Gets what each one costs.</summary>
     public double Each => Gil / Weekly;
 
+    /// <summary>How many weeks a month has.</summary>
+    internal const double Month = 365.25 / 12 / 7;
+
     /// <summary>Gets what's to be spent in a month.</summary>
-    public double Monthly => Gil * 365.25 / 12 / 7;
+    public double Monthly => Gil * Month;
+
+    /// <summary>Gets what's to be spent in the first month. All beds are planted for the first time then, so it's often more than later on.</summary>
+    public double First { get; init; }
 }
 
 /// <summary>What one go at a plan used up.</summary>
@@ -493,12 +499,15 @@ public sealed class CrossOutlook
             firsts.Sort();
         }
 
-        double given = 0, sooner = 0, weeks = 0, gil = 0, visits = 0, total = 0, whole = 0;
+        // What it buys to begin with is bought once, and not every week.
+        var once = spend?.Invoke(new(new Dictionary<int, int>(), new Dictionary<uint, int>())) ?? 0;
+        double given = 0, sooner = 0, weeks = 0, gil = 0, visits = 0, total = 0, whole = 0, month = 0;
         foreach (var go in goes)
         {
             var first = go.First!.Value;
             (given, sooner, weeks) = (given + go.Given - (go.FirstGiven * Counts(first / Goes.TotalHours)), sooner + go.Given, weeks + ((Counted(1) - Counted(first / Goes.TotalHours)) * Goes.TotalDays / 7));
-            gil += (spend?.Invoke(go.Tally(first)) ?? 0) / ((Goes.TotalHours - first) / (24 * 7));
+            gil += ((spend?.Invoke(go.Tally(first)) ?? 0) - once) / ((Goes.TotalHours - first) / (24 * 7));
+            month += (spend?.Invoke(go.Tally()) ?? 0) - (spend?.Invoke(go.Tally(CrossFlow.Month * 24 * 7)) ?? 0) + once;
             visits += go.Visits();
             (total, whole) = (total + go.Total, whole + (spend?.Invoke(go.Tally()) ?? 0));
         }
@@ -508,7 +517,7 @@ public sealed class CrossOutlook
             return null;
         }
 
-        CrossFlow flow = new(given / weeks, gil / goes.Count, visits / goes.Count / (Goes.TotalDays / 7));
+        CrossFlow flow = new(given / weeks, gil / goes.Count, visits / goes.Count / (Goes.TotalDays / 7)) { First = month / goes.Count };
         return new(average.Growths(), Time(firsts[firsts.Count / 4]), Time(firsts[firsts.Count / 2]), Time(firsts[firsts.Count * 3 / 4]))
         {
             Flow = flow,

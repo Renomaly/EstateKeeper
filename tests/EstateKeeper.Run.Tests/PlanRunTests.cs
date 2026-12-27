@@ -67,15 +67,15 @@ public sealed class PlanRunTests
         var trial = new Trial("plan-breaks-off");
         trial.Shop(stopWhen: () => trial.Sim.Held(Topsoil) == 2);
         Assert.True(trial.Run.Running);
-        Assert.True(CrossTrip.Note(trial.Plans[0], trial.Lists[0], trial.Data.ActiveRun!));
+        Assert.True(CrossTrip.Note(trial.Plans[0], trial.Lists[0], trial.Data.ActiveRun!, DateTimeOffset.UtcNow));
 
         // The game closed. EstateKeeper has only what it saved, and reads the same trip again.
         trial.Restart();
-        Assert.False(CrossTrip.Note(trial.Plans[0], trial.Lists[0], trial.Data.ActiveRun!));
+        Assert.False(CrossTrip.Note(trial.Plans[0], trial.Lists[0], trial.Data.ActiveRun!, DateTimeOffset.UtcNow));
         Assert.Equal(2_100, Assert.Single(trial.Plans[0].Trips).Gil);
 
         trial.Shop();
-        CrossTrip.Note(trial.Plans[0], trial.Lists[0], trial.Data.ActiveRun!);
+        CrossTrip.Note(trial.Plans[0], trial.Lists[0], trial.Data.ActiveRun!, DateTimeOffset.UtcNow);
         Assert.Equal(4, trial.Sim.Held(Topsoil));
         Assert.Equal([2_100L, 2_100L], trial.Plans[0].Trips.Select(t => t.Gil));
         Assert.Equal(trial.Spent, trial.Plans[0].Trips.Sum(t => t.Gil));

@@ -138,16 +138,16 @@ public static class TendPlan
                 .ThenBy(b => b.Reading.State == BedState.Wilting ? b.Reading.DiesAt ?? DateTimeOffset.MinValue : DateTimeOffset.MaxValue)
                 .ThenBy(b => (b.Planter.Number, b.Bed.Number))
                 .Select(b => Step(b, TendJob.Water)),
-            .. beds.Where(b => Ripe(b) && Allowed(b, TendJob.Harvest) && !After(b)).Select(b => Step(b, TendJob.Harvest) with { Awaits = !indoors && crosses?.After.Contains(b.Bed) == true }),
+            .. beds.Where(b => Ripe(b) && Allowed(b, TendJob.Harvest) && !After(b)).Select(b => Step(b, TendJob.Harvest) with { Awaits = crosses?.After.Contains(b.Bed) == true }),
             .. beds.Where(b => b.Reading is { State: BedState.Dead, Seen: true } && Allowed(b, TendJob.Clear)).Select(b => Step(b, TendJob.Clear)),
 
             // Whether they've harvested it by now.
             .. beds.Where(b => b.Bed.ByOthers && b.Reading.State == BedState.Ready && InPlan(b.Planter) && !(now - b.Bed.LookedAt < LooksAgain)).Select(b => Step(b, TendJob.Look)),
         ];
 
-        // A bed that's harvested on the way is free by then. A crossbreeding plan has its patches to itself. What grows in a
-        // flowerpot is up to the player.
-        steps.AddRange((indoors ? null : crosses)?.Steps.Where(s => !Held(s.Bed) && TendRules.Allow(s.Job, garden, s.Bed, inPlan: true, choices)) ?? []);
+        // A bed that's harvested on the way is free by then. A growing plan has its patches to itself. What grows in any
+        // other flowerpot is up to the player.
+        steps.AddRange(crosses?.Steps.Where(s => s.Pot == indoors && !Held(s.Bed) && TendRules.Allow(s.Job, garden, s.Bed, inPlan: true, choices)) ?? []);
         foreach (var turns in own.Values)
         {
             steps.AddRange(turns.First.Where(f => Plants(f.Bed)).Select(f => new TendStep(PatchOf(f.Bed), f.Bed, TendJob.Plant, f.Crop, f.Soil)));
@@ -196,7 +196,7 @@ public static class TendPlan
         // Someone else's crop is theirs to harvest.
         static bool Ripe((Planter Planter, Bed Bed, BedReading Reading) at) => at.Reading.State == BedState.Ready && !at.Bed.ByOthers;
 
-        bool InPlan(Planter planter) => planter.Kind != PlanterKind.Flowerpot && crosses?.Patches.Contains(planter.Number) == true;
+        bool InPlan(Planter planter) => crosses?.Patches.Contains(planter.Place) == true;
 
         bool Allowed((Planter Planter, Bed Bed, BedReading Reading) at, TendJob job) => TendRules.Allow(job, garden, at.Bed, InPlan(at.Planter), choices);
 

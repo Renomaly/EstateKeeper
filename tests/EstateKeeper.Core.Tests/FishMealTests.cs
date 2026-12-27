@@ -127,8 +127,8 @@ public class FishMealTests
     {
         var (none, daily, start) = (CrossWays.Of(Asking(CrossFeeding.None)).Best!, CrossWays.Of(Asking(CrossFeeding.Daily)).Best!, CrossWays.Of(Asking(CrossFeeding.Start)).Best!);
         Assert.Matches("^With one Fish Meal for each crop at every visit, the plan is done about [\\w ]+ sooner and costs about [\\d,]+ gil more\\.$", GrowPage.Feeding(none, daily, "Fish Meal"));
-        Assert.Matches("^About [\\d,]+ Fish Meal, one for each crop at every visit\\. Without it the plan takes about [\\w ]+ longer and costs about [\\d,]+ gil less\\.$", GrowPage.Feeding(daily, none, "Fish Meal"));
-        Assert.Matches("^About [\\d,]+ Fish Meal, one an hour in the first ten hours\\. Without it ", GrowPage.Feeding(start, none, "Fish Meal"));
+        Assert.Matches("^About [\\d,]+ Fish Meal for [\\w-]+ crops, one each at every visit\\. Without it the plan takes about [\\w ]+ longer and costs about [\\d,]+ gil less\\.$", GrowPage.Feeding(daily, none, "Fish Meal"));
+        Assert.Matches("^About [\\d,]+ Fish Meal for [\\w-]+ crops, one an hour each in the first ten hours\\. Without it ", GrowPage.Feeding(start, none, "Fish Meal"));
 
         // The page compares with what the player would get, or with the same plan where that would say nothing about Fish Meal.
         Assert.Equal(daily.Strategy.Key, CrossWays.Other(Asking(CrossFeeding.None), none)!.Strategy.Key);

@@ -188,7 +188,7 @@ internal sealed class GardenSupplies(GardenWork work)
         var bought = false;
         foreach (var use in plans.Where(u => u.DoneAt is null))
         {
-            bought |= data.ActiveRun is { } ledger && ListOf(use) is { } list && CrossTrip.Note(use, list.Id, ledger);
+            bought |= data.ActiveRun is { } ledger && ListOf(use) is { } list && CrossTrip.Note(use, list.Id, ledger, now);
         }
 
         if (bought)

@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         }
 
         var on = plugin.Gardener.On;
-        DrawGuidesHere(all, garden, patches, width, now);
+        DrawGuidesHere(all, garden, width, now);
         if ((on ? plugin.Configuration.GardeningPlants : page.Garden.FreeBedsGet != 0) && patches.Any(p => all.Keeps(home, p) is null))
         {
             DrawFreeBedsCare(home, page, width, now);
@@ -68,18 +68,18 @@ internal sealed partial class MainWindow
 
         DrawEarlyCrops(all, garden, width, now);
         DrawCrossIdeas(all, garden, width, now);
-        DrawPlansHere(all, garden, patches, width);
+        DrawPlansHere(all, garden, page.Garden.Planters, width);
     }
 
     /// <summary>What goes into which bed of the patches that a plan plants here, when the player plants themselves.</summary>
-    private void DrawGuidesHere(AllGardens all, HomeGarden garden, IReadOnlyList<Planter> patches, float width, DateTimeOffset now)
+    private void DrawGuidesHere(AllGardens all, HomeGarden garden, float width, DateTimeOffset now)
     {
         if (plugin.Gardener.On && plugin.Configuration.GardeningPlants)
         {
             return;
         }
 
-        foreach (var use in patches.Select(p => all.Keeps(garden.Home, p)).OfType<CrossUse>().Distinct())
+        foreach (var use in garden.Page.Garden.Planters.Select(p => all.Keeps(garden.Home, p)).OfType<CrossUse>().Distinct())
         {
             var view = PlanViewOf(use, PlansNow(now), now);
             foreach (var task in view.Tasks.Where(t => t is { Done: false, Guide: not null } && t.Homes[0] == garden.Home))
@@ -252,7 +252,7 @@ internal sealed partial class MainWindow
     private void DrawPlansHere(AllGardens all, HomeGarden garden, IReadOnlyList<Planter> patches, float width)
     {
         const float Tall = 58, Picture = 36;
-        var uses = patches.SelectMany(p => all.Plans.Queue(garden.Home.Id, p.Number)).Distinct().ToList();
+        var uses = patches.SelectMany(p => all.Plans.Queue(garden.Home.Id, p.Place)).Distinct().ToList();
         if (uses.Count == 0)
         {
             return;

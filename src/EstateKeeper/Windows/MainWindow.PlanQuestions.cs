@@ -16,7 +16,7 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private const string PlanStart = "plan-start", PlanMove = "plan-move", PlanPause = "plan-pause", PlanLimits = "plan-limits", PlanChanged = "plan-changed", PlanOk = "plan-ok", PlanFork = "plan-fork";
+    private const string PlanStart = "plan-start", PlanMove = "plan-move", PlanPause = "plan-pause", PlanLimits = "plan-limits", PlanChanged = "plan-changed", PlanOk = "plan-ok", PlanFork = "plan-fork", PlanFinish = "plan-finish";
 
     // How many weeks later than expected a plan can be allowed to be done.
     private static readonly int[] LaterWeeks = [1, 2, 3, 4, 8];
@@ -48,12 +48,18 @@ internal sealed partial class MainWindow
 
     // How it's to fertilise from now on, or null while that isn't changed.
     private CrossFeeding? limitsFeeds;
+
+    // At how many one that keeps growing pauses by itself, whether it does, and whether it uses flowerpots.
+    private (int Enough, bool Pauses, bool Pots) limitsKeep;
     private long? limitsCost;
 
     /// <summary>How a new plan goes in one place, and how many days later the others are done.</summary>
     private sealed record PlaceDates(CrossDates? Dates, IReadOnlyList<(CrossUse Use, int? Later)> Others);
 
     private IReadOnlyList<CrossUse> PlansGoing => [.. plugin.CrossPlans.All.Where(u => u is { DoneAt: null, Away: false })];
+
+    // Those for a set number. They go before the ones that keep growing, so only among them there's an order to choose.
+    private IReadOnlyList<CrossUse> PlansFirst => [.. PlansGoing.Where(u => !u.Keeps)];
 
     private void AskPlan(string question, CrossUse use) => (planAsked, planAbout) = (question, use);
 
@@ -67,6 +73,7 @@ internal sealed partial class MainWindow
             {
                 limitsNow = use.Limits is { } limits ? new() { Gil = limits.Gil, Each = limits.Each, Homes = [.. limits.Homes], DoneBy = limits.DoneBy } : new() { DoneBy = now + CrossLimits.Later };
                 limitsCost = use.Costs;
+                limitsKeep = (use.Enough > 0 ? use.Enough : KeepPage.Enough(use.Weekly), use.Enough > 0, use.Pots);
             }
 
             (limitsShop, limitsGather, limitsFeeds) = (null, null, null);
@@ -95,6 +102,7 @@ internal sealed partial class MainWindow
             DrawPlanChanged(about, clock);
             DrawPlanOk(about, clock);
             DrawPlanFork(about, clock);
+            DrawFinishPlan(about, now);
         }
     }
 
@@ -103,7 +111,13 @@ internal sealed partial class MainWindow
     {
         var plans = plugin.CrossPlans;
         var homes = GrowHomes(now);
-        var others = PlansGoing;
+        if (way.Dates?.Flow is { } flow)
+        {
+            StartPlan(plans.New(way, day, wish, homes, now, growPauses ? GrowEnoughOf(flow) : 0), first: false, now);
+            return;
+        }
+
+        var others = PlansFirst;
         if (others.Count == 0)
         {
             StartPlan(plans.New(way, day, wish, homes, now), first: false, now);
@@ -119,17 +133,17 @@ internal sealed partial class MainWindow
             places.Add((CrossPlace.Apart, plans.New(way, day, wish, apart, now)));
         }
 
-        // The courses read everything now, and are worked out beside the game. What the player's other characters grow stays in its beds.
-        List<CrossUse> theirs = [.. plans.All.Where(u => u is { DoneAt: null, Away: true })];
-        var before = plans.Course(now, [.. others, .. theirs]);
-        List<CrossCourse> courses = [.. places.Select(p => plans.Course(now, p.Place == CrossPlace.Before ? [p.Use, .. others, .. theirs] : [.. others, p.Use, .. theirs]))];
+        // The courses read everything now, and are worked out beside the game. What keeps growing, or belongs to the player's other characters, stays in its beds.
+        List<CrossUse> after = [.. plans.All.Where(u => u.DoneAt is null && !others.Contains(u))];
+        var before = plans.Course(now, [.. others, .. after]);
+        List<CrossCourse> courses = [.. places.Select(p => plans.Course(now, p.Place == CrossPlace.Before ? [p.Use, .. others, .. after] : [.. others, p.Use, .. after]))];
         var dates = Task.Run(() =>
         {
-            var was = before.Dates();
+            var was = before.Dates(others.Contains);
             return (IReadOnlyList<PlaceDates>)[.. places.Select((place, n) =>
             {
                 var first = place.Place == CrossPlace.Before;
-                var all = courses[n].Dates(use => first || use == place.Use);
+                var all = courses[n].Dates(use => use == place.Use || (first && others.Contains(use)));
                 return new PlaceDates(all[first ? 0 : others.Count], first ? [.. others.Select((o, i) => (o, CrossOrder.Later(was[i], all[i + 1])))] : []);
             })];
         });
@@ -166,7 +180,7 @@ internal sealed partial class MainWindow
             Question.Explain("A bed, seed or soil belongs to one plan at a time.");
             ImGuiHelpers.ScaledDummy(2f);
             var clock = new GardenClock(now, TimeZoneInfo.Local);
-            var others = PlansGoing;
+            var others = PlansFirst;
             var dates = start.Dates.IsCompletedSuccessfully ? start.Dates.Result : null;
             for (var i = 0; i < start.Places.Count; i++)
             {
@@ -256,13 +270,15 @@ internal sealed partial class MainWindow
             DrawPlanNumber(pen, 0, middle, i, PlanInk(use, i));
             Widgets.PiecePicture(Crops.Find(use.Target) is { } crop ? plugin.Crops.Icon(crop) : 0, pen.At(33, middle - (Picture / 2)), Picture * scale);
             const float From = 33 + Picture + 13;
-            var (was, then) = dates.Was is null ? (null, null) : (dates.Was.First(d => d.Use == use).Dates, dates.Now[i].Dates);
+            // What the plans for a set number do to one that keeps growing changes from week to week.
+            var follows = use.Keeps && !move.Gets.Keeps;
+            var (was, then) = follows || dates.Was is null ? (null, null) : (dates.Was.First(d => d.Use == use).Dates, dates.Now[i].Dates);
             var (shift, tone) = CrossOrder.Shift(CrossOrder.Later(was, then));
             var end = pen.Right(fonts.Strong, width, middle - 10.5f, 21, Theme.Quiet(tone), shift) - 12;
             pen.Write(fonts.Strong, From, middle - 20.5f, 21, Theme.Text, pen.Fit(fonts.Strong, CrossPage.TitleOf(use, names), end - From));
             if (was is null || then is null)
             {
-                pen.Write(fonts.Note, From, middle + 1, 18.9f, Theme.Muted, use.Paused ? "Paused" : move.Dates.IsCompleted ? "No date available" : "Calculating dates…");
+                pen.Write(fonts.Note, From, middle + 1, 18.9f, Theme.Muted, use.Paused ? "Paused" : follows ? "Uses the beds that are left" : move.Dates.IsCompleted ? "No date available" : "Calculating dates…");
             }
             else
             {
@@ -324,7 +340,7 @@ internal sealed partial class MainWindow
         Question.Explain("Its crops are still watered and harvested.");
         ImGuiHelpers.ScaledDummy(2f);
         var progress = new CrossProgress(use, plugin.CrossPlans.Homes, now);
-        var beds = progress.Patches.Sum(p => plugin.CrossPlans.Homes.FirstOrDefault(h => h.Id == p.Home)?.Garden?.Planters.Find(a => a.Kind != PlanterKind.Flowerpot && a.Number == p.Patch) is { } planter ? Garden.BedsIn(planter.Kind) : 0);
+        var beds = progress.Patches.Sum(p => plugin.CrossPlans.Homes.FirstOrDefault(h => h.Id == p.Home)?.Garden?.Planters.Find(a => a.Place == p.Patch) is { } planter ? Garden.BedsIn(planter.Kind) : 0);
         if (DrawPlanChoice("pause.lend", "Let other plans use its free beds", "Its seeds and soil stay reserved", !pauseKeepsBeds))
         {
             pauseKeepsBeds = false;
@@ -345,6 +361,38 @@ internal sealed partial class MainWindow
         plugin.CrossPlans.Changed(now);
         GardenChanged();
         Question.Close();
+    }
+
+    /// <summary>Ends a plan that keeps growing once everything that's planted is harvested.</summary>
+    private void DrawFinishPlan(CrossUse use, DateTimeOffset now)
+    {
+        var open = true;
+        using var question = Question.Ask(PlanFinish, $"Finish {CrossPage.TitleOf(use, plugin.Crops.Names)}?", 420, ref open);
+        if (!question)
+        {
+            return;
+        }
+
+        Question.Tell("Nothing new is planted. What grows is still watered and harvested.");
+        Question.Explain("The plan ends once everything is harvested. Until then you can go on with it.");
+        if (Question.Answers(("Cancel", Answer.Plain), ("Finish plan", Answer.Next)) is not { } answer)
+        {
+            return;
+        }
+
+        Question.Close();
+        if (answer == 1)
+        {
+            EndPlan(use, ends: true, now);
+        }
+    }
+
+    /// <summary>Has a plan that keeps growing end with what's planted, or go on after all.</summary>
+    private void EndPlan(CrossUse use, bool ends, DateTimeOffset now)
+    {
+        (use.Ends, use.Paused) = (ends, false);
+        plugin.CrossPlans.Changed(now);
+        GardenChanged();
     }
 
     /// <summary>Takes a plan out of use. What grows for it stays in its beds.</summary>
@@ -380,12 +428,12 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         Question.Explain($"{CrossPage.TitleOf(use, plugin.Crops.Names)}. The plan asks before it goes beyond these.");
         var (gil, each) = (limitsNow.Gil, limitsNow.Each);
-        LimitRow("Spend up to", limitsCost is { } cost ? $"Expected: {cost:N0}" : string.Empty, Field, () => Widgets.GilInput("##limit-gil", ref gil, Field * scale));
+        LimitRow(use.Keeps ? "Spend in a month" : "Spend up to", limitsCost is not { } cost ? string.Empty : use.Month is { } month ? $"Expected in {clock.MonthName(month.From)}: {cost:N0}" : $"Expected: {cost:N0}", Field, () => Widgets.GilInput("##limit-gil", ref gil, Field * scale));
         LimitRow("Ask before items dearer than", "For one seed or soil", Field, () => Widgets.GilInput("##limit-each", ref each, Field * scale));
         (limitsNow.Gil, limitsNow.Each) = (gil, each);
 
         // Its own gardens, and all others where it may grow.
-        List<Estate> homes = [.. plugin.CrossPlans.Homes.Where(h => h.Garden is { } garden && garden.Planters.Exists(p => p.Kind != PlanterKind.Flowerpot) && (limitsNow.Homes.Contains(h.Id) || plugin.CrossPlans.Plants(h)))];
+        List<Estate> homes = [.. plugin.CrossPlans.Homes.Where(h => h.Garden is { } garden && garden.Planters.Exists(p => limitsKeep.Pots || p.Kind != PlanterKind.Flowerpot) && (limitsNow.Homes.Contains(h.Id) || plugin.CrossPlans.Plants(h)))];
         List<Estate> chosen = [.. homes.Where(h => limitsNow.Homes.Contains(h.Id))];
         var where = chosen is [var only] ? HomeText.Name(only) : HeaderWords.Capital(HeaderWords.Counted(chosen.Count, "garden"));
         LimitRow("Grow in", string.Empty, Widgets.PlainComboWidth(where) / scale, () =>
@@ -401,20 +449,15 @@ internal sealed partial class MainWindow
             }
         });
 
-        var done = clock.Date(limitsNow.DoneBy);
-        var behind = BehindOf(use, clock);
-        LimitRow("Ready by", use is { Early: { } early, Late: { } late } ? $"Expected: {clock.Between(early + behind, late + behind)}" : string.Empty, Widgets.PlainComboWidth(done) / scale, () =>
+        if (use.Keeps)
         {
-            using var list = Widgets.PlainCombo("##limit-done", done);
-            foreach (var weeks in list ? LaterWeeks : [])
-            {
-                var day = (use.Late ?? clock.Now) + behind + TimeSpan.FromDays(7 * weeks);
-                if (ImGui.Selectable($"{clock.Date(day)} ({HeaderWords.Counted(weeks, "week")} later)", clock.Date(day) == done))
-                {
-                    limitsNow.DoneBy = day;
-                }
-            }
-        });
+            LimitKeeps(use);
+        }
+        else
+        {
+            LimitDate(use, clock);
+        }
+
         var buys = limitsShop ?? plugin.Supplies.BuysFor(use);
         LimitRow("Supplies", string.Empty, Widgets.SegmentSwitchWidth([new("I'll buy them"), new("Buy them for me")]) / scale, () => limitsShop = DrawSupplyChoice("limit-supplies", buys) ?? limitsShop);
         if (use.Gathers)
@@ -433,6 +476,11 @@ internal sealed partial class MainWindow
 
         use.Limits = limitsNow;
         (use.Shops, use.GathersForMe) = (limitsShop ?? use.Shops, limitsGather ?? use.GathersForMe);
+        if (use.Keeps)
+        {
+            (use.Enough, use.Pots) = (limitsKeep.Pauses ? limitsKeep.Enough : 0, limitsKeep.Pots);
+        }
+
         if (limitsFeeds is { } fed)
         {
             use.Feed(fed);
@@ -443,6 +491,47 @@ internal sealed partial class MainWindow
         plugin.CrossPlans.Changed(clock.Now);
         GardenChanged();
         Question.Close();
+    }
+
+    // When a plan with an end is to be done at the latest.
+    private void LimitDate(CrossUse use, GardenClock clock)
+    {
+        var done = clock.Date(limitsNow.DoneBy);
+        var behind = BehindOf(use, clock);
+        LimitRow("Ready by", use is { Early: { } early, Late: { } late } ? $"Expected: {clock.Between(early + behind, late + behind)}" : string.Empty, Widgets.PlainComboWidth(done) / ImGuiHelpers.GlobalScale, () =>
+        {
+            using var list = Widgets.PlainCombo("##limit-done", done);
+            foreach (var weeks in list ? LaterWeeks : [])
+            {
+                var day = (use.Late ?? clock.Now) + behind + TimeSpan.FromDays(7 * weeks);
+                if (ImGui.Selectable($"{clock.Date(day)} ({HeaderWords.Counted(weeks, "week")} later)", clock.Date(day) == done))
+                {
+                    limitsNow.DoneBy = day;
+                }
+            }
+        });
+    }
+
+    // At how many a plan without an end pauses by itself, and whether it uses flowerpots.
+    private void LimitKeeps(CrossUse use)
+    {
+        const float Box = 34, Switch = 38;
+        var scale = ImGuiHelpers.GlobalScale;
+        var (enough, pauses, pots) = limitsKeep;
+        LimitRow("Pause by itself", pauses ? $"When you have {enough} {CrossPage.Thing(use.Aim, plugin.Crops.Names)}" : "Never", (Widgets.StepperWidth(enough) / scale) + Box, () =>
+        {
+            var at = ImGui.GetCursorScreenPos();
+            Widgets.Checkbox("##limit-pauses", ref pauses);
+            ImGui.SetCursorScreenPos(at + new Vector2(Box * scale, 0));
+            using var off = Dalamud.Interface.Utility.Raii.ImRaii.Disabled(!pauses);
+            Widgets.Stepper("limit-enough", ref enough, 1, 999);
+        });
+        if (use.Crops)
+        {
+            LimitRow("Use flowerpots", string.Empty, Switch, () => Widgets.Toggle("##limit-pots", ref pots));
+        }
+
+        limitsKeep = (enough, pauses, pots);
     }
 
     // A limit's name with what's expected under it, and its field at the right.

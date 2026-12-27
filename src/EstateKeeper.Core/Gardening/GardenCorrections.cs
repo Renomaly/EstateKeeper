@@ -124,6 +124,9 @@ public sealed class OwnHarvest
     /// <summary>Gets or sets a value indicating whether that was the player's as well.</summary>
     public bool Yours { get; set; }
 
+    // The number that a growing plan knows it by.
+    internal int Place => Pot ? -Patch : Patch;
+
     internal bool IsIn(Planter planter) => Patch == planter.Number && Pot == (planter.Kind == PlanterKind.Flowerpot);
 }
 
@@ -214,7 +217,7 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
     public OwnRecord? Planted(Estate home, PlantGuide guide)
     {
         ArgumentNullException.ThrowIfNull(guide);
-        return Record(home, OwnRecordKind.Planted, [.. guide.Planter.Beds.Where(b => guide.Beds.Any(g => g.Number == b.Number))], _ => guide.Mark(now));
+        return Record(home, OwnRecordKind.Planted, guide.Places, _ => guide.Mark(now));
     }
 
     /// <summary>A bed has been harvested, and EstateKeeper missed it.</summary>
@@ -556,12 +559,12 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
     // The plans' crops keep their beds when only their planting date was another one.
     private void Moved(Estate home, Planter planter, Dictionary<int, Bed> before)
     {
-        if (planter.Kind == PlanterKind.Flowerpot || planter.Beds.TrueForAll(b => Same(b, before[b.Number])))
+        if (planter.Beds.TrueForAll(b => Same(b, before[b.Number])))
         {
             return;
         }
 
-        foreach (var use in uses.Where(u => u.Plantings.Exists(p => p.IsIn(home.Id, planter.Number) && p.HarvestedAt is null)))
+        foreach (var use in uses.Where(u => u.Plantings.Exists(p => p.IsIn(home.Id, planter.Place) && p.HarvestedAt is null)))
         {
             new CrossProgress(use, homes, now).Moved(home.Id, planter, number => before[number]);
             Again(use, null);
@@ -570,9 +573,9 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
 
     private void Recount(Guid home, OwnHarvest harvest)
     {
-        foreach (var use in uses.Where(_ => !harvest.Pot))
+        foreach (var use in uses)
         {
-            if (new CrossProgress(use, homes, now).Recount(home, harvest.Patch, harvest.Bed, harvest.Crop, harvest.At, log) is { } sowing)
+            if (new CrossProgress(use, homes, now).Recount(home, harvest.Place, harvest.Bed, harvest.Crop, harvest.At, log) is { } sowing)
             {
                 Again(use, sowing);
             }

@@ -18,7 +18,7 @@ internal sealed partial class MainWindow
     // The day the player chose, counted from today.
     private int gardenDay;
 
-    private static bool AnyStep(AllGardens all) => all.Week.Any(d => d.Step > 0);
+    private static bool AnyStep(AllGardens all) => all.Week.Any(d => d.Planned);
 
     // Today's tile is as wide as this many others, because it tells what's due now from what the whole day brings.
     private const int TodayWide = 3;
@@ -102,10 +102,10 @@ internal sealed partial class MainWindow
                 pen.Write(fonts.NoteStrong, x + inset, y + head, 18.9f, Theme.Text, pen.Fit(fonts.NoteStrong, [day.Name, string.Join(' ', day.Name.Split(' ').Take(2))], room));
                 Line(FontAwesomeIcon.Tint, day.Water);
                 Line(FontAwesomeIcon.Check, day.Harvest);
-                if (day.Step > 0)
+                if (day.Planned)
                 {
                     pen.Icon(FontAwesomeIcon.Seedling, x + inset + 5, top + 10, 11, Theme.Pending);
-                    pen.Write(fonts.Note, x + inset + 18, top, 18.9f, Theme.Pending, pen.Fit(fonts.Note, [$"Step {day.Step}", $"{day.Step}"], room - 18));
+                    pen.Write(fonts.Note, x + inset + 18, top, 18.9f, Theme.Pending, pen.Fit(fonts.Note, day.Step > 0 ? [$"Step {day.Step}", $"{day.Step}"] : ["Plant"], room - 18));
                 }
             }
 
@@ -156,10 +156,10 @@ internal sealed partial class MainWindow
         var (water, harvest) = OfToday(all, day);
         Line(FontAwesomeIcon.Tint, "Water", all.ToWater, all.Homes.Any(h => h.Page.Counts.Wilting > 0) ? Theme.Lost : Theme.Attention, water);
         Line(FontAwesomeIcon.Check, "Harvest", all.Ready, Theme.Good, harvest);
-        if (day.Step > 0)
+        if (day.Planned)
         {
             pen.Icon(FontAwesomeIcon.Seedling, x + 5, top + 10, 11, Theme.Pending);
-            pen.Write(fonts.Note, x + 18, top, 18.9f, Theme.Pending, $"Plant step {day.Step}");
+            pen.Write(fonts.Note, x + 18, top, 18.9f, Theme.Pending, day.Step > 0 ? $"Plant step {day.Step}" : "Plant for your plan");
         }
 
         void Line(FontAwesomeIcon icon, string job, int now, Vector4 ink, int all)
@@ -178,7 +178,7 @@ internal sealed partial class MainWindow
     private static string AboutDay(AllGardens all, GardenDate day)
     {
         var (water, harvest) = day.Day == 0 ? OfToday(all, day) : (day.Water, day.Harvest);
-        var step = day.Step > 0 ? $"step {day.Step} of your plan to plant" : null;
+        var step = day.Step > 0 ? $"step {day.Step} of your plan to plant" : day.Planned ? "beds to plant for your plan" : null;
         return day.Day == 0
             ? $"Due now: {Says(all.ToWater, all.Ready)}\nToday's forecast: {Says(water, harvest, step)}, with what's due now"
             : $"{day.Title}: {Says(water, harvest, step)}";
@@ -287,9 +287,9 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetCursorScreenPos(pen.At(0, tall + 12));
-        if (day.Step > 0)
+        if (day.Planned)
         {
-            var words = $"Step {day.Step} can still change with the harvest before it.";
+            var words = $"{(day.Step > 0 ? $"Step {day.Step}" : "What's planted")} can still change with the harvest before it.";
             foreach (var line in pen.Wrap(fonts.Note, words, width - 4))
             {
                 var here = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
@@ -380,6 +380,7 @@ internal sealed partial class MainWindow
     {
         var name = HomeText.Name(visit.Home);
         return visit.Step > 0 ? [$"Plant step {visit.Step} in {name}", $"Plant in {name}"]
+            : visit.Planned ? [visit.Harvest > 0 ? $"Harvest and plant in {name}" : $"Plant in {name}", $"Plant in {name}"]
             : visit.Harvest == 0 && visit.Plants.Count == 0 ? [$"Water {name}"]
             : visit.Water == 0 ? [$"Harvest in {name}"]
             : [$"Water and harvest in {name}", $"Tend {name}"];

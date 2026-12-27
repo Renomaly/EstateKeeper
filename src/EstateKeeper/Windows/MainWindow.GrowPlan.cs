@@ -30,7 +30,6 @@ internal sealed partial class MainWindow
     private (string For, Task<CrossWay?> Work)? growOtherwise;
     private (string For, CrossWay? Way)? grownOther;
 
-    /// <summary>Gets what the player wants to grow, and how.</summary>
     // Whether Shopping buys the next plan's supplies, or null for how the player shops otherwise.
     private bool? growShops;
 
@@ -43,10 +42,13 @@ internal sealed partial class MainWindow
     // "EstateKeeper should Fertilise as well" (Renomaly, 2026-12-26). Whoever gardens themselves chooses it, because it's more to do.
     private CrossFeeding GrowFeeds => plugin.Configuration.CrossFeeds ?? (plugin.Gardener.On && plugin.Configuration.GardeningFertilizes ? CrossFeeding.Worth : CrossFeeding.None);
 
-    private GrowWish GrowsFor => new(GrowAim, plugin.Configuration.CrossGathers, growLimit, GrowFeeds);
+    /// <summary>Gets what the player wants to grow, and how.</summary>
+    private GrowWish GrowsFor => new(GrowAim, plugin.Configuration.CrossGathers, growLimit, GrowFeeds, plugin.Configuration is { CrossKeeps: true, CrossPots: true });
 
-    /// <summary>Gets the most the shown plan may cost: what the player typed, or a third above what it's likely to take.</summary>
-    private long GrowLimitOf(CrossWay way) => growLimit ?? CrossLimits.Room(way.Spend);
+    /// <summary>Gets the most the shown plan may cost, or may cost in a month when it keeps growing: what the player typed, or a third above what it's likely to take.</summary>
+    private long GrowLimitOf(CrossWay way) => growLimit ?? GrowRoomOf(way);
+
+    private static long GrowRoomOf(CrossWay way) => CrossLimits.Room(way.Dates?.Flow is { } flow ? (long)Math.Max(flow.Monthly, flow.First) : way.Spend);
 
     /// <summary>Gets the first stage of a plan as it will be once it's started, or null while that's worked out.</summary>
     private PlanStage? GrowStage(CrossChoice choice, CrossWay way, GrowWish wish, DateTimeOffset now)
@@ -131,7 +133,7 @@ internal sealed partial class MainWindow
         draw.ChannelsSplit(2);
         draw.ChannelsSetCurrent(1);
         var pen = new Lettering(draw, at);
-        var tall = DrawGrowPlan(pen, choice, way, wish.Aim, left, clock);
+        var tall = way.Dates?.Flow is null ? DrawGrowPlan(pen, choice, way, wish.Aim, left, clock) : DrawKeepPlan(pen, choice, way, wish.Aim, left, clock);
         var side = pen;
         if (terms is not null)
         {
@@ -175,11 +177,37 @@ internal sealed partial class MainWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
+        var (from, end) = (GrowPad + 1, width - GrowPad);
+        var (title, about) = GrowPage.Stands(choice, way);
+        var y = DrawGrowFigures(pen, choice, way, title, [about], GrowPage.Figures(choice, way, aim, clock), width);
+        Widgets.Rule(pen.At(from, y), (end - from) * scale);
+        y += 12;
+        foreach (var line in pen.Wrap(fonts.Body, GrowPage.EachDay(way, plugin.Gardener.On), end - from))
+        {
+            pen.Write(fonts.Body, from, y, 21, Theme.Text, line);
+            y += 21;
+        }
+
+        var names = plugin.Crops.Names;
+        List<(FontAwesomeIcon Icon, string Name, string Says)> rows = way.Kind == CrossWayKind.Buy ? [] :
+        [
+            (FontAwesomeIcon.Seedling, "Gardens", GrowPage.GardensOf(way)),
+            (FontAwesomeIcon.LayerGroup, "Stages", GrowPage.StagesOf(way, aim, names)),
+            (FontAwesomeIcon.Tint, "Your part", GrowPage.PartOf(way, aim, names)),
+        ];
+        rows.Add((FontAwesomeIcon.ThumbsUp, WhyOf(choice, way), GrowPage.Why(choice, way, aim)));
+        return DrawGrowRows(pen, rows, y + 10, width);
+    }
+
+    private static string WhyOf(CrossChoice choice, CrossWay way) => CrossChoice.Same(way, choice.Best) ? "Why this" : choice.Best is null ? "Why none" : "Compared";
+
+    /// <summary>What a plan is, the recommended one or another that the player picked, and its figures. Returns where that ends.</summary>
+    private float DrawGrowFigures(Lettering pen, CrossChoice choice, CrossWay way, string title, IReadOnlyList<string> about, IReadOnlyList<GrowFigure> figures, float width)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
         var (from, end) = (GrowPad + 1, width - GrowPad);
-
-        // What it is: the recommended one, or another that the player picked.
-        var (title, about) = GrowPage.Stands(choice, way);
         var recommended = CrossChoice.Same(way, choice.Best);
         var pill = pen.Width(fonts.NoteStrong, title) + 20;
         draw.AddRectFilled(pen.At(from, GrowPad), pen.At(from + pill, GrowPad + 23), ImGui.GetColorU32(recommended ? Theme.Plain : Theme.Surface2), 11.5f * scale);
@@ -205,7 +233,6 @@ internal sealed partial class MainWindow
         }
 
         // Its figures, two across where three don't fit.
-        var figures = GrowPage.Figures(choice, way, aim, clock);
         var across = width >= 560 ? 3 : width >= 330 ? 2 : 1;
         var column = (end - from) / across;
         var y = GrowPad + 36f;
@@ -217,25 +244,16 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Heading, x, top + 20, 30, tone == Tone.Plain ? Theme.Text : Theme.Of(tone), pen.Fit(fonts.Heading, gil ? $"{words} {Lettering.Coin}" : words, column - 10));
         }
 
-        y += (((figures.Count + across - 1) / across) * 68) - 2;
-        Widgets.Rule(pen.At(from, y), (end - from) * scale);
-        y += 12;
-        foreach (var line in pen.Wrap(fonts.Body, GrowPage.EachDay(way, plugin.Gardener.On), end - from))
-        {
-            pen.Write(fonts.Body, from, y, 21, Theme.Text, line);
-            y += 21;
-        }
+        return y + (((figures.Count + across - 1) / across) * 68) - 2;
+    }
 
-        y += 10;
+    /// <summary>What a plan means for the player, line by line. Returns how tall the card is with them.</summary>
+    private float DrawGrowRows(Lettering pen, IReadOnlyList<(FontAwesomeIcon Icon, string Name, string Says)> rows, float y, float width)
+    {
         const float Words = 109;
-        var names = plugin.Crops.Names;
-        List<(FontAwesomeIcon Icon, string Name, string Says)> rows = way.Kind == CrossWayKind.Buy ? [] :
-        [
-            (FontAwesomeIcon.Seedling, "Gardens", GrowPage.GardensOf(way)),
-            (FontAwesomeIcon.LayerGroup, "Stages", GrowPage.StagesOf(way, aim, names)),
-            (FontAwesomeIcon.Tint, "Your part", GrowPage.PartOf(way, aim, names)),
-        ];
-        rows.Add((FontAwesomeIcon.ThumbsUp, recommended ? "Why this" : choice.Best is null ? "Why none" : "Compared", GrowPage.Why(choice, way, aim)));
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var (from, end) = (GrowPad + 1, width - GrowPad);
         foreach (var (icon, name, words) in rows.Where(r => r.Says.Length > 0))
         {
             Widgets.Rule(pen.At(from, y), (end - from) * scale);
@@ -365,12 +383,16 @@ internal sealed partial class MainWindow
     /// <param name="bought">Whether buying the crops is shown, and this is about growing them instead.</param>
     private float DrawGrowTerms(Lettering pen, CrossChoice choice, CrossWay way, GrowWish wish, float width, DateTimeOffset now, bool bought = false)
     {
-        const float Pad = 20, Field = 150;
+        const float Pad = 20;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var room = width - (2 * Pad);
         var y = Pad;
         var any = false;
+
+        // One that keeps growing has its limit, its lists and its figures by the month and the week.
+        var flow = way.Dates?.Flow;
+        var field = flow is null ? 150f : 130f;
 
         // The player's own limit counts for buying too.
         if (!bought || growLimit is not null)
@@ -382,7 +404,7 @@ internal sealed partial class MainWindow
             ImGui.SetCursorScreenPos(pen.At(Pad, y));
             using (new Widgets.Buttons(31))
             {
-                if (Widgets.GilInput("##grow-limit", ref gil, Field * scale))
+                if (Widgets.GilInput("##grow-limit", ref gil, field * scale))
                 {
                     growTyped = gil;
                 }
@@ -391,15 +413,17 @@ internal sealed partial class MainWindow
             // The ways are only worked out again once it's all typed. Nothing typed, or the same, means the plan's own.
             if (growTyped is { } typed && !ImGui.IsItemActive())
             {
-                growLimit = typed == 0 || typed == CrossLimits.Room(way.Spend) ? null : typed;
+                growLimit = typed == 0 || typed == GrowRoomOf(way) ? null : typed;
                 growTyped = null;
             }
 
             var tall = ImGui.GetItemRectSize().Y / scale;
-            pen.Write(fonts.Body, Pad + Field + 11, y, tall, Theme.Text, "gil in all");
+            pen.Write(fonts.Body, Pad + field + 11, y, tall, Theme.Text, flow is null ? "gil in all" : "gil a month");
             y += tall + 6;
-            var short1 = !bought && GrowLimitOf(way) < way.Spend;
-            y = Lines(short1 ? "Less than the estimated cost, so the plan will soon need your OK." : "The plan asks you before it goes over.", y, short1 ? Theme.Attention : Theme.Muted) + 13;
+            var says = flow is not null ? KeepPage.Spends(flow, GrowLimitOf(way))
+                : !bought && GrowLimitOf(way) < way.Spend ? new("Less than the estimated cost, so the plan will soon need your OK.", Tone.Attention)
+                : new StatusText("The plan asks you before it goes over.", Tone.Plain);
+            y = Lines(says.Words, y, says.Tone == Tone.Plain ? Theme.Muted : Theme.Of(says.Tone)) + 13;
         }
 
         if (!bought)
@@ -416,7 +440,22 @@ internal sealed partial class MainWindow
                 y += (ImGui.GetItemRectSize().Y / scale) + 8;
             }
 
-            y = Lines(GrowPage.Supplies(GrowStage(choice, way, wish with { Limit = GrowLimitOf(way) }, now), item => plugin.CrossPlans.Offer(item, 0).For(wish.Gathers)), y, Theme.Muted) + 13;
+            var stage = GrowStage(choice, way, wish with { Limit = GrowLimitOf(way) }, now);
+            y = Lines(flow is null ? GrowPage.Supplies(stage, Offers) : KeepPage.Supplies(stage, Offers), y, Theme.Muted) + 13;
+
+            SeedOffer Offers(uint item) => plugin.CrossPlans.Offer(item, 0).For(wish.Gathers);
+        }
+
+        if (flow is not null)
+        {
+            Section("Pause by itself");
+            using (new Widgets.Buttons(28))
+            {
+                DrawEnough("grow-enough", wish.Aim, ref growPauses, GrowEnoughOf(flow), n => growEnough = n, pen, Pad, y + 1, room);
+                y += 36;
+            }
+
+            y = Lines(KeepPage.Pauses, y, Theme.Muted) + 13;
         }
 
         if (!bought)
@@ -435,7 +474,8 @@ internal sealed partial class MainWindow
                 y += (ImGui.GetItemRectSize().Y / scale) + 8;
             }
 
-            y = Lines(known && GrowOther(way, wish, now) is { } other ? GrowPage.Feeding(way, other, plugin.Crops.Name(TendPlan.Fertilizer)) : "Calculating dates…", y, Theme.Muted) + 13;
+            var meal = plugin.Crops.Name(TendPlan.Fertilizer);
+            y = Lines(known && GrowOther(way, wish, now) is { } other ? flow is null ? GrowPage.Feeding(way, other, meal) : KeepPage.Feeding(way, other, meal) : "Calculating dates…", y, Theme.Muted) + 13;
         }
 
         var (title, about) = GrowPage.Gathering(choice, way, wish.Gathers, GrowForMe ? [.. way.CanGather.Select(n => (n.Item, plugin.Crops.Name(n.Item), plugin.Crops.AppearsAt(n.Item)))] : null);

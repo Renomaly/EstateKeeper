@@ -123,7 +123,7 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
             lane.AddRange(order.Select((s, n) => n + 1 < order.Count && order[n + 1].From < s.To ? s with { Until = order[n + 1].From } : s));
         }
 
-        foreach (var (use, progress) in plans.Where(p => luck && p.Use is { Paused: false, DoneAt: null, Late: not null }))
+        foreach (var (use, progress) in plans.Where(p => luck && p.Use is { Paused: false, Keeps: false, DoneAt: null, Late: not null }))
         {
             // The patch that's done last goes on when there isn't enough yet.
             if (found.Values.Where(l => l.Exists(s => s.Use == use)).MaxBy(l => l.Where(s => s.Use == use).Max(s => s.To)) is not { } lane)
@@ -247,7 +247,7 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
             return span.Plantings.All(p => p.UpTo == 0) ? ["Partner crop", "Partner"]
                 : span.Plantings.All(p => p.Got is not null && p.Gives == last.Gives)
                 ? [$"{span.Plantings.Sum(p => p.Got)} of {span.Plantings.Sum(p => p.UpTo)}"]
-                : [steps, brief];
+                : span.Use.Keeps ? Crosses(span.Plantings.Sum(p => p.UpTo)) : [steps, brief];
         }
 
         if (span.Grows)
@@ -261,6 +261,9 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
             return [$"Grow {count} {(Gardening.Crops.Find(last.Gives) is { } crop ? (count == 1 ? names.One : names.Many)(crop) : "crops")}", $"Grow {count}"];
         }
 
-        return [steps, brief];
+        // Nobody counts the steps of a plan without an end.
+        return span.Use.Keeps ? Crosses(span.Plantings.Sum(p => p.UpTo)) : [steps, brief];
+
+        static string[] Crosses(int count) => [count == 1 ? "1 cross" : $"{count} crosses", $"{count}"];
     }
 }

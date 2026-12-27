@@ -195,6 +195,10 @@ public sealed class Harvest
     /// <summary>Gets or sets a value indicating whether it was a flowerpot.</summary>
     public bool Pot { get; set; }
 
+    /// <summary>Gets the number that a growing plan knows it by (<see cref="Planter.Place"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Place => Pot ? -Patch : Patch;
+
     /// <summary>Gets or sets how many beds were harvested.</summary>
     public int Beds { get; set; }
 

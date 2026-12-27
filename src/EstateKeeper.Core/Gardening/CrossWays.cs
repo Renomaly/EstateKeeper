@@ -43,7 +43,7 @@ public sealed record CrossStanding(int Crop, uint Soil, BedSet Beds, DateTimeOff
 /// <summary>A garden patch that a plan may use.</summary>
 /// <param name="Home">The home it belongs to, or null for a patch the player doesn't have yet.</param>
 /// <param name="Kind">Its kind. Crops in flowerpots have no neighbours, so those can't cross.</param>
-/// <param name="Number">Its number in the garden.</param>
+/// <param name="Number">Its number in the garden (<see cref="Planter.Place"/>).</param>
 /// <param name="FreeAt">When its last crop is ready, or null when it's empty.</param>
 public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, DateTimeOffset? FreeAt = null)
 {
@@ -61,18 +61,19 @@ public sealed record CrossPatch(Estate? Home, PlanterKind Kind, int Number = 1, 
     /// <param name="now">The time now.</param>
     /// <param name="own">Whether a bed's crop is one of the plan's own, so its patch isn't taken by it.</param>
     /// <param name="stored">Whether a patch in the storeroom is one of them, because it's the plan's, or null for none.</param>
-    public static IReadOnlyList<CrossPatch> Of(IEnumerable<Estate> homes, DateTimeOffset now, Func<Estate, Planter, Bed, bool>? own = null, Func<Estate, Planter, bool>? stored = null)
+    /// <param name="pots">Whether their flowerpots are among them. Only the crops of a plan that keeps growing go in those.</param>
+    public static IReadOnlyList<CrossPatch> Of(IEnumerable<Estate> homes, DateTimeOffset now, Func<Estate, Planter, Bed, bool>? own = null, Func<Estate, Planter, bool>? stored = null, bool pots = false)
     {
         ArgumentNullException.ThrowIfNull(homes);
         return
         [
             .. from home in homes
                from planter in home.Garden is not { } garden ? [] : garden.Planters.Concat(garden.Stored.Where(p => stored?.Invoke(home, p) == true))
-               where planter.Kind != PlanterKind.Flowerpot
+               where pots || planter.Kind != PlanterKind.Flowerpot
                let others = planter.Beds.Where(b => own?.Invoke(home, planter, b) != true).ToList()
                let theirs = others.Exists(b => b.ByOthers) ? new DateTimeOffset(now.UtcDateTime.Date.AddDays(2), TimeSpan.Zero) : (DateTimeOffset?)null
                let ready = others.Where(b => b.Look is not (BedLook.Empty or BedLook.Dead or BedLook.Ready)).Select(b => b.ReadyAt).Append(theirs).Max()
-               select new CrossPatch(home, planter.Kind, planter.Number, ready > now ? ready : null) { Standing = StandingIn(planter, others.Count == planter.Beds.Count) },
+               select new CrossPatch(home, planter.Kind, planter.Place, ready > now ? ready : null) { Standing = StandingIn(planter, others.Count == planter.Beds.Count) },
         ];
     }
 
@@ -288,14 +289,25 @@ public static class CrossWays
     /// <param name="days">How many days they take.</param>
     public static double Gain(double worth, double costs, double days) => worth > costs ? (costs - worth) / days : (costs - worth) * (1 + (days / 50));
 
+    /// <summary>Gets what a way to keep growing is weighed by, when it's to be one of the three. The lowest one is the best.</summary>
+    /// <param name="kind">Which one.</param>
+    /// <param name="buy">What <see cref="CrossFlow.Batch"/> of what's wanted cost to buy, or 0 when nobody sells them.</param>
+    /// <param name="way">The way.</param>
+    internal static double Keeping(CrossWayKind kind, double buy, CrossRated way) => kind switch
+    {
+        CrossWayKind.Cheapest => Gain(CheapShare * buy, way.Spend, way.Days),
+        CrossWayKind.Fastest => way.Days + (way.Spend * 1e-9),
+        _ => Gain(DayShare * buy, way.Spend + (way.Visits * VisitWorth), way.Days),
+    };
+
     // The ways to keep growing. Buying is none of them, but it says what the crops are worth.
     private static CrossChoice Keeping(CrossSearch search)
     {
         var asking = search.Asking;
         var buy = Buying(asking) is { Works: true } offer ? offer.Spend : 0;
         bool Payable(CrossRated way) => Math.Round(way.Flow!.Monthly) <= asking.Gil;
-        double Weighed(CrossRated way) => Gain(DayShare * buy, way.Spend + (way.Visits * VisitWorth), way.Days);
-        double Costs(CrossRated way) => Gain(CheapShare * buy, way.Spend, way.Days);
+        double Weighed(CrossRated way) => Keeping(CrossWayKind.Balanced, buy, way);
+        double Costs(CrossRated way) => Keeping(CrossWayKind.Cheapest, buy, way);
         if (search.Best(Weighed) is not { } balanced)
         {
             return new([], null) { Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };

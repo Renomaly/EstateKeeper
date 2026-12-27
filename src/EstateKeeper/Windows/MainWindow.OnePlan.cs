@@ -78,7 +78,7 @@ internal sealed partial class MainWindow
 
             DrawPlanCards(view, clock, width);
             Space(16);
-            if (DrawDetailsFold("plan", "View details", ["Patch schedule, planting order, odds and all materials", "Schedule, odds and materials"], ref planDetails, width))
+            if (DrawDetailsFold("plan", "View details", use.Keeps ? ["Patch schedule, planting order and odds", "Schedule and odds"] : ["Patch schedule, planting order, odds and all materials", "Schedule, odds and materials"], ref planDetails, width))
             {
                 Space(10);
                 DrawPlanDetails(use, progress, shares, place, clock, width);
@@ -123,6 +123,12 @@ internal sealed partial class MainWindow
         const float Between = 26, Dot = 4.5f;
         const string Label = "Estimated completion";
         var use = view.Use;
+        if (view.Keep is { } keep)
+        {
+            DrawKeptHead(view, keep, clock, width);
+            return;
+        }
+
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
@@ -141,7 +147,7 @@ internal sealed partial class MainWindow
         Widgets.PiecePicture(target is null ? 0 : plugin.Crops.Icon(target), pen.At(0, 0), picture * scale);
         var from = picture + (small ? 15 : 17);
         var ink = stands.Tone == Tone.Plain ? Theme.Muted : Theme.Of(stands.Tone);
-        var sign = use is { Away: true, DoneAt: null } ? FontAwesomeIcon.User : use is { Paused: true, DoneAt: null } ? FontAwesomeIcon.Pause : stands.Tone switch { Tone.Good => FontAwesomeIcon.Check, Tone.Attention => NeedsOk(use) ? FontAwesomeIcon.HandPaper : FontAwesomeIcon.Clock, _ => FontAwesomeIcon.Hourglass };
+        var sign = SignOf(use, stands.Tone);
         var end = width;
         float bar;
         if (small)
@@ -228,6 +234,16 @@ internal sealed partial class MainWindow
 
         ImGui.Dummy(new Vector2(width, Math.Max(picture, line + 18.9f)) * scale);
     }
+
+    private static FontAwesomeIcon SignOf(CrossUse use, Tone tone) =>
+        use is { Away: true, DoneAt: null } ? FontAwesomeIcon.User
+        : use is { Paused: true, DoneAt: null, Asks: null } or { Full: true, DoneAt: null } ? FontAwesomeIcon.Pause
+        : tone switch
+        {
+            Tone.Good => use is { Keeps: true, DoneAt: null } ? FontAwesomeIcon.SyncAlt : FontAwesomeIcon.Check,
+            Tone.Attention => NeedsOk(use) ? FontAwesomeIcon.HandPaper : FontAwesomeIcon.Clock,
+            _ => FontAwesomeIcon.Hourglass,
+        };
 
     /// <summary>What the last harvest changed, or what the plan asks for before it goes on.</summary>
     private void DrawPlanNews(CrossUse use, GardenClock clock, float width)
@@ -413,7 +429,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         if (use.DoneAt is not null)
         {
-            DrawPlanFoot("plan", small ? string.Empty : "This plan is completed, and its patches are free.",
+            DrawPlanFoot("plan", small ? string.Empty : $"This plan is {(use.Keeps ? "finished" : "completed")}, and its patches are free.",
             [
                 new("repeat", "Repeat plan", () => RepeatPlan(use, now), "Works out the same goal again with today's prices and supplies.", FontAwesomeIcon.Redo, Main: true),
                 new("remove", "Remove plan", () => StopPlan(use, now)),
@@ -435,8 +451,21 @@ internal sealed partial class MainWindow
             buttons.Add(new("round", small ? "Start" : $"Start {(view.Says.Tonight ? "tonight" : "today")}'s round", () => StartRound(), $"{HeaderWords.Capital(TendPlan.Does(plugin.Configuration.GardeningChoices()))} in all gardens that need it.", FontAwesomeIcon.Seedling, Main: true));
         }
 
-        buttons.Add(new("pause", use.Paused ? small ? "Resume" : "Resume plan" : small ? "Pause" : "Pause plan", () => TurnPlan(use, now), use.Paused ? "Plants its next steps again." : "Its crops still need their water and their harvest, but nothing new is planted.", use.Paused ? FontAwesomeIcon.Play : FontAwesomeIcon.Pause, Main: use.Paused));
-        var says = use.Paused ? small ? "Nothing new is planted." : "Paused: its crops still need their water and their harvest, but nothing new is planted."
+        if (use.Ends)
+        {
+            buttons.Add(new("go-on", "Keep growing", () => EndPlan(use, ends: false, now), "Plants its next steps again.", FontAwesomeIcon.SyncAlt));
+        }
+        else
+        {
+            buttons.Add(new("pause", use.Paused ? small ? "Resume" : "Resume plan" : small ? "Pause" : "Pause plan", () => TurnPlan(use, now), use.Paused ? "Plants its next steps again." : "Its crops still need their water and their harvest, but nothing new is planted.", use.Paused ? FontAwesomeIcon.Play : FontAwesomeIcon.Pause, Main: use.Paused));
+            if (use.Keeps)
+            {
+                buttons.Add(new("finish", small ? "Finish" : "Finish plan", () => AskPlan(PlanFinish, use), "Nothing new is planted, and the plan ends once everything is harvested.", FontAwesomeIcon.FlagCheckered));
+            }
+        }
+
+        var says = use.Keeps && KeepPage.RestsBecause(use, plugin.Crops.Names) is { Length: > 0 } why ? small ? string.Empty : why
+            : use.Paused ? small ? "Nothing new is planted." : "Paused: its crops still need their water and their harvest, but nothing new is planted."
             : small ? string.Empty
             : !view.Any ? view.Coming is [var next, ..] ? $"Next: {char.ToLowerInvariant(next.Title[0])}{next.Title[1..]} {(next.Later ? "at" : "on")} {next.When.Words}." : string.Empty
             : on ? $"The round {TendPlan.Does(plugin.Configuration.GardeningChoices())} for this plan and your other gardens."

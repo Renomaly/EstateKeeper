@@ -42,5 +42,5 @@ public sealed record SoilGuard(int Limit, Func<uint, long?> Price)
 
     // It's a plan's, or for a cross of the player's.
     private static bool Chosen(TendStep step, IReadOnlySet<int> planned) =>
-        !step.Pot && (planned.Contains(step.Planter.Number) || (step.Bed.ThenGives > 0 && step.Bed.ThenSoil == step.Soil));
+        planned.Contains(step.Planter.Place) || (!step.Pot && step.Bed.ThenGives > 0 && step.Bed.ThenSoil == step.Soil);
 }

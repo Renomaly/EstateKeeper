@@ -57,6 +57,11 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             Fork = own.Fork,
             Weighed = own.Weighed,
         };
+        if (own.Aim.Keeps)
+        {
+            return Keep(before);
+        }
+
         var strategy = own.Strategy;
         if (own.Last == 0 && OutlookOf(strategy).Done(asking.Stand))
         {
@@ -141,16 +146,85 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         return found with { Asks = (change.DoneBy > found.Limits.DoneBy ? Faster(strategy, change) : null) ?? change, Fork = fork };
     }
 
+    // One without an end is known for a week ahead, with one shopping list for that week. Which crosses it makes stays as the
+    // player chose. How it makes them is looked at again each week, with the prices, gardens and supplies there are by then.
+    private CrossPlanned Keep(CrossPlanned before)
+    {
+        var strategy = own.Strategy;
+        var weekly = own.Late is null || own.Known != own.Until || own.Corrected;
+        if (DatesOf(strategy, 0) is null || (weekly && own.Planted.Count > 0 && !own.Whole.Custom))
+        {
+            strategy = Settled(strategy);
+        }
+
+        before = before with { Until = own.Until, News = null, Fork = null, Weighed = [] };
+        if (DatesOf(strategy, CrossOutlook.Tries) is not { Flow: { } flow } dates)
+        {
+            // There's no bed for it now, or nobody sells what it takes.
+            Growths = [];
+            return before with { Plantings = [], Early = Now, Late = Now, Asks = null, Weekly = 0 };
+        }
+
+        // Plans that come after it get none of its beds, also beyond this week.
+        Growths = dates.Growths;
+        var (all, week) = (Prices(strategy, dates.Growths), Ahead(own.Until!.Value));
+        var limits = own.Limits is { Known: true } known ? known : CrossLimits.Keeping(Math.Max(flow.Monthly, flow.First + strategy.Starts.Sum(s => s.Value * Price(Crops.Find(s.Key)!.Seed))), all, own.Limits?.Homes ?? [.. asking.Patches.Select(p => p.Home!.Id).Distinct()], own.Limits is { Gil: < long.MaxValue and var gil } ? gil : null);
+        if (Costs(week) > limits.Gil && own.MonthTo < own.Until)
+        {
+            // What's planted next month is bought then.
+            week = Ahead(own.MonthTo.Value);
+        }
+
+        var change = new CrossAsked { Gil = Costs(week), Dearest = Prices(strategy, week), Homes = [.. limits.Homes], Early = dates.Early, DoneBy = dates.Late };
+        var found = before with
+        {
+            Strategy = WholeOf(strategy),
+            Adopts = AdoptsOf(strategy, week),
+            Plantings = PlantingsOf(strategy, week),
+            Stays = StaysOf(dates.Growths),
+            Early = dates.Early,
+            Late = dates.Late,
+            Costs = change.Gil,
+            Limits = limits,
+            Asks = null,
+            Weekly = flow.Weekly,
+        };
+        if (limits.Beyond(change).Count == 0)
+        {
+            return found;
+        }
+
+        // Whoever agrees isn't asked again next week: it's what the rest of the month is likely to take.
+        var left = own.MonthTo - Now is { Ticks: > 0 } rest ? rest.TotalDays / 7 : 0;
+        change.Gil = change.Gil > limits.Gil ? Math.Max(change.Gil, Spent + (long)(flow.Gil * left)) : change.Gil;
+        return found with { Asks = change };
+
+        List<CrossGrowth> Ahead(DateTimeOffset until) => [.. dates.Growths.Where(g => g.From < until)];
+
+        long Costs(List<CrossGrowth> some) => (long)Math.Round(GilOf(strategy, OutlookOf(strategy).Takes(some)));
+    }
+
+    // The price of the dearest thing that some plantings take and that has to be bought.
+    private long Prices(CrossStrategy strategy, IReadOnlyList<CrossGrowth> growths) =>
+        OutlookOf(strategy).Needs(growths, c => asking.Offers(Crops.Find(c)!.Seed), asking.Offers).Where(n => n.ToGet > 0).Select(n => n.Offer.Costs ?? 0)
+            .Concat(strategy.Starts.Where(s => s.Value > 0).Select(s => Price(Crops.Find(s.Key)!.Seed))).DefaultIfEmpty(0).Max();
+
     // What it may do by itself. A new plan's limits follow from what it's likely to take.
     private CrossLimits LimitsFor(CrossChange change) => own.Limits is { Known: true } known ? known : CrossLimits.For(change, own.Limits is { Gil: < long.MaxValue and var gil } ? gil : null);
 
     private CrossOutlook OutlookOf(CrossStrategy strategy) => new(asking.Aim, strategy, asking.Patches, asking.Odds);
 
-    private CrossDates? DatesOf(CrossStrategy strategy, int tries) => OutlookOf(strategy).Dates(search.StandOf(strategy), tries, t => GilOf(strategy, t));
+    private CrossDates? DatesOf(CrossStrategy strategy, int tries) => OutlookOf(strategy).Dates(search.StandOf(strategy), tries, t => own.Aim.Keeps ? Plainly(strategy, t) : GilOf(strategy, t));
+
+    // What one that keeps growing takes in the long run. What's in the bags today says nothing about that.
+    private double Plainly(CrossStrategy strategy, CrossTakes takes) =>
+        takes.Seeds.Where(s => !strategy.Crosses.ContainsKey(s.Key)).Concat(takes.Lost).Sum(s => s.Value * Price(Crops.Find(s.Key)!.Seed)) + takes.Soils.Sum(s => s.Value * Price(s.Key));
 
     // What a way is worth to the player, who chose one of them at the start. What they allowed goes first. Among ways that
     // all need their OK, it's the same balance as ever, or a few days too late would be bought off at any price.
-    private double Weighed(CrossRated way) => Plain(way.Spend, way.Days, way.Visits)
+    private double Weighed(CrossRated way) => own.Aim.Keeps
+        ? CrossWays.Keeping(own.Way, CrossFlow.Batch * Price(Wanted), way) + (own.Limits is { Known: true } most && way.Flow!.Monthly > most.Gil ? 1e12 + way.Flow.Monthly : 0)
+        : Plain(way.Spend, way.Days, way.Visits)
         + (own.Limits is { Known: true } limits && (way.Spend > limits.Gil - Spent || Now + TimeSpan.FromDays(way.Days) > limits.DoneBy) ? 1e9 : 0);
 
     // The cheapest way is that of the plan as a whole, or a day would be worth less the closer it gets to its end.

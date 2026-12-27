@@ -1,8 +1,9 @@
 namespace EstateKeeper.Core.Gardening;
 
 /// <summary>
-/// What has been spent for a plan. What its shopping trips paid is known to the gil. Whatever else it planted or has in the
-/// bags, and didn't have at the start, came another way and counts at today's price.
+/// What has been spent for a plan, or this month for one that keeps growing. What its shopping trips paid is known to the
+/// gil. Whatever else it planted or has in the bags, and didn't have at the start, came another way and counts at today's
+/// price.
 /// </summary>
 /// <param name="own">The plan, as it was when the course was made.</param>
 /// <param name="offers">What a seed, a soil or a crop costs.</param>
@@ -10,13 +11,13 @@ namespace EstateKeeper.Core.Gardening;
 internal sealed class CrossSpending(CrossCourse.Case own, Func<uint, SeedOffer> offers, Func<int, int> seeds)
 {
     // The seeds and soils that were planted, apart from the seeds it crossed itself and those that beds still lack.
-    private readonly Lazy<Dictionary<uint, int>> planted = new(() => Count(own.Planted.Where(p => !p.Adopted).SelectMany(p => new[]
+    private readonly Lazy<Dictionary<uint, int>> planted = new(() => Count(own.Counted.Where(p => !p.Adopted).SelectMany(p => new[]
     {
         (p.Crossed ? 0 : Crops.Find(p.Crop)!.Seed, p.Beds.Count + p.Temporary.Count),
         (p.Soil, p.Beds.Count - p.Alone.Count),
         (Soils.Potting, p.Alone.Count + p.Temporary.Count),
         (TendPlan.Fertilizer, p.Fed.Values.Sum()),
-    }).Concat(own.BareItems.Select(i => (i, -1)))));
+    }).Concat(own.BareOfCounted.Select(i => (i, -1)))));
 
     // Those that are in the bags for what it was going to plant.
     private readonly Lazy<Dictionary<uint, int>> ready = new(() => Count(own.Takes

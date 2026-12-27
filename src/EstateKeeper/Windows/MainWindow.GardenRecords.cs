@@ -421,5 +421,5 @@ internal sealed partial class MainWindow
     private static string BedAt(Estate home, GardenPage page, BedSpot spot) => $"{HomeText.Name(home)}, {LowerFirst(BedNameOf(page, spot))}";
 
     // The plan a bed's crop belongs to.
-    private CrossUse? PlanAt(Estate home, BedSpot spot) => spot.Pot || spot.Bed.Crop == 0 ? null : plugin.CrossPlans.All.FirstOrDefault(u => u.DoneAt is null && u.Grew(home.Id, spot.Planter.Number, spot.Bed.Number, spot.Bed.Crop));
+    private CrossUse? PlanAt(Estate home, BedSpot spot) => spot.Bed.Crop == 0 ? null : plugin.CrossPlans.All.FirstOrDefault(u => u.DoneAt is null && u.Grew(home.Id, spot.Planter.Place, spot.Bed.Number, spot.Bed.Crop));
 }

@@ -72,7 +72,10 @@ public sealed class CrossLimits
     /// <summary>How much later than expected it may be done, as long as the player says nothing else.</summary>
     public static readonly TimeSpan Later = TimeSpan.FromDays(7);
 
-    /// <summary>Gets or sets the most it may cost in all.</summary>
+    /// <summary>When a plan that keeps growing has to be done.</summary>
+    public static readonly DateTimeOffset Never = new(9000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Gets or sets the most it may cost in all, or in a month when it keeps growing.</summary>
     public long Gil { get; set; }
 
     /// <summary>Gets or sets the most one seed or soil may cost.</summary>
@@ -81,7 +84,7 @@ public sealed class CrossLimits
     /// <summary>Gets or sets the homes it may grow in.</summary>
     public List<Guid> Homes { get; set; } = [];
 
-    /// <summary>Gets or sets when it has to be done.</summary>
+    /// <summary>Gets or sets when it has to be done, or <see cref="Never"/>.</summary>
     public DateTimeOffset DoneBy { get; set; }
 
     /// <summary>Gets a value indicating whether they've been worked out. Before that there's only the gil, when the player said how much.</summary>
@@ -113,6 +116,14 @@ public sealed class CrossLimits
         ArgumentNullException.ThrowIfNull(plan);
         return new() { Gil = gil ?? Room(plan.Gil), Each = Up(plan.Dearest * 1.25, 1), Homes = [.. plan.Homes.Distinct()], DoneBy = plan.DoneBy + Later };
     }
+
+    /// <summary>Gets what a new plan that keeps growing may do until the player says something else: a third more gil than it's likely to take in a month, in the homes they chose.</summary>
+    /// <param name="monthly">What it's likely to take in its dearest month.</param>
+    /// <param name="dearest">The price of the dearest seed or soil it buys.</param>
+    /// <param name="homes">The homes it may grow in.</param>
+    /// <param name="gil">The gil it may take in a month, when the player said so.</param>
+    public static CrossLimits Keeping(double monthly, long dearest, IEnumerable<Guid> homes, long? gil = null) =>
+        new() { Gil = gil ?? Room((long)monthly), Each = Up(dearest * 1.25, 1), Homes = [.. homes], DoneBy = Never };
 
     /// <summary>Gets what the player has to agree to first, or nothing when the plan may simply go on.</summary>
     /// <param name="change">The plan as it would be now.</param>

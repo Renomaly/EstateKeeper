@@ -228,7 +228,7 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Strong, end - dates, middle - 10.5f, 21, ink, when);
             var room = end - dates - 12 - From;
             pen.Write(fonts.Strong, From, middle - 20.5f, 21, Theme.Text, pen.Fit(fonts.Strong, [CrossPage.TitleOf(use, plugin.Crops.Names), CrossPage.TitleOf(use, plugin.Crops.Names, number: true), CrossPage.Thing(new(use.Target, use.Wanted, use.Crops), plugin.Crops.Names)], room));
-            pen.Write(fonts.Note, From, middle + 1, 18.9f, NeedsOk(use) ? Theme.Attention : Theme.Muted, pen.Fit(fonts.Note, StandsAmong(use, progress, clock), room));
+            pen.Write(fonts.Note, From, middle + 1, 18.9f, NeedsOk(use) ? Theme.Attention : Theme.Muted, pen.Fit(fonts.Note, StandsAmong(use, progress, plans.Any(p => p.Use is { Keeps: false, DoneAt: null, Away: false }), clock), room));
             if (clicked)
             {
                 openPlan = use;
@@ -264,7 +264,9 @@ internal sealed partial class MainWindow
         void Move(int place, int by, Vector2 at)
         {
             var size = new Vector2(Moves, (Tall / 2) - 6) * scale;
-            var can = place + by >= 0 && place + by < plans.Count;
+
+            // Plans for a set number go before those that keep growing.
+            var can = place + by >= 0 && place + by < plans.Count && plans[place].Use.Keeps == plans[place + by].Use.Keeps;
             ImGui.SetCursorScreenPos(at);
             var clicked = ImGui.InvisibleButton($"##plan-move-{place}-{by}", size) && can;
 #if TEST_COMMANDS
@@ -287,16 +289,17 @@ internal sealed partial class MainWindow
     }
 
     // How far it is, and what a pause means for its beds.
-    private static string[] StandsAmong(CrossUse use, CrossProgress progress, GardenClock clock)
+    private static string[] StandsAmong(CrossUse use, CrossProgress progress, bool first, GardenClock clock)
     {
-        var stands = CrossPage.Now(use, progress, clock);
-        return use is { Paused: true, DoneAt: null, Away: false } ? [$"{stands} · {(use.KeepsBeds ? "Beds stay empty" : "Beds free for other plans")}", stands] : [stands, stands.Split(" · ")[^1]];
+        var stands = use.Keeps ? KeepPage.Now(use, progress, after: first, clock) : CrossPage.Now(use, progress, clock);
+        return use is { Paused: true, DoneAt: null, Away: false } ? [$"{stands} · {(use.KeepsBeds ? "Beds stay empty" : "Beds free for other plans")}", stands] : use is { Keeps: true, Rests: false } ? [stands, stands.Split(" · ")[0]] : [stands, stands.Split(" · ")[^1]];
     }
 
     // When it's likely done, or why nobody can say.
     private static (string Words, Vector4 Ink) PlanDates(CrossUse use, CrossProgress progress, GardenClock clock) =>
-        use.DoneAt is not null ? ("Completed", Theme.Good)
+        use.DoneAt is not null ? (use.Keeps ? "Finished" : "Completed", Theme.Good)
         : use.Paused ? ("Paused", Theme.Muted)
+        : use.Keeps ? use is { Rests: false, Late: not null, Weekly: > 0 } ? (KeepPage.Pace(use.Weekly), Theme.Estimate) : (string.Empty, Theme.Muted)
         : use is { Early: { } early, Late: { } late } ? (CrossPage.Range(early + progress.Behind, late + progress.Behind, clock), Theme.Estimate)
         : ("No date yet", Theme.Muted);
 

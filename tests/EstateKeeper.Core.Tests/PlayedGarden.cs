@@ -41,6 +41,9 @@ internal sealed class PlayedGarden(IReadOnlyList<Estate> homes, CrossTable table
 
     public int Temporary { get; private set; }
 
+    /// <summary>Gets what each month cost, for a plan that keeps growing.</summary>
+    public List<(DateTimeOffset From, long Gil)> Months { get; } = [];
+
     public static Estate Home(string name, params PlanterKind[] kinds)
     {
         var home = new Estate { Id = new Guid(name.Length, 0, 0, new byte[8]), Kind = EstateKind.PersonalHouse, Nickname = name, World = "Gilgamesh", Garden = new() };
@@ -52,6 +55,8 @@ internal sealed class PlayedGarden(IReadOnlyList<Estate> homes, CrossTable table
         return home;
     }
 
+    public IReadOnlyList<Estate> Homes => homes;
+
     public int Held(uint item) => Bags.GetValueOrDefault(item);
 
     public SeedOffer Offer(uint item) => (prices.GetValueOrDefault(item) ?? new()) with { Owned = Held(item) };
@@ -60,20 +65,23 @@ internal sealed class PlayedGarden(IReadOnlyList<Estate> homes, CrossTable table
 
     public CrossCourse Course() => new(Uses, homes, Held, Log, Now);
 
-    public CrossUse Begin(CrossAim aim, CrossStrategy strategy, CrossWayKind way = CrossWayKind.Balanced, double day = CrossWays.VisitWorth)
+    public CrossUse Begin(CrossAim aim, CrossStrategy strategy, CrossWayKind way = CrossWayKind.Balanced, double day = CrossWays.VisitWorth, Action<CrossUse>? more = null)
     {
         CrossUse use = new()
         {
             Target = aim.Target,
             Wanted = aim.Wanted,
             Crops = aim.Crops,
+            Keeps = aim.Keeps,
+            Month = aim.Keeps ? CrossMonth.At(Now, TimeZoneInfo.Utc) : null,
             StartedAt = Now,
             Strategy = strategy,
             Way = way,
             DayWorth = day,
             Limits = new() { Gil = long.MaxValue, Each = long.MaxValue, Homes = [.. homes.Select(h => h.Id)], DoneBy = DateTimeOffset.MaxValue },
         };
-        Uses.Add(use);
+        more?.Invoke(use);
+        Uses = [.. Uses.Append(use).OrderBy(u => u.Keeps)];
         Course().Renew([], Offer, table);
         return use;
     }
@@ -251,6 +259,13 @@ internal sealed class PlayedGarden(IReadOnlyList<Estate> homes, CrossTable table
     {
         // As in the game: it's only worked out again when something it follows from has changed.
         var (_, harvested) = Shares().Observe(Log);
+        foreach (var use in Uses.Where(u => u is { Keeps: true, DoneAt: null } && Now >= u.Month!.To))
+        {
+            var shares = Shares();
+            Months.Add((use.Month!.From, Course().Spent(use, Offer)));
+            CrossMonth.Turn(use, Months[^1].Gil, i => shares.Has(use, i), new CrossProgress(use, homes, Now).Buys(Held, Log).Seeds, Now, TimeZoneInfo.Utc);
+        }
+
         if (harvested.Count > 0 || Course().Basis != basis)
         {
             Course().Renew(harvested, Offer, table);

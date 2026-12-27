@@ -45,6 +45,9 @@ internal sealed partial class MainWindow
     /// <param name="More">How many of the wanted crops the player got in another way, and hasn't said whether they count.</param>
     private sealed record PlanView(long At, CrossUse Use, PlanToday Says, IReadOnlyList<PlanTask> Tasks, IReadOnlyList<PlanTask> Coming, bool Guides, PlanStage? Stage, IReadOnlyList<string> Sources, Func<uint, int> Bags, Func<uint, bool> ByHand, long Spent, bool Gathers, int More)
     {
+        /// <summary>Gets what else a plan that keeps growing shows, or null for one with an end.</summary>
+        public KeepView? Keep { get; init; }
+
         /// <summary>Gets a value indicating whether there's something to do today.</summary>
         public bool Any => Tasks.Any(t => !t.Done);
 
@@ -91,32 +94,52 @@ internal sealed partial class MainWindow
             i => plans.Offer(i, 0).For(use.GathersNext).ByHand,
             plans.Spent(use, now),
             use.GathersForMe && ((plugin.Gathering.Going && plugin.Gathering.IsFor(use)) || plugin.Gathering.Lacks(use).Count > 0 || plugin.Gathering.Short(use)),
-            progress.Elsewhere(plans.Owned, plugin.Store.Data.Harvests, plans.All));
+            progress.Elsewhere(plans.Owned, plugin.Store.Data.Harvests, plans.All))
+        {
+            Keep = use.Keeps ? KeepViewOf(use, progress, says.Clock) : null,
+        };
     }
 
     /// <summary>Today's tasks and the supplies for the next stage, beside each other where there's room.</summary>
     private void DrawPlanCards(PlanView view, GardenClock clock, float width)
+    {
+        DrawBeside(width, w => PlanTasksTall(view, w), (w, tall) => DrawPlanTasks(view, clock, w, tall), _ => PlanSuppliesTall(view), (w, tall) => DrawPlanSupplies(view, clock, w, tall));
+        if (view.Keep is { } keep)
+        {
+            Space(width < 820 ? 16 : 10);
+            DrawBeside(width, _ => HarvestsTall, (w, tall) => DrawHarvests(view.Use, keep, w, tall), _ => KeptPatchesTall(keep), (w, tall) => DrawKeptPatches(keep, w, tall));
+        }
+    }
+
+    /// <summary>Two cards beside each other and equally tall, or under each other where there's no room for that.</summary>
+    /// <param name="width">The room for both.</param>
+    /// <param name="one">Gets how tall the first one is in some width.</param>
+    /// <param name="drawOne">Draws the first one, so wide and so tall.</param>
+    /// <param name="other">Gets how tall the second one is in some width.</param>
+    /// <param name="drawOther">Draws the second one.</param>
+    private static void DrawBeside(float width, Func<float, float> one, Action<float, float> drawOne, Func<float, float> other, Action<float, float> drawOther)
     {
         const float Gap = 14.5f;
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetCursorScreenPos();
         if (width < 820)
         {
-            DrawPlanTasks(view, clock, width, PlanTasksTall(view, width));
+            drawOne(width, one(width));
             Space(16);
-            DrawPlanSupplies(view, clock, width, PlanSuppliesTall(view));
+            drawOther(width, other(width));
             return;
         }
 
         var left = MathF.Round((width - Gap) * 0.626f);
-        var tall = Math.Max(PlanTasksTall(view, left), PlanSuppliesTall(view));
-        DrawPlanTasks(view, clock, left, tall);
+        var tall = Math.Max(one(left), other(width - left - Gap));
+        drawOne(left, tall);
         ImGui.SetCursorScreenPos(at + new Vector2((left + Gap) * scale, 0));
-        DrawPlanSupplies(view, clock, width - left - Gap, tall);
+        drawOther(width - left - Gap, tall);
         ImGui.SetCursorScreenPos(at + new Vector2(0, (tall * scale) + ImGui.GetStyle().ItemSpacing.Y));
     }
 
     private static string NothingPlanned(PlanView view) => view.Use.Paused ? "Nothing new is planted while the plan is paused."
+        : view.Use.Rests ? "Nothing new is planted now."
         : view.Stage is { Last: true } ? "Everything has grown. Only buying is left."
         : "Nothing comes up in the next seven days.";
 
@@ -125,7 +148,7 @@ internal sealed partial class MainWindow
 
     private bool GuideOpen(PlanView view, PlanTask task) =>
         view.Guides && task is { Done: false, Guide: { } guide }
-        && (task == view.Tasks.First(t => t is { Done: false, Guide: not null })) != guidesTurned.Contains((task.Homes[0].Id, guide.Planter.Number));
+        && (task == view.Tasks.First(t => t is { Done: false, Guide: not null })) != guidesTurned.Contains((task.Homes[0].Id, guide.Planter.Place));
 
     private float PlanTasksTall(PlanView view, float width)
     {
@@ -176,9 +199,9 @@ internal sealed partial class MainWindow
                 }
 
                 Widgets.Outline(min, max, 8 * scale);
-                if (clicked && !guidesTurned.Remove((task.Homes[0].Id, guides.Planter.Number)))
+                if (clicked && !guidesTurned.Remove((task.Homes[0].Id, guides.Planter.Place)))
                 {
-                    guidesTurned.Add((task.Homes[0].Id, guides.Planter.Number));
+                    guidesTurned.Add((task.Homes[0].Id, guides.Planter.Place));
                 }
             }
 
@@ -211,7 +234,12 @@ internal sealed partial class MainWindow
     // Whether a guide's beds stand beside its seeds, or over them.
     private static bool GuideBeside(PlantGuide guide, float width) => width >= (2 * GuidePad) + GridWide(guide) + 21 + 300;
 
-    private static float GridWide(PlantGuide guide) => BedsOf(guide.Planter.Kind).Across is var across ? (across * (GuideBed + GuideGap)) - GuideGap : 0;
+    // Which beds a guide shows, and how many beside each other. Flowerpots stand in twos.
+    private static (int[] Beds, int Across) GridOf(PlantGuide guide) => guide.Pots ? ([.. guide.Beds.Select(b => b.Number)], Math.Min(2, guide.Beds.Count)) : BedsOf(guide.Planter.Kind);
+
+    private static float GridWide(PlantGuide guide) => (GridOf(guide).Across * (GuideBed + GuideGap)) - GuideGap;
+
+    private static float GridTall(PlantGuide guide) => GridOf(guide) is var (beds, across) ? ((beds.Length + across - 1) / across * (GuideBed + GuideGap)) - GuideGap : 0;
 
     private float GuideTall(PlantGuide guide, float width)
     {
@@ -219,7 +247,7 @@ internal sealed partial class MainWindow
         var beside = GuideBeside(guide, width);
         var room = width - (2 * GuidePad) - (beside ? GridWide(guide) + 21 : 0);
         var words = 28 + (guide.Lines.Count * GuideLine) + (guide.Note.Length == 0 ? 0 : 4 + (pen.Wrap(plugin.Fonts.Note, guide.Note, room).Count * 18.9f)) + 28;
-        var grid = PatchTall(guide.Planter.Kind, GuideBed);
+        var grid = GridTall(guide);
         return (2 * GuidePad) + (beside ? Math.Max(grid, words) : grid + 12 + words) - 4;
     }
 
@@ -250,7 +278,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            line += PatchTall(guide.Planter.Kind, GuideBed) + 10;
+            line += GridTall(guide) + 10;
         }
 
         foreach (var row in guide.Lines)
@@ -285,7 +313,7 @@ internal sealed partial class MainWindow
         line += 4;
         var link = end - (Widgets.LinkWidth(Mark) / scale);
         ImGui.SetCursorScreenPos(pen.At(link, line + 1));
-        var marks = Widgets.LinkText($"{Mark}##guide-{task.Homes[0].Id}-{guide.Planter.Number}", "For when you planted it and EstateKeeper didn't see it.", quiet: true);
+        var marks = Widgets.LinkText($"{Mark}##guide-{task.Homes[0].Id}-{guide.Planter.Place}", "For when you planted it and EstateKeeper didn't see it.", quiet: true);
 #if TEST_COMMANDS
         Qa.TestHook.Press($"plan.mark.{task.Where}", ref marks);
 #endif
@@ -315,7 +343,8 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
-        var (beds, across) = BedsOf(guide.Planter.Kind);
+        var (beds, across) = GridOf(guide);
+        var place = guide.Pots ? "Flowerpot" : "Bed";
         for (var i = 0; i < beds.Length; i++)
         {
             var (left, top) = (x + (i % across * (GuideBed + GuideGap)), y + (i / across * (GuideBed + GuideGap)));
@@ -345,7 +374,7 @@ internal sealed partial class MainWindow
             pen.Write(fonts.NoteStrong, left + 7, top + 3, 18.9f, bed is null ? Theme.Muted : Theme.Text, $"{beds[i]}");
             if (OnRow(min, max))
             {
-                Widgets.Tooltip(bed is not null ? $"Bed {beds[i]}: {plugin.Crops.Name(bed.Crop.Seed)}\n{plugin.Crops.Name(bed.Soil)}" : stands is not null ? $"Bed {beds[i]}: {plugin.Crops.Name(stands)}\nStays as it is." : $"Bed {beds[i]} stays free.");
+                Widgets.Tooltip(bed is not null ? $"{place} {beds[i]}: {plugin.Crops.Name(bed.Crop.Seed)}\n{plugin.Crops.Name(bed.Soil)}" : stands is not null ? $"Bed {beds[i]}: {plugin.Crops.Name(stands)}\nStays as it is." : $"Bed {beds[i]} stays free.");
             }
         }
     }
@@ -355,7 +384,7 @@ internal sealed partial class MainWindow
     {
         var record = plugin.CrossPlans.Correct(c => c.Planted(home, guide));
         Corrected();
-        OfferUndo($"Marked as planted: {HomeText.Name(home)}, {HeaderWords.Counted(guide.Beds.Count, "bed")}.", record);
+        OfferUndo($"Marked as planted: {HomeText.Name(home)}, {HeaderWords.Counted(guide.Beds.Count, guide.Pots ? "flowerpot" : "bed")}.", record);
     }
 
     // When a round would shop for the plan by itself. Players who garden by hand have no round.
@@ -476,14 +505,15 @@ internal sealed partial class MainWindow
         var pen = new Lettering(draw, ImGui.GetCursorScreenPos());
         CardGround(pen, width, tall);
         var room = width - (2 * TaskPad);
-        var from = view.Stage is not { } stage || view.Use.Paused ? string.Empty : stage.From <= clock.Now ? "now" : $"from {(clock.Days(stage.From) == 0 ? clock.Today : clock.Date(stage.From))}";
+        var keeps = view.Use.Keeps;
+        var from = keeps && view.Use is { Rests: false, Until: { } until } ? $"to {clock.Date(until)}" : view.Stage is not { } stage || view.Use.Rests ? string.Empty : stage.From <= clock.Now ? "now" : $"from {(clock.Days(stage.From) == 0 ? clock.Today : clock.Date(stage.From))}";
         var end = pen.Right(fonts.Note, width - TaskPad, 19, 22.5f, Theme.Muted, from) - 12;
-        pen.Write(fonts.Stat, TaskPad, 19, 22.5f, Theme.Pale, pen.Fit(fonts.Stat, view.Stage switch { null => ["Supplies"], { Last: true } => ["Still to buy"], _ => ["Supplies for the next stage", "Next supplies"] }, end - TaskPad));
+        pen.Write(fonts.Stat, TaskPad, 19, 22.5f, Theme.Pale, pen.Fit(fonts.Stat, view.Stage switch { _ when keeps => ["Supplies for this week", "Supplies"], null => ["Supplies"], { Last: true } => ["Still to buy"], _ => ["Supplies for the next stage", "Next supplies"] }, end - TaskPad));
         var y = TaskHead;
         if (view.Stage is null)
         {
             Widgets.Rule(pen.At(TaskPad, y), room * scale);
-            pen.Write(fonts.Note, TaskPad, y, TaskRow, Theme.Muted, "Everything it needs is planted.");
+            pen.Write(fonts.Note, TaskPad, y, TaskRow, Theme.Muted, pen.Fit(fonts.Note, !keeps ? ["Everything it needs is planted."] : view.Use.Rests ? ["Nothing new is planted now."] : ["Everything for this week is planted.", "All planted"], room));
             y += TaskRow;
         }
 
@@ -517,7 +547,7 @@ internal sealed partial class MainWindow
         var limit = view.Use.Limits is { Gil: < long.MaxValue and var most } ? most : (long?)null;
         var over = view.Spent > limit;
         var spent = pen.Right(fonts.NoteStrong, width - TaskPad, y, 20, over ? Theme.Attention : Theme.Text, $"{Figure(view.Spent)}{(limit is { } may ? $" of {Figure(may)}" : string.Empty)} {Lettering.Coin}") - 10;
-        pen.Write(fonts.Note, TaskPad, y, 20, Theme.Muted, pen.Fit(fonts.Note, ["Spent so far", "Spent"], spent - TaskPad));
+        pen.Write(fonts.Note, TaskPad, y, 20, Theme.Muted, pen.Fit(fonts.Note, view.Use.Month is { } month ? [$"Spent in {clock.MonthName(month.From)}", "Spent"] : ["Spent so far", "Spent"], spent - TaskPad));
         if (limit is > 0 and var whole)
         {
             draw.AddRectFilled(pen.At(TaskPad, y + 25), pen.At(width - TaskPad, y + 31), ImGui.GetColorU32(Theme.Surface2), 3 * scale);
@@ -550,7 +580,7 @@ internal sealed partial class MainWindow
 #endif
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip(shops ? "Opens Shopping's review. Nothing is bought until you start it." : "The plan keeps a shopping list for its next stage. This opens it.");
+                Widgets.Tooltip(shops ? "Opens Shopping's review. Nothing is bought until you start it." : keeps ? "The plan keeps a shopping list for this week. This opens it." : "The plan keeps a shopping list for its next stage. This opens it.");
             }
 
             var after = TaskPad + (Widgets.IconTextButtonWidth(FontAwesomeIcon.ShoppingCart, list) / scale) + 13;

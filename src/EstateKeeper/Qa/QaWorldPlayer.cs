@@ -89,7 +89,7 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
             }
         }
 
-        bool Planned(Estate home, TendStep step) => work.Plans.Shares(world.Now).Plans.Any(p => p.Progress.BedsOf(home.Id, step.Planter.Number).Contains(step.Bed.Number));
+        bool Planned(Estate home, TendStep step) => work.Plans.Shares(world.Now).Plans.Any(p => p.Progress.BedsOf(home.Id, step.Planter.Place).Contains(step.Bed.Number));
     }
 
     // Whether the bed itself shows that it's dry, ripe or free, and what goes in is there.
@@ -160,7 +160,7 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
         [
             .. from home in task.Homes
                from step in task.Job == TendJob.Fertilize ? work.Plans.Shares(world.Now).Wants(use, home) : work.Gardener.All(home, null, world.Now)
-               where step.Job == task.Job && progress.BedsOf(home.Id, step.Planter.Number).Contains(step.Bed.Number) && !step.Awaits && Shows(step)
+               where step.Job == task.Job && progress.BedsOf(home.Id, step.Planter.Place).Contains(step.Bed.Number) && !step.Awaits && Shows(step)
                select step,
         ];
     }
@@ -177,7 +177,7 @@ internal sealed class QaWorldPlayer(GardenWorld world, QaWorldGardens gardens, E
 
             foreach (var bed in guide.Beds)
             {
-                Do(TendJob.Plant, guide.Planter, bed.Number, bed.Crop, bed.Twice ? Soils.Potting : bed.Soil);
+                Do(TendJob.Plant, bed.Pot ?? guide.Planter, bed.Pot?.Beds[0].Number ?? bed.Number, bed.Crop, bed.Twice ? Soils.Potting : bed.Soil);
             }
 
             foreach (var bed in guide.Beds.Where(b => b.Twice))

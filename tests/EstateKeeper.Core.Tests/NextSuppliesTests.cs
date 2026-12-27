@@ -243,26 +243,26 @@ public class NextSuppliesTests
     {
         var (list, other) = (Guid.NewGuid(), Guid.NewGuid());
         RunLedger ledger = new() { Limit = 50_000, Started = Now, Shares = [new(list, Cheap, 4), new(other, Cheap, 6)] };
-        Assert.False(CrossTrip.Note(use, list, ledger));
+        Assert.False(CrossTrip.Note(use, list, ledger, Now));
         Assert.Empty(use.Trips);
 
         // Ten in one stack: four are the plan's. Before the game confirms them they count as they were ordered.
         var entry = ledger.Plan(Cheap, "Seeds", "World", true, 10, 1_050, Now)!;
         ledger.Send(entry, 0, 100_000, Now);
-        Assert.True(CrossTrip.Note(use, list, ledger));
+        Assert.True(CrossTrip.Note(use, list, ledger, Now));
         Assert.Equal((420L, 4), (use.Trips.Single().Gil, use.Trips.Single().Bought.Single().Count));
         ledger.Observe(entry, 10, 98_950, false, Now);
-        Assert.False(CrossTrip.Note(use, list, ledger));
+        Assert.False(CrossTrip.Note(use, list, ledger, Now));
 
         // Saved, the game started again and the record read once more: still one trip.
         var again = JsonSerializer.Deserialize<CrossUse>(JsonSerializer.Serialize(use))!;
-        Assert.False(CrossTrip.Note(again, list, ledger));
+        Assert.False(CrossTrip.Note(again, list, ledger, Now));
         Assert.Equal((1, 420L), (again.Trips.Count, again.Trips[0].Gil));
 
         // The next trip is another one.
         RunLedger next = new() { Limit = 50_000, Started = Now.AddDays(1), ProjectId = list };
         next.Observe(Sent(next), 2, 90_000, false, Now);
-        Assert.True(CrossTrip.Note(again, list, next));
+        Assert.True(CrossTrip.Note(again, list, next, Now));
         Assert.Equal((6, 620L), CrossTrip.Of(again)[Cheap]);
 
         static LedgerEntry Sent(RunLedger ledger)

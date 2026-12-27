@@ -45,12 +45,16 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
     // A plan that waited less long than this for a visit is still on track: its dates span a few days.
     private static readonly TimeSpan OnTrack = TimeSpan.FromDays(1);
 
+    /// <summary>Gets the time now.</summary>
+    public GardenClock Clock => clock;
+
     /// <summary>Gets a value indicating whether the day is nearly over.</summary>
     public bool Tonight => clock.Today == "tonight";
 
     /// <summary>Gets how it goes, such as "On track".</summary>
     public StatusText Stands =>
-        use.DoneAt is not null ? new("Completed", Tone.Good)
+        use.Keeps ? KeepPage.HowItGoes(use)
+        : use.DoneAt is not null ? new("Completed", Tone.Good)
         : use.Away ? new(CrossPage.Theirs, Tone.Plain)
         : use.Asks is not null || use.Fork is { Stops: true } ? new("Needs your OK", Tone.Attention)
         : use.Paused ? new("Paused", Tone.Plain)
@@ -136,8 +140,10 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
                 works.Add(new(TendJob.Fertilize, home, [.. hungry.Select(s => s.Bed)]) { Lacks = held(TendPlan.Fertilizer) < hungry.Count });
             }
 
-            // Patches that wait for their harvest come after those that are free.
-            plants.AddRange(waits.Select(p => PlantGuide.Of(p, wanted)).OfType<PlantGuide>().Where(g => g.Missing(gets).Count == 0).Select(g => Plant(home, g, held)).OrderBy(t => t.When.Words == Then));
+            // Patches that wait for their harvest come after those that are free. Flowerpots with the same crop are one line.
+            var guides = waits.Select(p => PlantGuide.Of(p, wanted)).OfType<PlantGuide>().ToList();
+            var pots = guides.Where(g => g.Pots).GroupBy(g => (g.Beds[0].Crop, Waits(g))).Select(g => PlantGuide.Of(g, gets)).OfType<PlantGuide>();
+            plants.AddRange(guides.Where(g => !g.Pots && g.Missing(gets).Count == 0).Concat(pots).Select(g => Plant(home, g, held)).OrderBy(t => t.When.Words == Then));
         }
 
         works.RemoveAll(w => w.Crops.Count == 0);
@@ -219,10 +225,11 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
             return gets.Count == 0 || progress.Patches.Any(p => progress.Stored(p.Home, p.Patch)) ? null : new(clock.Now, [.. gets.Select(g => new StageItem(g.Item, g.Need, g.Need - g.Missing))], Last: true);
         }
 
-        // It's what goes in on that visit. What's planted after a later harvest waits, as that may change it.
+        // It's what goes in on that visit. What's planted after a later harvest waits, as that may change it. A plan that keeps
+        // growing has one list for all that's planted this week.
         DateTimeOffset At(CrossSowing sowing) => sowing.From > clock.Now ? sowing.From : clock.Now;
         var first = bare.Count > 0 ? clock.Now : later.Min(At);
-        var stage = later.Where(s => At(s) - first < CrossOutlook.Waits).Select(progress.Whole).ToList();
+        var stage = later.Where(s => use.Keeps || At(s) - first < CrossOutlook.Waits).Select(progress.Whole).ToList();
         Dictionary<uint, int> takes = [];
         foreach (var (seed, soil) in bare)
         {
@@ -301,7 +308,7 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
     {
         bool Done(Bed bed, DateTimeOffset? at) => at is { } time && Today(home.Garden!.Planters.Find(p => p.Beds.Contains(bed))?.Really(time) ?? time);
         yield return new(TendJob.Water, home, [.. beds.Where(b => Done(b, b.WateredAt) && b.WateredAt != b.PlantedAt)], Done: true);
-        var harvests = log?.Latest.Where(h => !h.Pot && h.Home == home.Id && Today(h.At) && h.At >= use.StartedAt && use.Plantings.Exists(p => p.PlantedAt is not null && p.IsIn(h.Home, h.Patch))).SelectMany(h => h.Each).ToList() ?? [];
+        var harvests = log?.Latest.Where(h => h.Home == home.Id && Today(h.At) && h.At >= use.StartedAt && use.Plantings.Exists(p => p.PlantedAt is not null && p.IsIn(h.Home, h.Place))).SelectMany(h => h.Each).ToList() ?? [];
         yield return new(TendJob.Harvest, home, [], Done: true) { Crops = [.. harvests.Select(b => b.Crop)] };
         yield return new(TendJob.Fertilize, home, [.. beds.Where(b => use.Strategy.Feeds != CrossFeeding.None && Done(b, b.FertilizedAt))], Done: true);
         yield return new(TendJob.Plant, home, [.. beds.Where(b => Done(b, b.PlantedAt) && progress.Growing.Any(s => progress.Standing(s).Contains(b)))], Done: true);
@@ -332,7 +339,7 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
     // Beds are planted for the crop itself, or for the seeds that come out of it.
     private string Planting(Estate home, IReadOnlyList<Bed> beds, Func<Bed, Crop?> cropOf)
     {
-        var patch = home.Garden!.Planters.Find(p => p.Beds.Contains(beds[0]))?.Number ?? 0;
+        var patch = home.Garden!.Planters.Find(p => p.Beds.Contains(beds[0]))?.Place ?? 0;
         var sowings = progress.Sowings.Where(s => (s.Home, s.Patch) == (home.Id, patch) && s.HarvestedAt is null && beds.Any(b => s.CropOf(b.Number) is { } crop && crop == cropOf(b))).ToList();
         return Planted(sowings.FirstOrDefault(), beds.Count, cropOf(beds[0]));
     }
@@ -343,13 +350,13 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
 
     private PlanTask Plant(Estate home, PlantGuide guide, Func<uint, int> held)
     {
-        var numbers = guide.Beds.Select(b => b.Number).ToHashSet();
-        var beds = guide.Planter.Beds.Where(b => numbers.Contains(b.Number)).ToList();
-        var sowing = progress.Sowings.FirstOrDefault(s => (s.Home, s.Patch) == (home.Id, guide.Planter.Number) && s.HarvestedAt is null && guide.Beds.All(b => s.CropOf(b.Number) == b.Crop));
-        var waits = beds.Exists(b => BedReading.Of(b, clock.Now).State is BedState.Ready or BedState.Stays or BedState.Dead);
-        StatusText when = waits ? new(Then, Tone.Pending) : guide.Missing(held).Count > 0 ? new("needs supplies", Tone.Attention) : new("now", Tone.Pending);
+        var sowing = guide.Pots ? null : progress.Sowings.FirstOrDefault(s => (s.Home, s.Patch) == (home.Id, guide.Planter.Place) && s.HarvestedAt is null && guide.Beds.All(b => s.CropOf(b.Number) == b.Crop));
+        StatusText when = Waits(guide) ? new(Then, Tone.Pending) : guide.Missing(held).Count > 0 ? new("needs supplies", Tone.Attention) : new("now", Tone.Pending);
         return new(TendJob.Plant, Planted(sowing, guide.Beds.Count, guide.Beds[0].Crop), [home], when, Guide: guide);
     }
+
+    // Whether something is to be harvested or removed first.
+    private bool Waits(PlantGuide guide) => guide.Places.Any(b => BedReading.Of(b, clock.Now).State is BedState.Ready or BedState.Stays or BedState.Dead);
 
     // By when the first of them needs water.
     private StatusText WaterBy(IReadOnlyList<Bed> beds)

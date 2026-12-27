@@ -133,4 +133,26 @@ public class SelfGardeningTests
 
         TendStep Step(int bed, TendJob job, Crop crop, uint soil = 0) => new(planter, planter.Beds[bed - 1], job, crop, soil);
     }
+
+    [Fact]
+    public void FlowerpotsArePlantedInOneGo()
+    {
+        Garden garden = new();
+        List<Planter> pots = [.. Enumerable.Range(1, 4).Select(n => garden.Planter(PlanterKind.Flowerpot, n))];
+        pots.ForEach(p => p.Beds.ForEach(b => b.Clear(Now)));
+        var (onion, best) = (Crops.Find(50)!, Soils.Potting);
+        var guides = pots.Select(p => PlantGuide.Of(p, [new(p, p.Beds[0], TendJob.Plant, onion, best)])!).ToList();
+        Assert.Equal("Plant flowerpot 3", guides[2].Title);
+        var all = PlantGuide.Of(guides, _ => 9)!;
+        Assert.Equal("Plant flowerpots 1 to 4", all.Title);
+        Assert.Equal([("flowerpots 1 to 4", 4), ("flowerpots 1 to 4", 4)], all.Lines.Select(l => (l.Beds, l.Takes)));
+        Assert.Equal(pots, all.Planters);
+
+        // As many as there are seeds for.
+        var three = PlantGuide.Of(guides, i => i == onion.Seed ? 3 : 9)!;
+        Assert.Equal([1, 2, 3], three.Beds.Select(b => b.Number));
+        Assert.Null(PlantGuide.Of(guides, i => i == best ? 0 : 9));
+        three.Mark(Now);
+        Assert.Equal(new[] { 50, 50, 50, 0 }, pots.Select(p => p.Beds[0].Crop));
+    }
 }

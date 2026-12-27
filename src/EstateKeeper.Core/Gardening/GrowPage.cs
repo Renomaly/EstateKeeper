@@ -124,8 +124,11 @@ public static class GrowPage
         var (later, gil) = (others.Middle - dates.Middle, other.Spend - way.Spend);
         var takes = Math.Abs(later.TotalDays) < 0.75 ? "takes about as long" : $"{(later > TimeSpan.Zero ? "takes" : "is done")} about {CrossPage.Weeks(later.Duration())} {(later > TimeSpan.Zero ? "longer" : "sooner")}";
         var costs = Math.Abs(gil) < 500 ? string.Empty : $" and costs about {CrossPage.Nearly(Math.Abs(gil))} gil {(gil > 0 ? "more" : "less")}";
+
+        // Each one feeds a single crop, and most of a plan's crops are only there to cross. Without their number so much Fish Meal is hard to believe.
+        var crops = dates.Growths.Where(g => g.Meals > 0).Sum(g => g.Beds.Count);
         return way.Meals == 0 ? $"With one {meal} for each crop at every visit, the plan {takes}{costs}."
-            : $"About {CrossPage.Nearly(way.Meals)} {meal}, one {(way.Strategy.Feeds == CrossFeeding.Start ? "an hour in the first ten hours" : "for each crop at every visit")}. Without it the plan {takes}{costs}.";
+            : $"About {CrossPage.Nearly(way.Meals)} {meal} for {HeaderWords.Counted(crops, "crop")}, one {(way.Strategy.Feeds == CrossFeeding.Start ? "an hour each in the first ten hours" : "each at every visit")}. Without it the plan {takes}{costs}.";
     }
 
     /// <summary>Gets the gardens a plan uses, in the order it starts in them.</summary>
@@ -172,7 +175,7 @@ public static class GrowPage
         }
 
         var homes = Math.Max(1, dates.Growths.Select(g => g.Patch.Home?.Id).Distinct().Count());
-        var often = (dates.Visits / homes / Math.Max(1, dates.Days)) switch
+        var often = (dates.Flow is { } flow ? flow.Visits / 7 / homes : dates.Visits / homes / Math.Max(1, dates.Days)) switch
         {
             >= 0.75 => "about once a day",
             >= 0.4 => "about every other day",
@@ -260,20 +263,29 @@ public static class GrowPage
     /// <param name="offers">What everything costs for the plan.</param>
     public static string Supplies(PlanStage? stage, Func<uint, SeedOffer> offers)
     {
-        ArgumentNullException.ThrowIfNull(offers);
         const string List = "Each stage has its own shopping list, with places and prices.";
+        var first = FirstTrip(stage, offers);
+        return first.Length == 0 ? List : $"{List} {first}";
+    }
+
+    /// <summary>Gets what a plan's first shopping list is, or nothing while that isn't known.</summary>
+    /// <param name="stage">The first stage, or null while it isn't known.</param>
+    /// <param name="offers">What everything costs for the plan.</param>
+    internal static string FirstTrip(PlanStage? stage, Func<uint, SeedOffer> offers)
+    {
+        ArgumentNullException.ThrowIfNull(offers);
         if (stage is null)
         {
-            return List;
+            return string.Empty;
         }
 
         var gets = stage.Items.Where(i => i.Have < i.Need && i.Comes is null).Select(i => (Count: i.Need - i.Have, Offer: offers(i.Item))).ToList();
         var buys = gets.Where(g => !g.Offer.ByHand).ToList();
         var pieces = buys.Sum(b => b.Count);
-        return gets.Count == 0 ? $"{List} You have everything for the first."
-            : pieces == 0 ? $"{List} Nothing has to be bought for the first."
-            : buys.Exists(b => b.Offer.Costs is null) ? $"{List} The first is {HeaderWords.Counted(pieces, "piece")}."
-            : $"{List} The first is {HeaderWords.Counted(pieces, "piece")} for about {CrossPage.Nearly(buys.Sum(b => b.Count * b.Offer.Costs!.Value))} gil.";
+        return gets.Count == 0 ? "You have everything for the first."
+            : pieces == 0 ? "Nothing has to be bought for the first."
+            : buys.Exists(b => b.Offer.Costs is null) ? $"The first is {HeaderWords.Counted(pieces, "piece")}."
+            : $"The first is {HeaderWords.Counted(pieces, "piece")} for about {CrossPage.Nearly(buys.Sum(b => b.Count * b.Offer.Costs!.Value))} gil.";
     }
 
     /// <summary>Gets how much of a plan can be gathered and what that's worth, or nothing when no way needs anything that can be.</summary>
@@ -286,15 +298,19 @@ public static class GrowPage
         ArgumentNullException.ThrowIfNull(choice);
         ArgumentNullException.ThrowIfNull(way);
         var kinds = way.CanGather;
-        var saves = kinds.Sum(n => n.ToGet * (n.Offer.Price ?? 0));
+        var keeps = way.Dates?.Flow is not null;
+
+        // What a plan that keeps growing takes is counted for a year.
+        var saves = kinds.Sum(n => n.ToGet * (n.Offer.Price ?? 0)) / (keeps ? 12 : 1);
+        var month = keeps ? " a month" : string.Empty;
 
         // This way does without them, but others may be better than it once they're gathered.
         return kinds.Count == 0 && !gathers && !choice.All.Any(w => w.CanGather.Count > 0) ? (string.Empty, string.Empty)
             : kinds.Count == 0 ? ("Some supplies can be gathered", gathers ? "This plan needs none of them." : "This plan needs none of them. Gathering may make another plan better.")
             : ($"{HeaderWords.Capital(HeaderWords.Spelled(kinds.Count))} {(kinds.Count == 1 ? "kind" : "kinds")} can be gathered",
-                gathers && forMe is not null ? string.Join(" ", new[] { saves > 0 ? $"Saves about {CrossPage.Nearly(saves)} gil." : string.Empty, $"{GatherPage.Name} gathers for one stage at a time.", GatherTime.Say(forMe) }.Where(s => s.Length > 0))
-                : gathers ? $"{(saves > 0 ? $"{(kinds.Count == 1 ? "It's" : "They're")} worth about {CrossPage.Nearly(saves)} gil. " : string.Empty)}The plan says what, where and how many."
-                : saves > 0 ? $"Gathering {(kinds.Count == 1 ? "it" : "them")} saves about {CrossPage.Nearly(saves)} gil." : "Not on the market board right now.");
+                gathers && forMe is not null ? string.Join(" ", new[] { saves > 0 ? $"Saves about {CrossPage.Nearly(saves)} gil{month}." : string.Empty, $"{GatherPage.Name} gathers for one {(keeps ? "week" : "stage")} at a time.", GatherTime.Say(forMe) }.Where(s => s.Length > 0))
+                : gathers ? $"{(saves > 0 ? $"{(kinds.Count == 1 ? "It's" : "They're")} worth about {CrossPage.Nearly(saves)} gil{month}. " : string.Empty)}The plan says what, where and how many."
+                : saves > 0 ? $"Gathering {(kinds.Count == 1 ? "it" : "them")} saves about {CrossPage.Nearly(saves)} gil{month}." : "Not on the market board right now.");
     }
 
     /// <summary>

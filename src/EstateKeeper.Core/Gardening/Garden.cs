@@ -223,6 +223,10 @@ public sealed class Planter
     /// <summary>Gets or sets its number, as in the game's "1st Bed, 2nd Patch".</summary>
     public int Number { get; set; } = 1;
 
+    /// <summary>Gets the number that a growing plan knows it by. Patches and flowerpots are counted apart, so a flowerpot's is below zero.</summary>
+    [JsonIgnore]
+    public int Place => Kind == PlanterKind.Flowerpot ? -Number : Number;
+
     /// <summary>Gets or sets its beds, in the game's order. A flowerpot has one.</summary>
     public List<Bed> Beds { get; set; } = [];
 

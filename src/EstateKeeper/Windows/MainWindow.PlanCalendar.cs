@@ -198,7 +198,7 @@ internal sealed partial class MainWindow
             var name = Crops.Find(planting.Gives) is not { } gives ? "Crops" : planting.Grows ? plugin.Crops.Names.Many(gives) : plugin.Crops.Name(gives.Seed);
             var gave = planting.HarvestedAt is null ? null : planting.Got is { } got ? $"{got} of {planting.UpTo}" : "harvested";
             var most = planting.Grows ? $"{planting.UpTo}" : CrossPage.Likely(planting.Likely);
-            lines.Add($"{(planting.Grows ? string.Empty : $"Step {planting.Step}: ")}{name}, {gave ?? most}");
+            lines.Add($"{(planting.Grows || span.Use.Keeps ? string.Empty : $"Step {planting.Step}: ")}{name}, {gave ?? most}");
         }
 
         if (span.Plantings.Count > 6)

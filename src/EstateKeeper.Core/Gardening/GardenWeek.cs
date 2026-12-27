@@ -20,9 +20,12 @@ public sealed record BedDay(Crop? Crop, IReadOnlyList<TendJob> Jobs, bool Empty 
 /// <param name="At">When: the time by which the first crop has to be watered, else when the first one is ripe.</param>
 /// <param name="By">Whether that's a time by which it has to be done.</param>
 /// <param name="Plants">The crops that go into its beds then, with their soil.</param>
-/// <param name="Step">The step of a plan that starts there then, or 0.</param>
+/// <param name="Step">The step of a plan that starts there then, or 0. Nobody counts the steps of a plan that keeps growing.</param>
 public sealed record GardenVisit(Estate Home, IReadOnlyDictionary<Bed, BedDay> Beds, DateTimeOffset At, bool By, IReadOnlyList<(Crop Crop, uint Soil)> Plants, int Step = 0)
 {
+    /// <summary>Gets a value indicating whether a plan plants there then.</summary>
+    public bool Planned { get; init; }
+
     /// <summary>Gets how many crops there are to water.</summary>
     public int Water => Beds.Values.Count(b => b.Has(TendJob.Water));
 
@@ -37,7 +40,7 @@ public sealed record GardenVisit(Estate Home, IReadOnlyDictionary<Bed, BedDay> B
     {
         Water > 0 ? $"water {Water}" : null,
         Harvest > 0 ? $"harvest {Harvest}" : null,
-        Step > 0 ? $"plant step {Step}" : Plants.Count > 0 ? $"plant {Plants.Count}" : null,
+        Planned ? Step > 0 ? $"plant step {Step}" : "plant" : Plants.Count > 0 ? $"plant {Plants.Count}" : null,
     }.OfType<string>()));
 }
 
@@ -56,13 +59,16 @@ public sealed record GardenDate(int Day, string Name, string Title, IReadOnlyLis
 
     /// <summary>Gets the step of a plan that starts then, or 0.</summary>
     public int Step => Visits.Select(v => v.Step).FirstOrDefault(s => s > 0);
+
+    /// <summary>Gets a value indicating whether a plan plants something then.</summary>
+    public bool Planned => Visits.Any(v => v.Planned);
 }
 
 /// <summary>A step of a plan that's planted in a patch on a day.</summary>
 /// <param name="Home">The home.</param>
 /// <param name="Patch">The patch's number.</param>
 /// <param name="From">When.</param>
-/// <param name="Step">Which step it is.</param>
+/// <param name="Step">Which step it is, or 0 when it plants nothing there for now.</param>
 /// <param name="CropOf">Gets the crop of a bed, or null for a bed it leaves empty.</param>
 /// <param name="SoilOf">Gets the soil of a bed.</param>
 public sealed record PlannedPatch(Guid Home, int Patch, DateTimeOffset From, int Step, Func<int, Crop?> CropOf, Func<int, uint> SoilOf)
@@ -72,6 +78,9 @@ public sealed record PlannedPatch(Guid Home, int Patch, DateTimeOffset From, int
 
     /// <summary>Gets a value indicating whether its own beds are harvested only on that visit too: the two halves of a patch are planted again one after the other.</summary>
     public bool Half { get; init; }
+
+    /// <summary>Gets a value indicating whether the plan has no end, so that nobody counts its steps.</summary>
+    public bool Endless { get; init; }
 
     /// <summary>Gets whether a ripe crop is still left standing on a day.</summary>
     /// <param name="bed">The bed's number.</param>
@@ -149,7 +158,7 @@ public static class GardenWeek
             Dictionary<Bed, List<TendJob>> jobs = beds.ToDictionary(b => b.Spot.Bed, _ => new List<TendJob>());
             Dictionary<Bed, (Crop? Crop, bool Empty)> before = beds.ToDictionary(b => b.Spot.Bed, b => (b.Crop, b.Empty));
             List<(Crop, uint)> plants = [];
-            var step = 0;
+            var (step, planned) = (0, false);
             DateTimeOffset? water = null, ripe = null;
 
             // What has to be watered on this day, by the first time in each patch. The whole patch is done with it.
@@ -186,10 +195,10 @@ public static class GardenWeek
                 foreach (var patch in plans.Values.Where(p => p.TryPeek(out var next) && Due(next)))
                 {
                     var plan = patch.Peek();
-                    var free = beds.Where(b => !b.Spot.Pot && b.Spot.Planter.Number == plan.Patch && b.Empty && plan.CropOf(b.Spot.Bed.Number) is not null).ToList();
+                    var free = beds.Where(b => b.Spot.Planter.Place == plan.Patch && b.Empty && plan.CropOf(b.Spot.Bed.Number) is not null).ToList();
                     if (free.Count > 0)
                     {
-                        step = plan.Step;
+                        (step, planned) = (plan.Endless ? step : plan.Step, true);
                         free.ForEach(b => Plant(b, plan.CropOf(b.Spot.Bed.Number)!, plan.SoilOf(b.Spot.Bed.Number), plan.From));
                         patch.Dequeue();
                         again = true;
@@ -198,7 +207,7 @@ public static class GardenWeek
             }
 
             // Other free beds get what the player chose.
-            foreach (var bed in beds.Where(b => b.Empty && b.EmptyFrom is { } from && clock.Days(from) <= day && !b.Spot.Pot && !plans.ContainsKey(b.Spot.Planter.Number)))
+            foreach (var bed in beds.Where(b => b.Empty && b.EmptyFrom is { } from && clock.Days(from) <= day && !b.Spot.Pot && !plans.ContainsKey(b.Spot.Planter.Place)))
             {
                 var own = bed.Spot.Bed;
                 var (crop, soil, _) = garden.Page.Garden.NextIn(own);
@@ -215,11 +224,11 @@ public static class GardenWeek
                 water ?? ripe ?? (midnight > clock.Now ? midnight : clock.Now),
                 water is not null,
                 plants,
-                step);
+                step) { Planned = planned };
 
             bool Due(PlannedPatch plan) => plan.Step > 0 && clock.Days(plan.From) <= day;
 
-            bool Kept(Growth bed) => !bed.Spot.Pot && plans.TryGetValue(bed.Spot.Planter.Number, out var patch) && patch.TryPeek(out var next) && next.Keeps(bed.Spot.Bed.Number, Due(next));
+            bool Kept(Growth bed) => plans.TryGetValue(bed.Spot.Planter.Place, out var patch) && patch.TryPeek(out var next) && next.Keeps(bed.Spot.Bed.Number, Due(next));
 
             void Plant(Growth bed, Crop crop, uint soil, DateTimeOffset at)
             {

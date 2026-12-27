@@ -105,6 +105,21 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
     /// <param name="day">How many days from today it is.</param>
     public int Month(int day) => Local(now).Date.AddDays(day).Month;
 
+    /// <summary>Says the month of a moment, such as "December".</summary>
+    public string MonthName(DateTimeOffset at) => Local(at).ToString("MMMM", CultureInfo.InvariantCulture);
+
+    /// <summary>Gets how many weeks from this one a moment is. A week begins on Sunday.</summary>
+    public int Week(DateTimeOffset at) => (int)Math.Floor((Days(at) + (int)Local(now).DayOfWeek) / 7.0);
+
+    /// <summary>Says on which day a week begins, such as "25", or "1 Nov" when it's the first one in its month.</summary>
+    /// <param name="week">How many weeks from this one it is.</param>
+    /// <param name="named">Whether its month is said anyhow.</param>
+    public string WeekFrom(int week, bool named = false)
+    {
+        var day = Local(now).Date.AddDays((7 * week) - (int)Local(now).DayOfWeek);
+        return day.ToString(named || day.Day <= 7 ? "d MMM" : "%d", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Says a day in full, such as "Friday 1 January".</summary>
     /// <param name="day">How many days from today it is.</param>
     public string FullDay(int day) => Local(now).Date.AddDays(day).ToString("dddd d MMMM", CultureInfo.InvariantCulture);

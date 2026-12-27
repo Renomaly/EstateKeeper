@@ -155,6 +155,15 @@ public sealed record CrossPlanned(CrossUse Use)
     /// <summary>Gets the ways on that the player can choose from, or null.</summary>
     public CrossFork? Fork { get; init; }
 
+    /// <summary>Gets a value indicating whether the player has as many now as a plan that keeps growing is to have.</summary>
+    public bool Full { get; init; }
+
+    /// <summary>Gets until when it's known what a plan that keeps growing plants.</summary>
+    public DateTimeOffset? Until { get; init; }
+
+    /// <summary>Gets how many a week it's likely to give.</summary>
+    public double Weekly { get; init; }
+
     /// <summary>Writes it into the plan.</summary>
     public void Apply()
     {
@@ -168,6 +177,7 @@ public sealed record CrossPlanned(CrossUse Use)
 
         (Use.Strategy, Use.DoneAt, Use.Early, Use.Late, Use.Costs, Use.News, Use.Limits, Use.Asks, Use.Fork) = (Strategy, DoneAt, Early, Late, Costs, News, Limits, Asks, Fork);
         (Use.Weighed, Use.Corrected) = (Weighed, false);
+        (Use.Full, Use.Until, Use.Weekly) = (Full, Until, Weekly);
     }
 }
 
@@ -226,7 +236,10 @@ public sealed class CrossCourse
     /// </summary>
     public string Basis => string.Join(";", cases.Where(c => c.Turn is not null).Select(c => string.Join("|", new[]
     {
-        string.Create(CultureInfo.InvariantCulture, $"{c.Aim.Target}x{c.Aim.Wanted}{(c.Aim.Crops ? "c" : "s")}{c.Turn!.Grown}{(c.Turn.Rests is null ? string.Empty : c.Use.Away ? "a" : c.Turn.Rests.Patches.Count > 0 ? "k" : "p")}"),
+        string.Create(CultureInfo.InvariantCulture, $"{c.Aim.Target}x{c.Aim.Wanted}{(c.Aim.Crops ? "c" : "s")}{c.Turn!.Grown}{(c.Turn.Rests is null ? string.Empty : c.Use.Away ? "a" : c.Full ? "f" : c.Ends ? "e" : c.Turn.Rests.Patches.Count > 0 ? "k" : "p")}"),
+
+        // One that keeps growing also goes on with time.
+        c.Until is { } until ? $"{until.ToUnixTimeSeconds()}{(c.MonthTo is { } month ? $"-{month.ToUnixTimeSeconds()}" : string.Empty)}{(c.Use.Pots ? "o" : string.Empty)}" : string.Empty,
         c.Strategy.Key,
 
         // Seeds in the ground count as seeds, so planting them alone changes nothing.
@@ -332,6 +345,22 @@ public sealed class CrossCourse
                 // Nobody knows when it goes on.
                 before.AddRange(rests.Patches.Select(p => new CrossGrowth(p, 0, 0, 0, BedSet.All(p.Kind), now, DateTimeOffset.MaxValue, 0)));
                 Use(needs[n]);
+                if ((own.Full || own.Ends) && !own.Use.Away)
+                {
+                    // Nothing new is planted, and what grows is harvested.
+                    all.Add(new(own.Use)
+                    {
+                        Strategy = own.Whole,
+                        DoneAt = own.Ends && own.Standing.Count == 0 ? now : null,
+                        Early = own.Early,
+                        Late = own.Late ?? now,
+                        Costs = own.Costs,
+                        Limits = own.Limits,
+                        Full = own.Full,
+                        Weekly = own.Weekly,
+                    });
+                }
+
                 continue;
             }
 
@@ -355,6 +384,9 @@ public sealed class CrossCourse
                 return
                 [
                     .. from m in Enumerable.Range(n + 1, cases.Count - n - 1)
+
+                       // One that keeps growing takes what the others leave.
+                       where !cases[m].Aim.Keeps
                        from item in was[m]
                        let left = then[m].GetValueOrDefault(item.Key)
                        where left < item.Value
@@ -416,6 +448,13 @@ public sealed class CrossCourse
             (Use, Aim, Now, Way, DayWorth, Gathers, Went) = (use, use.Aim, now, use.Way, use.DayWorth, use.Gathers, (now - use.StartedAt).TotalDays);
             (Early, Late, Costs, News, Asks, Fork) = (use.Early, use.Late, use.Costs, use.News, use.Asks, use.Fork);
             (Weighed, Corrected, Feeds) = (use.Weighed, use.Corrected, use.Feeds);
+            if (use.Keeps)
+            {
+                var target = Crops.Find(use.Target)!;
+                (Until, MonthTo, Known, Weekly) = (WeekOf(use.StartedAt, now), use.Month?.To, use.Until, use.Weekly);
+                (Ends, Full) = (use.Ends, !use.Ends && use.Enough > 0 && held(use.Crops ? target.Item : target.Seed) >= use.Enough);
+            }
+
             Limits = use.Limits is { } limits ? new() { Gil = limits.Gil, Each = limits.Each, Homes = [.. limits.Homes], DoneBy = limits.DoneBy } : null;
             Whole = use.Strategy.Copy();
             Paid = CrossTrip.Of(use);
@@ -435,15 +474,17 @@ public sealed class CrossCourse
             Meals = progress.Meals;
             Bare = [.. growing.SelectMany(p => progress.Bare(p).Select(_ => p.Crop))];
             Ground = growing.GroupBy(p => p.Crop).ToDictionary(g => g.Key, g => g.Sum(p => progress.Standing(p).Count));
-            BareItems = [.. growing.SelectMany(p => progress.Bare(p).SelectMany(b => new[] { Crops.Find(p.Crop)!.Seed, p.SoilOf(b.Number) }))];
+            IReadOnlyList<uint> Lacking(IEnumerable<CrossPlanting> some) => [.. some.SelectMany(p => progress.Bare(p).SelectMany(b => new[] { Crops.Find(p.Crop)!.Seed, p.SoilOf(b.Number) }))];
+            Counted = [.. Planted.Where(p => p.PlantedAt >= use.CountsFrom)];
+            (BareItems, BareOfCounted) = (Lacking(growing), Lacking(growing.Where(Counted.Contains)));
             if (use.DoneAt is not null)
             {
                 return;
             }
 
             var places = progress.Patches.Select(p => (p.Home, p.Patch)).ToHashSet();
-            bool Own(Estate home, Planter planter, Bed bed) => progress.Owns(home.Id, planter.Number, bed);
-            CrossOutlook outlook = new(use.Aim, Strategy, CrossPatch.Of(homes.Where(h => use.Limits is null || use.Limits.Homes.Contains(h.Id)), now, Own, (h, p) => places.Contains((h.Id, p.Number))), odds);
+            bool Own(Estate home, Planter planter, Bed bed) => progress.Owns(home.Id, planter.Place, bed);
+            CrossOutlook outlook = new(use.Aim, Strategy, CrossPatch.Of(homes.Where(h => use.Limits is null || use.Limits.Homes.Contains(h.Id)), now, Own, (h, p) => places.Contains((h.Id, p.Place)), use.Pots), odds);
             Elsewhere = use.Limits is null ? [] : CrossPatch.Of(homes.Where(h => !use.Limits.Homes.Contains(h.Id) && TendRules.Plants(h, byHand)), now, Own);
             var stands = growing.Select(p => (Planting: p, Growth: GrowthOf(p, progress, outlook))).Where(g => g.Growth is not null).ToList();
             Standing = [.. stands.Select(s => (s.Planting, s.Growth!))];
@@ -458,9 +499,14 @@ public sealed class CrossCourse
                     .. growths,
                     .. from place in progress.Patches
                        let planter = progress.PlanterOf(place.Home, place.Patch)
-                       where planter is not null && (place.Grows || !use.Paused || use.KeepsBeds)
+                       where planter is not null && (place.Grows || !use.Idle || use.KeepsBeds)
                        select new CrossGrowth(new(progress.HomeOf(place.Home), planter.Kind, place.Patch), 0, 0, 0, BedSet.All(planter.Kind), now, DateTimeOffset.MaxValue, 0),
                 ];
+            }
+            else if (Full || Ends)
+            {
+                // It needs nothing more, and its beds are free once they're harvested.
+                (Takes, rests) = (new Dictionary<uint, int>(), new(new Dictionary<int, int>(), []));
             }
             else if (use.Paused)
             {
@@ -495,6 +541,24 @@ public sealed class CrossCourse
         public DateTimeOffset? Late { get; }
 
         public long? Costs { get; }
+
+        /// <summary>Gets until when it's worked out what a plan that keeps growing plants, or null for one with an end.</summary>
+        public DateTimeOffset? Until { get; }
+
+        /// <summary>Gets until when that was known before.</summary>
+        public DateTimeOffset? Known { get; }
+
+        /// <summary>Gets when the month ends whose spending counts.</summary>
+        public DateTimeOffset? MonthTo { get; }
+
+        /// <summary>Gets how many a week it was likely to give.</summary>
+        public double Weekly { get; }
+
+        /// <summary>Gets a value indicating whether the player has as many as it's to have.</summary>
+        public bool Full { get; }
+
+        /// <summary>Gets a value indicating whether the player is finishing it.</summary>
+        public bool Ends { get; }
 
         public CrossNews? News { get; }
 
@@ -531,6 +595,9 @@ public sealed class CrossCourse
         /// <summary>Gets everything it has planted.</summary>
         public IReadOnlyList<CrossPlanting> Planted { get; }
 
+        /// <summary>Gets what of that counts towards what it spends.</summary>
+        public IReadOnlyList<CrossPlanting> Counted { get; }
+
         /// <summary>Gets what it was going to plant.</summary>
         public IReadOnlyList<CrossPlanting> Later { get; }
 
@@ -561,6 +628,9 @@ public sealed class CrossCourse
         /// <summary>Gets the seeds and soils that those beds lack.</summary>
         public IReadOnlyList<uint> BareItems { get; }
 
+        /// <summary>Gets the same of what counts towards what it spends.</summary>
+        public IReadOnlyList<uint> BareOfCounted { get; }
+
         /// <summary>Gets how many Fish Meals what grows is still to get.</summary>
         public int Meals { get; }
 
@@ -568,7 +638,7 @@ public sealed class CrossCourse
         /// <param name="crop">The crop.</param>
         /// <param name="left">How many there are, without those that bare beds are about to get.</param>
         public int Bought(int crop, int left) =>
-            Math.Max(0, left + Planted.Where(p => p.Crop == crop && !p.Adopted).Sum(p => p.Beds.Count + p.Temporary.Count) - Had.GetValueOrDefault(Crops.Find(crop)!.Seed) - Gave.GetValueOrDefault(crop));
+            Math.Max(0, left + Counted.Where(p => p.Crop == crop && !p.Adopted).Sum(p => p.Beds.Count + p.Temporary.Count) - Had.GetValueOrDefault(Crops.Find(crop)!.Seed) - Gave.GetValueOrDefault(crop));
 
         /// <summary>Gets what it takes when these are its next plantings.</summary>
         public IReadOnlyDictionary<uint, int> TakesWith(IReadOnlyList<CrossPlanting> plantings)
@@ -604,6 +674,9 @@ public sealed class CrossCourse
             }
         }
 
+        // Weeks are counted from the day it was started. On the last day of one it's time to get what the next one takes.
+        private static DateTimeOffset WeekOf(DateTimeOffset start, DateTimeOffset now) => start + TimeSpan.FromDays(7 * (Math.Floor((now - start + TimeSpan.FromDays(1)).TotalDays / 7) + 1));
+
         // What grows in a patch, as the outlook knows it: only the beds that still stand, and those that get their seeds later.
         private static CrossGrowth? GrowthOf(CrossPlanting planting, CrossProgress progress, CrossOutlook outlook)
         {
@@ -624,7 +697,7 @@ public sealed class CrossCourse
             // half of a patch is harvested on the same visit as well.
             var ripe = stands.Max(b => progress.Feeding(planting, b).Ready) ?? (planting.PlantedAt + crop.Grows);
             var to = (planting.Stays || planting.Pace != CrossPace.Whole) && ripe <= progress.Now ? progress.Now : ripe + CrossOutlook.Waits;
-            CrossGrowth growth = new(new(progress.HomeOf(planting.Home), planter.Kind, planter.Number), planting.Crop, planting.Beside, planting.Gives, BedSet.Of(stands.Concat(bare).Select(b => b.Number)), planting.PlantedAt!.Value, to > progress.Now ? to.Value : progress.Now, 0)
+            CrossGrowth growth = new(new(progress.HomeOf(planting.Home), planter.Kind, planter.Place), planting.Crop, planting.Beside, planting.Gives, BedSet.Of(stands.Concat(bare).Select(b => b.Number)), planting.PlantedAt!.Value, to > progress.Now ? to.Value : progress.Now, 0)
             {
                 Alone = planting.Grows ? default : BedSet.Of(alone.Select(b => b.Number)),
                 Stays = planting.Stays,

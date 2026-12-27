@@ -45,7 +45,8 @@ internal sealed partial class MainWindow
             var chosen = plugin.Configuration.CrossTarget;
             var target = Crops.Find(chosen) is { PotOnly: false } ? chosen : crosses.Crossed.First();
             var crops = !plugin.Configuration.CrossSeedsOnly || crosses.For(target).Count == 0;
-            return new(target, Math.Clamp(plugin.Configuration.CrossWanted, 1, CrossAim.MostOf(Crops.Find(target)!, crops)), crops);
+            return plugin.Configuration.CrossKeeps ? new(target, 0, crops) { Keeps = true }
+                : new(target, Math.Clamp(plugin.Configuration.CrossWanted, 1, CrossAim.MostOf(Crops.Find(target)!, crops)), crops);
         }
     }
 
@@ -56,7 +57,17 @@ internal sealed partial class MainWindow
     private void RepeatPlan(CrossUse use, DateTimeOffset now)
     {
         var aim = plugin.CrossPlans.Again(use, now);
-        (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossSeedsOnly) = (aim.Target, aim.Wanted, !aim.Crops);
+        (plugin.Configuration.CrossTarget, plugin.Configuration.CrossSeedsOnly, plugin.Configuration.CrossKeeps) = (aim.Target, !aim.Crops, aim.Keeps);
+        if (aim.Keeps)
+        {
+            plugin.Configuration.CrossPots = use.Pots;
+            (growEnough, growPauses) = (use.Enough > 0 ? use.Enough : null, use.Enough > 0);
+        }
+        else
+        {
+            plugin.Configuration.CrossWanted = aim.Wanted;
+        }
+
         (plugin.Configuration.CrossGathers, plugin.Configuration.CrossGathersForMe, plugin.Configuration.CrossFeeds) = (use.Gathers, use.GathersForMe, use.Feeds == CrossFeeding.Worth ? null : use.Feeds);
         (growWay, growLimit) = (null, null);
         plugin.SaveConfigurationSoon();
@@ -122,11 +133,13 @@ internal sealed partial class MainWindow
         var way = growWay is { } picked ? choice?.All.FirstOrDefault(w => w.Kind == picked && w.Works) ?? choice?.Best : choice?.Best;
 
         // When the player can't pay for any of them, the cheapest is shown, and it says what's missing.
-        way ??= choice?.All.Where(w => w.Works).MinBy(w => w.Spend);
+        way ??= choice?.All.Where(w => w.Works).MinBy(w => w.Dates?.Flow?.Monthly ?? w.Spend);
         var foot = small ? TendFoot : 58f;
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (foot * scale);
         DrawScroll("##grow", bottom, () =>
         {
+            DrawGrowKind(aim, width);
+            Space(small ? 10 : 12);
             DrawGrowWish(aim, width, small);
             Space(small ? 12 : 16);
             if (choice is null)
@@ -139,13 +152,15 @@ internal sealed partial class MainWindow
             if (way is null)
             {
                 Space(26);
-                Widgets.CentredText(Theme.Muted, "The seeds for this can't be bought or gathered right now, and the crop isn't for sale.");
+                Widgets.CentredText(Theme.Muted, !aim.Keeps ? "The seeds for this can't be bought or gathered right now, and the crop isn't for sale."
+                    : plugin.CrossPlans.All.Any(u => u is { Keeps: true, DoneAt: null }) ? "No garden is free for this: another plan that keeps growing uses them, or its seeds can't be bought or gathered right now."
+                    : "The seeds for this can't be bought or gathered right now.");
                 return;
             }
 
             DrawGrowCards(choice, way, wish, width, clock);
             Space(16);
-            if (GrowPage.Others(choice, way) is { Count: > 0 } others && DrawDetailsFold("others", "Compare alternatives", others, ref growOthers, width))
+            if ((aim.Keeps ? KeepPage.Others(choice, way) : GrowPage.Others(choice, way)) is { Count: > 0 } others && DrawDetailsFold("others", "Compare alternatives", others, ref growOthers, width))
             {
                 Space(8);
                 DrawGrowWays(choice, way, aim, width, clock);
@@ -157,7 +172,13 @@ internal sealed partial class MainWindow
                 Space(10);
                 DrawGrowRoute(way, aim, width);
                 Space(18);
-                DrawPlanNeeds("Seeds and soils", [.. way.Needs.Select(n => (n.Item, n.Have, n.Need, n.Offer))], string.Empty, Math.Min(width, 600));
+
+                // What a plan that keeps growing takes is counted for a year.
+                DrawPlanNeeds(
+                    aim.Keeps ? "Seeds and soils for a month" : "Seeds and soils",
+                    [.. way.Needs.Select(n => aim.Keeps && (int)Math.Ceiling(n.Need / 12.0) is var month ? (n.Item, Math.Min(month, Math.Max(0, PlansNow(now).Free(n.Item))), month, n.Offer) : (n.Item, n.Have, n.Need, n.Offer))],
+                    string.Empty,
+                    Math.Min(width, 600));
                 Space(6);
             }
 
@@ -199,7 +220,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>"I want 10 Thavnairian Onions, and I need the crops or only their seeds."</summary>
+    /// <summary>"I want 10 Thavnairian Onions, and I need the crops or only their seeds." Without an end there's no number.</summary>
     private void DrawGrowWish(CrossAim aim, float width, bool small)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -212,16 +233,19 @@ internal sealed partial class MainWindow
 
         // How many.
         x = pen.Write(font, 0, 0, tall, Theme.Text, "I want") + 11;
-        var wanted = aim.Wanted;
-        ImGui.SetCursorScreenPos(pen.At(x, (tall - 26) / 2));
-        if (Widgets.Stepper("cross-wanted", ref wanted, 1, CrossAim.MostOf(crop, aim.Crops)))
+        if (!aim.Keeps)
         {
-            plugin.Configuration.CrossWanted = wanted;
-            growLimit = null;
-            plugin.SaveConfigurationSoon();
-        }
+            var wanted = aim.Wanted;
+            ImGui.SetCursorScreenPos(pen.At(x, (tall - 26) / 2));
+            if (Widgets.Stepper("cross-wanted", ref wanted, 1, CrossAim.MostOf(crop, aim.Crops)))
+            {
+                plugin.Configuration.CrossWanted = wanted;
+                growLimit = null;
+                plugin.SaveConfigurationSoon();
+            }
 
-        x += (Widgets.StepperWidth(aim.Wanted) / scale) + 14;
+            x += (Widgets.StepperWidth(aim.Wanted) / scale) + 14;
+        }
 
         // Of what: it opens the list of all that grow in a garden patch.
         var says = aim.Wanted == 1 ? names.One(crop) : names.Many(crop);
@@ -304,7 +328,7 @@ internal sealed partial class MainWindow
 
             if (picks && !on)
             {
-                (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossSeedsOnly) = (OnionCrop, ChocoboOnions, false);
+                (plugin.Configuration.CrossTarget, plugin.Configuration.CrossWanted, plugin.Configuration.CrossSeedsOnly, plugin.Configuration.CrossKeeps) = (OnionCrop, ChocoboOnions, false, false);
                 (growWay, growLimit) = (null, null);
                 plugin.SaveConfigurationSoon();
             }
@@ -345,7 +369,7 @@ internal sealed partial class MainWindow
             }
 
             plugin.Configuration.CrossTarget = crop.Id;
-            (growWay, growLimit) = (null, null);
+            (growWay, growLimit, growEnough) = (null, null, null);
             plugin.SaveConfigurationSoon();
             ImGui.CloseCurrentPopup();
         }
@@ -397,11 +421,20 @@ internal sealed partial class MainWindow
             }
 
             var (from, to) = (x + Pad, x + wide - Pad);
-            pen.Write(fonts.Stat, from, y + Pad, 22.5f, on ? Theme.Text : Theme.Pale, pen.Fit(fonts.Stat, [GrowPage.NameOf(way, also), CrossPage.NameOf(way.Kind)], to - from));
-            var when = way.Kind == CrossWayKind.Buy ? way.Works ? "Today" : "Not for sale" : CrossPage.Range(way.Dates!, clock);
+            var flow = way.Dates?.Flow;
+            pen.Write(fonts.Stat, from, y + Pad, 22.5f, on ? Theme.Text : Theme.Pale, pen.Fit(fonts.Stat, flow is null ? [GrowPage.NameOf(way, also), CrossPage.NameOf(way.Kind)] : [KeepPage.NameOf(way.Kind)], to - from));
+            var when = flow is not null ? HeaderWords.Capital(KeepPage.Pace(flow.Weekly)) : way.Kind == CrossWayKind.Buy ? way.Works ? "Today" : "Not for sale" : CrossPage.Range(way.Dates!, clock);
             pen.Write(fonts.Heading, from, y + Pad + 25, 30, way.Kind == CrossWayKind.Buy ? Theme.Text : Theme.Estimate, pen.Fit(fonts.Heading, when, to - from));
             var line = y + Pad + 25 + 32 + 7;
-            foreach (var (label, gil, strong) in new[] { ("To spend", way.Spend, false), ("Your supplies used", way.Supplies, false), ("Full cost", way.Full, true) })
+            foreach (var (label, words) in flow is null ? [] : KeepPage.Compares(way, clock))
+            {
+                Widgets.Rule(pen.At(from, line), (to - from) * scale);
+                var ends = pen.Right(fonts.Note, to, line, Row, Theme.Text, words) - 8;
+                pen.Write(fonts.Note, from, line, Row, Theme.Muted, pen.Fit(fonts.Note, label, ends - from));
+                line += Row;
+            }
+
+            foreach (var (label, gil, strong) in flow is not null ? [] : new[] { ("To spend", way.Spend, false), ("Your supplies used", way.Supplies, false), ("Full cost", way.Full, true) })
             {
                 Widgets.Rule(pen.At(from, line), (to - from) * scale);
                 var known = way.Works || way.Kind != CrossWayKind.Buy;
@@ -413,7 +446,7 @@ internal sealed partial class MainWindow
             }
 
             Widgets.Rule(pen.At(from, line), (to - from) * scale);
-            var about = CrossPage.About(way, aim, choice);
+            var about = flow is null ? CrossPage.About(way, aim, choice) : KeepPage.About(way);
             var fits = pen.Fit(fonts.Note, [about, about.Split(", ")[0]], to - from);
             pen.Write(fonts.Note, from, line + 2, 25, Theme.Text, fits);
             if (hovered && fits != about)
@@ -655,7 +688,7 @@ internal sealed partial class MainWindow
         var (from, room) = (x + 9 + Picture + 10, RouteCardRoom(width));
         var (name, says) = (RouteName(step, aim), RouteWords(step, way));
         var brief = plugin.Crops.Name(Crops.Find(step.Crop)!);
-        string[] names = step.Grows ? [name, $"{aim.Wanted} {CrossPage.Thing(aim, plugin.Crops.Names)}", brief] : whole ? [name, brief] : [brief];
+        string[] names = step.Grows ? [name, aim.Keeps ? brief : $"{aim.Wanted} {CrossPage.Thing(aim, plugin.Crops.Names)}", brief] : whole ? [name, brief] : [brief];
         var (first, second) = (pen.Fit(fonts.Strong, names, room), pen.Fit(fonts.Note, says, room));
         pen.Write(fonts.Strong, from, middle - 19.5f, 19.5f, Theme.Text, first);
         pen.Write(fonts.Note, from, middle, 18.9f, Theme.Muted, second);

@@ -37,54 +37,61 @@ internal sealed partial class MainWindow
     {
         const float Gap = 34;
         var scale = ImGuiHelpers.GlobalScale;
-
-        // Seeds it crosses itself aren't among its materials, apart from those it buys to start with.
-        var own = use.Strategy.Crosses.Keys.Select(c => Crops.Find(c)?.Seed).ToHashSet();
-        var needs = shares.For(use).Select(g => (g.Item, Kept: g.Need - g.Missing, Takes: g.Need)).ToList();
-        needs.AddRange(shares.Kept.Where(k => k.Plans[place].Takes > 0 && !own.Contains(k.Item) && !needs.Exists(n => n.Item == k.Item)).Select(k => (k.Item, k.Plans[place].Kept, k.Plans[place].Takes)));
         DrawPlanSchedule(use, progress, shares, clock, width);
         Space(20);
         var next = progress.Next ?? (progress.Later is [var later, ..] ? later : progress.Growing is [var grows, ..] ? grows : null);
+        List<Action<float>> parts = [];
+
+        // One that keeps growing only has supplies for the week, and those are on its page already.
+        if (!use.Keeps)
+        {
+            parts.Add(wide => DrawPlanNeeds("Remaining materials", NeedsOf(use, shares, place), CrossPage.BuysLater(use, progress, plugin.Crops.Names), wide));
+        }
+
+        if (next is not null && progress.PlanterOf(next.Home, next.Patch) is { } planter)
+        {
+            parts.Add(wide => DrawNextPatch(use, progress, next, planter, clock, wide));
+            parts.Add(wide => DrawCanGive(use, next, wide));
+        }
+
+        // Beside each other, and what there's no room for goes under the last one.
         var across = width >= 1000 ? 3 : width >= 620 ? 2 : 1;
-        var at = ImGui.GetCursorScreenPos();
+        var (at, low) = (ImGui.GetCursorScreenPos(), 0f);
         var wide = (width - ((across - 1) * Gap)) / across;
-        DrawPlanNeeds("Remaining materials", [.. needs.Select(n => (n.Item, n.Kept, n.Takes, plugin.CrossPlans.Offer(n.Item, n.Kept).For(use.Gathers)))], CrossPage.BuysLater(use, progress, plugin.Crops.Names), wide);
-        var low = ImGui.GetCursorScreenPos().Y;
-        if (next is null || progress.PlanterOf(next.Home, next.Patch) is not { } planter)
+        for (var i = 0; i < parts.Count; i++)
         {
-            return;
+            var column = Math.Min(i, across - 1);
+            if (i == column)
+            {
+                ImGui.SetCursorScreenPos(at + new Vector2(column * (wide + Gap) * scale, 0));
+                ImGui.BeginGroup();
+            }
+            else
+            {
+                Space(20);
+            }
+
+            parts[i](wide);
+            if (i < across - 1 || i == parts.Count - 1)
+            {
+                ImGui.EndGroup();
+                low = Math.Max(low, ImGui.GetItemRectMax().Y);
+            }
         }
 
-        if (across > 1)
+        if (parts.Count > 0)
         {
-            ImGui.SetCursorScreenPos(at + new Vector2((wide + Gap) * scale, 0));
-            ImGui.BeginGroup();
-        }
-        else
-        {
-            Space(20);
-        }
-
-        DrawNextPatch(use, progress, next, planter, clock, wide);
-        if (across > 2)
-        {
-            ImGui.EndGroup();
-            low = Math.Max(low, ImGui.GetItemRectMax().Y);
-            ImGui.SetCursorScreenPos(at + new Vector2(2 * (wide + Gap) * scale, 0));
-            ImGui.BeginGroup();
-        }
-        else
-        {
-            Space(20);
-        }
-
-        DrawCanGive(use, next, wide);
-        if (across > 1)
-        {
-            ImGui.EndGroup();
-            low = Math.Max(low, ImGui.GetItemRectMax().Y);
             ImGui.SetCursorScreenPos(at with { Y = low });
         }
+    }
+
+    // What a plan still takes. Seeds it crosses itself aren't among that, apart from those it buys to start with.
+    private List<(uint Item, int Kept, int Takes, SeedOffer Offer)> NeedsOf(CrossUse use, CrossShares shares, int place)
+    {
+        var own = use.Strategy.Crosses.Keys.Select(c => Crops.Find(c)?.Seed).ToHashSet();
+        var needs = shares.For(use).Select(g => (g.Item, Kept: g.Need - g.Missing, Takes: g.Need)).ToList();
+        needs.AddRange(shares.Kept.Where(k => k.Plans[place].Takes > 0 && !own.Contains(k.Item) && !needs.Exists(n => n.Item == k.Item)).Select(k => (k.Item, k.Plans[place].Kept, k.Plans[place].Takes)));
+        return [.. needs.Select(n => (n.Item, n.Kept, n.Takes, plugin.CrossPlans.Offer(n.Item, n.Kept).For(use.Gathers)))];
     }
 
     /// <summary>What grows and what comes next, line by line, where there's no room for a calendar.</summary>
@@ -113,7 +120,7 @@ internal sealed partial class MainWindow
             const float From = Picture + 12;
             var name = crop is null ? "Crops" : planting.Grows ? $"{planting.UpTo} {plugin.Crops.Names.Many(crop)}" : plugin.Crops.Name(crop.Seed);
             pen.Write(fonts.Strong, From, y + 5, 21, Theme.Text, pen.Fit(fonts.Strong, name, end - From));
-            pen.Write(fonts.Note, From, y + 26, 18.9f, Theme.Muted, pen.Fit(fonts.Note, [$"Step {planting.Step} · {HomeText.Name(lane.Home)}", $"Step {planting.Step}"], end - From));
+            pen.Write(fonts.Note, From, y + 26, 18.9f, Theme.Muted, pen.Fit(fonts.Note, span.Use.Keeps ? [HomeText.Name(lane.Home)] : [$"Step {planting.Step} · {HomeText.Name(lane.Home)}", $"Step {planting.Step}"], end - From));
         }
 
         ImGui.SetCursorScreenPos(pen.At(0, 0));

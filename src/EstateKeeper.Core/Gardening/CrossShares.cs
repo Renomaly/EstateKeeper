@@ -150,7 +150,7 @@ public sealed class CrossShares
     public CrossUse? Keeps(Guid home, Planter planter)
     {
         ArgumentNullException.ThrowIfNull(planter);
-        return planter.Kind != PlanterKind.Flowerpot && Queue(home, planter.Number) is [var use, ..] && !(use.Paused && !use.KeepsBeds) ? use : null;
+        return Queue(home, planter.Place) is [var use, ..] && !(use.Paused && !use.KeepsBeds) ? use : null;
     }
 
     /// <summary>
@@ -162,8 +162,8 @@ public sealed class CrossShares
     public CrossUse? Away(Guid home, Planter planter)
     {
         ArgumentNullException.ThrowIfNull(planter);
-        return planter.Kind != PlanterKind.Flowerpot && Queue(home, planter.Number) is [{ Away: true } use, ..]
-            && (Keeps(home, planter) == use || plans.Find(p => p.Use == use).Progress.Patches.Any(p => p.Grows && (p.Home, p.Patch) == (home, planter.Number))) ? use : null;
+        return Queue(home, planter.Place) is [{ Away: true } use, ..]
+            && (Keeps(home, planter) == use || plans.Find(p => p.Use == use).Progress.Patches.Any(p => p.Grows && (p.Home, p.Patch) == (home, planter.Place))) ? use : null;
     }
 
     /// <summary>Gets the plans a patch is kept for, the one that has it now in front.</summary>

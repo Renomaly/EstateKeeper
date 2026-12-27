@@ -175,7 +175,7 @@ internal sealed partial class MainWindow
             return new(null, NoBeds, false, false);
         }
 
-        var beds = all.Plans.BedsOf(use, home.Id, patch.Number);
+        var beds = all.Plans.BedsOf(use, home.Id, patch.Place);
         var whole = beds.Count == patch.Beds.Count;
         return new(use, beds, whole, whole && home.Garden!.Planters.Count(p => all.Keeps(home, p) == use) == 1);
     }

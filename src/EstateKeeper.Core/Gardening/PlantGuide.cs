@@ -7,7 +7,11 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="Crop">The crop it gets.</param>
 /// <param name="Soil">The soil item it stays in.</param>
 /// <param name="Twice">Whether a temporary seed goes in first, so that the others have something to cross with.</param>
-public sealed record GuideBed(int Number, Crop Crop, uint Soil, bool Twice);
+public sealed record GuideBed(int Number, Crop Crop, uint Soil, bool Twice)
+{
+    /// <summary>Gets the flowerpot it's about, whose number it then has, or null for a bed of a patch.</summary>
+    public Planter? Pot { get; init; }
+}
 
 /// <summary>A seed or a soil of a planting guide.</summary>
 /// <param name="Item">The item.</param>
@@ -18,14 +22,24 @@ public sealed record GuideLine(uint Item, Crop? Crop, string Beds, int Takes);
 
 /// <summary>
 /// What goes into which bed of a patch, in the order it's planted, for players who plant themselves (Renomaly approved the
-/// mock-up, 2026-12-26). Beds that are planted in another order may have nothing beside them to cross with.
+/// mock-up, 2026-12-26). Beds that are planted in another order may have nothing beside them to cross with. The flowerpots
+/// of a home are in one guide.
 /// </summary>
 public sealed class PlantGuide
 {
     private PlantGuide(Planter planter, IReadOnlyList<GuideBed> beds, IReadOnlyList<int> pulled) => (Planter, Beds, Pulls) = (planter, beds, pulled);
 
-    /// <summary>Gets the patch.</summary>
+    /// <summary>Gets the patch, or the first of the flowerpots.</summary>
     public Planter Planter { get; }
+
+    /// <summary>Gets a value indicating whether it's about flowerpots.</summary>
+    public bool Pots => Planter.Kind == PlanterKind.Flowerpot;
+
+    /// <summary>Gets the patch or the flowerpots that are planted.</summary>
+    public IReadOnlyList<Planter> Planters => Pots ? [.. Beds.Select(b => b.Pot!)] : [Planter];
+
+    /// <summary>Gets the beds that are planted.</summary>
+    public IReadOnlyList<Bed> Places => Pots ? [.. Beds.Select(b => b.Pot!.Beds[0])] : [.. Planter.Beds.Where(b => Beds.Any(g => g.Number == b.Number))];
 
     /// <summary>Gets its beds, in the order they're planted.</summary>
     public IReadOnlyList<GuideBed> Beds { get; }
@@ -39,7 +53,7 @@ public sealed class PlantGuide
         get
         {
             List<int> order = [.. Beds.Select(b => b.Number)];
-            return order.Count == 1 ? $"Plant bed {order[0]}"
+            return order.Count == 1 || Pots ? $"Plant {Named(order)}"
                 : Beds.All(b => b.Crop == Beds[0].Crop) ? $"Plant {Named(order)}"
                 : order.Count > 2 && Runs(order) ? $"Plant in this order, {order[0]} to {order[^1]}"
                 : $"Plant in this order: {string.Join(", ", order)}";
@@ -78,7 +92,23 @@ public sealed class PlantGuide
         var lent = own.Where(s => s.Job == TendJob.Lend).Select(s => s.Bed).ToHashSet();
         var plants = own.Where(s => s is { Job: TendJob.Plant, Crop: not null }).ToDictionary(s => s.Bed);
         List<GuideBed> beds = [.. own.Where(s => s.Job is TendJob.Plant or TendJob.Lend).Select(s => s.Bed).Distinct().Where(plants.ContainsKey).Select(b => new GuideBed(b.Number, plants[b].Crop!, plants[b].Soil, lent.Contains(b)))];
-        return beds.Count == 0 ? null : new(planter, beds, [.. own.Where(s => s.Job == TendJob.Remove && !lent.Contains(s.Bed)).Select(s => s.Bed.Number)]);
+        return beds.Count == 0 ? null : new(planter, planter.Kind == PlanterKind.Flowerpot ? [.. beds.Select(b => b with { Number = planter.Number, Pot = planter })] : beds, [.. own.Where(s => s.Job == TendJob.Remove && !lent.Contains(s.Bed)).Select(s => s.Bed.Number)]);
+    }
+
+    /// <summary>Makes one guide of a home's flowerpots, as far as there are seeds and soils for them, or null.</summary>
+    /// <param name="pots">The guides of the single flowerpots.</param>
+    /// <param name="held">How many of an item the player has or gets.</param>
+    public static PlantGuide? Of(IEnumerable<PlantGuide> pots, Func<uint, int> held)
+    {
+        ArgumentNullException.ThrowIfNull(pots);
+        PlantGuide? all = null;
+        foreach (var pot in pots.OrderBy(p => p.Planter.Number))
+        {
+            PlantGuide more = new((all ?? pot).Planter, [.. all?.Beds ?? [], .. pot.Beds], []);
+            all = more.Missing(held).Count == 0 ? more : all;
+        }
+
+        return all;
     }
 
     /// <summary>Gets the seeds and soils that aren't there for it, and how many.</summary>
@@ -105,20 +135,22 @@ public sealed class PlantGuide
 
         void Plant(GuideBed bed, uint soil)
         {
-            if (Planter.Beds.Find(b => b.Number == bed.Number) is { Look: not BedLook.Empty } stands)
+            var (planter, number) = bed.Pot is { } pot ? (pot, pot.Beds[0].Number) : (Planter, bed.Number);
+            if (planter.Beds.Find(b => b.Number == number) is { Look: not BedLook.Empty } stands)
             {
                 stands.Clear(now);
             }
 
-            Planter.Plant(bed.Number, bed.Crop, soil, now);
+            planter.Plant(number, bed.Crop, soil, now);
         }
     }
 
-    // "bed 1", "beds 1, 3, 5, 7" or "beds 2 to 8".
-    private static string Named(IReadOnlyList<int> beds)
+    // "bed 1", "beds 1, 3, 5, 7", "beds 2 to 8" or "flowerpots 1 to 4".
+    private string Named(IReadOnlyList<int> beds)
     {
         List<int> order = [.. beds.Order()];
-        return order.Count == 1 ? $"bed {order[0]}" : order.Count > 2 && Runs(order) ? $"beds {order[0]} to {order[^1]}" : $"beds {string.Join(", ", order)}";
+        var bed = Pots ? "flowerpot" : "bed";
+        return order.Count == 1 ? $"{bed} {order[0]}" : order.Count > 2 && Runs(order) ? $"{bed}s {order[0]} to {order[^1]}" : $"{bed}s {string.Join(", ", order)}";
     }
 
     private static string Listed(IReadOnlyList<int> beds) => $"{(beds.Count == 1 ? "bed" : "beds")} {GoalWords.Listed([.. beds.Select(b => $"{b}")])}";

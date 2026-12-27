@@ -1966,7 +1966,7 @@ public sealed class Plugin : IDisposable
     {
         var made = new GardenWork(host);
         made.Gardener.Ended += TellOfGardening;
-        made.Plans.Done += use => ChatGui.Print($"Your plan is done: {Core.Gardening.CrossPage.TitleOf(use, Crops.Names)}.", "EstateKeeper");
+        made.Plans.Done += use => ChatGui.Print($"Your plan is {(use.Keeps ? "finished" : "done")}: {Core.Gardening.CrossPage.TitleOf(use, Crops.Names)}.", "EstateKeeper");
         return made;
     }
 

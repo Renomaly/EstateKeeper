@@ -645,6 +645,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether only its seeds are wanted, and not the crops.</summary>
     public bool CrossSeedsOnly { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the plan has no end, and keeps growing the crop until the player stops it.</summary>
+    public bool CrossKeeps { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a plan that keeps growing uses the player's flowerpots too.</summary>
+    public bool CrossPots { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether the player gathers a plan's seeds and soils themselves where that's possible, and doesn't buy them.</summary>
     public bool CrossGathers { get; set; }
 

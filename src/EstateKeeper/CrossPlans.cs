@@ -7,9 +7,10 @@ namespace EstateKeeper;
 /// <summary>What the player says they want to grow.</summary>
 /// <param name="Aim">The crop, and how many of it.</param>
 /// <param name="Gathers">Whether they gather the seeds and soils themselves where that's possible.</param>
-/// <param name="Limit">The most they want to spend, or null when they didn't say.</param>
+/// <param name="Limit">The most they want to spend, in all or in a month when it keeps growing, or null when they didn't say.</param>
 /// <param name="Feeds">How the plan fertilises its crops (<see cref="CrossAsking.Feeds"/>).</param>
-internal sealed record GrowWish(CrossAim Aim, bool Gathers = false, long? Limit = null, CrossFeeding Feeds = CrossFeeding.None);
+/// <param name="Pots">Whether the crops of a plan that keeps growing also go in flowerpots.</param>
+internal sealed record GrowWish(CrossAim Aim, bool Gathers = false, long? Limit = null, CrossFeeding Feeds = CrossFeeding.None, bool Pots = false);
 
 /// <summary>
 /// The player's crossbreeding plans. They follow what's planted and harvested, whoever does it, and are worked out again
@@ -294,6 +295,7 @@ internal sealed class CrossPlans(GardenWork work)
     // Reads everything the plans follow from, on the game's own time, and has them worked out beside it.
     private void Begin(DateTimeOffset now)
     {
+        Turn(now);
         var course = Course(now).Knowing(work.Host.Crosses.Crossed);
         var from = BasisOf(course);
         var old = now - workedAt > WaysLast && All.Any(u => u is { Rests: false, DoneAt: null, Fork.Stops: true });
@@ -309,6 +311,16 @@ internal sealed class CrossPlans(GardenWork work)
         IReadOnlyList<CrossPlanned> Work() => course.Work(over, item => offers.GetValueOrDefault(item) ?? new(), table, purse, priced);
         thinking = (from, changes, over.Count, work.Host.Waits ? Task.FromResult(Work()) : Task.Run(Work));
         Finish(now);
+    }
+
+    // Begins a new month for the plans that keep growing.
+    private void Turn(DateTimeOffset now)
+    {
+        foreach (var use in All.Where(u => u is { Keeps: true, DoneAt: null, Away: false } && !(now < u.Month?.To)).ToList())
+        {
+            var (spent, shares) = (use.Month is null ? 0 : Spent(use, now), Shares(now));
+            CrossMonth.Turn(use, spent, item => shares.Has(use, item), new CrossProgress(use, Homes, now).Buys(Owned, work.Host.Data.Harvests).Seeds, now, TimeZoneInfo.Local);
+        }
     }
 
     // Writes what was worked out into the plans, unless something changed in the meantime.
@@ -386,7 +398,8 @@ internal sealed class CrossPlans(GardenWork work)
 
     /// <summary>Gets the patches a new plan may use. Without one it's worked out for a deluxe patch.</summary>
     /// <param name="now">The time now.</param>
-    public IReadOnlyList<CrossPatch> Patches(DateTimeOffset now) => CrossPatch.Of(Homes.Where(Plants), now) is { Count: > 0 } own ? own : [new(null, PlanterKind.Deluxe)];
+    /// <param name="pots">Whether it may use flowerpots as well.</param>
+    public IReadOnlyList<CrossPatch> Patches(DateTimeOffset now, bool pots = false) => CrossPatch.Of(Homes.Where(Plants), now, pots: pots) is { Count: > 0 } own ? own : [new(null, PlanterKind.Deluxe)];
 
     /// <summary>
     /// Gets what the ways to a crop follow from, and how to work them out. That takes a while, so it's done beside the
@@ -399,7 +412,7 @@ internal sealed class CrossPlans(GardenWork work)
         var aim = wish.Aim;
         Prices.Want(Supplies);
         CropPrices.Want([Crops.Find(aim.Target)!.Item, GrowPage.DeluxePatch]);
-        var (patches, offers) = (Patches(now), Offers(now).ToDictionary(o => o.Key, o => o.Value.For(wish.Gathers)));
+        var (patches, offers) = (Patches(now, aim.Keeps && wish.Pots), Offers(now).ToDictionary(o => o.Key, o => o.Value.For(wish.Gathers)));
         var crop = Crops.Find(aim.Target)!.Item;
         offers[crop] = new(0, CropPrices.Of(crop).ToBuy);
         var (course, purse) = (Course(now), Rounded(work.Host.Gil));
@@ -431,7 +444,8 @@ internal sealed class CrossPlans(GardenWork work)
     /// <param name="wish">What they want, and the most they want to spend.</param>
     /// <param name="homes">The homes it may grow in.</param>
     /// <param name="now">The time now.</param>
-    public CrossUse New(CrossWay way, double day, GrowWish wish, IReadOnlyList<Estate> homes, DateTimeOffset now)
+    /// <param name="enough">How many the player has when one that keeps growing pauses by itself, or 0 when it never does.</param>
+    public CrossUse New(CrossWay way, double day, GrowWish wish, IReadOnlyList<Estate> homes, DateTimeOffset now, int enough = 0)
     {
         var (shares, aim) = (Shares(now), wish.Aim);
         return new()
@@ -439,6 +453,10 @@ internal sealed class CrossPlans(GardenWork work)
             Target = aim.Target,
             Wanted = aim.Wanted,
             Crops = aim.Crops,
+            Keeps = aim.Keeps,
+            Pots = aim.Keeps && wish.Pots,
+            Enough = aim.Keeps ? enough : 0,
+            Month = aim.Keeps ? CrossMonth.At(now, TimeZoneInfo.Local) : null,
             Way = way.Kind,
             Gathers = wish.Gathers,
             Feeds = wish.Feeds,
@@ -492,12 +510,12 @@ internal sealed class CrossPlans(GardenWork work)
         return use.Aim.Again(Crops.Find(use.Target) is { } target ? Shares(now).Free(target.Seed) : 0);
     }
 
-    /// <summary>Has other plans, or the same ones in another order. When they're done is worked out again.</summary>
+    /// <summary>Has other plans, or the same ones in another order. Those that keep growing come after all others. When they're done is worked out again.</summary>
     /// <param name="uses">The plans.</param>
     /// <param name="now">The time now.</param>
     public void Put(IReadOnlyList<CrossUse> uses, DateTimeOffset now)
     {
-        work.Host.Data.Crossbreeding = uses.Count == 0 ? null : [.. uses];
+        work.Host.Data.Crossbreeding = uses.Count == 0 ? null : [.. uses.OrderBy(u => u.Keeps)];
         foreach (var use in uses)
         {
             use.Late = null;
