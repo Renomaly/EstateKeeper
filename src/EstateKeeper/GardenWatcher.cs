@@ -77,6 +77,10 @@ internal sealed unsafe class GardenWatcher : IDisposable
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRefresh, Speaks, OnWords);
     }
 
+    // How long the computer has been running. It only times how long the game has stood still, which no clock that's put forward or
+    // back may change, the one of Gardening included.
+    private static DateTimeOffset Running => DateTimeOffset.UnixEpoch.AddMilliseconds(Environment.TickCount64);
+
     /// <summary>Gets a value indicating whether gardens aren't read, because a pretend one stands in for them.</summary>
     public Func<bool> Off { get; init; } = () => false;
 
@@ -115,7 +119,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
         }
 
         var now = plugin.GardenTime.Now;
-        gate.At((at.Home.Id, at.Pots), DateTimeOffset.UtcNow);
+        gate.At((at.Home.Id, at.Pots), Running);
         if (Read(manager, at.Home, at.Pots) is not var (seen, loaded))
         {
             return;
@@ -184,7 +188,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
         (sight, garden, counted, news, standing) = (null, null, false, false, string.Empty);
         places.Clear();
         bags.Clear();
-        gate.At(null, DateTimeOffset.UtcNow);
+        gate.At(null, Running);
     }
 
     // The patches of this yard or the flowerpots of these rooms, and whether the game has brought the pieces here at all.
@@ -268,7 +272,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
 
     private bool Settled(List<PatchSeen> seen)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Running;
         var stands = string.Join(", ", seen.OrderBy(s => s.Slot).Select(s => $"{s.Kind} at {s.Slot} ({s.Beds.Count(b => b.Says)} beds told)"));
         if (stands != standing)
         {
