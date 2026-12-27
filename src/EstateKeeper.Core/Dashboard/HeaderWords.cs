@@ -216,7 +216,9 @@ public sealed record HeaderWords(string Title, string Line, string Short)
 
     private static string SpelledCount(int number, string what) => $"{Spelled(number)} {what}{(number == 1 ? string.Empty : "s")}";
 
-    private static string Counted(int number, string what) => $"{number.ToString("N0", CultureInfo.InvariantCulture)} {what}{(number == 1 ? string.Empty : "s")}";
+    /// <summary>Gets a number with what it counts, such as "1 crop" or "1,204 pieces".</summary>
+    public static string Counted(int number, string what) => $"{number.ToString("N0", CultureInfo.InvariantCulture)} {what}{(number == 1 ? string.Empty : "s")}";
 
-    private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
+    /// <summary>Gets words with a capital at their start.</summary>
+    public static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 }

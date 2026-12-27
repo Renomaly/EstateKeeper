@@ -70,6 +70,24 @@ internal sealed class QuietGate(Plugin plugin)
 
     private void Release()
     {
+        // What somebody did in the meantime is no news.
+        for (var i = held.Count - 1; i >= 0; i--)
+        {
+            if (held[i].Again is not { } again)
+            {
+                continue;
+            }
+
+            if (again() is { } still)
+            {
+                held[i] = still;
+            }
+            else
+            {
+                held.RemoveAt(i);
+            }
+        }
+
         if (held.Count == 0)
         {
             return;

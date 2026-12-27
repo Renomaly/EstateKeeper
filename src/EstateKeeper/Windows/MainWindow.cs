@@ -148,6 +148,11 @@ internal sealed partial class MainWindow : FoldingWindow
             OpenPage(MainTab.Estates);
         }
 
+        if (page == MainTab.Garden && GardenHome is null)
+        {
+            OpenPage(MainTab.Gardens);
+        }
+
         base.PreDraw();
     }
 
@@ -226,7 +231,7 @@ internal sealed partial class MainWindow : FoldingWindow
         using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(side, 12) * ImGuiHelpers.GlobalScale);
 
         // These pages fill the window and scroll their parts by themselves.
-        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Planner or MainTab.Shopping or MainTab.Decorate or MainTab.Browse or MainTab.Owned ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
+        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Planner or MainTab.Shopping or MainTab.Decorate or MainTab.Browse or MainTab.Owned || Places.Of(page) == MainPlace.Gardening ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
         using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", ImGui.GetWindowSize() - ImGui.GetCursorPos(), false, ImGuiWindowFlags.AlwaysUseWindowPadding | still);
         padding.Pop();
         if (!content)
@@ -267,6 +272,12 @@ internal sealed partial class MainWindow : FoldingWindow
             case MainTab.Decorate: DrawHomePage(now); break;
             case MainTab.Browse: DrawBrowse(); break;
             case MainTab.Owned: DrawEverythingOwned(); break;
+            case MainTab.Gardens: DrawGardensToday(plugin.GardenTime.Now); break;
+            case MainTab.GardenPlans: DrawGardenPlans(plugin.GardenTime.Now); break;
+            case MainTab.Research: DrawResearch(plugin.GardenTime.Now); break;
+            case MainTab.Guide: DrawGuide(plugin.GardenTime.Now); break;
+            case MainTab.GrowNew: DrawGrowNew(plugin.GardenTime.Now); break;
+            case MainTab.Garden: DrawOneGarden(plugin.GardenTime.Now); break;
             case MainTab.AddressBook: DrawDirectory(now); break;
             case MainTab.Shopping: DrawShopping(); break;
             default: DrawAllDates(now); break;
