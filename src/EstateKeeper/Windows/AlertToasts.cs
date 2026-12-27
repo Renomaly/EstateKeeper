@@ -141,6 +141,9 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
     /// <summary>Gets the player's lottery number, or null when it isn't known or isn't about one.</summary>
     public int? Number { get; init; }
 
+    /// <summary>Gets how the home that it's about is shown, or null for what's chosen in Settings.</summary>
+    public DisplayOption? Display { get; init; }
+
     /// <summary>Gets a price for the thing to show, before it got cheaper, or null.</summary>
     public string? OldPrice { get; init; }
 
@@ -303,7 +306,7 @@ internal sealed partial class AlertToasts
                 { Scene: { } scene } => DrawScene(live, scene, delta),
 
                 // Minimal has no pictures.
-                { Prop: { } prop } when Theme.Settings.Display != DisplayOption.Minimal => DrawRoom(live, prop, delta),
+                { Prop: { } prop } when (live.Toast.Display ?? Theme.Settings.Display) != DisplayOption.Minimal => DrawRoom(live, prop, delta),
                 _ => DrawOne(live, delta),
             };
             live.Measured = height > 0 ? (height, scale) : null;

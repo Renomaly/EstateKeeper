@@ -91,6 +91,18 @@ public class PropSceneTests
         Assert.Equal((2, 8), (Notes(AlertProp.NotesPinnedOn, 1), Notes(AlertProp.NotesPinnedOn, 6)));
     }
 
+    [Theory]
+    [InlineData(AlertProp.StormyWindow, PropPlace.HomeAtNight)]
+    [InlineData(AlertProp.PopUpBook, PropPlace.Island)]
+    public void A_home_shows_its_own_district(AlertProp prop, PropPlace place)
+    {
+        foreach (var district in Enum.GetValues<ResidentialDistrict>())
+        {
+            var step = Assert.Single(PropScene.At(prop, PropScene.Still(prop), 1, new PropAbout(district)).OfType<PlaceStep>());
+            Assert.Equal((place, district), (step.Place, step.District));
+        }
+    }
+
     [Fact]
     public void A_win_shows_the_plots_own_district() =>
         Assert.Equal(ResidentialDistrict.Goblet, Assert.Single(PropScene.At(AlertProp.Fireworks, 3, 1, About).OfType<PlaceStep>()).District);

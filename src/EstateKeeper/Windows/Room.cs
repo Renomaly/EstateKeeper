@@ -84,7 +84,8 @@ internal sealed class Room(ImDrawListPtr draw, Vector2 origin, float wide, float
     /// <summary>Draws the lamplight on the floor around what stands there, with its shadow. It shrinks as the time runs out.</summary>
     /// <param name="left">How much of the time is left, 1 to 0.</param>
     /// <param name="colour">The light's colour.</param>
-    public void DrawLamplight(float left, Vector4 colour)
+    /// <param name="shadow">Whether something stands there. What hangs on the wall has no shadow on the floor.</param>
+    public void DrawLamplight(float left, Vector4 colour, bool shadow = true)
     {
         if (Landscape.Paintings.Get(Picture.Glow, 300 * scale) is not { } glow)
         {
@@ -102,8 +103,12 @@ internal sealed class Room(ImDrawListPtr draw, Vector2 origin, float wide, float
             draw.AddImage(glow.Handle, At(middle - half), At(middle + half), Vector2.Zero, Vector2.One, ImGui.GetColorU32(Theme.WithAlpha(colour, 0.75f)));
         }
 
-        var (under, round) = (new Vector2(88, floor + 3), new Vector2(52, 7));
-        draw.AddImage(glow.Handle, At(under - round), At(under + round), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.85f)));
+        if (shadow)
+        {
+            var (under, round) = (new Vector2(88, floor + 3), new Vector2(52, 7));
+            draw.AddImage(glow.Handle, At(under - round), At(under + round), Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.85f)));
+        }
+
         draw.PopClipRect();
     }
 
