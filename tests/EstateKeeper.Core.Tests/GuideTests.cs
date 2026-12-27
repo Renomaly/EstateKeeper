@@ -157,6 +157,32 @@ public class GuideTests
     }
 
     [Fact]
+    public void WhoeverHasJustBegunIsHelpedOnAtOnce()
+    {
+        // Seven of eight beds are still empty (DalamudQA on PR 165), and so it stays while most of them are.
+        var home = Home("Hanami House", PlanterKind.Deluxe);
+        foreach (var bed in Beds(home))
+        {
+            bed.EmptySince = Now;
+        }
+
+        for (var planted = 1; planted <= 3; planted++)
+        {
+            Plant(Beds(home).ElementAt(planted - 1), Orange, 0);
+            var advice = Assert.Single(Weighed(Facts([home])));
+            Assert.Equal((AdviceKind.Beds, 8 - planted, 0, false), (advice.Kind, advice.Count, advice.Days, advice.Whole));
+        }
+
+        var says = GuidePage.Says(Assert.Single(Weighed(Facts([home]))), Names, ItemName);
+        Assert.Equal(("Use the five empty beds in Hanami House", "They're empty. A growing plan finds a crop for them, with its seeds and soil."), (says.Title, says.Why));
+
+        // With half of them in use, the others have their two days.
+        Plant(Beds(home).ElementAt(3), Orange, 0);
+        Assert.Empty(Weighed(Facts([home])));
+        Assert.Equal(4, Assert.Single(Weighed(Facts([home], at: Now.AddDays(2)))).Count);
+    }
+
+    [Fact]
     public void BedsThatGetACropAnywayAreNotSuggested()
     {
         var home = Home("Hanami House", PlanterKind.Round);
