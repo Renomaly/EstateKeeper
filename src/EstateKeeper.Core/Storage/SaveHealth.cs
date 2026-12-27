@@ -14,7 +14,21 @@ public enum SavedFile
 /// <param name="Title">The pop-up title.</param>
 /// <param name="Body">The pop-up text.</param>
 /// <param name="IsError">True for a failure, false when saving works again.</param>
-public sealed record SaveNotice(string Title, string Body, bool IsError);
+/// <param name="Solved">True when it ends a failure the player was told about.</param>
+public sealed record SaveNotice(string Title, string Body, bool IsError, bool Solved = false);
+
+/// <summary>What a failed save means for the player.</summary>
+public enum SaveFailure
+{
+    /// <summary>It may pass in a moment, so the player isn't told yet.</summary>
+    Quiet,
+
+    /// <summary>The player is told now.</summary>
+    Announced,
+
+    /// <summary>The player already knows.</summary>
+    Ongoing,
+}
 
 /// <summary>
 /// Keeps track of failed saves so the player is told, instead of finding out later that changes were lost. A failure that
@@ -34,7 +48,7 @@ public sealed class SaveHealth
     public static readonly TimeSpan FirstRetryEvery = TimeSpan.FromSeconds(2);
 
     /// <summary>How often to try saving the main data again once the player has been told.</summary>
-    public static readonly TimeSpan RetryEvery = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan RetryEvery = TimeSpan.FromSeconds(10);
 
     private readonly object gate = new();
     private readonly Dictionary<SavedFile, Failure> failures = [];
@@ -66,6 +80,15 @@ public sealed class SaveHealth
         }
     }
 
+    /// <summary>Gets a value indicating whether the last try to save this file failed, told to the player or not.</summary>
+    public bool IsFailing(SavedFile file)
+    {
+        lock (gate)
+        {
+            return failures.ContainsKey(file);
+        }
+    }
+
     /// <summary>Gets what the player loses if the game closes while saving fails.</summary>
     public static string WhatsAtRisk(SavedFile file) => file switch
     {
@@ -85,8 +108,8 @@ public sealed class SaveHealth
         _ => "something unexpected went wrong (details are in the Dalamud log)",
     };
 
-    /// <summary>Records a failed save.</summary>
-    public void Failed(SavedFile file, string reason, DateTimeOffset now)
+    /// <summary>Records a failed save, and says whether the player hears about it.</summary>
+    public SaveFailure Failed(SavedFile file, string reason, DateTimeOffset now)
     {
         lock (gate)
         {
@@ -100,9 +123,14 @@ public sealed class SaveHealth
             }
 
             failure.Reason = reason;
-            if (failure.Announced || now - failure.Since < QuietFor)
+            if (failure.Announced)
             {
-                return;
+                return SaveFailure.Ongoing;
+            }
+
+            if (now - failure.Since < QuietFor)
+            {
+                return SaveFailure.Quiet;
             }
 
             failure.Announced = true;
@@ -111,6 +139,7 @@ public sealed class SaveHealth
                 "EstateKeeper couldn't save",
                 $"Saving {NameOf(file)} failed: {reason}. Your {WhatsAtRisk(file)} since then may be lost if the game closes. EstateKeeper keeps trying.",
                 true));
+            return SaveFailure.Announced;
         }
     }
 
@@ -121,7 +150,7 @@ public sealed class SaveHealth
         {
             if (failures.Remove(file, out var failure) && failure.Announced)
             {
-                pending.Enqueue(new SaveNotice("EstateKeeper is saving again", $"{Capitalise(NameOf(file))} saved successfully. Nothing more was lost.", false));
+                pending.Enqueue(new SaveNotice("EstateKeeper is saving again", $"{Capitalise(NameOf(file))} saved successfully. Nothing more was lost.", false, Solved: true));
             }
         }
     }
