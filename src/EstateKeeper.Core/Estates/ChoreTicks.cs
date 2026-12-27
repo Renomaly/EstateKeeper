@@ -1,42 +1,20 @@
 namespace EstateKeeper.Core.Estates;
 
-/// <summary>What EstateKeeper can see a player do for a chore. Saved as a number, so keep the values.</summary>
-[Flags]
-public enum ChoreWork
-{
-    /// <summary>Nothing: the player ticks the chore.</summary>
-    None = 0,
-
-    /// <summary>Tending or planting a crop, in a garden patch or a flowerpot.</summary>
-    Garden = 1,
-
-    /// <summary>Training or feeding a stabled chocobo.</summary>
-    Chocobo = 2,
-
-    /// <summary>Cleaning the chocobo stable.</summary>
-    Stable = 4,
-
-    /// <summary>Opening the letters at a mailbox or a delivery moogle.</summary>
-    Mail = 8,
-
-    /// <summary>Opening the retainers at a summoning bell.</summary>
-    Retainers = 16,
-}
-
 /// <summary>A chore that ticks itself, for the player to add.</summary>
 /// <param name="Title">What it's called.</param>
 /// <param name="Every">How often it comes round.</param>
 /// <param name="Work">What ticks it.</param>
 /// <param name="When">When that is, to follow "ticks itself".</param>
-public sealed record ChoreSuggestion(string Title, TimeSpan Every, ChoreWork Work, string When)
+public sealed record ChoreSuggestion(string Title, TimeSpan Every, Housework Work, string When)
 {
     /// <summary>Makes the chore.</summary>
     public Chore ToChore() => new() { Title = Title, Every = Every, TicksOn = Work };
 }
 
 /// <summary>
-/// Ticks chores by what the player is seen doing (Renomaly, 2026-12-27: "chores that tick themselves"). It only goes by the
-/// game's numbered messages and the windows the player opens, so it works in every client language and sends nothing.
+/// What seen housework does to the chores (Renomaly, 2026-12-27: "chores that tick themselves"). One that EstateKeeper
+/// suggested is ticked. One the player named is theirs to tick: when it sounds like what was seen, its row asks whether
+/// that was it.
 /// </summary>
 public static class ChoreTicks
 {
@@ -46,11 +24,12 @@ public static class ChoreTicks
     /// </summary>
     public static IReadOnlyList<ChoreSuggestion> Suggestions { get; } =
     [
-        new("Tend the garden", TimeSpan.FromDays(1), ChoreWork.Garden, "when you tend a crop here"),
-        new("Train and feed chocobos", TimeSpan.FromHours(1), ChoreWork.Chocobo, "when you train or feed one here"),
-        new("Clean the stable", TimeSpan.FromDays(7), ChoreWork.Stable, "when you clean it here"),
-        new("Check the mail", TimeSpan.FromDays(1), ChoreWork.Mail, "when you open your mail"),
-        new("Check the retainers", TimeSpan.FromDays(1), ChoreWork.Retainers, "when you open your retainers"),
+        new("Tend the garden", TimeSpan.FromDays(1), Housework.Garden, "when you tend a crop here"),
+        new("Train and feed chocobos", TimeSpan.FromHours(1), Housework.Chocobo, "when you train or feed one here"),
+        new("Clean the stable", TimeSpan.FromDays(7), Housework.Stable, "when you clean it here"),
+        new("Check the mail", TimeSpan.FromDays(1), Housework.Mail, "when you open your mail"),
+        new("Check the retainers", TimeSpan.FromDays(1), Housework.Retainers, "when you open your retainers"),
+        new("Visit this home", TimeSpan.FromDays(7), Housework.Visit, "when you go inside"),
     ];
 
     // The same work again so soon is the next crop in the same patch: nothing new to save.
@@ -59,71 +38,95 @@ public static class ChoreTicks
     // The one chore earlier releases offered that isn't suggested any more.
     private const string MailAndRetainers = "Check the mail and retainers";
 
-    /// <summary>Gets the work one of the game's messages stands for. The numbers are rows of its LogMessage sheet.</summary>
-    /// <param name="logMessage">The message's number.</param>
-    /// <returns>The work, or <see cref="ChoreWork.None"/>.</returns>
-    public static ChoreWork OfMessage(uint logMessage) => logMessage switch
-    {
-        // Planted in a patch, tended; planted in a flowerpot, tended.
-        4015 or 4017 or 3448 or 3450 => ChoreWork.Garden,
-
-        // The chocobo gained experience; it ate.
-        4466 or 4495 => ChoreWork.Chocobo,
-        4474 => ChoreWork.Stable,
-        _ => ChoreWork.None,
-    };
-
-    /// <summary>Gets a value indicating whether the work is done at one home. The mail and the retainers are the same everywhere.</summary>
-    public static bool AtHome(ChoreWork work) => (work & (ChoreWork.Garden | ChoreWork.Chocobo | ChoreWork.Stable)) != 0;
+    // What the player's own chores may be about, by their words. English only, as is the plugin.
+    private static readonly (string[] Words, Housework Work)[] Hints =
+    [
+        (["stable", "stables"], Housework.Stable),
+        (["garden", "gardening", "crop", "crops", "flowerpot", "flowerpots"], Housework.Garden),
+        (["chocobo", "chocobos"], Housework.Chocobo),
+        (["mail", "letters", "mailbox"], Housework.Mail),
+        (["retainer", "retainers", "ventures"], Housework.Retainers),
+        (["visit"], Housework.Visit),
+    ];
 
     /// <summary>
-    /// Gets what ticks a chore, or <see cref="ChoreWork.None"/> when the player does. One from before chores ticked themselves
+    /// Gets what ticks a chore, or <see cref="Housework.None"/> when the player does. One from before chores ticked themselves
     /// has nothing saved: it goes by its name, when that is exactly one that EstateKeeper offered.
     /// </summary>
-    public static ChoreWork WorkOf(Chore chore)
+    public static Housework WorkOf(Chore chore)
     {
         ArgumentNullException.ThrowIfNull(chore);
-        return chore.TicksOn ?? (chore.Title == MailAndRetainers ? ChoreWork.Mail | ChoreWork.Retainers : Suggestions.FirstOrDefault(s => s.Title == chore.Title)?.Work ?? ChoreWork.None);
+        return chore.TicksOn ?? (chore.Title == MailAndRetainers ? Housework.Mail | Housework.Retainers : Suggestions.FirstOrDefault(s => s.Title == chore.Title)?.Work ?? Housework.None);
     }
 
-    /// <summary>Gets the suggestions that no chore of a home covers yet.</summary>
+    /// <summary>Gets what a chore the player ticks sounds like, or <see cref="Housework.None"/>. It only ever makes its row ask.</summary>
+    public static Housework SoundsLike(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        var words = title.ToLowerInvariant().Split([' ', ',', '.', '/', '-', '\''], StringSplitOptions.RemoveEmptyEntries);
+        return Hints.FirstOrDefault(h => h.Words.Any(words.Contains)).Work;
+    }
+
+    /// <summary>
+    /// Gets the suggestions that no chore of a home covers yet. A visit is only suggested where the game doesn't count the
+    /// days: a house has its visit timer.
+    /// </summary>
     public static IReadOnlyList<ChoreSuggestion> NotYet(Estate home)
     {
         ArgumentNullException.ThrowIfNull(home);
-        return [.. Suggestions.Where(s => home.Chores.TrueForAll(c => (WorkOf(c) & s.Work) == 0))];
+        return [.. Suggestions.Where(s => home.Chores.TrueForAll(c => (WorkOf(c) & s.Work) == 0) && (s.Work != Housework.Visit || !home.CanBeDemolished))];
     }
 
     /// <summary>Says how a chore ticks itself, or null when the player does it.</summary>
     public static string? About(Chore chore) => WorkOf(chore) switch
     {
-        ChoreWork.Garden => "Ticks itself when you tend or plant a crop here.",
-        ChoreWork.Chocobo => "Ticks itself when you train or feed a chocobo here.",
-        ChoreWork.Stable => "Ticks itself when you clean the stable here.",
-        ChoreWork.Mail => "Ticks itself when you open your mail, wherever you are.",
-        ChoreWork.Retainers => "Ticks itself when you open your retainers, wherever you are.",
-        ChoreWork.Mail | ChoreWork.Retainers => "Ticks itself once you've opened your mail and your retainers, wherever you are.",
+        Housework.Garden => "Ticks itself when you tend or plant a crop here.",
+        Housework.Chocobo => "Ticks itself when you train or feed a chocobo here.",
+        Housework.Stable => "Ticks itself when you clean the stable here.",
+        Housework.Mail => "Ticks itself when you open your mail, wherever you are.",
+        Housework.Retainers => "Ticks itself when you open your retainers, wherever you are.",
+        Housework.Visit => "Ticks itself when you go inside.",
+        Housework.Mail | Housework.Retainers => "Ticks itself once you've opened your mail and your retainers, wherever you are.",
         _ => null,
     };
 
-    /// <summary>Ticks what the player has just done.</summary>
-    /// <param name="homes">The homes it was done for: the one they're at, or all of the character's.</param>
-    /// <param name="work">What they did.</param>
-    /// <param name="now">When.</param>
-    /// <returns>Whether anything changed, so it has to be saved.</returns>
-    public static bool Seen(IEnumerable<Estate> homes, ChoreWork work, DateTimeOffset now)
+    /// <summary>Gets what was seen that may have been a chore the player ticks, while it's due, or null.</summary>
+    public static (Housework Work, DateTimeOffset At)? LooksDone(Chore chore, DateTimeOffset now)
     {
-        ArgumentNullException.ThrowIfNull(homes);
+        ArgumentNullException.ThrowIfNull(chore);
+        return WorkOf(chore) == Housework.None && chore.IsDue(now) && chore is { SeenWork: { } work, SeenAt: { } at } && now - at <= chore.Every ? (work, at) : null;
+    }
+
+    /// <summary>Notes on the chores what the player has just done.</summary>
+    /// <param name="seen">What they did, for which homes and when.</param>
+    /// <returns>Whether anything changed, so it has to be saved.</returns>
+    public static bool Seen(HouseworkSeen seen)
+    {
+        ArgumentNullException.ThrowIfNull(seen);
+        var (work, homes, now) = seen;
         var changed = false;
         foreach (var chore in homes.SelectMany(h => h.Chores))
         {
             var all = WorkOf(chore);
+            if (all == Housework.None)
+            {
+                // The player's own: its row asks, and only while there's something to tick.
+                if (SoundsLike(chore.Title) == work && chore.IsDue(now) && !(chore.SeenAt is { } last && now >= last && now - last < SameRound))
+                {
+                    (chore.SeenWork, chore.SeenAt) = (work, now);
+                    changed = true;
+                }
+
+                continue;
+            }
+
             if ((all & work) == 0 || (chore.LastDoneAt is { } done && now >= done && now - done < SameRound))
             {
                 continue;
             }
 
             // A chore of two halves waits for the other one, for as long as its round.
-            var half = chore.HalfAt is { } at && now - at <= chore.Every ? chore.HalfDone ?? ChoreWork.None : ChoreWork.None;
+            var half = chore.SeenAt is { } at && now - at <= chore.Every ? chore.SeenWork ?? Housework.None : Housework.None;
             if ((all & ~(half | work)) == 0)
             {
                 Tick(chore, now);
@@ -131,7 +134,7 @@ public static class ChoreTicks
             }
             else if (half != (half | (all & work)))
             {
-                (chore.HalfDone, chore.HalfAt) = (half | (all & work), now);
+                (chore.SeenWork, chore.SeenAt) = (half | (all & work), now);
                 changed = true;
             }
         }
@@ -144,13 +147,13 @@ public static class ChoreTicks
     {
         ArgumentNullException.ThrowIfNull(chore);
 
-        // Done again while its tick still shows is the same time round, so taking the tick away goes back to before it.
-        if (ChoreText.When(chore, now, TimeZoneInfo.Utc).State != ChoreState.Done)
+        // Done again before it's due is the same time round, so taking the tick away goes back to before it.
+        if (chore.IsDue(now))
         {
             chore.DoneBefore = chore.LastDoneAt;
         }
 
-        (chore.LastDoneAt, chore.HalfDone, chore.HalfAt) = (now, null, null);
+        (chore.LastDoneAt, chore.SeenWork, chore.SeenAt) = (now, null, null);
     }
 
     /// <summary>Takes a chore's tick away: it's due again when it was before.</summary>

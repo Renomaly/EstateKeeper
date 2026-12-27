@@ -139,6 +139,7 @@ internal sealed partial class MainWindow
     private void DrawChores(Estate home, DateTimeOffset now)
     {
         const string Add = "Add a chore";
+        const float Bar = 6;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         ImGui.Dummy(new Vector2(0, 17 * scale));
@@ -166,29 +167,27 @@ internal sealed partial class MainWindow
             _ => 34f,
         };
 
-        // Those that tick themselves have no box to tick, so they stand apart (Renomaly, 2026-12-27).
-        var own = home.Chores.Where(c => ChoreTicks.WorkOf(c) == ChoreWork.None).ToList();
-        var seen = home.Chores.Except(own).ToList();
-        if (seen.Count > 0)
+        // One list for all of them, however they're ticked (Renomaly, 2026-12-27).
+        if (home.Chores.Count > 0)
         {
-            DrawChoreNote("EstateKeeper ticks these when you do them", width);
+            var due = home.Chores.Count(c => c.IsDue(now));
+            var head = new Lettering(ImGui.GetWindowDrawList(), start);
+            head.Stand(fonts.Note, head.Width(fonts.Stat, "Chores") + 11, head.Foot(fonts.Stat, 22.5f), Theme.Muted, due == 0 ? "All done" : $"{home.Chores.Count - due} of {home.Chores.Count} done");
+            var bar = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(bar.At(0, 2), bar.At(width, 2 + Bar), ImGui.GetColorU32(Theme.Surface), Bar / 2 * scale);
+            if (due < home.Chores.Count)
+            {
+                draw.AddRectFilled(bar.At(0, 2), bar.At(width * (home.Chores.Count - due) / home.Chores.Count, 2 + Bar), ImGui.GetColorU32(Theme.Quiet(Tone.Good)), Bar / 2 * scale);
+            }
+
+            ImGui.SetCursorScreenPos(bar.At(0, Bar + 8));
         }
 
-        foreach (var chore in seen)
+        var row = tall + 14;
+        for (var i = 0; i < home.Chores.Count; i++)
         {
-            DrawChore(chore, now, width, tall);
-        }
-
-        if (seen.Count > 0 && own.Count > 0)
-        {
-            Widgets.Rule(ImGui.GetCursorScreenPos(), width * scale);
-            ImGui.Dummy(new Vector2(0, 12 * scale));
-            DrawChoreNote("You tick these", width);
-        }
-
-        foreach (var chore in own)
-        {
-            DrawChore(chore, now, width, tall);
+            DrawChore(home.Chores[i], now, width, row, first: i == 0);
         }
 
         if (home.Chores.Count > 0)
@@ -198,48 +197,36 @@ internal sealed partial class MainWindow
         else
         {
             using var note = fonts.Note.Push();
-            Widgets.WrappedText(Theme.Muted, "Anything that comes round, such as tending the garden or feeding your chocobo. EstateKeeper can remind you.");
+            Widgets.WrappedText(Theme.Muted, "Add what comes round here once. EstateKeeper ticks what it can see you do, and can remind you of the rest.");
         }
 
         DrawSuggestedChores(home, width, tall);
         DrawChoreMenu(home);
     }
 
-    /// <summary>A small line above some of the chores that says who ticks them.</summary>
-    private void DrawChoreNote(string words, float width)
-    {
-        const float Line = 18.9f;
-        var start = ImGui.GetCursorScreenPos();
-        var pen = new Lettering(ImGui.GetWindowDrawList(), start);
-        pen.Write(plugin.Fonts.Note, 0, 0, Line, Theme.Muted, pen.Fit(plugin.Fonts.Note, words, width));
-        ImGui.SetCursorScreenPos(start + new Vector2(0, (Line + 5) * ImGuiHelpers.GlobalScale));
-    }
-
-    // What a chore that ticks itself shows where the others have their box.
-    private static FontAwesomeIcon IconOf(ChoreWork work) => work switch
-    {
-        ChoreWork.Garden => FontAwesomeIcon.Seedling,
-        ChoreWork.Chocobo => FontAwesomeIcon.Feather,
-        ChoreWork.Stable => FontAwesomeIcon.Broom,
-        ChoreWork.Retainers => FontAwesomeIcon.UserFriends,
-        _ => FontAwesomeIcon.Envelope,
-    };
-
-    private void DrawChore(Chore chore, DateTimeOffset now, float width, float tall)
+    /// <summary>
+    /// One chore. The box and the lines look the same however it's ticked, but only the player's own have a box to click:
+    /// a click anywhere on another opens its menu, which can mark it done as well.
+    /// </summary>
+    private void DrawChore(Chore chore, DateTimeOffset now, float width, float tall, bool first)
     {
         const float Box = 18;
+        const float NameLine = 21;
+        const float AboutLine = 18;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
-        var work = ChoreTicks.WorkOf(chore);
-        var byHand = work == ChoreWork.None;
+        var byHand = ChoreTicks.WorkOf(chore) == Housework.None;
         var at = ImGui.GetCursorScreenPos();
-        Widgets.Rule(at, width * scale);
-        var (state, words) = ChoreText.When(chore, now, TimeZoneInfo.Local);
-        var ticked = state == ChoreState.Done;
-        var ink = Theme.Quiet(ChoreText.ToneOf(state));
+        if (!first)
+        {
+            Widgets.Rule(at, width * scale);
+        }
 
-        // The box ticks it, the rest of the row opens it. One that ticks itself is all row.
+        var (state, words) = ChoreText.When(chore, now, TimeZoneInfo.Local);
+        var (about, asks) = ChoreText.About(chore, now, TimeZoneInfo.Local);
+        var ticked = !chore.IsDue(now);
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+        var box = pen.At(0, (tall - Box) / 2);
         var tick = false;
         var left = 0f;
         if (byHand)
@@ -248,7 +235,6 @@ internal sealed partial class MainWindow
 #if TEST_COMMANDS
             Qa.TestHook.Press($"upkeep.done.{chore.Title}", ref tick, ticked);
 #endif
-            var box = pen.At(0, (tall - Box) / 2);
             Widgets.Tick(box, Box * scale, ticked, ImGui.IsItemHovered());
             Widgets.Outline(box, box + new Vector2(Box * scale), 5 * scale);
             if (ImGui.IsItemHovered())
@@ -261,7 +247,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            pen.Icon(IconOf(work), Box / 2, tall / 2, 14, ink);
+            Widgets.Tick(box, Box * scale, ticked, false);
         }
 
         ImGui.SetCursorScreenPos(pen.At(left, 0));
@@ -276,25 +262,21 @@ internal sealed partial class MainWindow
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
-        var end = pen.Right(fonts.Note, width, 0, tall, ink, words) - 14;
         var from = Box + 11;
-        var name = pen.Fit(fonts.Medium, chore.Title, end - from);
-        var after = pen.Write(fonts.Medium, from, 0, tall, hovered ? Theme.Plain : Theme.Text, name) + 11;
-        var every = ChoreText.Every(chore.Every);
-        if (after + pen.Width(fonts.Note, every) <= end - (chore.Remind ? 20 : 0))
+        var top = (tall - NameLine - AboutLine) / 2;
+        var end = pen.Right(fonts.Note, width, 0, tall, Theme.Quiet(ChoreText.ToneOf(state)), words) - 14;
+        var name = pen.Fit(fonts.Medium, chore.Title, end - from - (chore.Remind ? 20 : 0));
+        var after = pen.Write(fonts.Medium, from, top, NameLine, hovered ? Theme.Plain : Theme.Text, name) + 8;
+        if (chore.Remind)
         {
-            after = pen.Write(fonts.Note, after, 0, tall, Theme.Muted, every) + 8;
+            pen.Icon(FontAwesomeIcon.Bell, after + 6, top + (NameLine / 2), 11, Theme.Muted);
+            Tell(pen, after - 2, after + 14, tall, "EstateKeeper reminds you when it's due.");
         }
 
-        var ticksItself = ChoreTicks.About(chore);
-        var whole = name == chore.Title && after <= end;
-        if (chore.Remind && after + 12 <= end)
-        {
-            pen.Icon(FontAwesomeIcon.Bell, after + 6, tall / 2, 11, Theme.Muted);
-            Tell(pen, after - 2, after + 14, tall, whole ? "EstateKeeper reminds you when it's due." : null);
-        }
-
-        Tell(pen, from, end, tall, whole ? ticksItself : $"{chore.Title}, {every}{(chore.Remind ? ", with a reminder" : string.Empty)}.{(ticksItself is null ? string.Empty : $" {ticksItself}")}");
+        var line = pen.Fit(fonts.Note, about, end - from);
+        pen.Write(fonts.Note, from, top + NameLine, AboutLine, asks ? Theme.Pale : Theme.Muted, line);
+        var cut = name != chore.Title || line != about ? $"{chore.Title}. {about}{(asks ? string.Empty : ".")}" : null;
+        Tell(pen, 0, end, tall, string.Join(' ', new[] { cut, ChoreTicks.About(chore) }.OfType<string>()) is { Length: > 0 } tip ? tip : null);
         if (tick)
         {
             TickChore(chore, !ticked, now);
@@ -386,8 +368,8 @@ internal sealed partial class MainWindow
         }
 
         // For what EstateKeeper didn't see, such as a round on another computer.
-        if (chore is not null && ChoreTicks.WorkOf(chore) != ChoreWork.None
-            && ChoreText.When(chore, DateTimeOffset.UtcNow, TimeZoneInfo.Local).State != ChoreState.Done && Widgets.LinkText("I've done it already", quiet: true))
+        if (chore is not null && ChoreTicks.WorkOf(chore) != Housework.None
+            && chore.IsDue(DateTimeOffset.UtcNow) && Widgets.LinkText("I've done it already", quiet: true))
         {
             TickChore(chore, true, DateTimeOffset.UtcNow);
             ImGui.CloseCurrentPopup();
@@ -408,7 +390,7 @@ internal sealed partial class MainWindow
                 chore = new Chore();
                 home.Chores.Add(chore);
             }
-            else if (ChoreTicks.WorkOf(chore) is var work && work != ChoreWork.None)
+            else if (ChoreTicks.WorkOf(chore) is var work && work != Housework.None)
             {
                 // It keeps ticking itself under another name.
                 chore.TicksOn = work;

@@ -46,7 +46,8 @@ public sealed class Plugin : IDisposable
     private readonly Paintings paintings;
     private readonly HousingCapture capture = new();
     private readonly PlacardWatcher placards;
-    private readonly ChoreWatcher chores;
+    private readonly HouseworkWatcher housework;
+    private readonly ChoreKeeper chores;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
@@ -128,7 +129,8 @@ public sealed class Plugin : IDisposable
         placards = new PlacardWatcher(this);
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
-        chores = new ChoreWatcher(this);
+        housework = new HouseworkWatcher(this);
+        chores = new ChoreKeeper(this, housework);
         visitors = new VisitorAlerts(this);
         quiet = new QuietGate(this);
         gil = new GilWatcher(this);
@@ -767,6 +769,7 @@ public sealed class Plugin : IDisposable
         Safely(placardPrompt.Detach);
         Safely(placards.Dispose);
         Safely(chores.Dispose);
+        Safely(housework.Dispose);
         Safely(live.Dispose);
         Safely(prices.Dispose);
         Safely(() =>
@@ -1517,9 +1520,9 @@ public sealed class Plugin : IDisposable
 
                 placards.TakeName(house.World, new Core.Estates.HouseAddress(0, at.District, at.Ward, at.Plot, 0, false, false), called);
                 return null;
-            case "chore" when Enum.TryParse<Core.Estates.ChoreWork>(text, out var work):
+            case "chore" when Enum.TryParse<Core.Estates.Housework>(text, out var work):
                 // As if the player had just done it, at the first home that has a chore for it.
-                chores.Did(work, Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault(h => h.Chores.Exists(c => (Core.Estates.ChoreTicks.WorkOf(c) & work) != 0)));
+                housework.Did(work, Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault(h => h.Chores.Exists(c => ((Core.Estates.ChoreTicks.WorkOf(c) | Core.Estates.ChoreTicks.SoundsLike(c.Title)) & work) != 0)));
                 return null;
             case "log" when uint.TryParse(text, out var id):
                 placards.Logged(id);
@@ -1650,6 +1653,7 @@ public sealed class Plugin : IDisposable
         new("quiet hours", 9, WhenLoggedIn(quiet.Tick)),
         new("live plots", 1, now => live.Tick(now, mainWindow.IsOpen)),
         new("estates", 4, estates.Tick),
+        new("housework", 4, WhenLoggedIn(housework.Tick)),
         new("visitors", 5, WhenLoggedIn(now =>
         {
             if (Features.VisitorAlerts)
