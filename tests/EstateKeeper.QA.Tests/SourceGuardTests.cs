@@ -163,7 +163,7 @@ public class SourceGuardTests
     public void Other_plugin_calls_only_exist_behind_the_integration_switch()
     {
         // Each of these files checks Integrations.IsLoaded (false in QA) before any call, or returns first in QA.
-        var allowed = new[] { "LifestreamTravel.cs", "NavmeshWalker.cs" };
+        var allowed = new[] { "GatherChillLink.cs", "LifestreamTravel.cs", "NavmeshWalker.cs" };
         Assert.Equal(allowed, FilesMatching(QaSources(), @"GetIpcSubscriber"));
 
         // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's
@@ -388,6 +388,46 @@ public class SourceGuardTests
         Assert.DoesNotContain("TestHook", QaSources()["Windows/MainWindow.ListParts.cs"], StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A test moves Gardening's clock by weeks, so all of it has to go by that one (Renomaly, 2026-12-26). Anything that
+    /// asked the computer itself would still be at the day the test began.
+    /// </summary>
+    [Fact]
+    public void All_of_gardening_goes_by_one_clock()
+    {
+        const string computer = @"\b(DateTime|DateTimeOffset)\.(Utc)?(Now|Today)\b|\bStopwatch\b|\bTimeProvider\b";
+        var gardening = new Regex(@"^(Garden\w*|CrossPlans|IGardenHost|Qa/Qa(Garden|World)\w*|Windows/MainWindow\.(Garden\w*|OneGarden|OnePlan|PlanCalendar|PlanDetails|PlanQuestions|PlanToday|Grow\w*|KeepGrowing|Guide\w*|Research\w*)|Windows/AutomationNotice)\.cs$");
+        var sources = QaSources().Where(s => gardening.IsMatch(s.Key)).ToDictionary(s => s.Key, s => s.Value);
+        Assert.True(sources.Count >= 25, $"only {sources.Count} files of Gardening were found");
+        Assert.Equal(["GardenTime.cs"], FilesMatching(sources, computer));
+
+        var core = Directory.GetFiles(Path.Combine(RepoRoot(), "src", "EstateKeeper.Core", "Gardening"), "*.cs").ToDictionary(f => Path.GetFileName(f)!, File.ReadAllText);
+        Assert.NotEmpty(core);
+        Assert.Empty(FilesMatching(core, computer));
+
+        // The published build can't move it, and nothing but Gardening asks it.
+        Assert.Matches(@"public DateTimeOffset Now => DateTimeOffset\.UtcNow;", ReleaseSources()["GardenTime.cs"]);
+        Assert.DoesNotMatch(@"Ahead|MoveOn|PutBack", ReleaseSources()["GardenTime.cs"]);
+        var asks = FilesMatching(ReleaseSources(), @"\bGardenTime\b").Where(f => !gardening.IsMatch(f));
+        Assert.Equal(["DeadlineNotifier.cs", "Plugin.cs", "Windows/MainWindow.Places.cs", "Windows/MainWindow.cs"], asks);
+    }
+
+    /// <summary>If the pretend world shared its rules with the planner, a mistake in them would look right to every test.</summary>
+    [Fact]
+    public void The_pretend_world_shares_nothing_with_the_planner_it_tests()
+    {
+        var dir = Path.Combine(RepoRoot(), "src", "EstateKeeper.QA");
+        var world = Directory.GetFiles(dir, "Garden*.cs").ToDictionary(f => Path.GetFileName(f)!, File.ReadAllText);
+        Assert.Equal(["GardenBooks.cs", "GardenLuck.cs", "GardenRules.cs", "GardenWorld.cs"], world.Keys.Order(StringComparer.Ordinal));
+        Assert.Empty(FilesMatching(world, @"\bCore\b|(?<!GardenRules\.)\b(Crops|CrossTable|Soils|Planter|PlanterKind|Bed|BedLook)\.|global::|Assembly"));
+        Assert.DoesNotContain("Reference", File.ReadAllText(Path.Combine(dir, "EstateKeeper.QA.csproj")), StringComparison.Ordinal);
+
+        // The planner doesn't read the world's rules either. Only what stands between the two knows both.
+        var both = FilesMatching(QaSources(), @"\bWorld(Look|Reply|PatchKind)\b|\bGarden(World|Rules|Luck|Books)\b").ToList();
+        Assert.NotEmpty(both);
+        Assert.All(both, f => Assert.StartsWith("Qa/QaWorld", f, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Release_build_contains_no_qa_code()
     {
@@ -398,7 +438,7 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|QaLottery|QaPretend|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|QaLottery|QaGarden|QaWorld|GardenWorld|GardenRules|GardenLuck|GardenBooks|QaStanding|QaPretend|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));

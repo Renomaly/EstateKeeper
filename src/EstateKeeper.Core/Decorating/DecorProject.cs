@@ -82,6 +82,17 @@ public sealed class DecorProject
     /// <summary>Gets or sets the housing goal its cost counts towards, or null.</summary>
     public Guid? GoalId { get; set; }
 
+    /// <summary>
+    /// Gets or sets the growing plan a shopping list belongs to (<see cref="Gardening.CrossUse.Id"/>), or null. The plan
+    /// writes what's on it, and its spending limit counts for every trip.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PlanId { get; set; }
+
+    /// <summary>Gets a value indicating whether it's a shopping list of the player's own, and not one that a growing plan writes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOwnList => IsShoppingList && PlanId is null;
+
     /// <summary>Gets or sets when it was made.</summary>
     public DateTimeOffset CreatedAt { get; set; }
 

@@ -156,7 +156,7 @@ internal sealed partial class MainWindow
             var words = own?.Plan is not { Assignments.Count: > 0 } mine ? "Nobody is on a plot yet."
                 : $"{(mine.Plots.Any(p => IsRoughGuess(p, view.Preview, now)) ? "About " : string.Empty)}{OddsFormat.Percent(mine.Win)} that one of these entries wins.";
             var usable = own is { Yours: false, SameAsYours: false, Plan.Assignments.Count: > 0 };
-            if (form.Text(words, usable ? "Use this mix" : null))
+            if (form.Text(words, usable ? "Save this mix" : null))
             {
                 UseWay(own!.Plan!, now);
             }

@@ -342,7 +342,7 @@ internal sealed class ProjectPlans
             : StocksFor(project);
 
         // What a run may have bought for a project waits for the player's answer. A list's page asks it as a whole.
-        var inDoubt = project is { IsShoppingList: true } ? 0 : (plugin.Shopping.Ledger?.InDoubt(project?.Id, item.ItemId) ?? 0) - doubted;
+        var inDoubt = project is { IsShoppingList: true } ? 0 : plugin.Shopping.InDoubt(project?.Id, item.ItemId) - doubted;
         return Availability.ForDye(
             item.Quantity,
             alreadyDyed,

@@ -273,6 +273,7 @@ internal sealed partial class ConfigWindow
             ValueRow("Universalis", MainWindow.Capitalised(plugin.Prices.Live.Describe()));
             ValueRow("Lifestream", LifestreamTravel.IsAvailable ? "Available" : "Not available");
             ValueRow("vnavmesh", Integrations.IsLoaded(Integrations.Vnavmesh) ? "Loaded" : "Not loaded");
+            ValueRow(Core.Gardening.GatherPage.Name, Integrations.IsLoaded(Integrations.GatherChill) ? "Loaded" : "Not loaded");
             EndFold();
         }
 

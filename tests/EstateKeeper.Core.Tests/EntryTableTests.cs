@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
@@ -93,6 +94,47 @@ public partial class OutlookTests
         var own = ForOne(Kai, PlotSize.Medium, 20_000_000);
         own.OtherMembers = 2;
         Assert.Equal(["Kai"], TableOf(Sources([own], plots: [(Open(20, PlotSize.Medium, 16_000_000), 8)]), own, members: _ => (0, 1)).Table.Entrants.Select(e => e.First));
+    }
+
+    [Fact]
+    public void TheOnlyCharacterIsSuggestedForAGoalNobodyEntersFor()
+    {
+        var (first, added) = (ForOne(Kai, PlotSize.Medium, 20_000_000), ForFc());
+        List<TrackedCharacter> alone = [.. Three().Where(c => c.ContentId == Kai)];
+        var (large, medium) = (FcPlot(12), Open(20, PlotSize.Medium, 16_000_000));
+        var gil = new List<GilSnapshot> { new() { CharacterId = Kai, Gil = 17_000_000 } };
+        HuntSources From(params IEnumerable<TrackedCharacter> characters) =>
+            Sources([first, added], plots: [(large, 8), (medium, 9)], gil: gil, characters: [.. characters]);
+
+        // Kai already enters for the first goal, and the board leaves it that way.
+        var (board, table) = TableOf(From(alone), added);
+        Assert.Equal(first.Id, board.Groups.Single(g => g.Rows.Count > 0).Goal!.Id);
+        Assert.Equal(Kai, table.Suggested!.ContentId);
+        Assert.Equal((Kai, 17_000_000L, null), (table.Entrants.Single().Character!.ContentId, table.Entrants.Single().Gil!.Value, table.Entrants.Single().At));
+        Assert.Null(added.Entering);
+        Assert.Null(TableOf(From(alone), first).Table.Suggested);
+
+        // Saving a plan moves Kai there, and then it's the first goal that nobody enters for.
+        HuntBoard.SetEntering([first, added], added, Kai, enters: true);
+        Assert.Null(TableOf(From(alone), added).Table.Suggested);
+        Assert.Single(TableOf(From(alone), added).Table.Entrants);
+
+        // Not when the player took them off the goal, and not when there are several to choose from.
+        HuntBoard.SetEntering([first, added], added, Kai, enters: false);
+        Assert.Empty(TableOf(From(alone), added).Table.Entrants);
+        added.Entering = null;
+        Assert.Empty(TableOf(From(Three()), added).Table.Entrants);
+    }
+
+    [Fact]
+    public void ASuggestedCharacterHasNotEnteredElsewhere()
+    {
+        var (first, added) = (ForOne(Kai, PlotSize.Medium, 20_000_000), ForFc());
+        List<TrackedCharacter> alone = [.. Three().Where(c => c.ContentId == Kai)];
+        var medium = Open(20, PlotSize.Medium, 16_000_000);
+        var (_, table) = TableOf(Sources([first, added], [Entered(Kai, medium, BuyerType.Personal)], [(FcPlot(12), 8), (medium, 9)], characters: alone), added);
+        Assert.Null(table.Suggested);
+        Assert.Empty(table.Entrants);
     }
 
     [Fact]

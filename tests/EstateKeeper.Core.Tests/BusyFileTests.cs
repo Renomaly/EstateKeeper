@@ -47,6 +47,14 @@ public class BusyFileTests
     }
 
     [Fact]
+    public void A_single_try_never_waits()
+    {
+        var waits = 0;
+        Assert.Throws<UnauthorizedAccessException>(() => BusyFile.Retry(() => throw new UnauthorizedAccessException(), _ => waits++, attempts: 1));
+        Assert.Equal(0, waits);
+    }
+
+    [Fact]
     public void A_full_disk_is_not_tried_again()
     {
         var tries = 0;
