@@ -8,7 +8,9 @@ using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Look.Props;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Notifications;
 
 namespace EstateKeeper.Windows;
 
@@ -130,6 +132,15 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
     /// <summary>Gets the front door with the visitors in it, which takes the plain card's place, or null.</summary>
     public VisitorScene? Scene { get; init; }
 
+    /// <summary>Gets the thing that moves beside the words, or null for the plain card.</summary>
+    public AlertProp? Prop { get; init; }
+
+    /// <summary>Gets the district it's about, for the card's colours, when it has no plot of its own.</summary>
+    public ResidentialDistrict? District { get; init; }
+
+    /// <summary>Gets the player's lottery number, or null when it isn't known or isn't about one.</summary>
+    public int? Number { get; init; }
+
     /// <summary>Gets the card's width in unscaled pixels (wider for the login summary).</summary>
     public float Width { get; init; } = 380;
 
@@ -164,10 +175,8 @@ internal sealed record SummaryCard(LoginSummary Summary, Action<SummaryRow> Open
 /// Quick confirmations such as "Copied" stay as Dalamud notifications. Dalamud already hides plugin UI in cutscenes and
 /// group pose, and these go with it. Every size here is at 100% UI scale.
 /// </summary>
-internal sealed class AlertToasts
+internal sealed partial class AlertToasts
 {
-    private const int MaxShown = 3;
-
     // The card's corners, and the room between what's on it and its edge.
     private const float Corner = 14;
     private static readonly Vector2 Pad = new(18, 14);
@@ -275,15 +284,34 @@ internal sealed class AlertToasts
         var y = bottom ? viewport.WorkPos.Y + viewport.WorkSize.Y - margin : viewport.WorkPos.Y + margin;
         var delta = (float)ImGui.GetIO().DeltaTime;
 
-        foreach (var live in shown.Take(MaxShown).ToList())
+        // Only as many as fit on the screen (DalamudQA on PR 151): the top one of three had its title above the edge.
+        // Those that wait keep all of their time.
+        var showing = AlertStack.Showing(shown.Select(l => l.HeightAt(scale)), viewport.WorkSize.Y - (2 * margin), gap);
+        foreach (var live in shown.Take(showing).ToList())
         {
             ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             var width = live.Toast.Width * scale;
             ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, viewport.WorkSize.Y));
-            var height = live.Toast.Scene is { } scene ? DrawScene(live, scene, delta) : DrawOne(live, delta);
+            var height = live.Toast switch
+            {
+                { Scene: { } scene } => DrawScene(live, scene, delta),
+
+                // Minimal has no pictures.
+                { Prop: { } prop } when Theme.Settings.Display != DisplayOption.Minimal => DrawRoom(live, prop, delta),
+                _ => DrawOne(live, delta),
+            };
+            live.Measured = height > 0 ? (height, scale) : null;
             y += (bottom ? -1 : 1) * (height + gap);
         }
     }
+
+    /// <summary>
+    /// How tall the window that is being drawn is, asked after the last thing in it. ImGui keeps a window that sizes itself
+    /// hidden for its first frame, and only knows its height after that.
+    /// </summary>
+    private static float HeightNow() => ImGui.IsWindowAppearing()
+        ? ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + ImGui.GetStyle().WindowPadding.Y
+        : ImGui.GetWindowHeight();
 
     private float DrawOne(Live live, float delta)
     {
@@ -303,7 +331,6 @@ internal sealed class AlertToasts
         var height = 0f;
         if (ImGui.Begin($"##estatekeeper-alert-{live.Id}", flags))
         {
-            height = ImGui.GetWindowHeight();
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
             if (toast.Duration is { } duration)
             {
@@ -329,44 +356,9 @@ internal sealed class AlertToasts
                 Widgets.WrappedText(Theme.Muted, toast.Body);
             }
 
-            if (toast.Summary is { } summary)
-            {
-                DrawSummary(summary, live.Id);
-            }
-
-            if (toast.Image is { } image && PlotPhotos.Texture(image) is { } texture && texture.Width > 0)
-            {
-                ImGuiHelpers.ScaledDummy(2f);
-                var at = ImGui.GetCursorScreenPos();
-                var wide = ImGui.GetContentRegionAvail().X;
-                var imageSize = new Vector2(wide, wide * texture.Height / texture.Width);
-                ImGui.GetWindowDrawList().AddImageRounded(texture.Handle, at, at + imageSize, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 10 * scale);
-                ImGui.Dummy(imageSize);
-            }
-
-            if (toast.Plot is { } plot)
-            {
-                ImGuiHelpers.ScaledDummy(2f);
-                DrawPlot(plot);
-            }
-
-            for (var i = 0; i < toast.Items.Count; i++)
-            {
-                ImGuiHelpers.ScaledDummy(i == 0 ? 2f : 1f);
-                DrawItem(toast.Items[i]);
-            }
-
-            if (toast.ItemsMore is { } more)
-            {
-                Widgets.Note(more);
-            }
-
-            if (toast.Status is { } status)
-            {
-                DrawStatus(status);
-            }
-
-            DrawButtons(live);
+            DrawMore(live);
+            ImGuiHelpers.ScaledDummy(2f);
+            DrawButtons(live, ButtonsOf(live));
 
             // Only a card's buttons open things (Renomaly, 2026-12-12). A card with no buttons still opens what it's about.
             if (toast.Buttons is not { Count: > 0 } && hovered && !ImGui.IsAnyItemHovered())
@@ -378,6 +370,8 @@ internal sealed class AlertToasts
                     plugin.OpenAt(toast.Target);
                 }
             }
+
+            height = HeightNow();
         }
 
         ImGui.End();
@@ -427,6 +421,49 @@ internal sealed class AlertToasts
         return size.Y;
     }
 
+    /// <summary>What the news is about, under its words: the summary, a picture, the plot and the pieces.</summary>
+    private void DrawMore(Live live)
+    {
+        var toast = live.Toast;
+        var scale = ImGuiHelpers.GlobalScale;
+        if (toast.Summary is { } summary)
+        {
+            DrawSummary(summary, live.Id);
+        }
+
+        if (toast.Image is { } image && PlotPhotos.Texture(image) is { } texture && texture.Width > 0)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var imageSize = new Vector2(wide, wide * texture.Height / texture.Width);
+            ImGui.GetWindowDrawList().AddImageRounded(texture.Handle, at, at + imageSize, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 10 * scale);
+            ImGui.Dummy(imageSize);
+        }
+
+        if (toast.Plot is { } plot)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            DrawPlot(plot);
+        }
+
+        for (var i = 0; i < toast.Items.Count; i++)
+        {
+            ImGuiHelpers.ScaledDummy(i == 0 ? 2f : 1f);
+            DrawItem(toast.Items[i]);
+        }
+
+        if (toast.ItemsMore is { } more)
+        {
+            Widgets.Note(more);
+        }
+
+        if (toast.Status is { } status)
+        {
+            DrawStatus(status);
+        }
+    }
+
     /// <summary>The line along the card's foot that gets shorter until the card closes by itself.</summary>
     private static void DrawTimeLeft(float left, Vector4 colour)
     {
@@ -464,8 +501,8 @@ internal sealed class AlertToasts
         ImGui.Dummy(new Vector2(ImGui.GetContentRegionAvail().X, tall * scale));
     }
 
-    /// <summary>The card's buttons, the main one first, on as many rows as they need.</summary>
-    private void DrawButtons(Live live)
+    /// <summary>Gets the card's buttons, the main one first, with the reminder when it offers one.</summary>
+    private List<AlertButton> ButtonsOf(Live live)
     {
         var toast = live.Toast;
         var buttons = toast.Buttons.ToList();
@@ -475,7 +512,12 @@ internal sealed class AlertToasts
             buttons.Add(new AlertButton(label, () => snoozed.Add((toast, DateTimeOffset.UtcNow + length))));
         }
 
-        ImGuiHelpers.ScaledDummy(2f);
+        return buttons;
+    }
+
+    /// <summary>Draws the card's buttons, on as many rows as they need.</summary>
+    private void DrawButtons(Live live, List<AlertButton> buttons)
+    {
         var end = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
         for (var i = 0; i < buttons.Count; i++)
         {
@@ -744,6 +786,16 @@ internal sealed class AlertToasts
 
         public long Id { get; } = id;
 
+        /// <summary>Gets or sets how much of its time has passed, in seconds. It waits while the card is pointed at.</summary>
         public float Elapsed { get; set; }
+
+        /// <summary>Gets or sets how long it has shown, in seconds.</summary>
+        public float Age { get; set; }
+
+        /// <summary>Gets or sets how tall it was when it was last drawn, and the scale it was drawn at.</summary>
+        public (float Height, float Scale)? Measured { get; set; }
+
+        /// <summary>Gets how tall it is, or null when it hasn't been drawn at this scale yet.</summary>
+        public float? HeightAt(float scale) => Measured is { } drawn && drawn.Scale == scale ? drawn.Height : null;
     }
 }

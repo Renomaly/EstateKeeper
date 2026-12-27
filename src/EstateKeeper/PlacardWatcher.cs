@@ -8,6 +8,7 @@ using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look.Props;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Windows;
 using FFXIVClientStructs.FFXIV.Component.GUI;
@@ -597,7 +598,11 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         plugin.Store.Entries.MarkRefunded(entry.Id);
         plugin.Store.Save();
         plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, FontAwesomeIcon.CheckCircle, "Lottery", "Deposit collected",
-            $"Your deposit for Ward {entry.Ward}, Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview)));
+            $"Your deposit for Ward {entry.Ward}, Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview))
+        {
+            Prop = AlertProp.SavingsJar,
+            District = entry.District,
+        });
     }
 
     private void RecordSubmitted(ResidentialDistrict district, int ward, int plotNumber, int? number)
@@ -652,6 +657,9 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             target)
         {
             Buttons = [new Windows.AlertButton("Open House Hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Prop = AlertProp.BallotBox,
+            District = district,
+            Number = number,
         });
     }
 
@@ -786,6 +794,8 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             target)
         {
             Buttons = [new Windows.AlertButton("Open House Hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Prop = isWin ? AlertProp.Fireworks : AlertProp.FallingTicket,
+            District = entry.District,
         });
     }
 
@@ -824,6 +834,8 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             target)
         {
             Buttons = [new Windows.AlertButton("Open House Hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Prop = AlertProp.YoursSign,
+            District = entry.District,
         });
     }
 
@@ -868,6 +880,8 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             target)
         {
             Buttons = [new Windows.AlertButton("Open House Hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Prop = AlertProp.Fireworks,
+            District = entry.District,
         });
     }
 
@@ -902,6 +916,8 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             {
                 Buttons = [new Windows.AlertButton("Record it", () => plugin.OpenAt(target), Primary: true, Closes: false), new Windows.AlertButton("Not now", () => { })],
                 Duration = TimeSpan.FromSeconds(20),
+                Prop = AlertProp.Stamp,
+                District = last.Info.District,
             });
         }
     }
