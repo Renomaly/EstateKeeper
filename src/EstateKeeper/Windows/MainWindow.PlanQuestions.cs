@@ -49,6 +49,10 @@ internal sealed partial class MainWindow
     // How it's to fertilise from now on, or null while that isn't changed.
     private CrossFeeding? limitsFeeds;
 
+    // How the plan goes on with each choice the player has looked at, and what's worked out now.
+    private readonly Dictionary<CrossFeeding, CrossPlanned?> limitsFed = [];
+    private (CrossFeeding Feeds, Task<CrossPlanned> Work)? limitsFeeding;
+
     // At how many one that keeps growing pauses by itself, whether it does, and whether it uses flowerpots.
     private (int Enough, bool Pauses, bool Pots) limitsKeep;
     private long? limitsCost;
@@ -76,7 +80,8 @@ internal sealed partial class MainWindow
                 limitsKeep = (use.Enough > 0 ? use.Enough : KeepPage.Enough(use.Weekly), use.Enough > 0, use.Pots);
             }
 
-            (limitsShop, limitsGather, limitsFeeds) = (null, null, null);
+            (limitsShop, limitsGather, limitsFeeds, limitsFeeding) = (null, null, null, null);
+            limitsFed.Clear();
             (pauseKeepsBeds, forkWay) = (false, use.Fork?.Best);
             Question.Open(asked);
         }
@@ -428,7 +433,13 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         Question.Explain($"{CrossPage.TitleOf(use, plugin.Crops.Names)}. The plan asks before it goes beyond these.");
         var (gil, each) = (limitsNow.Gil, limitsNow.Each);
-        LimitRow(use.Keeps ? "Spend in a month" : "Spend up to", limitsCost is not { } cost ? string.Empty : use.Month is { } month ? $"Expected in {clock.MonthName(month.From)}: {cost:N0}" : $"Expected: {cost:N0}", Field, () => Widgets.GilInput("##limit-gil", ref gil, Field * scale));
+
+        // With another choice about fertiliser the plan costs something else and is done on another day.
+        var feeds = limitsFeeds ?? use.Strategy.Feeds;
+        var fed = feeds == use.Strategy.Feeds ? null : LimitFed(use, feeds, clock.Now);
+        var costs = feeds == use.Strategy.Feeds ? limitsCost : fed?.Costs;
+        var over = costs > gil ? ", over the limit" : string.Empty;
+        LimitRow(use.Keeps ? "Spend in a month" : "Spend up to", costs is not { } cost ? string.Empty : $"Expected{(use.Month is { } month ? $" in {clock.MonthName(month.From)}" : string.Empty)}: {(fed is null ? $"{cost:N0}" : CrossPage.Nearly(cost))}{over}", Field, () => Widgets.GilInput("##limit-gil", ref gil, Field * scale), tone: over.Length > 0 ? Tone.Attention : Tone.Plain);
         LimitRow("Ask before items dearer than", "For one seed or soil", Field, () => Widgets.GilInput("##limit-each", ref each, Field * scale));
         (limitsNow.Gil, limitsNow.Each) = (gil, each);
 
@@ -455,7 +466,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            LimitDate(use, clock);
+            LimitDate(use, clock, feeds == use.Strategy.Feeds ? (use.Early, use.Late) : (fed?.Early, fed?.Late));
         }
 
         var buys = limitsShop ?? plugin.Supplies.BuysFor(use);
@@ -466,8 +477,8 @@ internal sealed partial class MainWindow
             LimitRow("Gathering", string.Empty, Widgets.SegmentSwitchWidth([new("I'll gather"), new("Gather for me")]) / scale, () => limitsGather = DrawGatherChoice("limit-gather", forMe ? 2 : 1, null) is { } which ? which == 2 : limitsGather);
         }
 
-        var feeds = limitsFeeds ?? use.Strategy.Feeds;
-        LimitRow("Fertiliser", string.Empty, Widgets.SegmentSwitchWidth(FeedChoices(string.Empty)) / scale, () => limitsFeeds = DrawFeedChoice("limit-feeds", feeds) ?? limitsFeeds);
+        var (does, tone) = LimitFeeds(use, feeds, fed, clock.Now);
+        LimitRow("Fertilise each crop", does, TimesWidth(feeds), () => limitsFeeds = DrawTimes(new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos()), "limit", 0, ImGui.GetFrameHeight() / scale / 2, feeds) ?? limitsFeeds, tone: tone);
         LimitRow("Use what another plan keeps", string.Empty, ImGui.CalcTextSize("Always asks").X / scale, () => ImGui.TextColored(Theme.Muted, "Always asks"), centred: true);
         if (Question.Answers(("Save limits", Answer.Next)) is null)
         {
@@ -481,9 +492,9 @@ internal sealed partial class MainWindow
             (use.Enough, use.Pots) = (limitsKeep.Pauses ? limitsKeep.Enough : 0, limitsKeep.Pots);
         }
 
-        if (limitsFeeds is { } fed)
+        if (limitsFeeds is { } chose)
         {
-            use.Feed(fed);
+            use.Feed(chose);
         }
 
         CrossLimits.Recheck(use);
@@ -493,12 +504,50 @@ internal sealed partial class MainWindow
         Question.Close();
     }
 
+    // How the plan goes on with another choice about fertiliser, or null while that's worked out.
+    private CrossPlanned? LimitFed(CrossUse use, CrossFeeding feeds, DateTimeOffset now)
+    {
+        if (limitsFeeding is { Work.IsCompleted: true } ready)
+        {
+            limitsFeeding = null;
+            limitsFed[ready.Feeds] = ready.Work.IsCompletedSuccessfully ? ready.Work.Result : null;
+            if (ready.Work.Exception is { } wrong)
+            {
+                Plugin.Log.Warning(wrong, "Couldn't work out what Fish Meal does for a plan");
+            }
+        }
+
+        if (limitsFed.TryGetValue(feeds, out var known))
+        {
+            return known;
+        }
+
+        limitsFeeding ??= (feeds, Task.Run(plugin.CrossPlans.Fed(use, feeds, now)));
+        return null;
+    }
+
+    // What another choice does for the plan, held against how it goes on as it is.
+    private (string Words, Tone Tone) LimitFeeds(CrossUse use, CrossFeeding feeds, CrossPlanned? fed, DateTimeOffset now)
+    {
+        if (feeds == use.Strategy.Feeds)
+        {
+            return (string.Empty, Tone.Plain);
+        }
+
+        if (fed is null || LimitFed(use, use.Strategy.Feeds, now) is not { } goes)
+        {
+            return (limitsFed.ContainsKey(feeds) && limitsFed.ContainsKey(use.Strategy.Feeds) ? string.Empty : "Calculating dates…", Tone.Plain);
+        }
+
+        return GrowPage.Changes(fed, goes) is var gain && gain.Better ? (gain.Words, Tone.Good) : (gain.Words, Tone.Plain);
+    }
+
     // When a plan with an end is to be done at the latest.
-    private void LimitDate(CrossUse use, GardenClock clock)
+    private void LimitDate(CrossUse use, GardenClock clock, (DateTimeOffset? Early, DateTimeOffset? Late) dates)
     {
         var done = clock.Date(limitsNow.DoneBy);
         var behind = BehindOf(use, clock);
-        LimitRow("Ready by", use is { Early: { } early, Late: { } late } ? $"Expected: {clock.Between(early + behind, late + behind)}" : string.Empty, Widgets.PlainComboWidth(done) / ImGuiHelpers.GlobalScale, () =>
+        LimitRow("Ready by", dates is ({ } early, { } late) ? $"Expected: {clock.Between(early + behind, late + behind)}" : string.Empty, Widgets.PlainComboWidth(done) / ImGuiHelpers.GlobalScale, () =>
         {
             using var list = Widgets.PlainCombo("##limit-done", done);
             foreach (var weeks in list ? LaterWeeks : [])
@@ -535,7 +584,7 @@ internal sealed partial class MainWindow
     }
 
     // A limit's name with what's expected under it, and its field at the right.
-    private void LimitRow(string name, string note, float room, Action field, bool centred = false)
+    private void LimitRow(string name, string note, float room, Action field, bool centred = false, Tone tone = Tone.Plain)
     {
         const float Row = 54;
         var scale = ImGuiHelpers.GlobalScale;
@@ -551,7 +600,7 @@ internal sealed partial class MainWindow
         else
         {
             pen.Write(fonts.Body, 0, (Row / 2) - 21, 22, Theme.Text, pen.Fit(fonts.Body, name, end));
-            pen.Write(fonts.Note, 0, Row / 2, 18.9f, Theme.Muted, pen.Fit(fonts.Note, note, end));
+            pen.Write(fonts.Note, 0, Row / 2, 18.9f, tone == Tone.Plain ? Theme.Muted : Theme.Of(tone), pen.Fit(fonts.Note, note, end));
         }
 
         var tall = (centred ? ImGui.GetTextLineHeight() : ImGui.GetFrameHeight()) / scale;

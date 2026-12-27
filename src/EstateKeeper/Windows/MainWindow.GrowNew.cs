@@ -23,8 +23,8 @@ internal sealed partial class MainWindow
 
     // What the ways were worked out from, and what is worked out now, beside the game.
     private bool growOthers, growDetails;
-    private (string For, CrossAim Aim, CrossChoice Choice)? grown;
-    private (string For, CrossAim Aim, Task<CrossChoice> Work)? growing;
+    private (string For, CrossAim Aim, CrossFed Ways)? grown;
+    private (string For, CrossAim Aim, Task<CrossFed> Work)? growing;
     private long growLookedAt = long.MinValue;
 
     // The way the player picked, or null for the recommended one.
@@ -68,7 +68,7 @@ internal sealed partial class MainWindow
             plugin.Configuration.CrossWanted = aim.Wanted;
         }
 
-        (plugin.Configuration.CrossGathers, plugin.Configuration.CrossGathersForMe, plugin.Configuration.CrossFeeds) = (use.Gathers, use.GathersForMe, use.Feeds == CrossFeeding.Worth ? null : use.Feeds);
+        (plugin.Configuration.CrossGathers, plugin.Configuration.CrossGathersForMe, plugin.Configuration.CrossFeeds) = (use.Gathers, use.GathersForMe, use.Feeds);
         (growWay, growLimit) = (null, null);
         plugin.SaveConfigurationSoon();
         OpenPage(MainTab.GrowNew);
@@ -92,15 +92,15 @@ internal sealed partial class MainWindow
         }
 
         var ticks = Environment.TickCount64;
-        var known = grown is { } last && last.Aim == aim ? last.Choice : null;
+        var known = grown is { } last && last.Aim == aim ? GrowFed(last.Ways, wish.Feeds) : null;
         if (growing is not null || (known is not null && ticks - growLookedAt < GrowAgainMs))
         {
             return known;
         }
 
         growLookedAt = ticks;
-        var (from, ways, _) = plugin.CrossPlans.Ask(wish, now);
-        if (known is not null && grown!.Value.For == from)
+        var (from, ways) = plugin.CrossPlans.Ask(wish, now);
+        if (grown is { } same && same.Aim == aim && same.For == from)
         {
             return known;
         }

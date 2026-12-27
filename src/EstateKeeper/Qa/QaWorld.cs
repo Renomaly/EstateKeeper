@@ -245,6 +245,7 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 knownSoil = b.Known.Soil,
                 knownPlanted = b.Known.PlantedAt,
                 knownWatered = b.Known.WateredAt,
+                knownFertilized = b.Known.FertilizedAt,
                 someoneElses = b.Known.ByOthers,
 
                 // What the player chose for it, outside the plans.
@@ -265,6 +266,11 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 doneBy = p.Limits?.DoneBy,
                 asks = p.Asks is { } asks && p.Limits is { } limits ? limits.Beyond(asks).Select(b => b.ToString()) : null,
                 likely = p.Costs,
+
+                // How it fertilises each crop, how many Fish Meals it's still to take, and how many it has given.
+                fertilizes = GrowPage.FedWords(p.Strategy.Feeds),
+                meals = p.Plantings.Where(l => l.PlantedAt is null).Sum(l => l.Meals * l.Beds.Count),
+                fertilized = p.Plantings.Sum(l => l.Fed.Values.Sum()),
 
                 // Who buys its supplies, what its trips paid by Shopping's own records, and what its limit leaves.
                 shops = p.Shops,

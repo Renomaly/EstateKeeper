@@ -180,6 +180,15 @@ public partial class CrossUseTests
         Assert.Equal("3 Jan", coming[0].When.Words);
         Assert.Contains(coming, t => t.Job == TendJob.Harvest);
         Assert.All(coming, t => Assert.NotEmpty(t.Where));
+        Assert.DoesNotContain(coming, t => t.Job == TendJob.Fertilize);
+
+        // Whoever fertilises three times a day comes for that first.
+        Use.Feed(FishMeal.Times(3));
+        var beds = Homes.SelectMany(h => h.Garden!.Planters).SelectMany(p => p.Beds).Where(b => b.Growing is not null).ToList();
+        beds.ForEach(b => b.Fertilize(now));
+        var meal = Today().Coming(week)[0];
+        Assert.Equal((TendJob.Fertilize, $"Fertilise {beds.Count} crops", clock.Time(now.AddHours(20.0 / 3))), (meal.Job, meal.Title, meal.When.Words));
+        Assert.Equal([amberdome, frostlantern], meal.Homes);
     }
 
     [Theory]

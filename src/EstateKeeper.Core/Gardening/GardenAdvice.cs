@@ -265,7 +265,7 @@ public static class GardenAdvices
     public static double SoonerBy(Crop crop, CrossFeeding feeds)
     {
         ArgumentNullException.ThrowIfNull(crop);
-        return crop.GrowHours - FishMeal.Grows(crop.GrowHours, feeds, 1).Hours;
+        return crop.GrowHours - FishMeal.Grows(crop.GrowHours, feeds).Hours;
     }
 
     /// <summary>Gets how many garden patches a yard has room for.</summary>

@@ -57,9 +57,13 @@ public sealed class CrossUse
     /// <summary>Gets or sets how the player has it fertilise its crops (<see cref="CrossAsking.Feeds"/>). What it does now is in its strategy.</summary>
     public CrossFeeding Feeds { get; set; }
 
-    /// <summary>The player chooses how it fertilises. From then on it doesn't change that by itself.</summary>
+    /// <summary>The player chooses how it fertilises. Its dates and costs follow from there.</summary>
     /// <param name="feeds">How it fertilises.</param>
-    public void Feed(CrossFeeding feeds) => (Feeds, Strategy.Feeds) = (feeds, feeds);
+    public void Feed(CrossFeeding feeds)
+    {
+        Refed |= Strategy.Feeds != feeds;
+        (Feeds, Strategy.Feeds) = (feeds, feeds);
+    }
 
     /// <summary>Gets or sets a value indicating whether its seeds and soils are gathered where that's possible, and not bought.</summary>
     public bool Gathers { get; set; }
@@ -158,6 +162,13 @@ public sealed class CrossUse
 
     /// <summary>Gets or sets a value indicating whether the player set something right in its beds or harvests, so that it's worked out again from there (<see cref="GardenCorrections"/>).</summary>
     public bool Corrected { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player has it fertilise otherwise, so that its dates and costs are worked out again. What it plants where stays.</summary>
+    public bool Refed { get; set; }
+
+    /// <summary>Gets a value indicating whether the player changed something about it that it has yet to go by.</summary>
+    [JsonIgnore]
+    public bool Changed => (Corrected || Refed) && DoneAt is null && !Away;
 
     /// <summary>Gets or sets the ways on from here that the player can choose from, or null when there's nothing to choose.</summary>
     public CrossFork? Fork { get; set; }

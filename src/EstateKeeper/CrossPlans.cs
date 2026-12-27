@@ -123,7 +123,7 @@ internal sealed class CrossPlans(GardenWork work)
     }
 
     /// <summary>Gets a value indicating whether something came out that the plans haven't been worked out with yet. Until then nothing is planted for them.</summary>
-    public bool Thinking => thinking is not null || harvested.Count > 0 || All.Any(u => u is { Corrected: true, DoneAt: null, Away: false });
+    public bool Thinking => thinking is not null || harvested.Count > 0 || All.Any(u => u.Changed);
 
     /// <summary>Gets what the player set right themselves, newest first.</summary>
     public IReadOnlyList<OwnRecord> Records => work.Host.Data.GardenRecords?.Latest ?? [];
@@ -299,7 +299,7 @@ internal sealed class CrossPlans(GardenWork work)
         var course = Course(now).Knowing(work.Host.Crosses.Crossed);
         var from = BasisOf(course);
         var old = now - workedAt > WaysLast && All.Any(u => u is { Rests: false, DoneAt: null, Fork.Stops: true });
-        if (harvested.Count == 0 && from == basis && !old && All.All(u => u is not { Corrected: true, DoneAt: null, Away: false }))
+        if (harvested.Count == 0 && from == basis && !old && !All.Any(u => u.Changed))
         {
             return;
         }
@@ -403,11 +403,11 @@ internal sealed class CrossPlans(GardenWork work)
 
     /// <summary>
     /// Gets what the ways to a crop follow from, and how to work them out. That takes a while, so it's done beside the
-    /// game, and only again once something of it changed.
+    /// game, and only again once something of it changed. How it's fertilised changes no way, so for that it isn't.
     /// </summary>
     /// <param name="wish">What the player wants.</param>
     /// <param name="now">The time now.</param>
-    public (string From, Func<CrossChoice> Ways, Func<CrossWay, CrossWay?> Other) Ask(GrowWish wish, DateTimeOffset now)
+    public (string From, Func<CrossFed> Ways) Ask(GrowWish wish, DateTimeOffset now)
     {
         var aim = wish.Aim;
         Prices.Want(Supplies);
@@ -416,9 +416,14 @@ internal sealed class CrossPlans(GardenWork work)
         var crop = Crops.Find(aim.Target)!.Item;
         offers[crop] = new(0, CropPrices.Of(crop).ToBuy);
         var (course, purse) = (Course(now), Rounded(work.Host.Gil));
-        var asking = course.Asking(work.Host.Crosses, aim, patches, i => offers.GetValueOrDefault(i) ?? new(), purse, wish.Limit) with { Feeds = wish.Feeds };
-        var from = string.Join(";", [$"{wish}", $"{now.Ticks / TimeSpan.TicksPerHour}", $"{purse}", course.Basis, .. offers.Select(o => $"{o.Key}:{o.Value.Owned}:{o.Value.Price}"), .. patches.Select(p => $"{p.Home?.Id}{p.Number}{p.Kind}{p.FreeAt?.ToUnixTimeSeconds() / 3600}{string.Concat(p.Standing.Select(s => $"+{s.Crop}x{s.Beds.Count}"))}")]);
-        return (from, () => CrossWays.Of(asking), way => CrossWays.Other(asking, way));
+        var asking = course.Asking(work.Host.Crosses, aim, patches, i => offers.GetValueOrDefault(i) ?? new(), purse, wish.Limit);
+        var from = string.Join(";", [$"{wish with { Feeds = CrossFeeding.None }}", $"{now.Ticks / TimeSpan.TicksPerHour}", $"{purse}", course.Basis, .. offers.Select(o => $"{o.Key}:{o.Value.Owned}:{o.Value.Price}"), .. patches.Select(p => $"{p.Home?.Id}{p.Number}{p.Kind}{p.FreeAt?.ToUnixTimeSeconds() / 3600}{string.Concat(p.Standing.Select(s => $"+{s.Crop}x{s.Beds.Count}"))}")]);
+        return (from, () =>
+        {
+            CrossFed ways = new(asking, CrossWays.Of(asking));
+            ways.Work(wish.Feeds);
+            return ways;
+        });
     }
 
     // Every gil the player earns would have it all worked out again, so only the first two figures count.
@@ -459,7 +464,7 @@ internal sealed class CrossPlans(GardenWork work)
             Month = aim.Keeps ? CrossMonth.At(now, TimeZoneInfo.Local) : null,
             Way = way.Kind,
             Gathers = wish.Gathers,
-            Feeds = wish.Feeds,
+            Feeds = way.Strategy.Feeds,
             DayWorth = day,
             StartedAt = now,
             Character = work.Host.Character,
@@ -479,6 +484,34 @@ internal sealed class CrossPlans(GardenWork work)
     {
         var course = Course(now, [.. All, use]).Knowing(work.Host.Crosses.Crossed);
         var offers = OffersFor([.. All, use]);
+        var (purse, table) = (work.Host.Gil ?? long.MaxValue, work.Host.Crosses);
+        return () => course.Work([], item => offers.GetValueOrDefault(item) ?? new(), table, purse).First(p => p.Use == use);
+    }
+
+    /// <summary>
+    /// Gets how a plan that's under way would go on if it were fertilised otherwise from now on. Nothing of it is kept. That takes a
+    /// moment, so it's done beside the game.
+    /// </summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="feeds">How it's fertilised.</param>
+    /// <param name="now">The time now.</param>
+    public Func<CrossPlanned> Fed(CrossUse use, CrossFeeding feeds, DateTimeOffset now)
+    {
+        // The course keeps its own copy of what it's made from, so the plan itself is as it was before anyone sees it.
+        var was = (use.Feeds, use.Strategy.Feeds, use.Refed);
+        CrossCourse course;
+        try
+        {
+            use.Feed(feeds);
+            use.Refed = true;
+            course = Course(now, [.. All]).Knowing(work.Host.Crosses.Crossed);
+        }
+        finally
+        {
+            (use.Feeds, use.Strategy.Feeds, use.Refed) = was;
+        }
+
+        var offers = OffersFor([.. All]);
         var (purse, table) = (work.Host.Gil ?? long.MaxValue, work.Host.Crosses);
         return () => course.Work([], item => offers.GetValueOrDefault(item) ?? new(), table, purse).First(p => p.Use == use);
     }

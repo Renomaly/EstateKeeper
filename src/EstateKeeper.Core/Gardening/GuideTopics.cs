@@ -208,7 +208,7 @@ public static class GuideTopics
         "Fertiliser",
         "Ready a little sooner",
         "Fertiliser makes a crop ready sooner. There's one kind for every crop: Fish Meal.",
-        tends ? "With \"Fertilise\" on, automatic gardening does it in every round." : "A growing plan counts it in, and tells you when it's time for it.",
+        tends ? "With \"Fertilise\" on, automatic gardening does it in every round." : "In a growing plan you choose how often, and see how much sooner it's done.",
         [
             new GuidePoints(string.Empty,
             [

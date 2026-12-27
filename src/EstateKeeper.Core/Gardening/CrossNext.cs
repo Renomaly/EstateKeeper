@@ -91,7 +91,9 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             // stays as it is until the rest is in.
             var same = PlantingsOf(strategy, quick.Growths);
             Growths = quick.Growths;
-            var goes = ChangeOf(strategy, quick with { Spend = DatesOf(strategy, CrossOutlook.Tries)?.Spend ?? quick.Spend }, same);
+            var likely = DatesOf(strategy, Tries);
+            var goes = ChangeOf(strategy, quick with { Spend = likely?.Spend ?? quick.Spend }, same);
+            before = own.Refed && likely is not null ? before with { Early = likely.Early, Late = likely.Late } : before;
             var limits = LimitsFor(goes);
             if (limits.Beyond(goes).Count == 0)
             {
@@ -106,7 +108,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
 
         // The planner's own strategy may change its beds and amounts. The player's stays as they made it.
         strategy = own.Whole.Custom || (own.Planted.Count == 0 && DatesOf(strategy, 0) is not null) ? strategy : Settled(strategy);
-        if (DatesOf(strategy, CrossOutlook.Tries) is not { } dates)
+        if (DatesOf(strategy, CrossOutlook.Finely) is not { } dates)
         {
             Growths = [];
             return before with { Plantings = [], Early = Now, Late = Now };
@@ -158,7 +160,7 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         }
 
         before = before with { Until = own.Until, News = null, Fork = null, Weighed = [] };
-        if (DatesOf(strategy, CrossOutlook.Tries) is not { Flow: { } flow } dates)
+        if (DatesOf(strategy, Tries) is not { Flow: { } flow } dates)
         {
             // There's no bed for it now, or nobody sells what it takes.
             Growths = [];
@@ -211,6 +213,9 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
 
     // What it may do by itself. A new plan's limits follow from what it's likely to take.
     private CrossLimits LimitsFor(CrossChange change) => own.Limits is { Known: true } known ? known : CrossLimits.For(change, own.Limits is { Gil: < long.MaxValue and var gil } ? gil : null);
+
+    // How often it's played. Dates that the player compares take more than the rest does.
+    private int Tries => own.Refed || own.Late is null ? CrossOutlook.Finely : CrossOutlook.Tries;
 
     private CrossOutlook OutlookOf(CrossStrategy strategy) => new(asking.Aim, strategy, asking.Patches, asking.Odds);
 

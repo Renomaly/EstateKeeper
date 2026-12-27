@@ -181,7 +181,7 @@ public sealed record CrossPlanned(CrossUse Use)
         }
 
         (Use.Strategy, Use.DoneAt, Use.Early, Use.Late, Use.Costs, Use.News, Use.Limits, Use.Asks, Use.Fork) = (Strategy, DoneAt, Early, Late, Costs, News, Limits, Asks, Fork);
-        (Use.Weighed, Use.Corrected) = (Weighed, false);
+        (Use.Weighed, Use.Corrected, Use.Refed) = (Weighed, false, false);
         (Use.Full, Use.Until, Use.Weekly) = (Full, Until, Weekly);
     }
 }
@@ -479,7 +479,7 @@ public sealed class CrossCourse
             CrossProgress progress = new(use, homes, now);
             (Use, Aim, Now, Way, DayWorth, Gathers, Went) = (use, use.Aim, now, use.Way, use.DayWorth, use.Gathers, (now - use.StartedAt).TotalDays);
             (Early, Late, Costs, News, Asks, Fork) = (use.Early, use.Late, use.Costs, use.News, use.Asks, use.Fork);
-            (Weighed, Corrected, Feeds) = (use.Weighed, use.Corrected, use.Feeds);
+            (Weighed, Corrected, Refed, Feeds) = (use.Weighed, use.Corrected, use.Refed, use.Feeds);
             if (use.Keeps)
             {
                 var target = Crops.Find(use.Target)!;
@@ -600,6 +600,9 @@ public sealed class CrossCourse
 
         /// <summary>Gets a value indicating whether the player set something right that it goes by (<see cref="CrossUse.Corrected"/>).</summary>
         public bool Corrected { get; }
+
+        /// <summary>Gets a value indicating whether the player has it fertilise otherwise (<see cref="CrossUse.Refed"/>).</summary>
+        public bool Refed { get; }
 
         public Dictionary<int, long> Weighed { get; }
 

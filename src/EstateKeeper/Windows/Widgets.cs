@@ -1624,12 +1624,14 @@ internal static class Widgets
     /// <param name="min">The least it can be.</param>
     /// <param name="max">The most it can be.</param>
     /// <param name="inForm">Whether it stands among a form's boxes, and is as tall as they are.</param>
-    public static bool Stepper(string id, ref int value, int min, int max, bool inForm = false)
+    /// <param name="steps">Gets the next number that can be chosen from the one before and the one that was asked for, or null when every number can.</param>
+    public static bool Stepper(string id, ref int value, int min, int max, bool inForm = false, Func<int, int, int>? steps = null)
     {
         using var pushed = ImRaii.PushId(id);
         using var font = Theme.Fonts.Strong.Push();
         var key = ImGui.GetID("number");
         var number = Counted(key) ?? value;
+        var before = number;
         var busy = false;
         var at = ImGui.GetCursorScreenPos();
 
@@ -1651,6 +1653,7 @@ internal static class Widgets
             NumberBox(box, ref number, min, max, null, Digits(max).Length, ImGuiInputTextFlags.NoHorizontalScroll);
         }
 
+        number = number == before ? number : steps?.Invoke(before, number) ?? number;
         busy |= ImGui.IsItemActive();
         ImGui.SetCursorScreenPos(at);
         ImGui.Dummy(size);

@@ -193,7 +193,7 @@ public static class KeepPage
         var (dates, flow) = FlowOf(way);
         var homes = Math.Max(1, dates.Growths.Select(g => g.Patch.Home?.Id).Distinct().Count());
         var every = flow.Visits / 7 / homes;
-        return $"{(homes == 1 ? "One garden" : $"{HeaderWords.Capital(HeaderWords.Spelled(homes))} gardens")}, {every switch { >= 0.75 => "a visit a day", >= 0.4 => "a visit every other day", _ => $"a visit every {HeaderWords.Spelled((int)Math.Round(1 / Math.Max(every, 0.01)))} days" }}";
+        return $"{(homes == 1 ? "One garden" : $"{HeaderWords.Capital(HeaderWords.Spelled(homes))} gardens")}, {GrowPage.VisitsADay(way) ?? every switch { >= 0.75 => "a visit a day", >= 0.4 => "a visit every other day", _ => $"a visit every {HeaderWords.Spelled((int)Math.Round(1 / Math.Max(every, 0.01)))} days" }}";
     }
 
     /// <summary>Gets what the plan is likely to spend, held against the player's limit for a month.</summary>
@@ -221,22 +221,6 @@ public static class KeepPage
         const string List = "One shopping list for each week, never more than that ahead.";
         var first = GrowPage.FirstTrip(week, offers);
         return first.Length == 0 ? List : $"{List} {first}";
-    }
-
-    /// <summary>Gets what fertilising does for a plan: how many more it gives and what that costs.</summary>
-    /// <param name="way">The way.</param>
-    /// <param name="other">What it would be without Fish Meal, or with it when it has none (<see cref="CrossWays.Other"/>).</param>
-    /// <param name="meal">What the game calls Fish Meal.</param>
-    public static string Feeding(CrossWay way, CrossWay other, string meal)
-    {
-        ArgumentNullException.ThrowIfNull(way);
-        ArgumentNullException.ThrowIfNull(other);
-        var (flow, than) = (FlowOf(way).Flow, FlowOf(other).Flow);
-        var gil = (long)Math.Round(than.Each - flow.Each);
-        var costs = Math.Abs(gil) < 100 ? string.Empty : $", and each costs about {CrossPage.Nearly(Math.Abs(gil))} gil {(gil > 0 ? "more" : "less")}";
-        var gives = Math.Abs(than.Weekly - flow.Weekly) / flow.Weekly < 0.03 ? "gives about as many" : $"gives about {Math.Abs(100 * (than.Weekly - flow.Weekly) / flow.Weekly):0}% {(than.Weekly > flow.Weekly ? "more" : "fewer")}";
-        return way.Meals == 0 ? $"With one {meal} for each crop at every visit, the plan {gives}{costs}."
-            : $"About {CrossPage.Nearly((long)Math.Ceiling(way.Meals / 52.0))} {meal} a week, one {(way.Strategy.Feeds == CrossFeeding.Start ? "an hour in the first ten hours" : "for each crop at every visit")}. Without it the plan {gives}{costs}.";
     }
 
     /// <summary>Gets what one that's running is called where there's room for a word or two: how it goes.</summary>

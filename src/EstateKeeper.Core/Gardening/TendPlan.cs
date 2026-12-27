@@ -171,9 +171,9 @@ public static class TendPlan
         }
 
         // Fish Meal does the same in a flowerpot, and leaves the colour of flowers alone (patch 3.3). A plan says which of its
-        // crops get some, and how soon after they're planted.
+        // crops get some and how often, and that's a reason to come by.
         var hungry = beds.Where(b => b.Reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting && b.Bed.TakesFertilizer(now) && !Held(b.Bed) && Allowed(b, TendJob.Fertilize)).ToList();
-        steps.AddRange(hungry.Where(b => InPlan(b.Planter) && crosses!.Feeds.ContainsKey(b.Bed)).Select(b => Step(b, TendJob.Fertilize) with { Along = !crosses!.Feeds[b.Bed] }));
+        steps.AddRange(hungry.Where(b => InPlan(b.Planter) && crosses!.Feeds.Contains(b.Bed)).Select(b => Step(b, TendJob.Fertilize)));
         steps.AddRange(hungry.Where(b => !InPlan(b.Planter)).Take(Math.Max(0, fertilizer)).Select(b => Step(b, TendJob.Fertilize) with { Along = true }));
         return steps;
 

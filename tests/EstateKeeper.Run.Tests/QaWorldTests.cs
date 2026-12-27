@@ -143,7 +143,7 @@ public sealed class QaWorldTests
 
         Assert.Null(world.Do("luck", "average"));
         CrossAim aim = new(50, 3, true);
-        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways();
+        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways().Found;
         var use = world.Work.Plans.New(choice.Best!, choice.Day, new(aim), homes, time.Now);
         world.Work.Plans.Start(use, 0, time.Now);
         for (var visit = 0; data.Crossbreeding!.Single().DoneAt is null; visit++)
@@ -184,7 +184,7 @@ public sealed class QaWorldTests
         }
 
         CrossAim aim = new(50, 0, true) { Keeps = true };
-        var choice = world.Work!.Plans.Ask(new(aim, Pots: true), time.Now).Ways();
+        var choice = world.Work!.Plans.Ask(new(aim, Pots: true), time.Now).Ways().Found;
         world.Work.Plans.Start(world.Work.Plans.New(choice.Best!, choice.Day, new(aim, Pots: true), homes, time.Now, enough: 3), 0, time.Now);
         Visit(until: () => Plan().GetProperty("keeps").GetProperty("full").GetBoolean());
         Assert.Equal("always more Thavnairian Onion", Plan().GetProperty("wants").GetString());
@@ -233,7 +233,7 @@ public sealed class QaWorldTests
         Assert.Empty(data.DecorProjects);
 
         CrossAim aim = new(50, 3, true);
-        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways();
+        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways().Found;
         var use = world.Work.Plans.New(choice.Best!, choice.Day, new(aim), homes, time.Now);
         use.Shops = true;
         world.Work.Plans.Start(use, 0, time.Now);
@@ -279,7 +279,7 @@ public sealed class QaWorldTests
         }
 
         CrossAim aim = new(50, 3, true);
-        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways();
+        var choice = world.Work!.Plans.Ask(new(aim), time.Now).Ways().Found;
         world.Work.Plans.Start(world.Work.Plans.New(choice.Best!, choice.Day, new(aim), homes, time.Now), 0, time.Now);
 
         // With a home's number only that one, and nothing until they do it.
@@ -312,7 +312,7 @@ public sealed class QaWorldTests
         Begin("deluxe");
         Assert.Null(world.Do("give", "16026 10"));
         GrowWish wish = new(new(crop, 90, true), gathers);
-        var choice = world.Work!.Plans.Ask(wish, time.Now).Ways();
+        var choice = world.Work!.Plans.Ask(wish, time.Now).Ways().Found;
         var plan = world.Work.Plans.New(choice[CrossWayKind.Balanced], choice.Day, wish, homes, time.Now);
         world.Work.Plans.Start(plan, 0, time.Now);
         world.Work.Tick();
@@ -342,7 +342,7 @@ public sealed class QaWorldTests
         Begin("deluxe");
         Assert.Null(world.Do("give", "16026 10"));
         GrowWish wish = new(new(71, 400, true), Gathers: true);
-        var choice = world.Work!.Plans.Ask(wish, time.Now).Ways();
+        var choice = world.Work!.Plans.Ask(wish, time.Now).Ways().Found;
         var plan = world.Work.Plans.New(choice[CrossWayKind.Balanced], choice.Day, wish, homes, time.Now);
         plan.GathersForMe = true;
         world.Work.Plans.Start(plan, 0, time.Now);

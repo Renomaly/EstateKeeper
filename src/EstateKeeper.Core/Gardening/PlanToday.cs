@@ -138,12 +138,8 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
 
             works.Add(new(TendJob.Clear, home, [.. here.Where(s => s.Job == TendJob.Clear).Select(s => s.Bed)]));
 
-            // Fish Meal is for when they're there anyhow, or have been today.
             var hungry = wanted.Where(s => s.Job == TendJob.Fertilize).ToList();
-            if (hungry.Exists(s => !s.Along) || here.Count > 0 || wanted.Count > hungry.Count || works.Exists(w => w is { Done: true, Crops.Count: > 0 } && w.Home == home))
-            {
-                works.Add(new(TendJob.Fertilize, home, [.. hungry.Select(s => s.Bed)]) { Lacks = held(TendPlan.Fertilizer) < hungry.Count });
-            }
+            works.Add(new(TendJob.Fertilize, home, [.. hungry.Select(s => s.Bed)]) { Lacks = held(TendPlan.Fertilizer) < hungry.Count });
 
             // Patches that wait for their harvest come after those that are free. Flowerpots with the same crop are one line.
             var guides = waits.Select(p => PlantGuide.Of(p, wanted)).OfType<PlantGuide>().ToList();
@@ -163,7 +159,7 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
         ];
     }
 
-    /// <summary>Gets what comes next when there's nothing to do now: the next time to water, to harvest and to plant.</summary>
+    /// <summary>Gets what comes next when there's nothing to do now: the next time to water, to harvest, to plant and to fertilise.</summary>
     /// <param name="week">What the next days ask for.</param>
     public IReadOnlyList<PlanTask> Coming(IReadOnlyList<GardenDate> week)
     {
@@ -195,6 +191,16 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
 
                 break;
             }
+        }
+
+        // Crops that were planted together are fertilised together, so the first one says when.
+        var meals = progress.Patches.Select(p => p.Home).Distinct().Select(progress.HomeOf).OfType<Estate>()
+            .SelectMany(h => OwnBeds(h).Select(b => (Home: h, At: FishMeal.Next(b, use.Strategy.Feeds, clock.Now)))).Where(m => m.At is not null).OrderBy(m => m.At).ToList();
+        if (meals is [{ At: { } next }, ..])
+        {
+            var those = meals.FindAll(m => m.At - next < Bed.FertilizerRest);
+            var today = clock.Days(next) == 0;
+            tasks.Add((next, new(TendJob.Fertilize, Fertilising(those.Count), [.. those.Select(m => m.Home).Distinct()], new(today ? clock.Time(next) : clock.ShortDate(next), Tone.Plain), Later: today)));
         }
 
         return [.. tasks.OrderBy(t => t.At).Select(t => t.Task)];
@@ -346,13 +352,15 @@ public sealed class PlanToday(CrossUse use, CrossProgress progress, CropNames na
             TendJob.Harvest => Harvesting(crops),
             TendJob.Clear => $"Remove {HeaderWords.Counted(crops.Count, "dead crop")}",
             TendJob.Look => $"Check {HeaderWords.Counted(crops.Count, "bed")}",
-            TendJob.Fertilize => $"Fertilise {HeaderWords.Counted(crops.Count, "crop")}",
+            TendJob.Fertilize => Fertilising(crops.Count),
             _ => Planting(homes[0], [.. works.SelectMany(w => w.Beds)], b => b.Growing),
         };
         return new(job, title, homes, works[0].Done ? new("done", Tone.Good) : job == TendJob.Look ? new(together ? "next round" : "click each once", Tone.Attention) : job == TendJob.Water ? WaterBy([.. works.SelectMany(w => w.Beds)]) : job == TendJob.Clear ? new("now", Tone.Lost) : job == TendJob.Fertilize ? works[0].Lacks ? new("needs supplies", Tone.Attention) : new("now", Tone.Pending) : works[0].After ? new(Then, Tone.Pending) : new("ready", Tone.Good), works[0].Done);
     }
 
     private static string Watering(int count) => $"Water {HeaderWords.Counted(count, "crop")}";
+
+    private static string Fertilising(int count) => $"Fertilise {HeaderWords.Counted(count, "crop")}";
 
     private string Harvesting(IReadOnlyList<int> crops) =>
         crops.Distinct().Count() == 1 && Crops.Find(crops[0]) is { } crop ? $"Harvest {crops.Count} {(crops.Count == 1 ? names.One : names.Many)(crop)}" : $"Harvest {HeaderWords.Counted(crops.Count, "bed")}";

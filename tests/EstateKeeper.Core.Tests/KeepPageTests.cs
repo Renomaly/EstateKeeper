@@ -37,10 +37,10 @@ public class KeepPageTests
     private static IReadOnlyList<Estate> Homes(int pots) =>
         [PlayedGarden.Home("Amberdome", [PlanterKind.Deluxe, .. Enumerable.Repeat(PlanterKind.Flowerpot, pots)]), PlayedGarden.Home("Frostlantern", PlanterKind.Oblong)];
 
-    private (PlayedGarden Garden, CrossChoice Ways, CrossAsking Asked) Garden(int luck = 1, int pots = 2, CrossFeeding feeds = CrossFeeding.None, long purse = long.MaxValue, long? limit = null)
+    private (PlayedGarden Garden, CrossChoice Ways, CrossAsking Asked) Garden(int luck = 1, int pots = 2, long purse = long.MaxValue, long? limit = null)
     {
         PlayedGarden garden = new(Homes(pots), Table, prices, luck);
-        var asked = garden.Course().Asking(Table, Onions, CrossPatch.Of(garden.Homes, PlayedGarden.Start, pots: pots > 0), i => prices.GetValueOrDefault(i) ?? new(), purse, limit) with { Feeds = feeds };
+        var asked = garden.Course().Asking(Table, Onions, CrossPatch.Of(garden.Homes, PlayedGarden.Start, pots: pots > 0), i => prices.GetValueOrDefault(i) ?? new(), purse, limit);
         return (garden, CrossWays.Of(asked), asked);
     }
 
@@ -143,16 +143,6 @@ public class KeepPageTests
         flow = flow with { First = 80_000 };
         Assert.Equal(new StatusText("Likely about 80,000 in the first month, then about 39,000. The plan asks you before it goes over.", Tone.Plain), KeepPage.Spends(flow, 90_000));
         Assert.Equal(new StatusText("Likely about 80,000 in the first month, then about 39,000. The first month is over the limit, so the plan will need your OK.", Tone.Attention), KeepPage.Spends(flow, 60_000));
-    }
-
-    [Fact]
-    public void FertiliserSaysHowManyMoreItGives()
-    {
-        var (_, none, plain) = Garden();
-        var (_, fed, daily) = Garden(feeds: CrossFeeding.Daily);
-        Assert.Matches("^With one Fish Meal for each crop at every visit, the plan gives about (as many|\\d+% (more|fewer))(, and each costs about [\\d,]+ gil (more|less))?\\.$", KeepPage.Feeding(none.Best!, CrossWays.Other(plain, none.Best!)!, "Fish Meal"));
-        Assert.True(fed.Best!.Meals > 0);
-        Assert.Matches("^About [\\d,]+ Fish Meal a week, one for each crop at every visit\\. Without it the plan gives about (as many|\\d+% (more|fewer))(, and each costs about [\\d,]+ gil (more|less))?\\.$", KeepPage.Feeding(fed.Best, CrossWays.Other(daily, fed.Best)!, "Fish Meal"));
     }
 
     [Fact]

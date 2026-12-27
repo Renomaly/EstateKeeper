@@ -180,12 +180,12 @@ public static class GuideChoices
                 ("Gather for me", "Another plugin, Gather & Chill, gathers them when you press the button."),
             ],
         },
-        new(GardenChoice.Feeds, ChoicePart.Plan, "Fertiliser", "Crops are ready sooner, for a little gil", "Fish Meal takes 1% off the time a crop still needs. A crop takes one an hour at most.", "You want a plan done sooner. For ten-day crops one a day saves about 12 hours in each stage.", "You grow crops that are ready within three days. They hardly get faster.", "21 gil each at the Material Supplier in any residential district.")
+        new(GardenChoice.Feeds, ChoicePart.Plan, "Fertiliser", "Crops are ready sooner, for a little gil", "Fish Meal takes 1% off the time a crop still needs. A crop takes one an hour at most.", "You want a plan done sooner. The plan shows how much sooner each choice makes it.", "You grow crops that are ready within three days. They hardly get faster.", "21 gil each at the Material Supplier in any residential district.")
         {
             Options =
             [
-                ("Each visit", "One for each crop when it's watered, at most one a day. It takes no extra visits."),
-                ("First 10 hours", "One an hour right after planting. That saves the most, but someone has to be there every hour."),
+                ("1 to 24 times a day", "One for each crop, that many times a day. More often is sooner, but someone has to be there each time."),
+                ("First 10 hours", "One an hour right after planting, when each one saves the most. After that the crop gets none."),
             ],
         },
         new(GardenChoice.Enough, ChoicePart.Plan, "Pause by itself", "Stops when you have plenty", "A plan that keeps growing plants and buys nothing more once you have as many as you say. It goes on when you have fewer.", "You use the crops up now and then, or sell only some of them.", "You sell everything you grow. Turn it off, and the plan never pauses."),

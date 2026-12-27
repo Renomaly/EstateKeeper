@@ -405,7 +405,7 @@ internal sealed partial class MainWindow
             GardenChoice.Limit when limits is not null => new($"{limits.Gil:N0} gil{(use.Keeps ? " a month" : string.Empty)}"),
             GardenChoice.Supplies => new(plugin.Supplies.BuysFor(use) ? "Buy them for me" : "I'll buy them"),
             GardenChoice.Gather => new(!use.Gathers ? "Buy them" : use.GathersForMe ? "Gather for me" : "I'll gather"),
-            GardenChoice.Feeds => new(FeedChoices(string.Empty)[Math.Clamp((int)use.Strategy.Feeds, 0, 2)].Label, use.Strategy.Feeds == CrossFeeding.None),
+            GardenChoice.Feeds => new(GrowPage.FedWords(use.Strategy.Feeds), use.Strategy.Feeds == CrossFeeding.None),
             GardenChoice.Enough when use.Keeps => use.Enough > 0 ? new($"When you have {use.Enough}") : ChoiceState.Of(false),
             GardenChoice.PlanPots when use.Keeps => ChoiceState.Of(use.Pots),
             GardenChoice.GrowIn when limits is not null => new(plugin.CrossPlans.Homes.Where(h => limits.Homes.Contains(h.Id)).ToList() is [var only] ? HomeText.Name(only) : HeaderWords.Capital(HeaderWords.Counted(limits.Homes.Count, "garden"))),

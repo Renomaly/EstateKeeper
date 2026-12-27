@@ -104,32 +104,136 @@ public static class GrowPage
     {
         ArgumentNullException.ThrowIfNull(way);
         return way.Kind == CrossWayKind.Buy ? "They go on a shopping list of their own. Nothing has to be planted."
-            : automatic ? $"Each day you start a round, and EstateKeeper waters, {(way.Meals > 0 ? "fertilises, " : string.Empty)}harvests and plants. It adjusts the plan after every harvest."
-            : $"Each day EstateKeeper shows you what to water, {(way.Meals > 0 ? "fertilise, " : string.Empty)}harvest and plant, and where. It adjusts the plan after every harvest.";
+            : automatic ? $"{Often(way)} you start a round, and EstateKeeper waters, {(way.Meals > 0 ? "fertilises, " : string.Empty)}harvests and plants. It adjusts the plan after every harvest."
+            : $"{Often(way)} EstateKeeper shows you what to water, {(way.Meals > 0 ? "fertilise, " : string.Empty)}harvest and plant, and where. It adjusts the plan after every harvest.";
     }
 
-    /// <summary>Gets what fertilising does for a plan: how much sooner it's done and what that costs.</summary>
+    private static string Often(CrossWay way) => Visits(way) switch
+    {
+        < 2 => "Each day",
+        2 => "Twice a day",
+        (int)CrossFeeding.Hourly => "Each hour",
+        var times => $"{HeaderWords.Capital(HeaderWords.Spelled(times))} times a day",
+    };
+
+    /// <summary>Gets how much better a way is with its Fish Meal: how many days sooner it's done, or how many more a month it gives when it keeps growing.</summary>
     /// <param name="way">The way.</param>
-    /// <param name="other">What it would be without Fish Meal, or with it when it has none (<see cref="CrossWays.Other"/>).</param>
-    /// <param name="meal">What the game calls Fish Meal.</param>
-    public static string Feeding(CrossWay way, CrossWay other, string meal)
+    /// <param name="none">The same way without any.</param>
+    public static double Gain(CrossWay way, CrossWay none)
     {
         ArgumentNullException.ThrowIfNull(way);
-        ArgumentNullException.ThrowIfNull(other);
-        if (way.Dates is not { } dates || other.Dates is not { } others)
+        ArgumentNullException.ThrowIfNull(none);
+        return way.Dates?.Flow is { } flow ? (flow.Weekly - none.Dates!.Flow!.Weekly) * CrossFlow.Month : none.Dates!.Days - way.Dates!.Days;
+    }
+
+    // What a gain that nobody would notice is called.
+    private const string NotSooner = "Not sooner", AsMany = "About as many";
+
+    /// <summary>Says a gain, such as "2.7 days sooner", "14 hours sooner" or "0.7 more a month".</summary>
+    /// <param name="gain">The gain.</param>
+    /// <param name="keeps">Whether the plan keeps growing.</param>
+    public static string Gains(double gain, bool keeps) =>
+        keeps ? gain < 0.05 ? AsMany : $"{Tenths(gain)} more a month"
+        : gain * 24 < 0.5 ? NotSooner
+        : Math.Round(gain, 1) < 1 ? $"{HeaderWords.Counted((int)Math.Round(gain * 24), "hour")} sooner"
+        : $"{Tenths(gain)} days sooner";
+
+    /// <summary>Says what another choice changes about a plan that's under way, such as "2.4 days sooner" or "9 hours later".</summary>
+    /// <param name="then">How it goes on with the other choice.</param>
+    /// <param name="goes">How it goes on as it is.</param>
+    public static (string Words, bool Better) Changes(CrossPlanned then, CrossPlanned goes)
+    {
+        ArgumentNullException.ThrowIfNull(then);
+        ArgumentNullException.ThrowIfNull(goes);
+        var keeps = then.Use.Keeps;
+        var gain = keeps ? (then.Weekly - goes.Weekly) * CrossFlow.Month : (((goes.Early - then.Early) + (goes.Late - then.Late)) / 2)?.TotalDays ?? 0;
+        var words = Gains(Math.Abs(gain), keeps);
+        return words == NotSooner ? ("About as long", false)
+            : gain >= 0 ? (words, words != AsMany) : (words.Replace(" sooner", " later", StringComparison.Ordinal).Replace(" more ", " fewer ", StringComparison.Ordinal), false);
+    }
+
+    /// <summary>Says a number with one digit after the point.</summary>
+    /// <param name="number">The number.</param>
+    public static string Tenths(double number) => Math.Max(0, number).ToString("0.0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Gets what Fish Meal has to do with the first two figures of a plan, the longest way to say it in front: how much sooner it's done,
+    /// or how many more it gives, and how much of the cost it is.
+    /// </summary>
+    /// <param name="way">The way.</param>
+    /// <param name="none">The same way without any.</param>
+    /// <param name="meal">What the game calls Fish Meal.</param>
+    public static (IReadOnlyList<string> Gain, IReadOnlyList<string> Costs) Fertilised(CrossWay way, CrossWay none, string meal)
+    {
+        ArgumentNullException.ThrowIfNull(way);
+        ArgumentNullException.ThrowIfNull(none);
+        if (way.Meals == 0)
         {
-            return string.Empty;
+            return (["Without fertiliser"], [string.Empty]);
         }
 
-        var (later, gil) = (others.Middle - dates.Middle, other.Spend - way.Spend);
-        var takes = Math.Abs(later.TotalDays) < 0.75 ? "takes about as long" : $"{(later > TimeSpan.Zero ? "takes" : "is done")} about {CrossPage.Weeks(later.Duration())} {(later > TimeSpan.Zero ? "longer" : "sooner")}";
-        var costs = Math.Abs(gil) < 500 ? string.Empty : $" and costs about {CrossPage.Nearly(Math.Abs(gil))} gil {(gil > 0 ? "more" : "less")}";
+        var flow = way.Dates?.Flow;
+        var gains = Gains(Gain(way, none), flow is not null);
+        string[] sooner = [$"{gains} with fertiliser", gains];
+        if (flow is not null)
+        {
+            return (sooner, (long)Math.Round(flow.Each - none.Dates!.Flow!.Each) is > 0 and var each ? [$"{CrossPage.Nearly(each)} of it for fertiliser", $"{CrossPage.Nearly(each)} for fertiliser"] : [string.Empty]);
+        }
 
-        // Each one feeds a single crop, and most of a plan's crops are only there to cross. Without their number so much Fish Meal is hard to believe.
-        var crops = dates.Growths.Where(g => g.Meals > 0).Sum(g => g.Beds.Count);
-        return way.Meals == 0 ? $"With one {meal} for each crop at every visit, the plan {takes}{costs}."
-            : $"About {CrossPage.Nearly(way.Meals)} {meal} for {HeaderWords.Counted(crops, "crop")}, one {(way.Strategy.Feeds == CrossFeeding.Start ? "an hour each in the first ten hours" : "each at every visit")}. Without it the plan {takes}{costs}.";
+        // What the player has already costs them nothing.
+        var gil = way.Needs.Where(n => n.Item == TendPlan.Fertilizer).Sum(n => n.ToGet * (n.Offer.Costs ?? 0));
+        var meals = $"{CrossPage.Nearly(way.Meals)} {meal}";
+        return (sooner, gil > 0 ? [$"{CrossPage.Nearly(gil)} of it for {meals}", $"{CrossPage.Nearly(gil)} for {meals}"] : [$"With {meals}", meals]);
     }
+
+    /// <summary>Says how a plan fertilises, such as "Twice a day".</summary>
+    /// <param name="feeds">The choice.</param>
+    public static string FedWords(CrossFeeding feeds) => feeds switch
+    {
+        CrossFeeding.None => "None",
+        CrossFeeding.Daily => "Once a day",
+        (CrossFeeding)2 => "Twice a day",
+        CrossFeeding.Hourly => "Every hour",
+        CrossFeeding.Start => "First 10 hours",
+        _ => $"{(int)feeds} times a day",
+    };
+
+    /// <summary>Gets how much Fish Meal a plan takes and for how many crops: without their number so much of it is hard to believe.</summary>
+    /// <param name="way">The way.</param>
+    /// <param name="meal">What the game calls Fish Meal.</param>
+    public static string MealsOf(CrossWay way, string meal)
+    {
+        ArgumentNullException.ThrowIfNull(way);
+        var crops = (way.Dates?.Growths ?? []).Where(g => g.Meals > 0).Sum(g => g.Beds.Count);
+        return way.Meals == 0 ? $"This plan uses no {meal}."
+            : way.Dates?.Flow is not null ? $"This plan uses about {CrossPage.Nearly((long)Math.Ceiling(way.Meals / 52.0))} {meal} a week."
+            : $"This plan uses about {CrossPage.Nearly(way.Meals)} {meal} for {HeaderWords.Counted(crops, "crop")}, because all the crops it crosses get some too.";
+    }
+
+    /// <summary>Gets what goes behind the number in "Fertilise each crop 2 times a day".</summary>
+    /// <param name="feeds">The choice.</param>
+    public static string TimesADay(CrossFeeding feeds) => feeds switch
+    {
+        CrossFeeding.Start => "every hour for its first 10 hours",
+        CrossFeeding.Daily => "time a day",
+        _ => "times a day",
+    };
+
+    /// <summary>Gets what's under a choice's bar, the longest way to say it in front.</summary>
+    /// <param name="feeds">The choice.</param>
+    public static IReadOnlyList<string> ShortOf(CrossFeeding feeds) => feeds switch
+    {
+        CrossFeeding.None => ["None", "0"],
+        CrossFeeding.Start => ["First 10 h", "10 h"],
+        _ => [$"{(int)feeds}"],
+    };
+
+    // How many visits a day the Fish Meal takes, or 0 when the plants say how often.
+    private static int Visits(CrossWay way) => way.Meals > 0 ? FishMeal.TimesOf(way.Strategy.Feeds) ?? 0 : 0;
+
+    /// <summary>Gets how often someone has to be at a garden when that's more than once a day, such as "two visits a day", or null.</summary>
+    /// <param name="way">The way.</param>
+    internal static string? VisitsADay(CrossWay way) => Visits(way) is > 1 and var times ? times == (int)CrossFeeding.Hourly ? "a visit an hour" : $"{HeaderWords.Spelled(times)} visits a day" : null;
 
     /// <summary>Gets the gardens a plan uses, in the order it starts in them.</summary>
     /// <param name="way">The way.</param>
@@ -192,7 +296,14 @@ public static class GrowPage
             wilts = $" {who} after {hours} hours without water.";
         }
 
-        return $"A visit{(homes > 1 ? " to each garden" : string.Empty)} {often}.{wilts}";
+        var each = homes > 1 ? " to each garden" : string.Empty;
+        return way.Meals > 0 && way.Strategy.Feeds == CrossFeeding.Start ? $"{HeaderWords.Capital(HeaderWords.Spelled(FishMeal.AtStart))} visits{each} whenever something is planted, one an hour, and otherwise {often}.{wilts}" : Visits(way) switch
+        {
+            0 => $"A visit{each} {often}.{wilts}",
+            1 => $"A visit{each} every day.{wilts}",
+            (int)CrossFeeding.Hourly => $"A visit{each} every hour, day and night.",
+            var times => $"{HeaderWords.Capital(HeaderWords.Spelled(times))} visits a day{each}, about {HeaderWords.Spelled(24 / times)} hours apart.{wilts}",
+        };
     }
 
     /// <summary>Gets why a way is recommended, how another one compares with it, or why none is and what would help.</summary>

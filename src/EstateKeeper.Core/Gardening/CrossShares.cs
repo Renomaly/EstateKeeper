@@ -198,7 +198,7 @@ public sealed class CrossShares
         return parts.Count == 0 ? CrossTending.None : new(
             parts.SelectMany(p => p.Tending.Patches).ToHashSet(),
             [.. parts.SelectMany(p => p.Tending.Steps), .. byHand ? plans.SelectMany(p => p.Progress.Swaps(home, i => p.Kept.GetValueOrDefault(i) + Math.Max(0, Free(i)))) : []],
-            parts.Select(p => p.Tending.Lacks).FirstOrDefault(l => l != 0)) { After = parts.SelectMany(p => p.Tending.After).ToHashSet(), Feeds = parts.SelectMany(p => p.Tending.Feeds).ToDictionary(f => f.Key, f => f.Value) };
+            parts.Select(p => p.Tending.Lacks).FirstOrDefault(l => l != 0)) { After = parts.SelectMany(p => p.Tending.After).ToHashSet(), Feeds = parts.SelectMany(p => p.Tending.Feeds).ToHashSet() };
     }
 
     /// <summary>Gets what there is to plant in a garden for one plan, whether or not its seeds and soils are there.</summary>

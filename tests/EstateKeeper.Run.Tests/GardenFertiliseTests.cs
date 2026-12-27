@@ -10,7 +10,7 @@ public sealed class GardenFertiliseTests(Xunit.Abstractions.ITestOutputHelper ou
 {
     private static readonly Crop Onion = WorldTrial.Onion;
 
-    // The whole plan with one Fish Meal for each crop whenever someone's there anyhow.
+    // The whole plan with one Fish Meal for each crop every day.
     [Theory]
     [InlineData(true, Buying.WhatsNext)]
     [InlineData(true, Buying.ForThem)]
@@ -63,6 +63,32 @@ public sealed class GardenFertiliseTests(Xunit.Abstractions.ITestOutputHelper ou
         trial.Fine(null, automatic ? QaWorldHands.Who : QaWorldPlayer.Who);
     }
 
+    // "Once a day, twice a day etc" (Renomaly, 2026-12-27): who comes that often gets what the plan says it does.
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(true, 6)]
+    [InlineData(false, 3)]
+    public void Several_a_day_come_true(bool automatic, int times)
+    {
+        WorldTrial trial = new([[WorldPatchKind.Deluxe], [WorldPatchKind.Oblong]]) { Feeds = FishMeal.Times(times), VisitsADay = times };
+        trial.Settings.AutomaticGardening = automatic;
+        var plan = trial.Start(Onion, 6);
+        Assert.Equal(FishMeal.Times(times), plan.Strategy.Feeds);
+        var (expects, first) = (plan.Plantings.Sum(p => p.Meals * p.Beds.Count), plan.Plantings.First(p => p.Meals > 0));
+        var (ready, takes) = (first.To, first.Meals);
+        trial.Play(() => plan.DoneAt is not null, visit: automatic ? null : () => trial.VisitByHand());
+        var fed = Fed(trial);
+        output.WriteLine($"{trial.Days:0.0} days, {fed.Count} Fish Meal of about {expects}, first crop ready {ready:d MMM HH:mm} and harvested {plan.Plantings.First(p => p.Meals > 0).HarvestedAt:d MMM HH:mm}, {trial.World.Books.Spent} of {plan.Limits!.Gil} gil, asked {trial.Asked.Count} times");
+        Assert.InRange(fed.Count, expects / 2, expects * 2);
+        Assert.All(fed.GroupBy(f => (f.Where, Day: (int)((f.At - fed[0].At).TotalDays + 0.01))), g => Assert.InRange(g.Count(), 1, times));
+
+        // The first crops had as many as the plan said, and were ready when it said. Its dates leave half a day until someone comes by.
+        var one = plan.Plantings.First(p => p.HarvestedAt is not null && p.Meals > 0);
+        Assert.Equal(takes * one.Beds.Count, one.Fed.Values.Sum());
+        Assert.InRange((one.HarvestedAt!.Value - ready + CrossOutlook.Waits).TotalHours, -1, (24.0 / times) + 1);
+        trial.Fine(new(Onion.Item, 6, plan.Limits.Gil, 60), automatic ? QaWorldHands.Who : QaWorldPlayer.Who);
+    }
+
     // The player can choose otherwise while it grows, and nothing changes it back.
     [Fact]
     public void The_choice_can_be_changed_while_the_plan_grows()
@@ -83,6 +109,27 @@ public sealed class GardenFertiliseTests(Xunit.Abstractions.ITestOutputHelper ou
         Assert.True(Fed(trial).Count > before);
         Assert.Equal(CrossFeeding.Daily, plan.Strategy.Feeds);
         trial.Fine(null, QaWorldHands.Who);
+    }
+
+    // Plan limits says what another choice would do for a plan that's under way, and changes nothing by that.
+    [Fact]
+    public void Another_choice_shows_what_it_does_for_a_plan_under_way()
+    {
+        WorldTrial trial = new([[WorldPatchKind.Deluxe], [WorldPatchKind.Oblong]]);
+        var plan = trial.Start(Onion, 10);
+        trial.Play(() => trial.Days >= 3);
+        List<(double Days, long Costs)> goes = [];
+        foreach (var feeds in new[] { 0, 1, 2, 6, 24 }.Select(FishMeal.Times))
+        {
+            var then = trial.Work.Plans.Fed(plan, feeds, trial.Time.Now)();
+            goes.Add((((then.Early!.Value - trial.Time.Now) + (then.Late!.Value - trial.Time.Now)).TotalDays / 2, then.Costs!.Value));
+            output.WriteLine($"{GrowPage.FedWords(feeds)}: {goes[^1]} {then.Strategy.Feeds} {then.Early:d MMM HH:mm} to {then.Late:d MMM HH:mm}");
+        }
+
+        Assert.Equal(goes.OrderByDescending(g => g.Days), goes);
+        Assert.Equal(goes.OrderBy(g => g.Costs), goes);
+        Assert.InRange(goes[0].Days - goes[2].Days, 1, 6);
+        Assert.Equal((CrossFeeding.None, CrossFeeding.None), (plan.Feeds, plan.Strategy.Feeds));
     }
 
     // With the switch off EstateKeeper leaves it to the player, and a plan without it uses none.

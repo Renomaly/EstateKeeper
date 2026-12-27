@@ -251,11 +251,11 @@ internal sealed class WorldTrial
         var ask = Work.Plans.Ask(wish, Time.Now);
         if (Homes.Any(h => h.Garden!.Planters.Exists(p => p.Beds.Exists(b => b.Look != BedLook.Empty))) || Data.Crossbreeding is { Count: > 0 })
         {
-            return ask.Ways();
+            return ask.Ways().With(wish.Feeds)!;
         }
 
         var from = $"{wish} {string.Join(" ", World.Homes.Select(h => string.Join("+", h.Patches.Select(p => p.Kind))))} {World.Gil} {string.Join(" ", World.Everything.OrderBy(i => i.Key))} {string.Join(" ", World.Shops.OrderBy(i => i.Key))} {Time.Now.Ticks}";
-        return Known.GetOrAdd(from, _ => new(ask.Ways)).Value;
+        return Known.GetOrAdd(from, _ => new(() => ask.Ways().With(wish.Feeds)!)).Value;
     }
 
     /// <summary>Lets the clock run for a moment.</summary>
@@ -406,7 +406,10 @@ internal sealed class WorldTrial
         }
     }
 
-    /// <summary>Comes by twice a day until something is so.</summary>
+    /// <summary>Gets or sets how many times a day the player comes by, evenly apart and once at eight in the morning.</summary>
+    public int VisitsADay { get; set; } = 2;
+
+    /// <summary>Comes by as often as the player does (<see cref="VisitsADay"/>) until something is so.</summary>
     /// <param name="until">What.</param>
     /// <param name="daysAtMost">The most days that may take.</param>
     /// <param name="visit">What the player does each time, or null when they start a round.</param>
@@ -423,8 +426,9 @@ internal sealed class WorldTrial
                 break;
             }
 
-            // At eight in the morning and eight in the evening.
-            Tick(((Time.Now.Hour is >= 8 and < 20 ? Time.Now.Date.AddHours(20) : Time.Now.Hour < 8 ? Time.Now.Date.AddHours(8) : Time.Now.Date.AddHours(32)) - Time.Now.DateTime).TotalSeconds);
+            // Twice a day is at eight in the morning and eight in the evening.
+            var (day, apart) = (Time.Now.DateTime.AddHours(-8).Date.AddHours(8), 24.0 / VisitsADay);
+            Tick((day.AddHours((Math.Floor((Time.Now.DateTime - day).TotalHours / apart) + 1) * apart) - Time.Now.DateTime).TotalSeconds);
         }
 
         return (Time.Now - began).TotalDays;

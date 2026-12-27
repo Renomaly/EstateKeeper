@@ -11,8 +11,8 @@ public sealed record CrossTending(IReadOnlySet<int> Patches, IReadOnlyList<TendS
     /// <summary>Gets the beds that are harvested only once it's known what those beside them gave: that decides whether something is planted beside them first.</summary>
     public IReadOnlySet<Bed> After { get; init; } = new HashSet<Bed>();
 
-    /// <summary>Gets the beds whose crops get a Fish Meal now, and whether it's worth going there for that alone.</summary>
-    public IReadOnlyDictionary<Bed, bool> Feeds { get; init; } = new Dictionary<Bed, bool>();
+    /// <summary>Gets the beds whose crops get a Fish Meal now.</summary>
+    public IReadOnlySet<Bed> Feeds { get; init; } = new HashSet<Bed>();
 
     /// <summary>Gets a garden that no plan uses.</summary>
     public static CrossTending None { get; } = new(new HashSet<int>(), [], 0);
@@ -181,7 +181,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     {
         ArgumentNullException.ThrowIfNull(planting);
         ArgumentNullException.ThrowIfNull(bed);
-        return HomeOf(planting.Home)?.Garden is { } garden ? FishMeal.Left(bed, planting.Adopted || use.Rests || Stored(planting.Home, planting.Patch) ? CrossFeeding.None : use.Strategy.Feeds, FishMeal.VisitsEvery(garden, now), now) : (bed.ReadyAt, 0);
+        return HomeOf(planting.Home)?.Garden is not null ? FishMeal.Left(bed, planting.Adopted || use.Rests || Stored(planting.Home, planting.Patch) ? CrossFeeding.None : use.Strategy.Feeds, now) : (bed.ReadyAt, 0);
     }
 
     /// <summary>Gets the beds of a crop that was begun and still lacks seeds or soils for them.</summary>
@@ -611,7 +611,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
             int Left(uint item) => held(item) - new CrossTending(patches, [.. steps, .. beds], 0).Takes(item);
         }
 
-        return new(patches, steps, lacks) { After = After(home).ToHashSet(), Feeds = Hungry(home).Take(Math.Max(0, held(TendPlan.Fertilizer))).ToDictionary(b => b, _ => use.Strategy.Feeds == CrossFeeding.Start) };
+        return new(patches, steps, lacks) { After = After(home).ToHashSet(), Feeds = Hungry(home).Take(Math.Max(0, held(TendPlan.Fertilizer))).ToHashSet() };
     }
 
     /// <summary>Gets the beds of a garden whose crops the plan fertilises now, when the player is there.</summary>
@@ -628,7 +628,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     public IReadOnlyList<TendStep> Feeds(Estate home)
     {
         ArgumentNullException.ThrowIfNull(home);
-        return [.. Hungry(home).Select(b => new TendStep(home.Garden!.Planters.First(p => p.Beds.Contains(b)), b, TendJob.Fertilize, b.Growing) { Along = use.Strategy.Feeds != CrossFeeding.Start })];
+        return [.. Hungry(home).Select(b => new TendStep(home.Garden!.Planters.First(p => p.Beds.Contains(b)), b, TendJob.Fertilize, b.Growing))];
     }
 
     // Of two crops that are ripe together, the second is harvested when the plan has decided what the first one's beds get.

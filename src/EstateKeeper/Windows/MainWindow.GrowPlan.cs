@@ -26,10 +26,6 @@ internal sealed partial class MainWindow
     private (string For, CrossUse Use, Task<CrossPlanned> Work)? growBegins;
     private (string For, PlanStage? Stage)? growFirst;
 
-    // The shown plan with the other choice about Fish Meal, worked out beside the game too, so that the page can say what that does.
-    private (string For, Task<CrossWay?> Work)? growOtherwise;
-    private (string For, CrossWay? Way)? grownOther;
-
     // Whether Shopping buys the next plan's supplies, or null for how the player shops otherwise.
     private bool? growShops;
 
@@ -40,6 +36,7 @@ internal sealed partial class MainWindow
     private bool GrowForMe => plugin.Configuration is { CrossGathers: true, CrossGathersForMe: true } && plugin.Gathering.Missing is null;
 
     // "EstateKeeper should Fertilise as well" (Renomaly, 2026-12-26). Whoever gardens themselves chooses it, because it's more to do.
+    // Until the player says how often, automatic gardening does it once a day where that's worth it.
     private CrossFeeding GrowFeeds => plugin.Configuration.CrossFeeds ?? (plugin.Gardener.On && plugin.Configuration.GardeningFertilizes ? CrossFeeding.Worth : CrossFeeding.None);
 
     /// <summary>Gets what the player wants to grow, and how.</summary>
@@ -86,37 +83,11 @@ internal sealed partial class MainWindow
         return null;
     }
 
-    /// <summary>Gets what a way would be with the other choice about Fish Meal (<see cref="CrossWays.Other"/>), or null while that's worked out.</summary>
-    private CrossWay? GrowOther(CrossWay way, GrowWish wish, DateTimeOffset now)
-    {
-        var key = $"{grown!.Value.For};{way.Kind};{way.Strategy.Key}";
-        if (growOtherwise is { Work.IsCompleted: true } ready)
-        {
-            growOtherwise = null;
-            grownOther = (ready.For, ready.Work.IsCompletedSuccessfully ? ready.Work.Result : null);
-            if (ready.Work.Exception is { } wrong)
-            {
-                Plugin.Log.Warning(wrong, "Couldn't work out what Fish Meal does for a plan");
-            }
-        }
-
-        if (grownOther is { } known && known.For == key)
-        {
-            return known.Way;
-        }
-
-        // The plan itself goes first.
-        if (growOtherwise is null && growing is null)
-        {
-            var other = plugin.CrossPlans.Ask(wish, now).Other;
-            growOtherwise = (key, Task.Run(() => other(way)));
-        }
-
-        return null;
-    }
-
     // The homes a new plan may grow in.
     private List<Estate> GrowHomes(DateTimeOffset now) => [.. plugin.CrossPlans.Patches(now).Select(p => p.Home).OfType<Estate>().Distinct()];
+
+    // How far what stands beside a plan is from its card's edges.
+    private const float TermsPad = 20;
 
     /// <summary>The plan, and beside it its limit and supplies, or what's needed first. Under each other where there's no room.</summary>
     private void DrawGrowCards(CrossChoice choice, CrossWay way, GrowWish wish, float width, GardenClock clock)
@@ -127,7 +98,15 @@ internal sealed partial class MainWindow
         var draw = ImGui.GetWindowDrawList();
         var terms = GrowTerms(choice, way, clock.Now);
         var beside = terms is not null && width >= 820;
-        var left = beside ? MathF.Round((width - Gap) * 0.674f) : width;
+
+        // The widest thing beside the plan is who gathers for it, and that never gets shorter.
+        float least;
+        using (new Widgets.Buttons(28))
+        {
+            least = (Widgets.SegmentSwitchWidth([new("Buy them"), new("I'll gather"), new("Gather for me")]) / scale) + (2 * TermsPad);
+        }
+
+        var left = beside ? MathF.Round(width - Gap - Math.Max(least, (width - Gap) * 0.326f)) : width;
 
         // How tall they are follows from what's on them, so their ground is drawn last and lies under it.
         draw.ChannelsSplit(2);
@@ -180,6 +159,7 @@ internal sealed partial class MainWindow
         var (from, end) = (GrowPad + 1, width - GrowPad);
         var (title, about) = GrowPage.Stands(choice, way);
         var y = DrawGrowFigures(pen, choice, way, title, [about], GrowPage.Figures(choice, way, aim, clock), GrowPage.Why(choice, way, aim), width);
+        y = way.Kind == CrossWayKind.Buy ? y : DrawGrowFed(pen, way, y, width);
         Widgets.Rule(pen.At(from, y), (end - from) * scale);
         y += 12;
         foreach (var line in pen.Wrap(fonts.Body, GrowPage.EachDay(way, plugin.Gardener.On), end - from))
@@ -240,15 +220,25 @@ internal sealed partial class MainWindow
         var across = width >= 560 ? 3 : width >= 330 ? 2 : 1;
         var column = (end - from) / across;
         var y = GrowPad + 36f;
+
+        // Under the one that says when, or how many, and the one that says what it costs, it's what Fish Meal has to do with it.
+        const float Row = 68, Under = 19;
+        var fed = way.Kind == CrossWayKind.Buy ? null : GrowFedOf(way, CrossFeeding.None) is { } none ? GrowPage.Fertilised(way, none, plugin.Crops.Name(TendPlan.Fertilizer)) : default((IReadOnlyList<string> Gain, IReadOnlyList<string> Costs)?);
+        var first = way.Dates?.Flow is null ? 0 : 1;
+        var under = way.Kind == CrossWayKind.Buy ? 0 : Under;
         for (var i = 0; i < figures.Count; i++)
         {
             var (label, words, tone, gil) = figures[i];
-            var (x, top) = (from + (i % across * column), y + (i / across * 68));
+            var (x, top) = (from + (i % across * column), y + (i / across * (Row + under)));
             pen.Write(fonts.Note, x, top, 18.9f, Theme.Muted, pen.Fit(fonts.Note, label, (i == figures.Count - 1 ? end - x : column) - 10));
             pen.Write(fonts.Heading, x, top + 20, 30, tone == Tone.Plain ? Theme.Text : Theme.Of(tone), pen.Fit(fonts.Heading, gil ? $"{words} {Lettering.Coin}" : words, column - 10));
+            if (fed is { } does && (i == first || i == first + 1))
+            {
+                pen.Write(fonts.Note, x, top + 49, 18.9f, i == first && way.Meals > 0 ? Theme.Good : Theme.Muted, pen.Fit(fonts.Note, i == first ? does.Gain : does.Costs, column - 10));
+            }
         }
 
-        return y + (((figures.Count + across - 1) / across) * 68) - 2;
+        return y + ((figures.Count + across - 1) / across * (Row + under)) - 2;
     }
 
     /// <summary>What a plan means for the player, line by line. Returns how tall the card is with them.</summary>
@@ -367,27 +357,11 @@ internal sealed partial class MainWindow
         return which == 1;
     }
 
-    /// <summary>How a plan fertilises its crops. Returns the choice when it has changed.</summary>
-    private CrossFeeding? DrawFeedChoice(string id, CrossFeeding feeds)
-    {
-        var meal = plugin.Crops.Name(TendPlan.Fertilizer);
-        var which = (int)feeds;
-        return !Widgets.SegmentSwitch(id, FeedChoices(meal), ref which) || which == (int)feeds ? null : (CrossFeeding)which;
-    }
-
-    // In the order of CrossFeeding.
-    private static Widgets.Segment[] FeedChoices(string meal) =>
-    [
-        new("None"),
-        new("Each visit", Tip: $"One {meal} for each crop when it's watered, at most one a day."),
-        new("First 10 hours", Tip: $"One {meal} an hour in a crop's first ten hours. That saves the most time, but someone has to be there every hour."),
-    ];
-
     /// <summary>What the plan may cost, and how its supplies come in. Returns how tall it is.</summary>
     /// <param name="bought">Whether buying the crops is shown, and this is about growing them instead.</param>
     private float DrawGrowTerms(Lettering pen, CrossChoice choice, CrossWay way, GrowWish wish, float width, DateTimeOffset now, bool bought = false)
     {
-        const float Pad = 20;
+        const float Pad = TermsPad;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var room = width - (2 * Pad);
@@ -464,28 +438,6 @@ internal sealed partial class MainWindow
 
             y = Lines(KeepPage.Pauses, y, Theme.Muted) + 13;
             DrawGuideAnswer(GardenChoice.Enough, string.Empty);
-        }
-
-        if (!bought)
-        {
-            Section("Fertiliser", GardenChoice.Feeds);
-            var known = choice.Feeds == wish.Feeds;
-            using (new Widgets.Buttons(28))
-            {
-                ImGui.SetCursorScreenPos(pen.At(Pad, y + 1));
-                if (DrawFeedChoice("grow-feeds", known || wish.Feeds == CrossFeeding.Worth ? way.Strategy.Feeds : wish.Feeds) is { } feeds)
-                {
-                    plugin.Configuration.CrossFeeds = feeds;
-                    plugin.SaveConfigurationSoon();
-                }
-
-                y += (ImGui.GetItemRectSize().Y / scale) + 8;
-            }
-
-            var meal = plugin.Crops.Name(TendPlan.Fertilizer);
-            var does = known && GrowOther(way, wish, now) is { } other ? flow is null ? GrowPage.Feeding(way, other, meal) : KeepPage.Feeding(way, other, meal) : "Calculating dates…";
-            y = Lines(does, y, Theme.Muted) + 13;
-            DrawGuideAnswer(GardenChoice.Feeds, does);
         }
 
         var (title, about) = GrowPage.Gathering(choice, way, wish.Gathers, GrowForMe ? [.. way.CanGather.Select(n => (n.Item, plugin.Crops.Name(n.Item), plugin.Crops.AppearsAt(n.Item)))] : null);

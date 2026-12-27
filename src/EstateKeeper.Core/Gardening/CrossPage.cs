@@ -643,7 +643,7 @@ public static class CrossPage
     private static string Often(CrossWay way)
     {
         var homes = Math.Max(1, way.Dates!.Growths.Select(g => g.Patch.Home?.Id).Distinct().Count());
-        return (way.Dates.Visits / homes / Math.Max(1, way.Dates.Days)) switch { >= 0.75 => "a visit a day", >= 0.4 => "a visit every other day", _ => $"{way.Visits} visits" };
+        return GrowPage.VisitsADay(way) ?? (way.Dates.Visits / homes / Math.Max(1, way.Dates.Days)) switch { >= 0.75 => "a visit a day", >= 0.4 => "a visit every other day", _ => $"{way.Visits} visits" };
     }
 
     private static string Kinds(int count) => count == 1 ? "one kind" : $"{HeaderWords.Spelled(count)} kinds";

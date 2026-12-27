@@ -206,7 +206,7 @@ public sealed record CrossAsking(CrossTable Table, CrossAim Aim, IReadOnlyList<C
     /// <summary>Gets how much of it they want to spend at the most, or null when they didn't say.</summary>
     public long? Limit { get; init; }
 
-    /// <summary>Gets how the player has it fertilise, or <see cref="CrossFeeding.Worth"/> when the plan decides.</summary>
+    /// <summary>Gets how the player has it fertilise.</summary>
     public CrossFeeding Feeds { get; init; }
 
     /// <summary>Gets how much gil there is for it.</summary>
@@ -353,34 +353,6 @@ public static class CrossWays
     /// <param name="strategy">The strategy.</param>
     /// <param name="kind">What it's called.</param>
     public static CrossWay? Of(CrossAsking asking, CrossStrategy strategy, CrossWayKind kind = CrossWayKind.Own) => new CrossSearch(asking).Whole(strategy, kind);
-
-    /// <summary>
-    /// Gets what the player would get who chose otherwise about Fish Meal: the same way without it, or with one a day for each crop
-    /// when it has none. That may cross other seeds. Where it isn't the plan with Fish Meal that's done first then, it says nothing about
-    /// Fish Meal, and it's the way itself with the other choice.
-    /// </summary>
-    /// <param name="asking">What the way follows from.</param>
-    /// <param name="way">The way.</param>
-    public static CrossWay? Other(CrossAsking asking, CrossWay way)
-    {
-        ArgumentNullException.ThrowIfNull(asking);
-        ArgumentNullException.ThrowIfNull(way);
-        if (way.Dates is not { } dates)
-        {
-            return null;
-        }
-
-        var fed = way.Strategy.Feeds != CrossFeeding.None;
-        asking = asking with { Feeds = fed ? CrossFeeding.None : CrossFeeding.Daily };
-        if (Of(asking).All.FirstOrDefault(w => w.Kind == way.Kind) is { Dates: { } others } other && (others.Middle - dates.Middle).TotalDays * (fed ? 1 : -1) >= 0.75)
-        {
-            return other;
-        }
-
-        var same = way.Strategy.Copy();
-        same.Feeds = asking.Feeds;
-        return Of(asking, same, way.Kind);
-    }
 
     /// <summary>Gets buying all of it.</summary>
     /// <param name="asking">What it follows from.</param>
@@ -572,13 +544,14 @@ public sealed class CrossSearch(CrossAsking asking)
     /// <param name="strategy">The strategy.</param>
     /// <param name="kind">What it's best at.</param>
     /// <param name="spend">What one go at it costs in all, for a plan that has begun, or null for what's still to be spent.</param>
-    public CrossWay? Whole(CrossStrategy strategy, CrossWayKind kind, Func<CrossTakes, double>? spend = null)
+    /// <param name="tries">How often it's played.</param>
+    public CrossWay? Whole(CrossStrategy strategy, CrossWayKind kind, Func<CrossTakes, double>? spend = null, int tries = CrossOutlook.Tries)
     {
         ArgumentNullException.ThrowIfNull(strategy);
 
         // What it says of one that keeps growing holds for a whole year.
         CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds) { Goes = TimeSpan.FromDays(364) };
-        if (outlook.Dates(StandOf(strategy), CrossOutlook.Tries, spend ?? (t => Spend(strategy, t, out _))) is not { } dates)
+        if (outlook.Dates(StandOf(strategy), tries, spend ?? (t => Spend(strategy, t, out _))) is not { } dates)
         {
             return null;
         }
@@ -732,14 +705,6 @@ public sealed class CrossSearch(CrossAsking asking)
             }
         }
 
-        // The days that Fish Meal saves aren't always worth its price.
-        if (asking.Feeds == CrossFeeding.Worth)
-        {
-            var fed = strategy.Copy();
-            fed.Feeds = strategy.Feeds == CrossFeeding.None ? CrossFeeding.Daily : CrossFeeding.None;
-            yield return fed;
-        }
-
         // Beside crops of the player's own that grow there already, or after their harvest.
         if (asking.Patches.Any(p => p.Standing.Count > 0))
         {
@@ -837,22 +802,19 @@ public sealed class CrossSearch(CrossAsking asking)
     internal CrossStand StandOf(CrossStrategy strategy) =>
         asking.Stand with { Seeds = c => strategy.Crosses.ContainsKey(c) ? asking.Stand.Seeds(c) + strategy.Starts.GetValueOrDefault(c) : 9999 };
 
-    // How the strategies to begin with fertilise.
-    private CrossFeeding Feeds => asking.Feeds == CrossFeeding.Worth ? CrossFeeding.Daily : asking.Feeds;
-
     // The strategies to begin with.
     private IEnumerable<CrossStrategy> First()
     {
         if (asking.Aim.Crops && (seeds[asking.Aim.Target].CanGet || seeds[asking.Aim.Target].Owned > 0))
         {
-            yield return new() { Feeds = Feeds };
+            yield return new() { Feeds = asking.Feeds };
         }
 
         foreach (var values in Values)
         {
             foreach (var rule in PairsFor(asking.Aim.Target, values, Pairs))
             {
-                CrossStrategy strategy = new() { Crosses = { [asking.Aim.Target] = rule.Copy() }, Feeds = Feeds };
+                CrossStrategy strategy = new() { Crosses = { [asking.Aim.Target] = rule.Copy() }, Feeds = asking.Feeds };
                 if (rule.One == asking.Aim.Target || rule.Other == asking.Aim.Target)
                 {
                     strategy.Starts[asking.Aim.Target] = asking.Stand.Seeds(asking.Aim.Target) > 0 ? 0 : 1;
