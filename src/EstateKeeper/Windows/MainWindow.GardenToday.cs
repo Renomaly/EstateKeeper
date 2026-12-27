@@ -259,7 +259,7 @@ internal sealed partial class MainWindow
         y = DrawGardenPots(garden, pots, visit, pen, x, y, width, patches.Count == 0 ? bed : null);
         foreach (var use in PlansUnder(all, home, patches))
         {
-            DrawKeptFor(all, use, pen, x, y, width);
+            DrawKeptFor(all, use, home, pen, x, y, width);
             y += KeptTall + GardenLayout.Gap;
         }
 
@@ -284,7 +284,7 @@ internal sealed partial class MainWindow
         var foot = y + PatchTall(all, home, patch, bed);
         if (plan.Whole)
         {
-            DrawPlanOutline(all, plan, pen, x, y, width, foot);
+            DrawPlanOutline(all, plan, home, patch, pen, x, y, width, foot);
             (x, y, width) = (x + PlanInset, y + PlanInset, width - (2 * PlanInset));
         }
 
@@ -314,7 +314,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>One thin outline around a patch that belongs to a plan as a whole, with the plan's words under its beds.</summary>
-    private void DrawPlanOutline(AllGardens all, PlanPatch plan, Lettering pen, float x, float y, float width, float foot)
+    private void DrawPlanOutline(AllGardens all, PlanPatch plan, Estate home, Planter patch, Lettering pen, float x, float y, float width, float foot)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
@@ -332,7 +332,7 @@ internal sealed partial class MainWindow
                 draw.AddRectFilled(top, max, ImGui.GetColorU32(Theme.Surface), round, ImDrawFlags.RoundCornersBottom);
             }
 
-            DrawPlanWords(all, use, pen, x + PlanInset + 5, foot - PlanWords - 1, width - (2 * (PlanInset + 5)));
+            DrawPlanWords(all, use, home, patch, pen, x + PlanInset + 5, foot - PlanWords - 1, width - (2 * (PlanInset + 5)));
         }
 
         draw.AddRect(min, max, ImGui.GetColorU32(Theme.Pending with { W = 0.6f }), round, ImDrawFlags.None, 1.25f * scale);
@@ -605,7 +605,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>What beds are reserved for, under their patches. A click opens the plan.</summary>
-    private void DrawKeptFor(AllGardens all, CrossUse use, Lettering pen, float x, float y, float width)
+    private void DrawKeptFor(AllGardens all, CrossUse use, Estate home, Lettering pen, float x, float y, float width)
     {
         const float Inset = 13;
         var scale = ImGuiHelpers.GlobalScale;
@@ -618,7 +618,7 @@ internal sealed partial class MainWindow
         }
 
         draw.AddRect(min, max, ImGui.GetColorU32(Theme.Pending), 12 * scale, ImDrawFlags.None, 1.5f * scale);
-        DrawPlanWords(all, use, pen, x + Inset, y + 10, width - (2 * Inset));
+        DrawPlanWords(all, use, home, null, pen, x + Inset, y + 10, width - (2 * Inset));
         if (clicked)
         {
             GoTo(() => OpenPlan(use));
@@ -645,8 +645,8 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
-    // "Reserved for plan", what the plan is for, and how far it is.
-    private void DrawPlanWords(AllGardens all, CrossUse use, Lettering pen, float x, float y, float room)
+    // "Reserved for plan", what the plan is for, and how far it is there.
+    private void DrawPlanWords(AllGardens all, CrossUse use, Estate home, Planter? patch, Lettering pen, float x, float y, float room)
     {
         var fonts = plugin.Fonts;
         pen.Icon(FontAwesomeIcon.Lock, x + 5, y + 10, 11, Theme.Pending);
@@ -654,7 +654,7 @@ internal sealed partial class MainWindow
         pen.Write(fonts.Strong, x, y + 20, 21, Theme.Text, pen.Fit(fonts.Strong, CrossPage.TitleOf(use, plugin.Crops.Names), room));
         if (all.Plans.Plans.FirstOrDefault(p => p.Use == use).Progress is { } progress)
         {
-            var stands = CrossPage.Now(use, progress, all.Homes[0].Page.Clock);
+            var stands = CrossPage.NowAt(use, progress, all.Homes[0].Page.Clock, home.Id, patch?.Place);
             var asks = NeedsOk(use);
             pen.Write(fonts.Note, x, y + 42, 18.9f, asks ? Theme.Attention : Theme.Muted, pen.Fit(fonts.Note, asks ? [stands, "Needs your OK"] : use.Away ? [stands, CrossPage.Theirs] : [stands], room));
         }

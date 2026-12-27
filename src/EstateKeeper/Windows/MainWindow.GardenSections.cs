@@ -234,7 +234,7 @@ internal sealed partial class MainWindow
 
         foreach (var use in PlansUnder(all, home, patches))
         {
-            DrawKeptFor(all, use, pen, 0, y, Math.Min(width, 380));
+            DrawKeptFor(all, use, home, pen, 0, y, Math.Min(width, 380));
             y += KeptTall + GardenLayout.Gap;
         }
 

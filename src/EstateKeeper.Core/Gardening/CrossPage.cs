@@ -128,8 +128,10 @@ public static class CrossPage
     public static string StepOf(CrossProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
-        return progress.Step > progress.Steps ? "the last step" : $"step {progress.Step} of {progress.Steps}";
+        return StepOf(progress, progress.Step);
     }
+
+    private static string StepOf(CrossProgress progress, int step) => step > progress.Steps ? "the last step" : $"step {step} of {progress.Steps}";
 
     /// <summary>Gets how far a plan in use is, such as "Step 2 of 6 · Ready 30 Dec" (Renomaly's words, 2026-12-26).</summary>
     /// <param name="use">The plan.</param>
@@ -173,6 +175,28 @@ public static class CrossPage
             : at.Growing is [var first, ..] ? at.ReadyAt(first) is { } ready && ready > clock.Now ? $"Ready {clock.ShortDate(clock.Ripe(ready))}" : "Ready to harvest"
             : at.Later is [var later, ..] ? $"Starts {clock.ShortDate(later.From)}"
             : "No bed for it");
+    }
+
+    /// <summary>Gets the same for a patch, or for all of a garden: which step stands there, and when that's ready. The plan's other patches may be ahead of it.</summary>
+    /// <param name="use">The plan.</param>
+    /// <param name="at">How far it is.</param>
+    /// <param name="clock">The time now.</param>
+    /// <param name="home">The garden.</param>
+    /// <param name="patch">The patch, or null for all of them there.</param>
+    public static string NowAt(CrossUse use, CrossProgress at, GardenClock clock, Guid home, int? patch = null)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        ArgumentNullException.ThrowIfNull(at);
+        ArgumentNullException.ThrowIfNull(clock);
+        bool There(CrossSowing sowing) => sowing.Home == home && (patch is null || sowing.Patch == patch);
+        if (use is { Keeps: true } or { Paused: true } or { Away: true } or { Late: null } or { Asks: not null } or { Fork.Stops: true } || at.Done || (at.Next is { } next && There(next)))
+        {
+            return Now(use, at, clock);
+        }
+
+        return at.Growing.FirstOrDefault(There) is { } grows ? $"{HeaderWords.Capital(StepOf(at, grows.Step))} · {(at.ReadyAt(grows) is { } ready && ready > clock.Now ? $"Ready {clock.ShortDate(clock.Ripe(ready))}" : "Ready to harvest")}"
+            : at.Later.FirstOrDefault(There) is { } later ? $"{HeaderWords.Capital(StepOf(at, later.Step))} · Starts {clock.ShortDate(later.From)}"
+            : Now(use, at, clock);
     }
 
     /// <summary>Gets when a plan is likely done, such as "13 to 24 Feb", or "Tue 12 Jan" when it's sure.</summary>

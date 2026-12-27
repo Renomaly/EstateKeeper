@@ -344,6 +344,22 @@ public partial class CrossUseTests
     }
 
     [Fact]
+    public void EachPatchSaysWhenItsOwnCropsAreReady()
+    {
+        var use = Begin();
+        Plant(amberdome);
+        now = now.AddDays(1);
+        Plant(frostlantern);
+        GardenClock clock = new(now, Zone);
+        string Says(Estate home) => CrossPage.NowAt(use, At(), clock, home.Id, home.Garden!.Planters[0].Place).Split(" · ")[1];
+        Assert.EndsWith(" · Ready 7 Jan", CrossPage.Now(use, At(), clock), StringComparison.Ordinal);
+        Assert.Equal(("Ready 7 Jan", "Ready 8 Jan"), (Says(amberdome), Says(frostlantern)));
+
+        // What it doesn't use says how the plan goes.
+        Assert.Equal(CrossPage.Now(use, At(), clock), CrossPage.NowAt(use, At(), clock, Guid.NewGuid()));
+    }
+
+    [Fact]
     public void AHarvestSaysWhatItChanged()
     {
         var use = Begin();
