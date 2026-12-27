@@ -8,6 +8,7 @@ using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Prediction;
 using Xunit;
 
 namespace EstateKeeper.Core.Tests;
@@ -173,6 +174,63 @@ public partial class OutlookTests
         Assert.Equal([20], HuntBoard.Build(alone).PlotsFor(alone, null, Kai).Select(p => p.Number));
         Assert.Empty(HuntBoard.Build(alone).PlotsFor(alone, goal, 99));
     }
+
+    [Fact]
+    public void TheBestPlotIsTheOneWithTheBestChanceOnThePage()
+    {
+        // Little is known about plot 13, so its cautious chance is below that of plot 12. The page shows the likely one.
+        var goal = ForFc();
+        var (sure, unsure) = (FcPlot(12), FcPlot(13));
+        var plots = new[]
+        {
+            Opportunities.Describe(sure, Synth(24), null, 0, Profile()),
+            Opportunities.Describe(unsure, Synth(20, level: ConfidenceLevel.Low), null, 0, Profile()),
+        };
+        Assert.True(plots[1].RankingChance < plots[0].RankingChance);
+        Assert.True(plots[1].Outlook!.ProjectedChance > plots[0].Outlook!.ProjectedChance);
+
+        var hunt = Sources([goal]) with { Plots = plots };
+        var row = HuntBoard.Build(hunt).Rows.Single();
+        Assert.Equal((13, "Best medium plot left, 16M"), (row.Plot!.Number, About(row)));
+
+        // Plan puts the same one first.
+        var table = EntryTable.Of(hunt, HuntBoard.Build(hunt), goal, plots.Select(p => p.Plot), p => EntryTable.OthersIn(plots.Single(o => ReferenceEquals(o.Plot, p)).Outlook, atClose: true), _ => (0, 0));
+        Assert.Equal([13, 12], EntryWays.For(table.Entrants.Single(), table.Plots).Select(p => p.Plot.Plot));
+
+        // A favourite counts double. It then goes first with a lower chance, and the row says that it's a favourite.
+        row = HuntBoard.Build(hunt with { Weight = p => p.Plot == 12 ? 2 : 1 }).Rows.Single();
+        Assert.Equal((12, "Favourite medium plot, 16M"), (row.Plot!.Number, About(row)));
+    }
+
+    [Fact]
+    public void APlotThatOnlyGoesFirstForItsPriceSaysSo()
+    {
+        var goal = ForFc();
+        (LivePlot, int)[] plots = [(FcPlot(12, price: 16_000_000), 20), (FcPlot(13, price: 18_000_000), 4)];
+        HuntRow With(long gil, params (LivePlot, int)[] market) =>
+            HuntBoard.Build(Sources([goal], plots: market, gil: [new() { CharacterId = Kai, Gil = gil }])).Rows.Single();
+
+        // The dearer one has the better chance, but only counts for someone who can pay for it.
+        var row = With(17_000_000, plots);
+        Assert.Equal((12, "Affordable medium plot, 16M"), (row.Plot!.Number, About(row)));
+        row = With(18_000_000, plots);
+        Assert.Equal((13, "Best medium plot left, 18M"), (row.Plot!.Number, About(row)));
+
+        // Someone who can't pay for either gets the one with the best chance.
+        row = With(1_000_000, plots);
+        Assert.Equal((13, "Best medium plot left, 18M"), (row.Plot!.Number, About(row)));
+
+        // A dearer one with a lower chance takes nothing away from the best one.
+        row = With(17_000_000, (FcPlot(12), 4), (FcPlot(13, price: 18_000_000), 20));
+        Assert.Equal((12, "Best medium plot left, 16M"), (row.Plot!.Number, About(row)));
+
+        // A plot the player chose, and a narrow row, only have the size and price.
+        Assert.Equal("Medium, 16M", HuntWords.About(row, PlotSize.Medium, 16_000_000, brief: true));
+        Assert.Equal("Medium, 16M", About(row with { Suggested = false }));
+        Assert.Equal("Best medium plot left", HuntWords.About(row, PlotSize.Medium, 0));
+    }
+
+    private static string About(HuntRow row) => HuntWords.About(row, row.Plot!.Size!.Value, row.Plot.Price);
 
     [Fact]
     public void WhoEntersIsThePlayersToSay()
