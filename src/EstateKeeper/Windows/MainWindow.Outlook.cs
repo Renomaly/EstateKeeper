@@ -90,6 +90,17 @@ internal sealed partial class MainWindow
     public override void PreOpenCheck()
     {
         base.PreOpenCheck();
+#if DEV_BUILD || QA_BUILD
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        WarmOutlooks();
+        warmCost.Add(System.Diagnostics.Stopwatch.GetElapsedTime(started), IsOpen);
+#else
+        WarmOutlooks();
+#endif
+    }
+
+    private void WarmOutlooks()
+    {
         if (warmStopped || !plugin.Store.PredictionsReady)
         {
             return;
@@ -144,6 +155,10 @@ internal sealed partial class MainWindow
         warmFrom = now + WarmRest;
     }
 
+#if DEV_BUILD || QA_BUILD
+    private readonly FrameCost warmCost = new("looking for plots to prepare");
+
+#endif
     // Outlooks the warm-up has built since it last found nothing to do; Dev and QA builds log the total once it's done.
     private int warmed;
 }
