@@ -338,6 +338,8 @@ public sealed class Plugin : IDisposable
         Buttons = [new AlertButton("Open Address Book", OpenAddressBook, Primary: true)],
         Duration = TimeSpan.FromSeconds(8),
         Key = $"address-book-{house.Id}",
+        Prop = Core.Look.Props.AlertProp.PopUpBook,
+        District = house.District,
     });
 
     /// <summary>Opens EstateKeeper at what an alert is about.</summary>
@@ -2099,6 +2101,7 @@ public sealed class Plugin : IDisposable
                 toasts.Add(new AlertToast(AlertTone.Risk, Dalamud.Interface.FontAwesomeIcon.Save, "Your data", notice.Title, notice.Body, Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview))
                 {
                     Key = "save-error",
+                    Prop = Core.Look.Props.AlertProp.FullChest,
                     Duration = null,
                     Buttons = [new AlertButton("Open folder", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }), Primary: true, Closes: false)],
                 });

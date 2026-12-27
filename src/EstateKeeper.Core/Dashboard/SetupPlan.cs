@@ -7,13 +7,18 @@ namespace EstateKeeper.Core.Dashboard;
 /// <param name="Relocating">Owns a home and wants to move to a different plot.</param>
 /// <param name="Decorating">Is decorating a home, or planning a design for one they may not have yet.</param>
 /// <param name="Opens">Where the window opens from now on.</param>
-public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool ManagesFcHouse, bool Relocating, bool Decorating = false, OpensAt Opens = OpensAt.WhereILeftOff)
+/// <param name="KnownHouse">EstateKeeper has already found a house of theirs, whatever they answered.</param>
+/// <param name="KnownApartment">EstateKeeper has already found an apartment of theirs.</param>
+public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool ManagesFcHouse, bool Relocating, bool Decorating = false, OpensAt Opens = OpensAt.WhereILeftOff, bool KnownHouse = false, bool KnownApartment = false)
 {
     /// <summary>Gets a value indicating whether the player is after a new plot (looking or relocating).</summary>
     public bool WantsAPlot => LookingForHouse || Relocating;
 
     /// <summary>Gets a value indicating whether the player has a house that can be demolished.</summary>
     public bool HasAHouse => OwnsHouse || ManagesFcHouse || Relocating;
+
+    /// <summary>Gets a value indicating whether visitor notifications are offered: only to someone with a house or an apartment.</summary>
+    public bool OffersVisitors => HasAHouse || KnownHouse || KnownApartment;
 
     /// <summary>Gets a value indicating whether anything was chosen.</summary>
     public bool Any => LookingForHouse || OwnsHouse || ManagesFcHouse || Relocating || Decorating;
@@ -85,11 +90,17 @@ public sealed record SetupPlan(
         // What it turns off is said too, and that a search the player saved still speaks up (DalamudQA on PR 127, 2026-12-24).
         if (!wants || !owns)
         {
-            var off = wants ? "Demolition warnings are off, since you don't have a house yet."
+            // A home EstateKeeper knows of isn't denied, even when the player didn't tick it (DalamudQA on PR 148, 2026-12-26).
+            var why = answers.KnownHouse ? "you didn't say that you own a house"
+                : answers.KnownApartment ? "apartments are never demolished"
+                : wants ? "you don't have a house yet"
+                : "don't have a house yet";
+            var off = wants ? $"Demolition warnings are off, since {why}."
                 : owns ? "Lottery alerts are off, since you're not after a plot."
-                : "Lottery alerts and demolition warnings are off, since you're not after a plot and don't have a house yet.";
-            var when = wants ? "They come on when you get one."
+                : $"Lottery alerts and demolition warnings are off, since you're not after a plot and {why}.";
+            var when = wants ? answers.KnownHouse ? "Settings › Notifications can turn them on." : answers.KnownApartment ? "They come on when you get a house." : "They come on when you get one."
                 : owns ? "Reminders of a result, a claim and a refund come on when you enter for one."
+                : answers.KnownHouse ? "Reminders of a result, a claim and a refund come on when you enter for a plot, and Settings › Notifications can turn on the warnings."
                 : "What you need comes on when you enter for a plot or get a house.";
             summary.Add($"{off} {when}{(wants ? string.Empty : " A plot search you save can still alert you.")}");
         }
