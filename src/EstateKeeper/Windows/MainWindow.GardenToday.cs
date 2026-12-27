@@ -589,7 +589,7 @@ internal sealed partial class MainWindow
 
     private string AboutTile(GardenPage page, BedSpot spot, string name, BedDay? day, PlanPatch plan)
     {
-        List<string> lines = [spot.Reading.State is BedState.Empty or BedState.Unknown && day is null ? $"{name}, {(spot.Reading.State == BedState.Empty ? "empty" : "not seen yet")}" : $"{(day?.Crop is { } then ? page.NameOf(then) : day is { Empty: true } ? "Empty" : page.CropOf(spot))}, {char.ToLowerInvariant(name[0])}{name[1..]}"];
+        List<string> lines = [day is null && !spot.Bed.Taken ? $"{name}, {(spot.Reading.State == BedState.Empty ? "empty" : "not seen yet")}" : $"{(day?.Crop is { } then ? page.NameOf(then) : day is { Empty: true } ? "Empty" : page.CropOf(spot))}, {char.ToLowerInvariant(name[0])}{name[1..]}"];
         if (day is null && spot.Reading.State is not (BedState.Empty or BedState.Unknown))
         {
             var row = page.RowOf(spot);

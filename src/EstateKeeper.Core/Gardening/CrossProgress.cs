@@ -70,7 +70,7 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     {
         var there = use.Plantings.FindAll(p => p.IsIn(home, patch) && !Over(p));
         return there is not [var any, ..] || PlanterOf(any) is not { } planter ? new HashSet<int>()
-            : planter.Beds.Where(b => b.Look is BedLook.Empty or BedLook.Unseen || there.Exists(p => Stands(p, b))).Select(b => b.Number).ToHashSet();
+            : planter.Beds.Where(b => !b.Taken || there.Exists(p => Stands(p, b))).Select(b => b.Number).ToHashSet();
     }
 
     /// <summary>Gets how many seeds and soils everything takes that it still plants, and the seeds it's for.</summary>

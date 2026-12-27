@@ -162,7 +162,7 @@ public sealed class GardenPage
             if (next.Count == 0)
             {
                 return Counts.Unknown > 0
-                    ? (BedState.Unknown, new StatusText("Garden not seen yet", Tone.Plain, Short: "Not seen yet"))
+                    ? (BedState.Unknown, Spots.Any(s => s.Bed.Taken) ? new StatusText("Crops not looked at yet", Tone.Plain, Short: "Not looked at") : new StatusText("Garden not seen yet", Tone.Plain, Short: "Not seen yet"))
                     : (BedState.Empty, new StatusText("Nothing planted", Tone.Plain));
             }
 
@@ -207,7 +207,7 @@ public sealed class GardenPage
         switch (bed.State)
         {
             case BedState.Unknown:
-                return new("Not seen", Tone.Plain, Short: "?");
+                return new(spot.Bed.Taken ? "Not looked at" : "Not seen", Tone.Plain, Short: "?");
             case BedState.Empty:
                 return new("Empty", Tone.Plain);
             case BedState.Ready:

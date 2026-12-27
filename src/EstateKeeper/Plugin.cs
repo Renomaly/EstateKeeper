@@ -54,6 +54,7 @@ public sealed class Plugin : IDisposable
     private Dev.GardenRecording? garden;
 #endif
     private readonly PlacardWatcher placards;
+    private readonly GardenWatcher gardenWatcher;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
@@ -134,6 +135,11 @@ public sealed class Plugin : IDisposable
         Landscape.Paintings = paintings;
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
+#if QA_BUILD
+        gardenWatcher = new GardenWatcher(this) { Off = () => qaWorld!.Stands || qaGarden!.Pretends };
+#else
+        gardenWatcher = new GardenWatcher(this);
+#endif
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
         visitors = new VisitorAlerts(this);
@@ -406,23 +412,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
 
-    // Whether gardens are seen in the game. They can't be read there yet, so until then Gardening would keep on asking for a
-    // patch that a player has had for years. The test builds have a pretend world to garden in.
-#if TEST_COMMANDS
-    private const bool SeesGardens = true;
-#else
-    private const bool SeesGardens = false;
-#endif
-
-    /// <summary>Gets a value indicating whether Gardening shows. It's there without a garden too, and says what's needed first.</summary>
-    internal bool ShowsGardening => SeesGardens || Store.Estates.All.Concat(Store.Estates.Shared).Any(h => h.Garden is { Any: true });
-
-    /// <summary>Gets the main window's places that show, in their order.</summary>
-    internal IEnumerable<Core.Dashboard.MainPlace> PlacesShown => Core.Dashboard.Places.All.Where(p => p != Core.Dashboard.MainPlace.Gardening || ShowsGardening);
-
     /// <summary>Gets where the main window can open, with the choices' names.</summary>
-    internal List<(Core.Dashboard.OpensAt At, string Name)> Openings =>
-        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. PlacesShown.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
+    internal static List<(Core.Dashboard.OpensAt At, string Name)> Openings { get; } =
+        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. Core.Dashboard.Places.All.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
 
     internal FurnitureCatalog Furniture => furniture.Value;
 
@@ -840,6 +832,7 @@ public sealed class Plugin : IDisposable
         Safely(capture.Dispose);
         Safely(placardPrompt.Detach);
         Safely(placards.Dispose);
+        Safely(gardenWatcher.Dispose);
         Safely(live.Dispose);
         Safely(prices.Dispose);
         Safely(() =>
@@ -1880,7 +1873,11 @@ public sealed class Plugin : IDisposable
             TripStopper.Tick();
         }),
 #endif
-        new("garden", 1, _ => gardens.Tick()),
+        new("garden", 1, _ =>
+        {
+            gardenWatcher.Tick();
+            gardens.Tick();
+        }),
         new("prices", 0, _ =>
         {
             if (Environment.TickCount64 >= liveTickAt)

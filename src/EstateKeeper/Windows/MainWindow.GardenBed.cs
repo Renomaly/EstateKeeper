@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var bed = page.NameOf(spot);
         var where = BedNameOf(page, spot);
-        var none = spot.Reading.State is BedState.Empty or BedState.Unknown;
+        var none = !spot.Bed.Taken;
         var x = none ? 0 : Picture + 14;
         var y = none ? 0f : (Picture - 47.4f) / 2;
         if (!none)
@@ -123,10 +123,11 @@ internal sealed partial class MainWindow
             y += Row;
         }
 
-        if (none)
+        if (none || spot.Reading.State == BedState.Unknown)
         {
             var words = spot.Reading.State == BedState.Empty
                 ? "Nothing grows here. What you plant shows up by itself."
+                : !none ? "Click it in the game once, and EstateKeeper knows how it's doing."
                 : $"Click the {(spot.Pot ? "flowerpot" : "bed")} in the game once, and EstateKeeper knows what grows in it.";
             foreach (var line in pen.Wrap(fonts.Body, words, width))
             {

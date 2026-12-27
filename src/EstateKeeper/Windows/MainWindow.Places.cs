@@ -32,9 +32,6 @@ internal sealed partial class MainWindow
         new(17, true, 15),
     ];
 
-    /// <summary>Gets the places that show. Gardening does once EstateKeeper can see gardens.</summary>
-    private IEnumerable<MainPlace> ShownPlaces => plugin.PlacesShown;
-
     // The page open now. Alerts, buttons and links set it through Navigate or OpenPage.
     private MainTab page;
 
@@ -96,10 +93,10 @@ internal sealed partial class MainWindow
     };
 
     private string PlaceLabel(MainPlace place, PlacesLook look) =>
-        look.ShortNames && (place == MainPlace.HouseHunt || plugin.ShowsGardening) ? Places.ShortName(place) : Places.Name(place);
+        look.ShortNames ? Places.ShortName(place) : Places.Name(place);
 
     private float PlacesWidth(Lettering pen, PlacesLook look) =>
-        (look.Gap * (ShownPlaces.Count() - 1)) + ShownPlaces.Sum(p => pen.Width(PlaceFont(look), PlaceLabel(p, look)));
+        (look.Gap * (Places.All.Count - 1)) + Places.All.Sum(p => pen.Width(PlaceFont(look), PlaceLabel(p, look)));
 
     private const float NotePad = 10;
     private const float NoteClock = 5.5f;

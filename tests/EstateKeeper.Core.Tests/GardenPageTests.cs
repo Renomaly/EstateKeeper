@@ -230,6 +230,9 @@ public class GardenPageTests
         fresh.Planter(PlanterKind.Deluxe, 1);
         Assert.Equal((BedState.Unknown, "Garden not seen yet"), Said(fresh));
         Assert.True(Page(fresh).Learning);
+        Assert.True(fresh.Planters[0].Beds[2].Notice(Crops.Find(KrakkaRoot), Now));
+        Assert.Equal((BedState.Unknown, "Crops not looked at yet"), Said(fresh));
+        Assert.Equal(("Krakka Root", "Not looked at"), (Page(fresh).CropOf(Page(fresh).Spots[2]), Page(fresh).TileOf(Page(fresh).Spots[2]).Words));
         fresh.Planters[0].Beds.ForEach(b => b.Clear(Now));
         Assert.Equal((BedState.Empty, "Nothing planted"), Said(fresh));
 

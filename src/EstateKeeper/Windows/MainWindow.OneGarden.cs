@@ -195,7 +195,7 @@ internal sealed partial class MainWindow
         {
             // What the game shows replaces what was known, bed by bed.
             var (left, every) = (page.Spots.Count(s => page.Garden.Checks(s.Bed)), page.Spots.Count);
-            var how = plugin.Gardener.On ? "The next round looks at each bed first, or you click them in the game." : "Click each bed in the game once.";
+            var how = plugin.Gardener.On ? "The next round looks at each crop first, or you click them in the game." : "Click each crop in the game once.";
             y += 4;
             foreach (var line in pen.Wrap(fonts.Note, $"{how} {left} of {every} to go. Until then nothing is bought or planted here.", width))
             {

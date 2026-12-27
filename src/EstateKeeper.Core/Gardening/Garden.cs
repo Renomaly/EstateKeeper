@@ -233,6 +233,9 @@ public sealed class Planter
     /// <summary>Gets or sets its beds, in the game's order. A flowerpot has one.</summary>
     public List<Bed> Beds { get; set; } = [];
 
+    /// <summary>Gets or sets its place among the pieces of its yard or its rooms, by which it's known again, or null when it hasn't been seen there.</summary>
+    public int? Slot { get; set; }
+
     /// <summary>Gets or sets the times it was in the outdoor storeroom, the last one while it's still there, or null for none (<see cref="Storeroom"/>).</summary>
     public List<PatchRest>? Rests { get; set; }
 
@@ -298,7 +301,7 @@ public sealed class Planter
     internal int BesideOf(Bed bed, DateTimeOffset planted)
     {
         var near = Garden.Beside(Kind, bed.Number);
-        var others = Beds.Where(b => near.Contains(b.Number) && b.Crop != 0 && b.Crop != bed.Crop && b.Look is BedLook.Well or BedLook.Wilting or BedLook.Ready && !(b.PlantedAt > planted)).Select(b => b.Crop).Distinct().ToList();
+        var others = Beds.Where(b => near.Contains(b.Number) && b.Crop != 0 && b.Crop != bed.Crop && b.Look is BedLook.Well or BedLook.Wilting or BedLook.Ready or BedLook.Unseen && !(b.PlantedAt > planted)).Select(b => b.Crop).Distinct().ToList();
         return others.Count == 1 ? others[0] : 0;
     }
 }
@@ -401,6 +404,10 @@ public sealed class Bed
     [JsonIgnore]
     public bool Stays => StaysForPlan || Kept;
 
+    /// <summary>Gets a value indicating whether something stands in it, also when the game has only shown that and not how it does.</summary>
+    [JsonIgnore]
+    public bool Taken => Look is not (BedLook.Empty or BedLook.Unseen) || Crop != 0;
+
     /// <summary>Gets what the crop needs, or null when it's empty or the crop isn't known.</summary>
     [JsonIgnore]
     public Crop? Growing => Crops.Find(Crop);
@@ -479,7 +486,7 @@ public sealed class Bed
     /// <param name="now">When they say so.</param>
     public void Tell(Crop crop, DateTimeOffset? planted, DateTimeOffset now)
     {
-        if (Crop != crop.Id || Look is not (BedLook.Well or BedLook.Wilting))
+        if (Crop != crop.Id || Look is not (BedLook.Well or BedLook.Wilting or BedLook.Unseen))
         {
             Clear(now);
         }
@@ -523,12 +530,9 @@ public sealed class Bed
             || (crop is not null && Crop != 0 && crop.Id != Crop)
             || (grows && (Look is BedLook.Ready or BedLook.Dead || now - ReadyAt > LateAtMost)))
         {
-            Leaves(now);
-            ThenIsDone();
-            Kept = false;
-            ByOthers = Look is not (BedLook.Empty or BedLook.Unseen) && Crop != 0;
-            Crop = crop?.Id ?? (Look is BedLook.Well or BedLook.Wilting ? Crop : 0);
-            (Soil, Beside, PlantedAt, ReadyAt, WateredAt, FertilizedAt, Fertilized, WiltingFrom, Look, LookedAt) = (0, 0, null, null, null, null, 0, null, BedLook.Unseen, null);
+            var was = Look is BedLook.Well or BedLook.Wilting ? Crop : 0;
+            Another(now);
+            Crop = crop?.Id ?? was;
         }
 
         // It was planted at the latest now, so this is the latest it can be ready.
@@ -549,6 +553,34 @@ public sealed class Bed
         (Look, LookedAt, SeenAt) = (look, now, now);
     }
 
+    /// <summary>
+    /// The game shows that something grows in it, or what, and not how it does. That's worth nothing when EstateKeeper knows of
+    /// such a crop there. Else it says so, until the bed is looked at.
+    /// </summary>
+    /// <param name="crop">The crop in it, or null when that can't be told.</param>
+    /// <param name="now">When it was seen.</param>
+    /// <returns>Whether that's news.</returns>
+    public bool Notice(Crop? crop, DateTimeOffset now)
+    {
+        if (Look == BedLook.Unseen ? crop is null || Crop == crop.Id : Look != BedLook.Empty && (crop is null || Crop == 0 || Crop == crop.Id))
+        {
+            var knows = crop is null || Crop == crop.Id;
+            Crop = crop?.Id ?? Crop;
+            ReadyAt ??= now + Growing?.Grows;
+            return !knows;
+        }
+
+        // It was planted at the latest now, so this is the latest it can be ready.
+        Another(now);
+        (Crop, EmptySince) = (crop?.Id ?? 0, null);
+        ReadyAt = now + Growing?.Grows;
+        return true;
+    }
+
+    /// <summary>The game refuses a fertilizer: someone gave it one within the last hour.</summary>
+    /// <param name="now">When it said so.</param>
+    public void RefusesFertilizer(DateTimeOffset now) => FertilizedAt = TakesFertilizer(now) ? now : FertilizedAt;
+
     /// <summary>It was in the storeroom for a while, so everything its crop's time is reckoned from is later by that. When the bed was emptied and seen stays true.</summary>
     /// <param name="by">How long.</param>
     internal void Move(TimeSpan by) =>
@@ -556,6 +588,16 @@ public sealed class Bed
 
     /// <summary>Gets a copy of it, to put it back as it was.</summary>
     internal Bed Copy() => (Bed)MemberwiseClone();
+
+    // Another crop stands in it than the one that was known, or one in a bed that was empty, and nobody saw it planted.
+    private void Another(DateTimeOffset now)
+    {
+        Leaves(now);
+        ThenIsDone();
+        Kept = false;
+        ByOthers = Look is not (BedLook.Empty or BedLook.Unseen) && Crop != 0;
+        (Soil, Beside, PlantedAt, ReadyAt, WateredAt, FertilizedAt, Fertilized, WiltingFrom, Look, LookedAt) = (0, 0, null, null, null, null, 0, null, BedLook.Unseen, null);
+    }
 
     // What was chosen for one planting alone is done with it.
     private void ThenIsDone()
@@ -567,7 +609,7 @@ public sealed class Bed
     }
 
     // What grew in it is gone, whoever took it.
-    private void Leaves(DateTimeOffset now) => Had = Growing is null || Look is BedLook.Empty or BedLook.Unseen or BedLook.Dead ? Had : new(Crop, Soil, Beside, PlantedAt, now);
+    private void Leaves(DateTimeOffset now) => Had = Growing is null || Look is BedLook.Empty or BedLook.Dead ? Had : new(Crop, Soil, Beside, PlantedAt, now);
 
     // It did well when it was last seen, and for its hours after a watering. Neither can be later than now.
     private DateTimeOffset EarliestWilt(DateTimeOffset now)
