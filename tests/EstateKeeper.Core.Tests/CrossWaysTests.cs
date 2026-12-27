@@ -282,6 +282,40 @@ public partial class CrossWaysTests
         static string Name(uint item) => item == 1 ? "Krakka Root Seeds" : "Grade 3 Thanalan Topsoil";
     }
 
+    /// <summary>All strategies of a search are played on the same objects. What one of them left there must never show in the next.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStrategyGoesTheSameWhateverWasPlayedBefore(bool keeps)
+    {
+        var asking = Asking(TenOnions with { Keeps = keeps });
+        CrossSearch search = new(asking);
+        var some = search.Beside(CrossWays.Of(search).Best!.Strategy).DistinctBy(s => s.Key).Take(40).ToList();
+        foreach (var strategy in some)
+        {
+            CrossSearch alone = new(asking);
+            Assert.Equal(alone.Rate(strategy) is { } average ? Figures(average) : null, search.Rate(strategy) is { } known ? Figures(known) : null);
+            Assert.Equal(alone.Tried(strategy, 24) is { } lucky ? Figures(lucky) : null, search.Tried(strategy, 24) is { } tried ? Figures(tried) : null);
+        }
+
+        Assert.Contains(some, s => search.Rate(s) is not null);
+
+        static (double, double, double, DateTimeOffset, CrossFlow?)? Figures(CrossRated way) => (way.Spend, way.Days, way.Visits, way.At, way.Flow);
+    }
+
+    /// <summary>Looking for some strategies only is the same as when all others are the worst there are.</summary>
+    [Fact]
+    public void FindsTheBestOfThoseThatAreLookedFor()
+    {
+        var asking = Asking(TenOnions);
+        foreach (var (only, there) in new (Func<CrossStrategy, bool>, bool)[] { (s => s.Crosses.ContainsKey(Onion), true), (s => s.Crosses.TryGetValue(Onion, out var rule) && rule.Layout != CrossLayout.ByTurns, true), (s => s.Crosses.Count == 0, true), (_ => false, false) })
+        {
+            var (found, same) = (new CrossSearch(asking).Best(w => w.Spend, only), new CrossSearch(asking).Best(w => only(w.Strategy) ? w.Spend : double.PositiveInfinity));
+            Assert.Equal(there, only(found!.Strategy));
+            Assert.Equal((same!.Strategy.Key, same.Spend, same.Days), (found.Strategy.Key, found.Spend, found.Days));
+        }
+    }
+
     /// <summary>The game writes more of an item in small letters, for the middle of a sentence.</summary>
     [Fact]
     public void MoreOfACropAreWrittenLikeOneOfIt()
