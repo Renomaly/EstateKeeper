@@ -25,7 +25,9 @@ public sealed class GardenKeepTests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static List<WorldLine> Harvests(WorldTrial trial) => [.. trial.World.Books.Lines.Where(l => l.Deed == WorldDeed.Harvested && l.Gave.ContainsKey(Onion.Item))];
 
-    private static List<long> Months(WorldTrial trial) => [.. trial.World.Books.Lines.Where(l => l.Gil > 0).GroupBy(l => (l.At.Year, l.At.Month)).Select(g => g.Sum(l => l.Gil))];
+    // A month is one where the player lives, as it is in the plugin.
+    private static List<long> Months(WorldTrial trial) =>
+        [.. trial.World.Books.Lines.Where(l => l.Gil > 0).GroupBy(l => (l.At.ToLocalTime().Year, l.At.ToLocalTime().Month)).Select(g => g.Sum(l => l.Gil))];
 
     private static void Fine(WorldTrial trial) => trial.Fine(null, trial.Settings.AutomaticGardening ? QaWorldHands.Who : QaWorldPlayer.Who);
 
@@ -144,7 +146,7 @@ public sealed class GardenKeepTests(Xunit.Abstractions.ITestOutputHelper output)
         var trial = Gardens(automatic: true, Buying.ForThem);
         (trial.Limit, trial.Agrees, trial.Raises) = (100_000, false, false);
         var plan = trial.Keep(Onion);
-        Play(trial, () => trial.Time.Now.Month == 4);
+        Play(trial, () => trial.Time.Now.ToLocalTime().Month == 4);
         Say(trial, plan);
         Assert.All(Months(trial), gil => Assert.True(gil <= 100_000, $"{gil}"));
         Assert.True(Months(trial).Count == 3 && Harvests(trial).Count > 0);
