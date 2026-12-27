@@ -43,18 +43,19 @@ internal sealed class SetupWindow : ThemedWindow
         WindowOptions.NoMenu(this);
     }
 
-    // A window that's only just opening takes the focus as it's drawn, so this one takes it back after that.
-    private bool focus;
+    // A window that's only just opening takes the focus as it's first drawn, so this one takes it back after that.
+    private FoldingWindow? opening;
 
     /// <summary>Keeps the wizard in front of the main window, which opens in this moment.</summary>
-    public void StayInFront() => focus = IsOpen;
+    /// <param name="main">The main window. It can take a few seconds to show, the first time after the plugin has loaded.</param>
+    public void StayInFront(FoldingWindow main) => opening = IsOpen ? main : null;
 
     public override void PreDraw()
     {
         base.PreDraw();
-        if (focus)
+        if (opening is { StillOpening: false })
         {
-            focus = false;
+            opening = null;
             ImGui.SetNextWindowFocus();
         }
     }

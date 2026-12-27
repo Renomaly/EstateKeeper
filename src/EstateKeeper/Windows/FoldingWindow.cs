@@ -105,11 +105,15 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
         }
     }
 
-    // A window that's only just opening takes the focus as it's drawn, so this one takes it back after that.
-    private bool focus;
+    // A window that's only just opening takes the focus as it's first drawn, so this one takes it back after that.
+    private FoldingWindow? opening;
 
     /// <summary>Keeps the window in front of another one that opens in this moment.</summary>
-    public void StayInFront() => focus = IsOpen && !Folded;
+    /// <param name="other">The one that opens. It can take a few seconds to show, the first time after the plugin has loaded.</param>
+    public void StayInFront(FoldingWindow other) => opening = IsOpen && !Folded ? other : null;
+
+    /// <summary>Gets a value indicating whether the window was asked to open and hasn't been drawn yet.</summary>
+    internal bool StillOpening => IsOpen && ImGui.GetFrameCount() - drawnIn > 1;
 
     // However it's opened, it's never a bar that comes up.
     public override void OnOpen() => folds = false;
@@ -133,9 +137,9 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     public override void PreDraw()
     {
         base.PreDraw();
-        if (focus)
+        if (opening is { StillOpening: false })
         {
-            focus = false;
+            opening = null;
             ImGui.SetNextWindowFocus();
         }
 
