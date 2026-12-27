@@ -354,13 +354,80 @@ public sealed class GardenSightTests : IPatchStore
     {
         Place(7, PlanterKind.Round);
         yard[0] = yard[0] with { Beds = [.. Enumerable.Repeat(default(BedNumbers), 8)] };
-        Wait(6);
+        Garden.Planter(PlanterKind.Round, 1).Slot = 7;
+        Wait(6, whole: false);
         Assert.All(Garden.Planters[0].Beds, b => Assert.Equal(BedLook.Unseen, b.Look));
 
         yard[0] = yard[0] with { Beds = [] };
         Arrive();
         Wait(6);
         Assert.All(Garden.Planters[0].Beds, b => Assert.Equal(BedLook.Unseen, b.Look));
+    }
+
+    [Fact]
+    public void An_empty_bed_is_known_by_its_patch_and_not_by_its_fifth_number()
+    {
+        // As DalamudQA found it at a real garden: all eight were empty, and the fifth number of four of them was 0 too.
+        Place(7, PlanterKind.Deluxe);
+        for (var bed = 1; bed <= 4; bed++)
+        {
+            Set(7, bed, default);
+        }
+
+        Wait(0.25);
+        Assert.All(Garden.Planters[0].Beds, b => Assert.Equal(BedLook.Empty, b.Look));
+
+        // It changes by itself, which says nothing about the bed.
+        Plant(7, 2, Mimett);
+        var (ready, since) = (Garden.Planters[0].Beds[1].ReadyAt, Garden.Planters[0].Beds[0].EmptySince);
+        Set(7, 1, new(0, 0, 0, 0, 77));
+        Set(7, 2, new(Mimett, 1, 0, 0, 0));
+        Set(7, 8, default);
+        Assert.False(Wait(6));
+        Assert.Equal((Mimett, ready, since), (Garden.Planters[0].Beds[1].Crop, Garden.Planters[0].Beds[1].ReadyAt, Garden.Planters[0].Beds[0].EmptySince));
+    }
+
+    [Fact]
+    public void No_crop_is_lost_while_all_numbers_of_its_patch_are_zero()
+    {
+        Place(7, PlanterKind.Round, Mimett, Kukuru);
+        Wait(1);
+        Assert.Equal([Mimett, Kukuru, 0, 0], Garden.Planters[0].Beds.Select(b => b.Crop));
+
+        // The game takes them away for a while, with one of the beds just opened, and on the next visit they aren't there yet.
+        sight.Open(7, 1, now);
+        var full = yard[0];
+        yard[0] = full with { Beds = [.. Enumerable.Repeat(default(BedNumbers), 8)] };
+        Wait(10);
+        Arrive();
+        Wait(10);
+        Assert.Equal([Mimett, Kukuru, 0, 0], Garden.Planters[0].Beds.Select(b => b.Crop));
+        Assert.Empty(log.Latest);
+
+        // Someone has harvested one of them meanwhile. That shows as soon as they're back.
+        yard[0] = full;
+        Set(7, 1, default);
+        Wait(6);
+        Assert.Equal([0, Kukuru, 0, 0], Garden.Planters[0].Beds.Select(b => b.Crop));
+        Assert.Equal(BedLook.Empty, Garden.Planters[0].Beds[0].Look);
+    }
+
+    [Fact]
+    public void A_patch_with_nothing_but_zeros_is_empty_once_everything_else_is_there()
+    {
+        Place(7, PlanterKind.Round);
+        yard[0] = yard[0] with { Beds = [.. Enumerable.Repeat(default(BedNumbers), 8)] };
+        Wait(1);
+        Assert.All(Garden.Planters[0].Beds, b => Assert.Equal(BedLook.Empty, b.Look));
+
+        // Its last crop is harvested, and all of them are 0 again.
+        Plant(7, 1, Mimett);
+        now = now.AddDays(9);
+        Harvest(7, 1);
+        Set(7, 1, default);
+        Wait(6);
+        Assert.Equal(BedLook.Empty, Garden.Planters[0].Beds[0].Look);
+        Assert.Equal(Mimett, Assert.Single(Assert.Single(log.Latest).Each).Crop);
     }
 
     [Fact]
@@ -472,10 +539,14 @@ public sealed class GardenSightTests : IPatchStore
         Place(3, PlanterKind.Flowerpot);
         Place(5, PlanterKind.Flowerpot);
         Arrive(pots: true);
-        Wait(1);
+        Wait(6);
+        Assert.Equal([BedLook.Unseen, BedLook.Unseen], Garden.Planters.Skip(1).Select(p => p.Beds[0].Look));
         Plant(5, 1, 70);
         Assert.Equal([PlanterKind.Round, PlanterKind.Flowerpot, PlanterKind.Flowerpot], Garden.Planters.Select(p => p.Kind));
         Assert.Equal((2, 70), (Garden.Planters[2].Number, Garden.Planters[2].Beds[0].Crop));
+
+        // Nobody has recorded a flowerpot's numbers, so its zeros count once another one's have said something.
+        Assert.Equal(BedLook.Empty, Garden.Planters[1].Beds[0].Look);
 
         // One that's picked up is gone.
         yard.RemoveAt(0);

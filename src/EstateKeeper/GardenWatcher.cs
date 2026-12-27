@@ -308,7 +308,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
     private bool Settled(List<PatchSeen> seen)
     {
         var now = Running;
-        var stands = string.Join(", ", seen.OrderBy(s => s.Slot).Select(s => $"{s.Kind} at {s.Slot} ({s.Beds.Count(b => b.Says)} beds told)"));
+        var stands = string.Join(", ", seen.OrderBy(s => s.Slot).Select(s => $"{s.Kind} at {s.Slot}{(s.Told ? string.Empty : ", nothing told yet")}"));
         if (stands != standing)
         {
             (standing, standsSince) = (stands, now);

@@ -64,12 +64,17 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
 
     private readonly Dictionary<(int Slot, int Bed), BedNumbers> known = [];
     private readonly Dictionary<int, Planter> standing = [];
+
+    // The patches whose numbers the game has filled in, and the beds whose zeros didn't count yet.
+    private readonly HashSet<int> told = [];
+    private readonly HashSet<(int Slot, int Bed)> doubted = [];
     private readonly List<Turn> turns = [];
     private readonly List<Word> words = [];
     private readonly List<Gain> gains = [];
     private readonly List<(Planter Planter, DateTimeOffset At)> cleared = [];
     private (int Slot, int Bed, DateTimeOffset At)? opened;
     private (Crop Crop, uint Soil, DateTimeOffset At)? picked;
+    private bool settled;
 
     /// <summary>Gets the home.</summary>
     public Guid Home => home;
@@ -134,6 +139,9 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
     public bool Look(IReadOnlyList<PatchSeen> seen, bool whole, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(seen);
+        settled = whole;
+        told.Clear();
+        told.UnionWith(seen.Where(s => s.Told).Select(s => s.Slot));
         var news = Stand(seen, whole, now);
         if (whole && !pots && (garden.YardSeenAt is not { } last || now - last > OpenAtMost))
         {
@@ -150,10 +158,11 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
 
             foreach (var bed in planter.Beds.Where(b => b.Number <= patch.Beds.Count))
             {
-                var numbers = patch.Beds[bed.Number - 1];
+                var numbers = patch.Beds[bed.Number - 1].Own;
+                names.Pots |= pots && numbers.Holds;
                 if (!known.TryGetValue((patch.Slot, bed.Number), out var before))
                 {
-                    news |= Compare(bed, numbers, now);
+                    news |= Compare(patch.Slot, bed, numbers, now);
                 }
                 else if (before != numbers)
                 {
@@ -168,11 +177,11 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
                     // Another bed has shown by now which of the numbers is the crop.
                     news |= bed.Notice(crop, now);
                 }
-                else if (numbers is { Says: true, Holds: false } && garden.Looks(bed))
+                else if (!numbers.Holds && (doubted.Contains((patch.Slot, bed.Number)) || garden.Looks(bed)) && MeansEmpty(patch.Slot, bed))
                 {
-                    // The player wants everything looked at again, and an empty bed needs no click.
-                    bed.See(BedLook.Empty, null, now);
-                    news = true;
+                    // Its zeros count by now, or the player wants everything looked at again, and an empty bed needs no click.
+                    news |= garden.Looks(bed);
+                    news |= Compare(patch.Slot, bed, numbers, now);
                 }
 
                 known[(patch.Slot, bed.Number)] = numbers;
@@ -292,8 +301,9 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
     }
 
     // What the numbers say about a bed that nobody has just worked on.
-    private bool Compare(Bed bed, BedNumbers numbers, DateTimeOffset now)
+    private bool Compare(int slot, Bed bed, BedNumbers numbers, DateTimeOffset now)
     {
+        doubted.Remove((slot, bed.Number));
         if (numbers.Holds)
         {
             if (bed.Growing is { } crop)
@@ -304,8 +314,9 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
             return bed.Notice(names.Of(numbers), now);
         }
 
-        if (!numbers.Says)
+        if (!MeansEmpty(slot, bed))
         {
+            doubted.Add((slot, bed.Number));
             return false;
         }
 
@@ -313,6 +324,15 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
         bed.See(BedLook.Empty, null, now);
         return news;
     }
+
+    // Whether zeros mean that a bed is empty. One number in its patch that isn't 0 shows that the game has filled them in. While there's
+    // none, zeros only count for a bed that nothing is known about, once everything that stands there has come: no crop is lost by it.
+    private bool MeansEmpty(int slot, Bed bed) =>
+        (!pots || names.Pots) && (told.Contains(slot) || (settled && bed is { Look: BedLook.Unseen, Crop: 0 }));
+
+    // Whether a whole patch went to 0 at once, crops and all: that's the game taking its numbers away, and no harvest.
+    private bool Vanished(Turn turn) =>
+        !told.Contains(turn.Slot) && turns.Exists(t => t != turn && t.Slot == turn.Slot && t.At == turn.At && t.Before.Holds && !t.After.Holds);
 
     // Puts together what changed and what was said about it.
     private bool Settle(DateTimeOffset now)
@@ -346,7 +366,7 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
                     Plant(at.Planter, at.Bed, word, turn.After);
                 }
             }
-            else if (taken && turn.Open)
+            else if (taken && turn.Open && !Vanished(turn))
             {
                 // The game says nothing about a harvest, but the crops are in the bags soon after.
                 if (now - turn.At >= IntoBags)
@@ -358,7 +378,7 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
             else if (now - turn.At > Together)
             {
                 turn.Done = true;
-                news |= Compare(at.Bed, turn.After, turn.At);
+                news |= Compare(turn.Slot, at.Bed, turn.After, turn.At);
             }
         }
 

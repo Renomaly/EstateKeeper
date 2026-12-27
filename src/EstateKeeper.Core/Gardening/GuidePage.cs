@@ -34,7 +34,8 @@ public static class GuidePage
                 var what = pots ? "flowerpot" : "bed";
                 var one = advice.Count == 1;
                 var title = $"Use the {(one ? $"empty {what}" : $"{HeaderWords.Spelled(advice.Count)} empty {what}s")} in {home}";
-                var empty = advice.Whole ? $"Nothing has grown there for {CrossPage.Days(TimeSpan.FromDays(advice.Days))}." : $"{(one ? "It's" : "They've")} been empty for {CrossPage.Days(TimeSpan.FromDays(advice.Days))}.";
+                var empty = advice.Days == 0 ? advice.Whole ? "Nothing grows there now." : one ? "It's empty." : "They're empty."
+                    : advice.Whole ? $"Nothing has grown there for {CrossPage.Days(TimeSpan.FromDays(advice.Days))}." : $"{(one ? "It's" : "They've")} been empty for {CrossPage.Days(TimeSpan.FromDays(advice.Days))}.";
                 var them = one ? "it" : "them";
                 return advice.Use is { } use
                     ? new(title, $"{empty} {PlanOf(use, names)} can {(use.Strategy.Crosses.Count > 0 && !use.Keeps ? "cross seeds" : "grow")} in {them} too.", gain, of, $"Add {them} to the plan", $"With {(one ? $"its empty {what}" : $"its {HeaderWords.Spelled(advice.Count)} empty {what}s")} {Then(advice, names)}")
@@ -202,7 +203,7 @@ public static class GuidePage
 
         var beds = gardens.SelectMany(h => h.Garden!.Planters.SelectMany(p => p.Beds.Select(b => (b.Look, Unclicked: h.Garden!.Unclicked(p, b))))).ToList();
         var unseen = beds.Count(b => b.Look == BedLook.Unseen);
-        return unseen == 0 ? "Nothing to suggest. Your gardens are in good use."
+        return unseen == 0 ? beds.Exists(b => b.Look is BedLook.Empty or BedLook.Dead) ? "Nothing to suggest right now." : "Nothing to suggest. Your gardens are in good use."
             : unseen < beds.Count ? "Nothing to suggest so far. EstateKeeper doesn't know all of your beds yet: click each crop once."
             : beds.Exists(b => b.Unclicked) ? "EstateKeeper doesn't know how your crops are doing yet. Click each one once, and you'll find suggestions here."
             : $"EstateKeeper hasn't seen what grows in your {(gardens.Count == 1 ? "garden" : "gardens")} yet. After your next visit, you'll find suggestions here.";

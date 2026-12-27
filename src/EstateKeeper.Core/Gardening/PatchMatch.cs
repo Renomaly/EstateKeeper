@@ -9,14 +9,17 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="Second">Maybe the crop. The other one may count how far it has grown.</param>
 /// <param name="Third">Not known.</param>
 /// <param name="Fourth">Not known.</param>
-/// <param name="Fifth">Not known. It doesn't change when a crop is planted or removed.</param>
+/// <param name="Fifth">
+/// Not the bed's own: every patch there has the same one for that bed, 0 for some of them, and it changes by itself (DalamudQA at a
+/// real garden, 2026-12-27).
+/// </param>
 public readonly record struct BedNumbers(int First, int Second = 0, int Third = 0, int Fourth = 0, int Fifth = 0)
 {
     /// <summary>Gets a value indicating whether something grows in the bed, or grew there and wasn't removed.</summary>
     public bool Holds => (First, Second, Third, Fourth) != (0, 0, 0, 0);
 
-    /// <summary>Gets a value indicating whether they say anything. Five zeros may only be a place that the game hasn't filled yet.</summary>
-    public bool Says => Holds || Fifth != 0;
+    /// <summary>Gets what they say about the bed itself.</summary>
+    public BedNumbers Own => this with { Fifth = 0 };
 
     /// <inheritdoc/>
     public override string ToString() => $"{First}/{Second}/{Third}/{Fourth}/{Fifth}";
@@ -31,6 +34,12 @@ public sealed class CropNumber
     private static readonly Func<BedNumbers, int>[] Both = [n => n.First, n => n.Second];
 
     private List<Func<BedNumbers, int>> left = [.. Both];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a flowerpot's numbers have been seen to say something. Nobody has recorded any yet, so
+    /// until then an empty one is only known from a click.
+    /// </summary>
+    public bool Pots { get; set; }
 
     /// <summary>Gets a value indicating whether none of them names the crop, so that they only tell whether something grows there.</summary>
     public bool None => left.Count == 0;
@@ -85,6 +94,9 @@ public readonly record struct BedMark(int Plot, int Slot, int Bed)
 /// <param name="Beds">What the game keeps about its beds, in their order, or nothing when it says nothing yet.</param>
 public sealed record PatchSeen(int Slot, PlanterKind Kind, IReadOnlyList<BedNumbers> Beds)
 {
+    /// <summary>Gets a value indicating whether the game has filled the numbers in. While all of them are 0, it may not have.</summary>
+    public bool Told => Beds.Any(b => b != default);
+
     /// <summary>Gets what can be planted in a piece, or null when nothing can.</summary>
     /// <param name="row">The piece in the game's tables (HousingYardObject and HousingFurniture).</param>
     public static PlanterKind? KindOf(uint row) => row switch
