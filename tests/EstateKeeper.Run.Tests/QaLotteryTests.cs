@@ -63,7 +63,7 @@ public sealed class QaLotteryTests
         Assert.Same(placed, ledger.AwaitingResult(1, placed.District, placed.Ward, placed.Plot, InResults));
         Assert.Same(placed, Assert.Single(ledger.InCycle(InResults)));
         ledger.SetOutcome(placed.Id, EntryOutcome.Lost);
-        Assert.Same(placed, ledger.RefundCandidate(1, null, InResults));
+        Assert.Same(placed, ledger.RefundCandidate(1, new PlacardVisit(1, placed.District, placed.Ward, placed.Plot, InResults), placed.Deposit, InResults));
     }
 
     [Fact]
