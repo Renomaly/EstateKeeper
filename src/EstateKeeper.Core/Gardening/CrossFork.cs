@@ -30,7 +30,7 @@ public sealed class CrossOption : CrossChange
     /// <summary>Gets or sets what it costs from here on.</summary>
     public long Left { get; set; }
 
-    /// <summary>Gets or sets how many of the missing seeds are bought, or of the crops themselves.</summary>
+    /// <summary>Gets or sets how many of the missing seeds are likely to be bought, or of the crops themselves. With 0 there are likely enough without that cross.</summary>
     public int Buys { get; set; }
 
     /// <summary>Gets or sets an item it needs that nobody is known to sell, or 0. Then it doesn't work.</summary>
