@@ -295,6 +295,7 @@ internal sealed partial class MainWindow
         }
 
         plugin.Store.Save();
+        plugin.Toasts.Refresh();
 
         // The note beside Homes counts what's due.
         placeNotesAt = long.MinValue;
@@ -419,6 +420,7 @@ internal sealed partial class MainWindow
             {
                 plugin.Store.Chores.Remove(chore);
                 plugin.Store.Save();
+                plugin.Toasts.Refresh();
                 ImGui.CloseCurrentPopup();
             }
 
