@@ -911,11 +911,14 @@ public sealed class Plugin : IDisposable
         Theme.Settings = null!;
         Theme.Fonts = null!;
         Landscape.Paintings = null!;
+        LifestreamTravel.OwnHouse = null;
+        LifestreamTravel.IsShared = null;
 #if QA_BUILD
         Qa.QaStage.Fonts = () => [];
         Qa.ShoppingSimulation.Game.Bought -= QaBought;
 #else
         LifestreamTravel.Bell = null;
+        LifestreamTravel.SharedHouse = null;
         TripStopper.Shutdown();
 #endif
     }
