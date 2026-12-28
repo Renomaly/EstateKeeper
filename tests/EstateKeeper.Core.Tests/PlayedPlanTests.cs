@@ -107,6 +107,49 @@ public class PlayedPlanTests : PlayedPlans
     }
 
     [Fact]
+    public void AWayThatNeedsNoMoreSeedsGoesOnWithoutTheCross()
+    {
+        // The cross for kukurus does poorly, and by the time it's doubted there are likely enough of their seeds. That read
+        // "Buy the missing seeds: 0 Nymeia Lily Seeds" (DalamudQA on PR 168).
+        prices[Seed(Mimett)] = new(0, 30_000);
+        prices[Seed(Kukuru)] = new(0, 40_000);
+        CrossOption? without = null;
+        PlayedGarden? garden = null;
+        garden = Garden(2, (pair, soil, gives) => CrossOutlook.Even(pair, soil, gives) * (gives == Kukuru ? 0.25 : 1), use =>
+        {
+            foreach (var way in use.Fork?.Ways.Where(w => w is { Kind: CrossOnward.Buy, Lacks: 0 }) ?? [])
+            {
+                var (name, about) = (CrossPage.NameOf(use, way), CrossPage.About(use, way, Names, i => $"{i}", new(garden!.Now, TimeZoneInfo.Utc)));
+                Assert.Equal(way.Buys == 0 ? "Go on without this cross" : "Buy the missing seeds", name);
+                Assert.StartsWith(way.Buys == 0 ? "You likely have enough Royal Kukuru Seeds. " : $"{way.Buys} Royal Kukuru Seeds. ", about, StringComparison.Ordinal);
+                if (way.Buys == 0 && without is null)
+                {
+                    without = way;
+                    var best = use.Fork!.Best;
+                    (use.Fork.Best, var stops, use.Fork.Stops) = (CrossOnward.Buy, use.Fork.Stops, false);
+                    Assert.EndsWith("Going on without this cross would be better now.", CrossPage.Fork(use, Names).Line, StringComparison.Ordinal);
+                    (use.Fork.Best, use.Fork.Stops) = (best, stops);
+                    CrossFork.Choose(use, way, garden.Now);
+                    break;
+                }
+            }
+
+            if (use.Fork is { Stops: true } fork)
+            {
+                CrossFork.Choose(use, fork.Ways.First(w => w.Kind == CrossOnward.Same), garden!.Now);
+            }
+
+            CrossLimits.Allow(use);
+        });
+        garden.Begin(TenOnions, Route());
+        garden.Play(300, () => without is not null);
+        Assert.NotNull(without);
+        Assert.False(garden.Use.Strategy.Crosses.ContainsKey(Kukuru));
+        garden.Play(300);
+        Assert.NotNull(garden.Use.DoneAt);
+    }
+
+    [Fact]
     public void FewOrdinaryPlansAreStopped()
     {
         // The cross takes as often as it should. Of a hundred such plans at most seven may be asked about it.

@@ -330,10 +330,10 @@ public class CrossSharesTests
         Assert.Equal([Onion, Glazenut], read.Select(u => u.Target));
         Assert.Equal((150, 100), (read[0].Asks!.Gil, read[0].Limits!.Gil));
 
-        // The player's yes raises only what it was about.
+        // The player's yes raises only what it was about, with a little to spare.
         CrossLimits.Allow(onions);
         Assert.Null(onions.Asks);
-        Assert.Equal((150, 50, 2, Now.AddDays(9)), (onions.Limits.Gil, onions.Limits.Each, onions.Limits.Homes.Count, onions.Limits.DoneBy));
+        Assert.Equal((160, 50, 2, Now.AddDays(9)), (onions.Limits.Gil, onions.Limits.Each, onions.Limits.Homes.Count, onions.Limits.DoneBy));
         Assert.Equal(8, Shares(onions, glazenuts).In(amberdome, harvests: true).Steps.Count);
     }
 }

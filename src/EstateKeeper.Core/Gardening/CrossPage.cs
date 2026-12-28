@@ -322,7 +322,7 @@ public static class CrossPage
         var normally = usual > fork.Got ? $" Normally about {usual:0} would have." : string.Empty;
         if (!fork.Stops)
         {
-            var what = fork.Best switch { CrossOnward.Pair => "Another pair", CrossOnward.Route => "Another route", _ => "Buying the rest" };
+            var what = fork.Best switch { CrossOnward.Pair => "Another pair", CrossOnward.Route => "Another route", _ => fork.Ways.Exists(Without) ? "Going on without this cross" : "Buying the rest" };
             return ("A better way from here", $"{gave} {what} would be better now.".Trim(), $"{gave}{normally} The plan goes on as before until you choose.".Trim());
         }
 
@@ -340,14 +340,14 @@ public static class CrossPage
         _ => "Repeat the same cross",
     };
 
-    /// <summary>Gets what a way on is called for a plan. Without any cross left it's the crops themselves that are bought.</summary>
+    /// <summary>Gets what a way on is called for a plan. Without any cross left it's the crops themselves that are bought. Where there are likely enough seeds, nothing is (DalamudQA on PR 168: "0 Nymeia Lily Seeds").</summary>
     /// <param name="use">The plan.</param>
     /// <param name="way">The way.</param>
     public static string NameOf(CrossUse use, CrossOption way)
     {
         ArgumentNullException.ThrowIfNull(use);
         ArgumentNullException.ThrowIfNull(way);
-        return way.Kind == CrossOnward.Buy && way.Strategy.Crosses.Count == 0 && way.Strategy.BuysLast > 0 && use.Crops ? "Buy the missing crops" : NameOf(way.Kind);
+        return Without(way) ? "Go on without this cross" : way.Kind == CrossOnward.Buy && way.Strategy.Crosses.Count == 0 && way.Strategy.BuysLast > 0 && use.Crops ? "Buy the missing crops" : NameOf(way.Kind);
     }
 
     /// <summary>Gets what a way on means: what's crossed or bought, what it costs from here on, when it's done, and what the player hasn't allowed.</summary>
@@ -376,6 +376,7 @@ public static class CrossPage
             CrossOnward.Pair => $"{Two(way.Strategy.Crosses.GetValueOrDefault(gives))}, for the same seeds.",
             CrossOnward.Route => $"{Two(way.Strategy.Crosses.GetValueOrDefault(use.Target))} also give {(Crops.Find(use.Target) is { } target ? names.Seeds(target) : "the seeds")}.",
             CrossOnward.Buy => Crops.Find(gives) is not { } crop ? string.Empty
+                : Without(way) ? $"You likely have enough {names.Seeds(crop)}."
                 : $"{way.Buys} {(way.Strategy.Crosses.Count == 0 && way.Strategy.BuysLast > 0 && use.Crops ? way.Buys == 1 ? names.One(crop) : names.Many(crop) : names.Seeds(crop))}.",
             _ => $"{Two(way.Strategy.Crosses.GetValueOrDefault(gives))}.",
         };
@@ -384,13 +385,16 @@ public static class CrossPage
         if (use.Limits is { } limits)
         {
             var asks = limits.Beyond(way);
-            beyond.AddRange(asks.Contains(CrossAsk.Gil) ? [$"{Near(way.Gil - limits.Gil, up: true)} over the limit."] : asks.Contains(CrossAsk.Dear) ? [$"Something in it costs {Gil(way.Dearest)}, over the limit for one."] : []);
+            beyond.AddRange(asks.Contains(CrossAsk.Gil) ? [$"{Near(way.Gil - limits.Gil, up: true)} over the limit. That raises it to {Gil(CrossLimits.Agreed(way.Gil))}."] : asks.Contains(CrossAsk.Dear) ? [$"Something in it costs {Gil(way.Dearest)}, over the limit for one."] : []);
             beyond.AddRange(asks.Contains(CrossAsk.Date) ? [$"Later than {clock.Date(limits.DoneBy)}, your last day."] : []);
             beyond.AddRange(asks.Contains(CrossAsk.Plan) ? ["Takes what another plan needs."] : []);
         }
 
         return string.Join(" ", new[] { what, $"{Near(way.Left)} gil, {when}." }.Concat(beyond));
     }
+
+    // Whether a way leaves out the cross that did poorly and has nothing to buy for that.
+    private static bool Without(CrossOption way) => way is { Kind: CrossOnward.Buy, Buys: 0, Lacks: 0 };
 
     /// <summary>Gets what's under the ways on: what was spent, or why none of them is recommended and what would help.</summary>
     /// <param name="use">The plan.</param>
@@ -548,12 +552,13 @@ public static class CrossPage
         if (beyond.Contains(CrossAsk.Gil))
         {
             // Whoever agrees to a month's gil agrees to it for the months after that too.
-            rows.Add(use.Keeps ? new(null, $"Spend up to {Gil(change.Gil)} gil a month", $"Limit now: {Gil(limits.Gil)}", Tone.Attention) : new(null, $"Spend {Gil(change.Gil)} gil", $"{Gil(change.Gil - limits.Gil)} over the limit", Tone.Attention));
+            rows.Add(use.Keeps ? new(null, $"Spend up to {Gil(CrossLimits.Agreed(change.Gil))} gil a month", $"Limit now: {Gil(limits.Gil)}", Tone.Attention)
+                : new(null, $"Spend up to {Gil(CrossLimits.Agreed(change.Gil))} gil", $"Likely {Near(change.Gil)}. Limit now: {Gil(limits.Gil)}", Tone.Attention));
         }
 
         if (beyond.Contains(CrossAsk.Dear))
         {
-            rows.Add(new(null, $"Buy seeds or soil for {Gil(change.Dearest)} gil each", $"Limit: {Gil(limits.Each)}", Tone.Attention));
+            rows.Add(new(null, $"Buy seeds or soil for up to {Gil(CrossLimits.Agreed(change.Dearest))} gil each", $"Limit now: {Gil(limits.Each)}", Tone.Attention));
         }
 
         foreach (var home in beyond.Contains(CrossAsk.Home) ? change.Homes.Except(limits.Homes) : [])

@@ -324,11 +324,11 @@ internal sealed class DeadlineNotifier
     {
         var home = reminder.Home;
         var target = NavTarget.GardenOf(home.Id);
-        var (tone, icon) = reminder.Kind switch
+        var (tone, icon, prop) = reminder.Kind switch
         {
-            GardenReminderKind.Water => (AlertTone.Deadline, FontAwesomeIcon.Tint),
-            GardenReminderKind.Harvest => (AlertTone.Ready, FontAwesomeIcon.Check),
-            _ => (AlertTone.Info, FontAwesomeIcon.Seedling),
+            GardenReminderKind.Water => (AlertTone.Deadline, FontAwesomeIcon.Tint, (AlertProp?)AlertProp.Watering),
+            GardenReminderKind.Harvest => (AlertTone.Ready, FontAwesomeIcon.Check, AlertProp.FlowerOpens),
+            _ => (AlertTone.Info, FontAwesomeIcon.Seedling, null),
         };
         var crop = reminder.Beds.Select(b => b.Bed.Growing).FirstOrDefault(c => c is not null);
         var (name, address) = (HomeText.Name(home, brief: false), HomeText.Address(home));
@@ -342,6 +342,9 @@ internal sealed class DeadlineNotifier
             Due = reminder.DueAt,
             Key = reminder.Key,
             Width = 430,
+            Prop = prop,
+            District = home.District,
+            Display = configuration.LookOf(home.Look).Display,
             ChatText = $"{name}{(name == address ? string.Empty : $" ({address})")}. {reminder.Note.Words}.",
             Again = () => GardensAt(plugin.GardenTime.Now).Find(g => g.Home.Id == home.Id) is { } garden && GardenReminders.Again(garden, reminder) is { } still ? GardenToast(still) : null,
         };
