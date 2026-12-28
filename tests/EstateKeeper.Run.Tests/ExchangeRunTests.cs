@@ -215,6 +215,10 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void The_plan_says_how_much_of_a_currency_is_missing() =>
+        Assert.Equal("You're 100 Allied Seals short. The trip buys what your 500 cover and reports the rest.", Windows.MainWindow.ShortBy(500, 600, "Allied Seals"));
+
+    [Fact]
     public void A_plan_without_gil_leaves_out_what_only_matters_to_gil()
     {
         // DalamudQA on PR 157: "No prices yet", "Pay up to 10% over" and "Keep 100,000 gil" on a trip paid in seals.
