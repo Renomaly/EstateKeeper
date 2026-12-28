@@ -81,7 +81,7 @@ public sealed class YardExit(Vector3 gate, Vector2? middle)
         // What comes after each place on the way.
         if (nearestAt is not { } since || (place is { } reached && There(me, reached)))
         {
-            return Aim(now);
+            return GoOn(me, now);
         }
 
         var left = Flat(me - (place ?? gate)).Length();
@@ -105,11 +105,20 @@ public sealed class YardExit(Vector3 gate, Vector2? middle)
 
         // Something stands in that place too, but the next one, or the gate, may be open from here. Beside the house
         // there's no other way on.
-        if (place is not null && (!round || next.Count > 1) && !IntoTheSame(me, next.TryPeek(out var following) ? following : gate))
+        if (place is not null && (!round || next.Count > 1) && !IntoTheSame(me, Following))
         {
             return Aim(now);
         }
 
+        return OtherWay(me, now);
+    }
+
+    private Vector3 Following => next.TryPeek(out var to) ? to : gate;
+
+    private Vector3? GoOn(Vector3 me, long now) => IntoTheSame(me, Following) ? OtherWay(me, now) : Aim(now);
+
+    private Vector3? OtherWay(Vector3 me, long now)
+    {
         if (!placesKnown)
         {
             placesKnown = true;
@@ -175,11 +184,15 @@ public sealed class YardExit(Vector3 gate, Vector2? middle)
         }
     }
 
-    // Whether it would run into what it ran into before: from about the same spot, about the same way.
+    // Whether the line there would run into what it ran into before: it passes that spot, going about the same way. Back in
+    // front of a gate that is shut, the line to it did (DalamudQA on PR 180, 2026-12-28).
     private bool IntoTheSame(Vector3 me, Vector3 to)
     {
-        var (at, way) = (Flat(me), Vector2.Normalize(Flat(to - me)));
-        return blocked.Exists(b => Vector2.Distance(b.At, at) < 1f && Vector2.Dot(b.Way, way) > 0.9f);
+        var line = Flat(to - me);
+        var (length, way) = (line.Length(), Vector2.Normalize(line));
+        return blocked.Exists(b =>
+            Vector2.Dot(b.Way, way) > 0.9f
+            && Vector2.Distance(b.At, Flat(me) + (way * Math.Clamp(Vector2.Dot(b.At - Flat(me), way), 0, length))) < 1f);
     }
 
     // Whether the way straight to the gate leads through the middle of the house.

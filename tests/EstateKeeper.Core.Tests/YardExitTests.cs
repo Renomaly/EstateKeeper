@@ -119,6 +119,28 @@ public class YardExitTests
         Assert.True(exit is { Over: true, AtGate: true });
     }
 
+    // DalamudQA's yards on PR 180, 2026-12-28: with the ground inside the gate closed off it walked into the same thing twice.
+    [Theory]
+    [InlineData(0, -8)]
+    [InlineData(1, -9)]
+    [InlineData(-6, -14)]
+    [InlineData(7, -5)]
+    [InlineData(0, -22)]
+    [InlineData(10, -23)]
+    public void With_the_gate_shut_it_never_walks_into_the_same_thing_twice(float x, float z)
+    {
+        List<(Vector3 At, Vector3 To)> bumps = [];
+        var exit = new YardExit(Gate, Middle);
+        Assert.False(Walk(exit, new(x, 0, z), [.. Yard(), new(-12, -2.6f, 12, -2.2f)], bumps).AtGate);
+        Assert.True(exit.Over);
+        Assert.InRange(bumps.Count, 1, 3);
+        foreach (var (a, i) in bumps.Select((b, i) => (b, i)))
+        {
+            Assert.DoesNotContain(bumps.Skip(i + 1), b => Vector3.Distance(a.At, b.At) < 1
+                && Vector3.Dot(Vector3.Normalize(a.To - a.At), Vector3.Normalize(b.To - b.At)) > 0.9f);
+        }
+    }
+
     private static List<Box> Yard()
     {
         // The fence with its posts, which reach a little into the yard, then the house.
@@ -134,9 +156,10 @@ public class YardExitTests
     }
 
     // Whether it got to the gate, and in how many straight lines.
-    private static (bool AtGate, int Lines) Walk(YardExit exit, Vector3 me, List<Box> real)
+    private static (bool AtGate, int Lines) Walk(YardExit exit, Vector3 me, List<Box> real, List<(Vector3 At, Vector3 To)>? bumps = null)
     {
         Vector3? aim = null;
+        var still = 0;
         var lines = 0;
         for (var now = 0L; !exit.Over && now < 60_000; now += 33)
         {
@@ -148,7 +171,13 @@ public class YardExitTests
             if (aim is { } to && Vector3.Distance(me, to) > 0.25f)
             {
                 var step = Vector3.Normalize((to - me) with { Y = 0 }) * 0.2f;
-                me += new[] { step, step with { X = 0 }, step with { Z = 0 } }.FirstOrDefault(s => !real.Exists(b => b.Holds(me + s)));
+                var made = new[] { step, step with { X = 0 }, step with { Z = 0 } }.FirstOrDefault(s => !real.Exists(b => b.Holds(me + s)));
+                me += made;
+                still = made.Length() < 0.01f ? still + 1 : 0;
+                if (still == 10)
+                {
+                    bumps?.Add((me, to));
+                }
             }
         }
 

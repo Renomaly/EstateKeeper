@@ -14,8 +14,8 @@ namespace EstateKeeper;
 /// <param name="tag">What the log lines begin with.</param>
 internal sealed class WayOutOfYard(IShoppingGame game, string tag)
 {
-    // How long the game may take to move the character, and how long it then stands before it goes on.
-    private const long MoveMs = 2_000;
+    // How long the game may take to move the character, on a slow server too, and how long it then stands before it goes on.
+    private const long MoveMs = 4_000;
     private const long SettleMs = 500;
 
     // How long getting off a mount may take: the game refuses to move a rider.
