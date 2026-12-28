@@ -131,7 +131,7 @@ public sealed class Plugin : IDisposable
         FoldingWindow.Settings = (Configuration.BarPlaces, SaveConfiguration);
 
         // Both are made a few lines below; these run only later, once they are.
-        notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));
+        notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast with { InPerson = true }));
         Fonts = new Fonts();
         paintings = new Paintings();
         Theme.Settings = Configuration;
@@ -168,6 +168,8 @@ public sealed class Plugin : IDisposable
         mainWindow.Size = new System.Numerics.Vector2(QA.QaIdentity.MainWindowTestWidth / scale, QA.QaIdentity.MainWindowTestHeight / scale);
         mainWindow.SizeCondition = Dalamud.Bindings.ImGui.ImGuiCond.Appearing;
 #endif
+        Answers = new CaretakerAnswers(this, mainWindow);
+        Caretaker = new CaretakerStage(this, mainWindow);
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
@@ -220,6 +222,7 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += DrawFloatingButtons;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
+        PluginInterface.UiBuilder.Draw += Caretaker.Draw;
         PluginInterface.UiBuilder.Draw += paintings.Tidy;
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += EndQaDraw; // last, after every window
@@ -323,6 +326,12 @@ public sealed class Plugin : IDisposable
     internal EstateStore Store { get; }
 
     internal Fonts Fonts { get; }
+
+    /// <summary>Gets Caretaker, who answers questions beside the window.</summary>
+    internal CaretakerStage Caretaker { get; }
+
+    /// <summary>Gets what Caretaker knows.</summary>
+    internal CaretakerAnswers Answers { get; }
 
     /// <summary>Gets EstateKeeper's own alert pop-ups.</summary>
     internal AlertToasts Toasts => toasts;
@@ -844,6 +853,13 @@ public sealed class Plugin : IDisposable
     internal Core.Estates.DayCount? Today => housework?.Today;
 
     /// <inheritdoc/>
+    /// <summary>Gets the last time the player was away, or null when EstateKeeper hasn't seen them come back yet.</summary>
+    internal Core.Dashboard.TimeAway? Away => notifier.Away;
+
+    /// <summary>Gets what became of the watched plots since then.</summary>
+    /// <param name="now">Now.</param>
+    internal IReadOnlyList<Core.Dashboard.SummaryRow> WatchesSinceAway(DateTimeOffset now) => notifier.WatchesSinceAway(now);
+
     public void Dispose()
     {
         disposed = true;
@@ -892,6 +908,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
             PluginInterface.UiBuilder.Draw -= DrawFloatingButtons;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
+            PluginInterface.UiBuilder.Draw -= Caretaker.Draw;
             PluginInterface.UiBuilder.Draw -= paintings.Tidy;
             PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
             PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
@@ -902,6 +919,7 @@ public sealed class Plugin : IDisposable
         Safely(windowSystem.RemoveAllWindows);
         Safely(Fonts.Dispose);
         Safely(paintings.Dispose);
+        Safely(Caretaker.Dispose);
         Safely(() =>
         {
             if (saveSettingsAt is not null)
@@ -924,6 +942,7 @@ public sealed class Plugin : IDisposable
         Theme.Settings = null!;
         Theme.Fonts = null!;
         Landscape.Paintings = null!;
+        CaretakerLight.Shutdown();
         LifestreamTravel.OwnHouse = null;
         LifestreamTravel.IsShared = null;
 #if QA_BUILD
@@ -1132,6 +1151,12 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Opens Settings › Housing › Worlds, to add a world to watch.</summary>
     internal void OpenWorldSettings() => configWindow.OpenWorlds();
+
+    /// <summary>Opens Settings.</summary>
+    internal void OpenSettings() => ToggleConfigUi(false);
+
+    /// <summary>Gets the settings that a question may be about, with how to open each.</summary>
+    internal IReadOnlyList<(string Name, string Where, Action Open)> FindSettings(string question, int most) => configWindow.Find(question, most);
 
     /// <summary>Opens Settings on the Shopping page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenShoppingSettings() => configWindow.OpenShopping();
@@ -1639,6 +1664,20 @@ public sealed class Plugin : IDisposable
             return QaPretendWorld(request);
         }
 
+        if (request.Op == "outfit")
+        {
+            // What Caretaker wears at any time of the year. Without a name, it goes by the game again.
+            var named = Enum.TryParse(request.Id, true, out Core.Look.Caretaker.CaretakerSeason wears);
+            if (!named && !string.IsNullOrEmpty(request.Id))
+            {
+                return $"say one of {string.Join(", ", Enum.GetNames<Core.Look.Caretaker.CaretakerSeason>())}";
+            }
+
+            Caretaker.QaWears = named ? wears : null;
+            Caretaker.Dress();
+            return null;
+        }
+
         if (request is { Op: "garden", Id: "remind" })
         {
             return notifier.QaRemindOfGardens(GardenTime.Now) > 0 ? null : "no garden needs anything";
@@ -1830,6 +1869,7 @@ public sealed class Plugin : IDisposable
         }
 
         mainWindow.QaStanding = null;
+        Caretaker.QaWears = null;
         Gardener.Stop(GardenTime.Now);
         (Gardener.Hands, Gardener.Held) = (null, GardenTender.InBags);
         if (qaGarden.PutBack())
@@ -2151,6 +2191,7 @@ public sealed class Plugin : IDisposable
     // so a part that fails every frame doesn't flood the log.
     private void PartFailed(string part, Exception ex)
     {
+        Troubles.Note(ex);
         var at = Environment.TickCount64;
         if (!partFailures.TryGetValue(part, out var last))
         {

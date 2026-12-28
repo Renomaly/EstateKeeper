@@ -269,6 +269,10 @@ internal sealed partial class MainWindow
         var (min, max) = (pen.At(x, y), pen.At(x + width, y + picture + words));
         var clicked = OpensPage($"home-{home.Id}", HomeText.Name(home), min, max, Corner * scale, out var hovered);
         HomeMenuOnRightClick(home);
+        if (Lantern.Any)
+        {
+            Lantern.Spot(HomeKey(home.Id), min, max);
+        }
 
         draw.AddRectFilled(min, max, ImGui.GetColorU32(Theme.Of(colours.Panel)), Corner * scale);
         DrawSmallPicture(home, min, new Vector2(width, picture), Corner, whole: false, now);
@@ -378,6 +382,11 @@ internal sealed partial class MainWindow
         var (min, max) = (pen.At(0, y), pen.At(width, y + tall));
         var clicked = OpensPage($"home-{home.Id}", HomeText.Name(home), min, max, 10 * scale, out var hovered);
         HomeMenuOnRightClick(home);
+        if (Lantern.Any)
+        {
+            Lantern.Spot(HomeKey(home.Id), min, max);
+        }
+
         if (hovered)
         {
             Widgets.LightRow(min, max);
@@ -471,6 +480,11 @@ internal sealed partial class MainWindow
         // The row ends where its button starts, so each gets its own clicks.
         var clicked = OpensPage($"home-{home.Id}", HomeText.Name(home), min, trip is null ? max : pen.At(width - travel - 8, y + Tall), 10 * scale, out var hovered);
         HomeMenuOnRightClick(home);
+        if (Lantern.Any)
+        {
+            Lantern.Spot(HomeKey(home.Id), min, max);
+        }
+
         if (hovered)
         {
             Widgets.LightRow(min, max);

@@ -12,6 +12,25 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="Seeds">Its seeds, such as "Thavnairian Onion Seeds".</param>
 public sealed record CropNames(Func<Crop, string> One, Func<Crop, string> Many, Func<Crop, string> Seeds)
 {
+    /// <summary>Gets one of a crop as it's counted, such as "bouquet of Red Tulips" for what's called "Red Tulips".</summary>
+    public Func<Crop, string> Single { get; init; } = One;
+
+    /// <summary>Gets the kind of crop, however it's counted: "Thavnairian Onions", and "Umbrella Fig" for what comes in sprigs.</summary>
+    /// <param name="crop">The crop.</param>
+    public string Kind(Crop crop)
+    {
+        var many = Many(crop);
+        return many.IndexOf(" of ", StringComparison.Ordinal) is var of and >= 0 ? many[(of + 4)..] : many;
+    }
+
+    /// <summary>Gets a value indicating whether the kind of crop is spoken of as many: "onions take", but "lavender takes".</summary>
+    /// <param name="crop">The crop.</param>
+    public bool Several(Crop crop)
+    {
+        ArgumentNullException.ThrowIfNull(crop);
+        return crop.PotOnly || !Many(crop).Contains(" of ", StringComparison.Ordinal) || Kind(crop).EndsWith('s');
+    }
+
     /// <summary>Writes the word for more of an item as its name is written: "krakka roots" beside "Krakka Root" is "Krakka Roots".</summary>
     /// <param name="many">What the game writes for more of them.</param>
     /// <param name="one">What it calls the item.</param>

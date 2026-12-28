@@ -215,6 +215,11 @@ internal sealed partial class MainWindow
         var from = x + NameInset;
         var name = pen.Fit(fonts.Stat, HomeText.Shorter(home, HomeText.Card(home, HouseSize(home)).Name), width - NameInset - 14);
         var end = from + pen.Width(fonts.Stat, name);
+        if (Lantern.Any)
+        {
+            Lantern.Spot(HomeKey(home.Id), pen.At(x, y), pen.At(end + 14, y + GardenHead - 7));
+        }
+
         ImGui.SetCursorScreenPos(pen.At(x, y));
         var clicked = ImGui.InvisibleButton($"##gardens-{home.Id}", new Vector2(end + 14 - x, GardenHead - 7) * scale);
 #if TEST_COMMANDS
@@ -416,6 +421,11 @@ internal sealed partial class MainWindow
         var draw = ImGui.GetWindowDrawList();
         var (min, max, round) = (pen.At(x, y), pen.At(x + width, y + tall), 12 * scale);
         var tile = TileOf(home, page, spot, day);
+        if (Lantern.Any && !quickDraws)
+        {
+            Lantern.Spot(BedKey(home, spot), min, max);
+        }
+
         ImGui.SetCursorScreenPos(min);
         var clicked = ImGui.InvisibleButton($"##tile-{home.Id}-{spot.Pot}-{spot.Planter.Number}-{spot.Bed.Number}", max - min);
         var many = page.Garden.Planters.Count(p => p.Kind != PlanterKind.Flowerpot) > 1 && !spot.Pot;

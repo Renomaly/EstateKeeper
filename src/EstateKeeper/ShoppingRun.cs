@@ -1161,7 +1161,8 @@ internal sealed partial class ShoppingRun
     // the ledger stays open and the next start reports it as interrupted with every purchase in it.
     private void FailSafely(Exception ex)
     {
-        LastFailure = Describe(ex);
+        LastFailure = Troubles.Describe(ex);
+        Troubles.Note(ex);
         if (game.Now - failureLoggedAt > 60_000 || Running)
         {
             failureLoggedAt = game.Now;
@@ -1190,17 +1191,6 @@ internal sealed partial class ShoppingRun
                 step = Step.Idle;
             }
         }
-    }
-
-    /// <summary>An exception's type and the frames in EstateKeeper's own code, without its message.</summary>
-    internal static string Describe(Exception ex)
-    {
-        var frames = new System.Diagnostics.StackTrace(ex, false).GetFrames()
-            .Select(f => f.GetMethod())
-            .Where(m => m?.DeclaringType?.Namespace?.StartsWith("EstateKeeper", StringComparison.Ordinal) == true)
-            .Select(m => $"{m!.DeclaringType!.Name}.{m.Name}")
-            .Take(6);
-        return $"{ex.GetType().FullName} at {string.Join(" < ", frames)}";
     }
 
     private void TickRun()
@@ -1356,7 +1346,8 @@ internal sealed partial class ShoppingRun
         catch (Exception ex)
         {
             Plugin.Log.Error(ex, $"{Tag} failed");
-            LastFailure = Describe(ex);
+            LastFailure = Troubles.Describe(ex);
+        Troubles.Note(ex);
             Stop($"something unexpected went wrong ({ex.GetType().Name}). Everything bought so far is in the report; \"Copy details for a bug report\" in the run window helps us fix it.");
         }
     }

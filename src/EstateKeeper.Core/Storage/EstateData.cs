@@ -171,6 +171,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the plots saved search alerts already named, by address and first-seen time.</summary>
     public List<string>? SavedSearchSent { get; set; }
 
+    /// <summary>Gets or sets what the player asked Caretaker to remind them of, until they were told, or null for nothing.</summary>
+    public List<Asking.AskedReminder>? AskedReminders { get; set; }
+
     /// <summary>Gets or sets when wishlist price drop alerts last checked prices, so a reload doesn't check again at once.</summary>
     public DateTimeOffset? LastPriceDropCheck { get; set; }
 
@@ -188,6 +191,9 @@ public sealed class EstateData
 
     /// <summary>Gets or sets when deadline alerts were last checked.</summary>
     public DateTimeOffset? LastAlertCheck { get; set; }
+
+    /// <summary>Gets or sets when the player was last in the game, for what changed while they were away.</summary>
+    public EstateKeeper.Core.Dashboard.LastSeen? LastSeen { get; set; }
 
     /// <summary>Gets or sets when the last login summary was shown, so switching characters doesn't repeat it.</summary>
     public DateTimeOffset? LastLoginSummary { get; set; }

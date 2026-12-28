@@ -20,7 +20,14 @@ internal static class WindowHeader
     /// <param name="Tip">What it does.</param>
     /// <param name="Size">The icon's height.</param>
     /// <param name="On">Whether what it opens is open.</param>
-    internal readonly record struct Button(string Id, FontAwesomeIcon Icon, string Tip, float Size = 15, bool On = false);
+    internal readonly record struct Button(string Id, FontAwesomeIcon Icon, string Tip, float Size = 15, bool On = false)
+    {
+        /// <summary>
+        /// Gets whether Caretaker's face is on it (true), or the empty place it left when it hopped out (false). Null for every
+        /// other button.
+        /// </summary>
+        public bool? Face { get; init; }
+    }
 
     /// <summary>A button that was clicked: its id, and where its middle is on the screen.</summary>
     internal readonly record struct Click(string Id, Vector2 Middle);
@@ -338,6 +345,7 @@ internal static class WindowHeader
         for (var i = 0; i < buttons.Length; i++)
         {
             var (id, icon, tip, size, on) = buttons[i];
+            var face = buttons[i].Face;
             var x = start + pad + (i * cell);
             ImGui.SetCursorScreenPos(pen.At(x, top));
             var pressed = ImGui.InvisibleButton($"##{id}", new Vector2(cell, tall) * scale);
@@ -358,7 +366,15 @@ internal static class WindowHeader
 
             // White on a dark circle and dark on a white one.
             var paper = ink.X + ink.Y + ink.Z > 1.5f ? Theme.OnAccent : Theme.Text;
-            pen.Icon(icon, x + (cell / 2), top + (tall / 2), size, on ? paper : ink);
+            if (face is { } there)
+            {
+                DrawFace(draw, middle, cell > 25 ? 31 : 25, there);
+            }
+            else
+            {
+                pen.Icon(icon, x + (cell / 2), top + (tall / 2), size, on ? paper : ink);
+            }
+
             Widgets.Outline(middle - new Vector2(12.5f * scale), middle + new Vector2(12.5f * scale), 12.5f * scale);
             if (hovered)
             {
@@ -368,6 +384,24 @@ internal static class WindowHeader
         }
 
         return clicked;
+    }
+
+    // A little larger than the other icons, so the brushstrokes show. While it's out, its place is dark and empty.
+    private static void DrawFace(ImDrawListPtr draw, Vector2 middle, float size, bool there)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        if (!there)
+        {
+            draw.AddCircleFilled(middle, 12.5f * scale, ImGui.GetColorU32(new Vector4(0.137f, 0.169f, 0.149f, 0.92f)));
+            draw.AddCircle(middle, 12f * scale, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.35f)), 32, 1.5f * scale);
+            return;
+        }
+
+        var from = middle - (new Vector2(size / 2, (size / 2) + (size > 28 ? 2 : 1)) * scale);
+        if (Landscape.Paintings.Get(Picture.CaretakerFace, size * scale) is { } face)
+        {
+            draw.AddImage(face.Handle, from, from + new Vector2(size * scale));
+        }
     }
 
     private static (float Width, float Height) Size() => (ImGui.GetWindowWidth() / ImGuiHelpers.GlobalScale, ImGui.GetWindowHeight() / ImGuiHelpers.GlobalScale);

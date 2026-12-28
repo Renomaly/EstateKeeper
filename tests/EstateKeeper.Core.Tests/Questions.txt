@@ -1,0 +1,500 @@
+# What the player writes | what it's about | what else has to be understood
+# --- Gardens: one's own
+What's ready to harvest? | Ready
+whats ready | Ready
+Is anything ready? | Ready
+anything ready to harvest today | Ready
+what can i harvest | Ready
+what can I pick now? | Ready
+Are my onions ready? | Ready | crop=50
+When are my onions ready? | Ready | crop=50
+when will my onions be ready | Ready | crop=50
+how long until my onions are done | Ready | crop=50
+how much longer do my figs need | Ready | crop=65
+when can i harvest the thavnairian onions | Ready | crop=50
+wen are my onoins redy | Ready | crop=50
+When are my crops ready in Frostlantern? | Ready | home=Frostlantern
+what will be ready tomorrow | Ready
+when do i harvest next | Ready
+How long is left on my krakka roots? | Ready | crop=49
+What needs water? | Water
+Do my plants need water? | Water
+do i need to water anything today | Water
+When do I need to water? | Water
+when do I have to water my garden again | Water
+which beds need watering | Water
+Is anything wilting? | Water
+are my crops dying | Water
+is anything about to die | Water
+does frostlantern need water | Water | home=Frostlantern
+when did i last water my garden | Water
+watering | Water
+What's growing? | Growing
+what is growing in frostlantern | Growing | home=Frostlantern
+what do i have planted | Growing
+What did I plant? | Growing
+Where are my figs? | Growing | crop=65
+where are my onions growing | Growing | crop=50
+do i have any onions growing | Growing | crop=50
+how is my garden doing | Growing
+how are my onions doing? | Growing | crop=50
+show me my garden | Growing
+Which beds are empty? | FreeBeds
+do i have any free beds | FreeBeds
+where can I plant something | FreeBeds
+How many empty beds do I have? | FreeBeds
+have i got room for more plants | FreeBeds
+are any flowerpots empty | FreeBeds
+What did I harvest last week? | Harvested
+how many onions have i harvested | Harvested | crop=50
+what have I harvested so far | Harvested
+how many onions did I get | Harvested | crop=50
+# --- Growing plans
+How is my plan going? | Plans
+how are my plans doing | Plans
+When will my plan be finished? | Plans
+what's the next step of my plan | Plans
+What seeds do I still need? | Supplies
+do i have enough soil | Supplies
+what supplies do i need for my plan | Supplies
+How much topsoil do I need to buy? | Supplies
+I want 10 Thavnairian Onions | Grow | crop=50 count=10
+i want ten onions | Grow | crop=50 count=10
+I need 20 thavnairian onions please | Grow | crop=50 count=20
+grow 12 onions for me | Grow | crop=50 count=12
+Plan for 30 krakka roots | Grow | crop=49 count=30
+I'd like 6 onion seeds | Grow | crop=50 count=6 seeds
+keep growing onions | Grow | crop=50 keeps
+make me 5 glazenuts | Grow | crop=42 count=5
+can you grow 10 onions | Grow | crop=50 count=10
+i want to grow onions | Grow | crop=50
+# --- Crossbreeding
+What can I cross with my figs? | CrossWith | crop=65
+what can I plant with old world figs | CrossWith | crop=65
+what goes with my figs | CrossWith | crop=65
+What do my onions cross with? | CrossWith | crop=50
+what should i plant next to my curiel root | CrossWith | crop=44
+which seeds can I crossbreed with krakka | CrossWith | crop=49
+What do I cross to get Thavnairian Onions? | HowToGet | crop=50
+how do i get thavnairian onions | HowToGet | crop=50
+How do I get onion seeds? | HowToGet | crop=50 seeds
+where can I get old world fig seeds | HowToGet | crop=65 seeds
+where do krakka root seeds come from | HowToGet | crop=49
+best way to get glazenuts | HowToGet | crop=42
+what's the cross for royal kukuru | HowToGet | crop=36
+how to make thav onions | HowToGet | crop=50
+How does crossbreeding work? | GardenHow | guide=crossbreeding
+what is crossbreeding | GardenHow | guide=crossbreeding
+explain intercrossing | GardenHow | guide=crossbreeding
+# --- Crops in general
+How long do onions take to grow? | AboutCrop | crop=50
+how many days does a krakka root take | AboutCrop | crop=49
+How often do figs need water? | AboutCrop | crop=65
+how much are thavnairian onions worth | AboutCrop | crop=50 worth
+What do glazenuts sell for? | AboutCrop | crop=42 worth
+tell me about curiel root | AboutCrop | crop=44
+Thavnairian Onion | AboutCrop | crop=50
+should i plant apricots | AboutCrop | crop=37
+How long can onions go without water? | AboutCrop | crop=50
+What should I grow? | WorthGrowing
+which crops make the most money | WorthGrowing
+whats the best thing to plant for gil | WorthGrowing
+what is worth growing | WorthGrowing
+most profitable crop | WorthGrowing
+# --- How gardening works
+How do I start gardening? | GardenHow | guide=first
+how does gardening work | GardenHow | guide=first
+How do I plant something? | GardenHow
+Which soil should I use? | GardenHow | guide=soils
+what's the best soil | GardenHow | guide=soils
+what is the difference between thanalan and shroud topsoil | GardenHow | guide=soils
+does soil matter | GardenHow | guide=soils
+What does fertiliser do? | GardenHow | guide=fertiliser
+is fish meal worth it | GardenHow | guide=fertiliser
+How often can I use fishmeal? | GardenHow | guide=fertiliser
+does fertilizer stack | GardenHow | guide=fertiliser
+How many patches can I have in a medium house? | GardenHow | guide=patches
+where can i buy a garden patch | GardenHow | guide=patches
+how much is a deluxe garden patch | GardenHow | guide=patches
+how many beds does an oblong patch have | GardenHow | guide=patches
+Can I garden in an apartment? | GardenHow | guide=flowerpots
+what can i grow in a flowerpot | GardenHow | guide=flowerpots
+Why did my plants die? | GardenHow | guide=watering
+how often do i need to water | GardenHow | guide=watering
+can a friend water my plants | GardenHow | guide=watering
+can other people steal my crops | GardenHow | guide=watering
+why is my crop purple | GardenHow | guide=watering
+# --- Plots for sale
+Show me plots with less than 3 bids | Plots | under=3
+plots with fewer than 3 entries | Plots | under=3
+show plots with at most 5 entries | Plots | under=6
+which plots have no entries | Plots | under=1
+any plots with no bids? | Plots | under=1
+plots with 2 or fewer bids | Plots | under=3
+Show me medium plots in the Mist | Plots | size=Medium district=Mist
+small houses in lavender beds under 4 million | Plots | size=Small district=LavenderBeds price=4000000
+what large plots are available | Plots | size=Large
+are there any larges open | Plots | size=Large
+find me a medium in shirogane with less than 10 entries | Plots | size=Medium district=Shirogane under=10
+plots under 3.5m | Plots | price=3500000
+plots below 4,000,000 gil | Plots | price=4000000
+show me fc plots | Plots | company
+plots I can buy as an individual | Plots | personal
+free company mediums in empyreum | Plots | size=Medium district=Empyreum company
+How many plots are for sale? | Plots | many
+how many small plots are open in the goblet | Plots | size=Small district=Goblet many
+What's the cheapest plot? | Plots | cheapest
+cheapest medium house | Plots | size=Medium cheapest
+Which plot has the best odds? | Plots | best
+where do I have the best chance of winning | Plots | best
+what plot do you recommend | Plots | best
+which plot should I bid on | Plots
+what houses are for sale | Plots
+I want a small house in the Mist | Plots | size=Small district=Mist
+smal plots in shirogan | Plots | size=Small district=Shirogane
+What about ward 5 plot 30 in the Mist? | Plot | ward=5 plot=30 district=Mist
+how many entries does W12 P8 have | Plot | ward=12 plot=8
+tell me about plot 30, ward 5 in Goblet | Plot | ward=5 plot=30 district=Goblet
+tell me about this plot | Plot
+How many bids are on this plot? | Plot
+# --- The lottery
+When does the lottery end? | LotteryDates
+when do entries close | LotteryDates
+when are the results | LotteryDates
+How long do I have left to enter? | LotteryDates
+when is the next lottery | LotteryDates
+can i still enter | LotteryDates
+is the lottery open | LotteryDates
+can you tell me when the lottery closes | LotteryDates
+when can i bid again | LotteryDates
+Did I win? | Entries
+did i win the lottery | Entries
+What did I enter? | Entries
+which plots did I bid on | Entries
+show me my entries | Entries
+my bids | Entries
+which of my characters have not entered | Entries
+What are my chances? | Chances
+what are my odds of winning | Chances
+how likely am i to win | Chances
+whats my chance with 12 entries | Chances
+How do I enter the lottery? | LotteryHow | part=Entering
+how do i bid on a plot | LotteryHow | part=Entering
+how to buy a house | LotteryHow | part=Entering
+How does the housing lottery work? | LotteryHow | part=All
+Can I enter twice? | LotteryHow | part=HowOften
+how many plots can i bid on | LotteryHow | part=HowOften
+can my alt enter too | LotteryHow
+Do I get my gil back if I lose? | LotteryHow | part=Refunds
+do i lose my deposit | LotteryHow | part=Refunds
+How long do I have to claim my plot? | LotteryHow | part=Claiming
+what do i do if i win | LotteryHow | part=Claiming
+What level do I need to be to buy a house? | LotteryHow | part=Needs
+can i buy a house if i already own one | LotteryHow | part=Needs
+What's on my watchlist? | Watched
+what am i watching | Watched
+show my watched plots | Watched
+# --- Homes
+When will my house be demolished? | Visits
+when do i need to visit my house | Visits
+do i need to visit any homes | Visits
+is my house at risk of demolition | Visits
+how long until frostlantern gets demolished | Visits | home=Frostlantern
+What homes do I have? | Homes
+show me my houses | Homes
+tell me about Frostlantern | Homes | home=Frostlantern
+How far is Frostlantern's furnishing? | Projects | home=Frostlantern
+what furniture is still missing in frostlantern | Projects | home=Frostlantern
+how is my decorating project going | Projects
+# --- Shopping and gil
+What do I still need to buy? | ToBuy
+what's on my shopping list | ToBuy
+how much will my shopping cost | ToBuy
+what is left to buy | ToBuy
+How much is a Glade Mansion Wall? | Price | rest=glade mansion wall
+price of Oriental Round Table | Price | rest=oriental round table
+what does a wooden loft cost | Price | rest=wooden loft
+where can I buy a paper partition | Price | rest=paper partition
+Do I have a Manor Fireplace? | Owned | rest=manor fireplace
+how many paper partitions do i have | Owned | rest=paper partitions
+How close am I to my goal? | Goal
+how much gil do i need to save | Goal
+can I afford a medium | Goal
+how much gil do I have | Goal
+# --- What to do
+What should I do now? | WhatNow
+what now | WhatNow
+what do i need to do today | WhatNow
+What's next? | WhatNow
+anything urgent? | WhatNow
+is there anything I should do | WhatNow
+what needs my attention | WhatNow
+what do I need to do in my garden today | WhatNow
+what did I miss | Away
+I found a bug | Bug
+Report a bug | Bug
+how do i report a bug? | Bug
+I want to report a problem | Bug
+the harvest button doesn't work | Bug
+something is broken | Bug
+estatekeeper crashed | Bug
+the plots page is not working | Bug
+What changed while I was away? | Away
+what happened while i was gone | Away
+anything new? | Away
+what's new | Away
+any news? | Away
+did i miss anything while i was offline | Away
+what has changed since yesterday | Away
+catch me up | Away
+# --- Doing things
+Remind me when my onions are ready | Remind | crop=50 about=Ready
+remind me to water my garden | Remind | about=Water
+remind me in 2 hours to collect my refund | Remind | rest=collect my refund
+remind me to check the placard in an hour | Remind | rest=check the placard
+remind me tomorrow to enter the lottery | Remind | rest=enter the lottery
+tell me when my figs are ready | Remind | crop=65 about=Ready
+let me know when the lottery opens | Remind | about=LotteryDates
+notify me when entries close | Remind | about=LotteryDates
+remind me to visit frostlantern | Remind | home=Frostlantern about=Visits
+remind me when the results are out | Remind | about=LotteryDates
+alert me when a medium plot opens in the mist | Remind | size=Medium district=Mist about=Plots
+Watch this plot | Watch
+watch ward 5 plot 30 in the mist | Watch | ward=5 plot=30 district=Mist
+add W5 P30 Goblet to my watchlist | Watch | ward=5 plot=30 district=Goblet
+can you watch this plot for me | Watch
+Put 10 Grade 3 Thanalan Topsoil on my list | AddToList | count=10 rest=grade 3 thanalan topsoil
+add 5 oak benches to my shopping list | AddToList | count=5 rest=oak benches
+buy 20 potting soil | AddToList | count=20 rest=potting soil
+Add a Glade Mansion Wall to my list please | AddToList | rest=glade mansion wall
+i need 3 paper partitions | AddToList | count=3 rest=paper partitions
+Take me to Frostlantern | Travel | home=Frostlantern
+teleport me home | Travel
+go to frostlantern | Travel | home=Frostlantern
+travel to the plot | Travel
+Open the settings | Open | rest=settings
+show me the research page | Open | rest=research
+open the guide | Open | rest=guide
+where is the address book | Open | rest=address book
+where are my past lotteries | Open | rest=past lotteries
+# --- EstateKeeper itself
+How do I turn off the sounds? | Setting
+Can the address book button be green? | Setting
+turn off notifications | Setting
+where can i change the reminders | Setting
+disable the garden button | Setting
+how do I set quiet hours | Setting
+can i make the window bigger | Setting
+stop sending me chat messages | Setting
+turn off automatic gardening | Setting
+where are the notification settings | Setting
+# --- Around it
+Hello | Hello
+hey caretaker | Hello
+good morning | Hello
+Thanks! | Thanks
+thank you so much | Thanks
+you're so cute | Thanks
+bye | Goodbye
+Who are you? | WhoAreYou
+are you a bot? | WhoAreYou
+What can you do? | WhatCanYouDo
+help | WhatCanYouDo
+what can i ask you | WhatCanYouDo
+Show me around | Tour
+i'm new here | Tour
+how do i use estatekeeper | Tour
+What's the weather like in Limsa? | Foreign
+how do I beat the Navel | Foreign
+what's for dinner | Foreign
+which job should i level | Foreign
+tell me a joke | Foreign
+how do i get the fat cat mount | Foreign
+where is the gold saucer | Foreign
+# --- More of them, as they come to mind
+yo is my stuff ready to pick | Ready
+r my plants done | Ready
+hey caretaker, when are the krakka roots done? | Ready | crop=49
+how much time until the next harvest | Ready
+what crops are ready at amberdome | Ready
+anything to harvest? | Ready
+which plants are thirsty | Water
+have I watered today | Water
+does anything need watering tonight? | Water
+when do my figs wilt | Water | crop=65
+what's planted in my yard | Growing
+list my crops | Growing
+do i have space for another plant | FreeBeds
+when will i have my 10 onions | Plans | crop=50
+how far along are my onions | Growing | crop=50
+is my onion plan on track | Plans | crop=50
+how many onions do i still need | Plans | crop=50
+what should I buy for my garden | Supplies
+am i out of fishmeal | Supplies
+i wanna grow 15 thav onions | Grow | crop=50 count=15
+lets grow some krakka roots | Grow | crop=49
+start a plan for 10 onions | Grow | crop=50 count=10
+can figs and onions be crossed | CrossWith | crop=50
+fig crosses | CrossWith | crop=65
+what do old world figs and what make onions | HowToGet
+how can i get my hands on some glazenut seeds | HowToGet | crop=42 seeds
+are glazenuts worth growing | AboutCrop | crop=42
+glazenut price | AboutCrop | crop=42
+what sells best | WorthGrowing
+is gardening worth it | GardenHow
+how do flowerpots work | GardenHow | guide=flowerpots
+what's the point of fertilizer | GardenHow | guide=fertiliser
+how do i move my garden patch | GardenHow | guide=patches
+why isnt my crop growing | GardenHow
+mediums | Plots | size=Medium
+larges in empyreum | Plots | size=Large district=Empyreum
+is there a small under 3 mil | Plots | size=Small price=3000000
+show me something with no competition | Plots | under=1
+plots nobody has bid on | Plots | under=1
+plots w/ less than 5 people | Plots | under=5
+quiet plots in the goblet | Plots | district=Goblet
+which district has the most plots | Plots
+any house for sale in shiro? | Plots | district=Shirogane
+got any medium houses for my fc | Plots | size=Medium company
+where can i buy a house | Plots
+is ward 3 plot 12 in lavender beds still available | Plot | ward=3 plot=12 district=LavenderBeds
+how much is plot 5 in ward 2 of the mist | Plot | ward=2 plot=5 district=Mist
+how many people bid on goblet w20 p48 | Plot | ward=20 plot=48 district=Goblet
+what time does the lottery finish | LotteryDates
+how many days until results | LotteryDates
+when do i find out if i won | LotteryDates
+have the results come out yet | LotteryDates
+has any of my characters won | Entries
+who won the lottery | Entries
+where did i bid | Entries
+probability of winning | Chances
+what's my best chance this cycle | Plots | best
+what happens if nobody wins | LotteryHow
+can i cancel my bid | LotteryHow
+what if i lose | LotteryHow
+do i need to be level 50 to buy a plot | LotteryHow | part=Needs
+can my free company enter the lottery | LotteryHow | part=Companies
+how do i claim my house | LotteryHow | part=Claiming
+when does my house expire | Visits
+how many days until my house is gone | Visits
+which house do i need to visit first | Visits
+where do i live | Homes
+how many houses do i own | Homes
+whats left to place in amberdome | Projects
+what am i missing for my shopping list | ToBuy
+how much does a flame vault cost on the marketboard | Price | rest=flame vault
+cheapest stage panel | Price | rest=stage panel
+how much for a riviera wall | Price | rest=riviera wall
+am i saving enough | Goal
+how long until i can afford a house | Goal
+how much more gil for a medium | Goal
+what's on today | WhatNow
+give me something to do | WhatNow
+what should i be doing right now | WhatNow
+can you remind me about the onions | Remind | crop=50
+remind me tomorrow | Remind
+set a reminder for my figs | Remind | crop=65 about=Ready
+warn me before my crops die | Remind | about=Water
+keep an eye on this plot | Watch
+star this plot | Watch
+follow w3 p12 in shirogane | Watch | ward=3 plot=12 district=Shirogane
+order 3 stage panels | AddToList | count=3 rest=stage panels
+put a flame vault on the list | AddToList | rest=flame vault
+bring me to my apartment | Travel
+go to my garden | Travel
+i don't want any more pop-ups | Setting
+the window is too big | Setting
+how do i move the garden button | Setting
+make the text bigger | Setting
+change the lottery reminder | Setting
+does estatekeeper cost gil | Unknown
+can you buy things for me | Unknown
+hiya! | Hello
+cool, thanks | Thanks
+nice one | Thanks
+good job | Thanks
+love you caretaker | Thanks
+see you later | Goodbye
+what's your name | WhoAreYou
+what else can you do | WhatCanYouDo
+how can you help me | WhatCanYouDo
+give me a tour | Tour
+what is the best tank | Foreign
+where do i find the alexandrite map | Foreign
+who is the scion leader | Foreign
+asdfghjkl | Foreign
+what day is it | Foreign
+# --- Why?
+Why? | Why | about=Unknown
+why | Why | about=Unknown
+How come? | Why | about=Unknown
+how do you know that? | Why | about=Unknown
+Are you sure? | Why | about=Unknown
+where did you get that from | Why | about=Unknown
+why is that | Why | about=Unknown
+Why is my chance so low? | Why | about=Chances
+why are my odds so bad | Why | about=Chances
+Why did I lose? | Why | about=Entries
+why didn't i win the lottery | Why | about=Entries
+Why did you recommend this plot? | Why | about=Plot
+why do you expect so many entries for ward 5 plot 30 | Why | about=Plot
+Why does my plan take so long? | Why | about=Plans
+why is my growing plan late | Why | about=Plans
+Why do my onions take so long? | Why | about=Ready crop=50
+why aren't my figs ready yet | Why | about=Ready crop=65
+why do my onions need water already | Why | about=Water crop=50
+why does my garden need water again | Why | about=Water
+How do you know when my onions are ready? | Why | about=Ready crop=50
+why do you think my onions need water | Why | about=Water crop=50
+Why is my house going to be demolished? | Why | about=Visits
+why do i have to visit frostlantern | Why | about=Visits home=Frostlantern
+Why did the shopping run stop? | Why | about=ToBuy
+why did my last trip end early | Why | about=ToBuy
+why didn't you buy everything | Why | about=ToBuy
+Why is a Glade Mansion Wall so expensive? | Why | about=Price rest=Glade Mansion Wall
+Why didn't you remind me? | Why | about=Remind
+why did i get no notification | Why | about=Remind
+why can't i teleport | Why | about=Travel
+why do you expect that for ward 5 plot 30 in Goblet | Why | about=Plot
+why are my chances like that | Why | about=Chances
+why does Frostlantern need a visit | Why | about=Visits home=Frostlantern
+# --- What if?
+What if I fertilise more? | WhatIf | if=Fertilise of=none
+what if i fertilise 4 times a day | WhatIf | if=Fertilise of=4
+What if I use fish meal twice a day? | WhatIf | if=Fertilise of=2
+what if I fertilize my onions every hour? | WhatIf | if=Fertilise of=24 crop=50
+what if i fertilise every 6 hours | WhatIf | if=Fertilise of=4
+what happens if I don't fertilise | WhatIf | if=Fertilise of=0
+how much faster are my onions if i fertilise once a day | WhatIf | if=Fertilise of=1 crop=50
+What if I'm away for 5 days? | WhatIf | if=Away days=5
+what if im away for a week | WhatIf | if=Away days=7
+what happens if i don't play for two weeks | WhatIf | if=Away days=14
+What if I go on holiday until Friday? | WhatIf | if=Away until=Friday
+what if i'm gone until 15 January | WhatIf | if=Away until=15.1
+what if i am away till march 3rd | WhatIf | if=Away until=3.3
+what if I don't water for 3 days | WhatIf | if=Away days=3
+What if I'm away? | WhatIf | if=Away days=none
+what if i'm away this weekend | WhatIf | if=Away days=none
+what if i'm away over the weekend | WhatIf | if=Away days=3
+What if 5 more people enter? | WhatIf | if=MoreEntries of=5
+what if ten more players bid on it | WhatIf | if=MoreEntries of=10
+what if nobody else enters | WhatIf | if=MoreEntries of=0
+what if it gets 20 entries | WhatIf | if=EntriesInAll of=20
+What if two of my characters enter? | WhatIf | if=Characters of=2 together=none
+what if all my characters enter the same plot | WhatIf | if=Characters all=True together=True
+what if my 3 characters each enter for a different plot | WhatIf | if=Characters of=3 together=False
+what if both my alts enter this plot | WhatIf | if=Characters of=2 together=True
+What if I go for ward 5 plot 30 in the Mist instead? | WhatIf | if=OtherPlot ward=5 plot=30 district=Mist
+what if i enter for a medium one instead | WhatIf | if=OtherPlot size=Medium
+What if I craft a Glade Mansion Wall myself? | WhatIf | if=Craft all=False rest=Glade Mansion Wall
+is it cheaper to craft a glade mansion wall or buy it | WhatIf | if=Craft rest=glade mansion wall
+What if I craft everything myself? | WhatIf | if=Craft all=True
+What if I buy the onions instead? | WhatIf | if=BuyInstead crop=50
+is it cheaper to grow or buy onions | WhatIf | if=BuyInstead crop=50
+What if I save 1 million a week? | WhatIf | if=Save price=1000000 days=7
+what if i put aside 200k every day | WhatIf | if=Save price=200000 days=1
+what if I don't visit my house | Visits
+what if i dont water my plants | WhatIf | if=NoWater
+what happens if i stop watering | WhatIf | if=NoWater
+what happens if i dont claim my plot | LotteryHow | part=Claiming
+what happens if i win | LotteryHow | part=Claiming

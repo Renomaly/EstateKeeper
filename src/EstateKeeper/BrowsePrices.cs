@@ -22,6 +22,9 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
     // The price of each item, or null when nobody in the region sells it, and until when that holds.
     private readonly Dictionary<uint, (AggregatedEntry? Offer, double? SoldADay, long Until)> market = [];
 
+    // What one of each was sold for lately, where that's known.
+    private readonly Dictionary<uint, long> soldFor = [];
+
     // What the materials for one of each furnishing cost, until more prices are in.
     private readonly Dictionary<uint, long?> crafted = [];
 
@@ -43,7 +46,7 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
     {
         var known = market.TryGetValue(itemId, out var entry);
         var world = entry.Offer?.WorldId is { } id ? plugin.Worlds.NameOf(id) : null;
-        return new BrowsePrice(known, entry.Offer is { } offer ? MarketRun.WithTax(offer.Price) : null, ToCraft(itemId), world, entry.SoldADay);
+        return new BrowsePrice(known, entry.Offer is { } offer ? MarketRun.WithTax(offer.Price) : null, ToCraft(itemId), world, entry.SoldADay, soldFor.TryGetValue(itemId, out var sold) ? sold : null);
     }
 
     /// <summary>Says which furnishings are on screen, in every frame they are. Framework thread only.</summary>
@@ -124,6 +127,10 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
         {
             var found = prices.GetValueOrDefault(id);
             market[id] = (trips ? found?.Likely : found?.Cheapest, found?.DailyVelocityRegion, now + KeptMs);
+            if (found?.AverageSaleRegion is { } sold)
+            {
+                soldFor[id] = (long)sold;
+            }
         }
 
         crafted.Clear();

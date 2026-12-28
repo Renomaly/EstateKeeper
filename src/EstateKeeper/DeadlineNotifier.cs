@@ -1,4 +1,5 @@
 using Dalamud.Interface;
+using EstateKeeper.Core.Asking;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Look;
@@ -40,6 +41,7 @@ internal sealed class DeadlineNotifier
     private static readonly TimeSpan SummaryQuiet = TimeSpan.FromHours(1);
 
     private bool sessionChecked;
+    private bool noticed;
     private DateTimeOffset? summaryFrom;
     private DateTimeOffset summaryGiveUpAt;
     private DateTimeOffset nextSummaryLook;
@@ -61,13 +63,21 @@ internal sealed class DeadlineNotifier
     /// <summary>Gets a value indicating whether a login summary is on its way.</summary>
     public bool SummaryPending => summaryFrom is not null;
 
+    /// <summary>Gets the last time the player was away, or null when EstateKeeper hasn't seen them come back yet.</summary>
+    public TimeAway? Away { get; private set; }
+
+    /// <summary>Gets what became of the watched plots since the player left, as far as their worlds' plots are known.</summary>
+    /// <param name="now">Now.</param>
+    public IReadOnlyList<SummaryRow> WatchesSinceAway(DateTimeOffset now) =>
+        Away is { } away ? [.. LoginSummaries.Watchlist(store.Watchlist.All, away.Watches, NowOf, p => TakesEntries(p, now))] : [];
+
     /// <summary>Shows an alert another part of EstateKeeper found (price drops) through the player's chosen channels.</summary>
     public void Present(AlertToast toast) => Show(toast);
 
     /// <summary>The character logged out: the next login is a new session, checked at once and summarised.</summary>
     public void LoggedOut()
     {
-        sessionChecked = false;
+        sessionChecked = noticed = false;
         summaryFrom = null;
         summaryMissed.Clear();
         nextCheck = DateTimeOffset.MinValue;
@@ -188,6 +198,7 @@ internal sealed class DeadlineNotifier
         }
 
         store.Data.LastAlertCheck = now;
+        Notice(now);
 
         foreach (var alert in alerts)
         {
@@ -255,14 +266,34 @@ internal sealed class DeadlineNotifier
 
         plugin.Toasts.Refresh();
         RemindOfGardens(tending, gardensNow);
+        var asked = RemindOfAsked(now, gardensNow);
         var opportunities = CheckOpportunities(now);
         opportunities |= CheckSavedSearches(now);
 
-        if (alerts.Count > 0 || reminders.Count > 0 || demolition.Count > 0 || chores.Count > 0 || tending.Count > 0 || opportunities || since == now)
+        if (alerts.Count > 0 || reminders.Count > 0 || demolition.Count > 0 || chores.Count > 0 || tending.Count > 0 || asked || opportunities || since == now)
         {
             store.Save();
         }
     }
+
+    // Remembers when the player was here, and how the plots they watch looked then.
+    private void Notice(DateTimeOffset now)
+    {
+        if (!noticed)
+        {
+            noticed = true;
+            Away = TimeAway.Returning(store.Data.LastSeen, now, Away);
+        }
+
+        store.Data.LastSeen = new LastSeen { At = now, Watches = LoginSummaries.Snapshot(store.Watchlist.All, store.Data.LastSeen?.Watches ?? [], NowOf, p => TakesEntries(p, now)) };
+    }
+
+    private bool IsFresh(string world) => configuration.LivePlotData && plugin.Live.IsConnected && !plugin.Live.IsFetching && store.LiveWorld(world) is not null;
+
+    private bool TakesEntries(Core.Live.LivePlot plot, DateTimeOffset now) => store.Status(plot, now).Status == Core.Live.PlotAvailabilityStatus.TakingEntries;
+
+    private (bool Fresh, Core.Live.LivePlot? Live) NowOf(Core.Watchlist.WatchedPlot plot) =>
+        IsFresh(plot.World) ? (true, store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot)) : (false, null);
 
     /// <summary>The card for a chore. It follows the chore, so it goes once that's done, as a garden's does (DalamudQA on PR 157).</summary>
     private AlertToast ChoreToast(Chore chore)
@@ -306,6 +337,65 @@ internal sealed class DeadlineNotifier
                 garden.WaterToldAt = now;
             }
         }
+    }
+
+    /// <summary>
+    /// Tells what the player asked Caretaker to be reminded of (Renomaly, 2026-12-27: "Remind me when my onions are ready"),
+    /// once each. What came due while they were away comes at the next login.
+    /// </summary>
+    /// <returns>Whether one was told or isn't needed any more, so there's something to save.</returns>
+    private bool RemindOfAsked(DateTimeOffset now, DateTimeOffset gardensNow)
+    {
+        var asked = store.Data.AskedReminders;
+        if (asked is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        var gardens = asked.Any(r => r.Crop is not null) ? GardensAt(gardensNow) : [];
+        var states = asked.Select(r => (Reminder: r, State: StateOf(r))).Where(r => r.State != AskedState.Waiting).ToList();
+        foreach (var (reminder, state) in states)
+        {
+            asked.Remove(reminder);
+            if (state == AskedState.Due)
+            {
+                Show(AskedToast(reminder, now), asked: true);
+            }
+        }
+
+        return states.Count > 0;
+
+        AskedState StateOf(AskedReminder reminder)
+        {
+            if (reminder.Crop is not { } crop)
+            {
+                return reminder.StateAt(now);
+            }
+
+            // It keeps until this build knows of gardens again.
+            if (!Features.Gardening)
+            {
+                return AskedState.Waiting;
+            }
+
+            var beds = gardens.Find(g => g.Home.Id == reminder.Home)?.Page.Spots.Where(s => s.Bed.Growing?.Id == crop && s.Reading.State is not BedState.Dead).ToList() ?? [];
+            return reminder.StateOf(beds.Count, beds.Count(b => b.Reading.State == BedState.Ready));
+        }
+    }
+
+    private AlertToast AskedToast(AskedReminder reminder, DateTimeOffset now)
+    {
+        var home = store.Estates.All.Concat(store.Estates.Shared).FirstOrDefault(h => h.Id == reminder.Home);
+        var crops = reminder.Crop is not null && home is not null;
+        var target = crops ? NavTarget.GardenOf(home!.Id) : NavTarget.Open(MainTab.Overview);
+        var when = IsMissed(reminder.At, now) && !crops ? $"You asked me to remind you {new GardenClock(now, TimeZoneInfo.Local).Past(reminder.At)}." : "You asked me to remind you.";
+        return new AlertToast(crops ? AlertTone.Ready : AlertTone.Info, crops ? FontAwesomeIcon.Check : FontAwesomeIcon.Bell, "Caretaker", reminder.Words, when, target)
+        {
+            Buttons = crops ? WithTravel(plugin, new AlertButton("Open garden", () => open(target), Primary: true, Closes: false), Trip.For(home!)) : [new AlertButton("Got it", () => { }, Primary: true)],
+            Duration = null,
+            Snooze = !crops,
+            Key = $"asked-{reminder.Id}",
+        };
     }
 
 #if QA_BUILD
@@ -583,9 +673,8 @@ internal sealed class DeadlineNotifier
         nextSummaryLook = now + TimeSpan.FromSeconds(1);
         var sections = configuration.SummarySections();
         var watched = store.Watchlist.All;
-        bool Fresh(string world) => configuration.LivePlotData && plugin.Live.IsConnected && !plugin.Live.IsFetching && store.LiveWorld(world) is not null;
         if (sections.HasFlag(SummarySections.Watchlist) && configuration.LivePlotData && now < summaryGiveUpAt
-            && watched.Any(w => !Fresh(w.World)))
+            && watched.Any(w => !IsFresh(w.World)))
         {
             return;
         }
@@ -599,7 +688,7 @@ internal sealed class DeadlineNotifier
         summaryFrom = null;
         try
         {
-            ShowSummary(now, sections, watched, Fresh);
+            ShowSummary(now, sections, watched);
         }
         catch (Exception ex)
         {
@@ -608,7 +697,7 @@ internal sealed class DeadlineNotifier
         }
     }
 
-    private void ShowSummary(DateTimeOffset now, SummarySections sections, IReadOnlyList<Core.Watchlist.WatchedPlot> watched, Func<string, bool> fresh)
+    private void ShowSummary(DateTimeOffset now, SummarySections sections, IReadOnlyList<Core.Watchlist.WatchedPlot> watched)
     {
         var rows = new List<SummaryRow>();
         var characters = store.Characters.All;
@@ -623,16 +712,14 @@ internal sealed class DeadlineNotifier
             rows.AddRange(LoginSummaries.Gardens(GardensAt(plugin.GardenTime.Now), plugin.GardenTime.Now));
         }
 
-        bool Taking(Core.Live.LivePlot p) => store.Status(p, now).Status == Core.Live.PlotAvailabilityStatus.TakingEntries;
-        (bool Fresh, Core.Live.LivePlot? Live) Current(Core.Watchlist.WatchedPlot w) =>
-            fresh(w.World) ? (true, store.FindLive(w.World, w.District, w.Ward, w.Plot)) : (false, null);
+        bool Taking(Core.Live.LivePlot p) => TakesEntries(p, now);
         var before = store.Data.LoginSummaryWatches ?? [];
         if (sections.HasFlag(SummarySections.Watchlist))
         {
-            rows.AddRange(LoginSummaries.Watchlist(watched, before, Current, Taking));
+            rows.AddRange(LoginSummaries.Watchlist(watched, before, NowOf, Taking));
         }
 
-        store.Data.LoginSummaryWatches = LoginSummaries.Snapshot(watched, before, Current, Taking);
+        store.Data.LoginSummaryWatches = LoginSummaries.Snapshot(watched, before, NowOf, Taking);
         if (sections.HasFlag(SummarySections.Watchlist))
         {
             rows.AddRange(LoginSummaries.SavedSearches(FindSavedSearchMatches()));
@@ -737,20 +824,21 @@ internal sealed class DeadlineNotifier
     /// quiet hours only the chat line shows, unless the player lets this kind through; the pop-up waits for the
     /// catch-up card.
     /// </summary>
-    private void Show(AlertToast toast, QuietPass pass = QuietPass.None)
+    private void Show(AlertToast toast, QuietPass pass = QuietPass.None, bool asked = false)
     {
         if (configuration.AlertsInChat)
         {
             Plugin.ChatGui.Print($"{toast.Title}: {toast.ChatText ?? toast.Body}", "EstateKeeper");
         }
 
-        var loud = plugin.Quiet.Allows(pass, DateTimeOffset.UtcNow);
+        // What the player asked for comes at the time they asked for, also with every other alert switched off.
+        var loud = asked || plugin.Quiet.Allows(pass, DateTimeOffset.UtcNow);
         if (configuration.AlertsWithSound && loud)
         {
             AlertSounds.Play(AlertSounds.For(toast.Tone));
         }
 
-        if (configuration.AlertsAsToast)
+        if (configuration.AlertsAsToast || (asked && !configuration.AlertsInChat))
         {
             if (loud)
             {

@@ -9,6 +9,7 @@ internal sealed class CropBook
     private readonly Dictionary<int, (string Name, uint Icon)> known = [];
     private readonly Dictionary<uint, (string Name, uint Icon)> items = [];
     private readonly Dictionary<int, string> many = [];
+    private readonly Dictionary<int, string> one = [];
     private HashSet<uint>? gathered;
     private Dictionary<uint, string>? areas;
     private Dictionary<uint, IReadOnlyList<GatherTime>>? times;
@@ -24,7 +25,7 @@ internal sealed class CropBook
     public CrossTable Crosses { get; private set; } = CrossTable.Known;
 
     /// <summary>Gets what the game calls its crops: one of them, more of them, and their seeds.</summary>
-    public CropNames Names => names ??= new(Name, Many, c => Name(c.Seed));
+    public CropNames Names => names ??= new(Name, Many, c => Name(c.Seed)) { Single = Single };
 
     /// <summary>Gets what the game calls a crop.</summary>
     public string Name(Crop crop) => Of(crop).Name;
@@ -90,6 +91,17 @@ internal sealed class CropBook
         {
             var says = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(crop.Item)?.Plural.ToString() ?? string.Empty;
             many[crop.Id] = found = CropNames.Titled(says, Name(crop));
+        }
+
+        return found;
+    }
+
+    private string Single(Crop crop)
+    {
+        if (!one.TryGetValue(crop.Id, out var found))
+        {
+            var says = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(crop.Item)?.Singular.ToString() ?? string.Empty;
+            one[crop.Id] = found = CropNames.Titled(says, Name(crop));
         }
 
         return found;

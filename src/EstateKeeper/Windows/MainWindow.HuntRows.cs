@@ -304,6 +304,11 @@ internal sealed partial class MainWindow
         var focused = row.Entry is { } entry ? BeginFocus(NavTarget.EntryKey(entry.Id)) : null;
         var draw = ImGui.GetWindowDrawList();
         var pen = new Lettering(draw, start);
+        if (Lantern.Any)
+        {
+            Lantern.Spot(EntrantKey(row.CharacterId), start, end);
+        }
+
         var hovered = HuntHovered(start, end);
         if (hovered)
         {
@@ -782,6 +787,11 @@ internal sealed partial class MainWindow
             pen.Write(fonts.Body, 0, 13, 26.4f, Theme.Muted, pen.Fit(fonts.Body, words, room));
             DrawHuntDeeds(pen, some, 0, middle, 36, HuntAlign.Left, cell, room);
             return;
+        }
+
+        if (Lantern.Any)
+        {
+            Lantern.Spot(EntrantKey(row.CharacterId), corner, end);
         }
 
         var hovered = HuntHovered(corner, end);

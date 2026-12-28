@@ -15,7 +15,7 @@ internal sealed partial class ConfigWindow
 {
     private const string WebsiteUrl = "https://renomaly.github.io/EstateKeeper/";
     private const string GitHubUrl = "https://github.com/Renomaly/EstateKeeper";
-    private const string DiscordUrl = "https://discord.gg/eW2m95krF";
+    internal const string DiscordUrl = "https://discord.gg/eW2m95krF";
 
     private void DrawHelp()
     {

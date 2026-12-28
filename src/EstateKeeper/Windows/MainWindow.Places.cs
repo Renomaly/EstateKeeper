@@ -165,15 +165,7 @@ internal sealed partial class MainWindow
         var entries = plugin.Store.Entries;
         var estates = plugin.Store.Estates;
         var inCycle = entries.InCycle(now).ToList();
-        var characters = plugin.Store.Characters;
-        var toEnter = LeftToEnter.For(
-            [.. data.Budgets.Select(g => (g, goalSteps.GetValueOrDefault(g.Id)))],
-            data.Watchlist.Count,
-            inCycle,
-            from choice in plugin.Store.Choices.In(PlotChoices.PeriodFor(state))
-            let character = characters.Find(choice.CharacterId)
-            where character is not null
-            select (character, choice));
+        var toEnter = ToEnterNow(state, now);
         waitingForResults = HeroCountdown.Choose(state.Phase, [.. inCycle.Select(e => e.Outcome)], hunting: true).Kind == HeroCountdownKind.ResultsClose;
         homesWords = HeaderWords.Homes(estates.All.Count, estates.Shared.Count, LooseProjects().Count);
         ListOwnHouses(now);
@@ -196,6 +188,20 @@ internal sealed partial class MainWindow
                 _ => PlaceNotes.Shopping(leftToBuy.Pieces, leftToBuy.Projects + leftToBuy.Lists),
             };
         }
+    }
+
+    /// <summary>Gets what is left to enter for in this lottery.</summary>
+    private LeftToEnter ToEnterNow(LotteryState state, DateTimeOffset now)
+    {
+        var data = plugin.Store.Data;
+        return LeftToEnter.For(
+            [.. data.Budgets.Select(g => (g, goalSteps.GetValueOrDefault(g.Id)))],
+            data.Watchlist.Count,
+            [.. plugin.Store.Entries.InCycle(now)],
+            from choice in plugin.Store.Choices.In(PlotChoices.PeriodFor(state))
+            let character = plugin.Store.Characters.Find(choice.CharacterId)
+            where character is not null
+            select (character, choice));
     }
 
     private void CountPlots(DateTimeOffset now)

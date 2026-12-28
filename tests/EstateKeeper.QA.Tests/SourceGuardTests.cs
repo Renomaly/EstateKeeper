@@ -397,7 +397,7 @@ public class SourceGuardTests
     public void All_of_gardening_goes_by_one_clock()
     {
         const string computer = @"\b(DateTime|DateTimeOffset)\.(Utc)?(Now|Today)\b|\bStopwatch\b|\bTimeProvider\b";
-        var gardening = new Regex(@"^(Garden\w*|CrossPlans|IGardenHost|Qa/Qa(Garden|World)\w*|Windows/MainWindow\.(Garden\w*|OneGarden|OnePlan|PlanCalendar|PlanDetails|PlanQuestions|PlanToday|Grow\w*|KeepGrowing|Guide\w*|Research\w*)|Windows/AutomationNotice)\.cs$");
+        var gardening = new Regex(@"^(Garden\w*|CrossPlans|IGardenHost|Qa/Qa(Garden|World)\w*|Windows/MainWindow\.(Garden\w*|OneGarden|OnePlan|PlanCalendar|PlanDetails|PlanQuestions|PlanToday|Grow\w*|KeepGrowing|Guide\w*|Research\w*|AnswersGardens|AnswersCrops)|Windows/AutomationNotice)\.cs$");
         var sources = QaSources().Where(s => gardening.IsMatch(s.Key)).ToDictionary(s => s.Key, s => s.Value);
         Assert.True(sources.Count >= 25, $"only {sources.Count} files of Gardening were found");
         Assert.Equal(["GardenTime.cs"], FilesMatching(sources, computer));
@@ -410,7 +410,7 @@ public class SourceGuardTests
         Assert.Matches(@"public DateTimeOffset Now => DateTimeOffset\.UtcNow;", ReleaseSources()["GardenTime.cs"]);
         Assert.DoesNotMatch(@"Ahead|MoveOn|PutBack", ReleaseSources()["GardenTime.cs"]);
         var asks = FilesMatching(ReleaseSources(), @"\bGardenTime\b").Where(f => !gardening.IsMatch(f));
-        Assert.Equal(["DeadlineNotifier.cs", "Plugin.cs", "Windows/MainWindow.Places.cs", "Windows/MainWindow.cs"], asks);
+        Assert.Equal(["DeadlineNotifier.cs", "Plugin.cs", "Windows/CaretakerStage.Celebrate.cs", "Windows/MainWindow.AnswersAway.cs", "Windows/MainWindow.AnswersHomes.cs", "Windows/MainWindow.AnswersIf.cs", "Windows/MainWindow.AnswersNow.cs", "Windows/MainWindow.AnswersWhy.cs", "Windows/MainWindow.Places.cs", "Windows/MainWindow.cs"], asks);
     }
 
     /// <summary>If the pretend world shared its rules with the planner, a mistake in them would look right to every test.</summary>
@@ -515,6 +515,15 @@ public class SourceGuardTests
 
         // Without it a garden has no reminders of its own, so the chore for it is suggested to everyone.
         Assert.Matches(@"Where\(s => !Features\.Gardening \|\| s\.Work != Housework\.Garden \|\|", code["Windows/MainWindow.Chores.cs"]);
+
+        // What Caretaker says and suggests. A reminder for a crop keeps until the player is back in testing.
+        Assert.Matches(@"if \(!Features\.Gardening && GardenAsk\.Is\(asked, plugin\.Crops\.Names\)\)", code["Windows/MainWindow.Answers.cs"]);
+        Assert.Matches(@"GardeningFaq => gardeningFaq \?\?= Features\.Gardening \? Faq\.Gardening\(plugin\.Crops\.Names\) : \[\];", code["Windows/MainWindow.Answers.cs"]);
+        Assert.Matches(@"\.\. Features\.Gardening \? AboutGardens : \[\],", code["Windows/MainWindow.AnswersAround.cs"]);
+        Assert.Matches(@"if \(Features\.Gardening && asked\.About is not AskTopic\.Entries\)\s*\{\s*all\.AddRange\(GardenDoings\(now\)\);", code["Windows/MainWindow.AnswersNow.cs"]);
+        Assert.Matches(@"steps\.Where\(s => s\.Item1 is not \{ \} page \|\| Plugin\.PlacesShown\.Contains\(Places\.Of\(page\)\)\)", code["Windows/MainWindow.AnswersTour.cs"]);
+        Assert.Contains("Features.Gardening ? plugin.Store.Data.Harvests : null", code["Windows/CaretakerStage.Celebrate.cs"], StringComparison.Ordinal);
+        Assert.Matches(@"if \(!Features\.Gardening\)\s*\{\s*return AskedState\.Waiting;", code["DeadlineNotifier.cs"]);
     }
 
     [Fact]

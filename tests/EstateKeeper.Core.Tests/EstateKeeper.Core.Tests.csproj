@@ -24,4 +24,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\EstateKeeper.Core\EstateKeeper.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- What Caretaker has to understand (see QuestionReaderTests). -->
+    <EmbeddedResource Include="Questions.txt" LogicalName="Questions.txt" />
+  </ItemGroup>
+
 </Project>

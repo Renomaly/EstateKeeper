@@ -1,0 +1,204 @@
+using System.Globalization;
+using EstateKeeper.Core.Asking;
+using EstateKeeper.Core.Housing;
+
+namespace EstateKeeper.Core.Tests;
+
+public class QuestionReaderTests
+{
+    private static readonly Guid Frostlantern = Guid.NewGuid();
+    private static readonly Guid Amberdome = Guid.NewGuid();
+
+    // As the game calls them. The player grows figs and onions.
+    private static readonly AskNames Names = new(
+        [
+            .. new (int Id, string Name)[]
+            {
+                (1, "Paprika"), (2, "Wild Onion"), (3, "Coerthan Carrot"), (4, "La Noscean Lettuce"), (6, "Popoto"), (7, "Millioncorn"), (11, "La Noscean Orange"), (12, "Lowland Grapes"), (22, "Lavender"), (29, "Mandrake"), (30, "Almonds"),
+                (35, "Dalamud Popoto"), (36, "Royal Kukuru Bean"), (37, "Apricot"), (38, "La Noscean Leek"), (39, "Shroud Tea Leaves"), (40, "Umbrella Fig"), (41, "Jute"), (42, "Glazenut"), (43, "Broombush"), (44, "Curiel Root"),
+                (45, "Sylkis Bud"), (49, "Krakka Root"), (50, "Thavnairian Onion"), (51, "Onion Prince"), (57, "Gysahl Greens"), (65, "Old World Fig"), (69, "Blood Pepper"), (76, "Water Shard"), (77, "Althyk Lavender"), (94, "Allagan Melon"), (102, "Red Lupins"),
+            }.Select(c => new AskCrop(c.Id, c.Name, c.Id is 65 or 50)),
+        ],
+        [new(Frostlantern, ["Frostlantern", "private house"]), new(Amberdome, ["Amberdome", "fc house"])])
+    {
+        Settings = ["quiet", "hours", "window", "position", "sound", "toast", "transparency", "summary"],
+    };
+
+    internal static readonly QuestionReader Reader = new(Names);
+
+    public static TheoryData<string, string, string> Questions()
+    {
+        TheoryData<string, string, string> questions = [];
+        using var file = new StreamReader(typeof(QuestionReaderTests).Assembly.GetManifestResourceStream("Questions.txt")!);
+        while (file.ReadLine() is { } line)
+        {
+            var parts = line.Split('|', StringSplitOptions.TrimEntries);
+            if (line.Length > 0 && line[0] != '#')
+            {
+                questions.Add(parts[0], parts[1], parts.Length > 2 ? parts[2] : string.Empty);
+            }
+        }
+
+        return questions;
+    }
+
+    /// <summary>A short question goes on from the one before it.</summary>
+    [Fact]
+    public void It_goes_on_from_the_question_before()
+    {
+        var plots = Reader.Read("Show me plots with less than 3 bids");
+        var larger = Reader.Read("Only medium and large", plots);
+        Assert.Equal((AskTopic.Plots, 3, true), (larger.Topic, larger.FewerThan, larger.GoesOn));
+        Assert.Equal([PlotSize.Medium, PlotSize.Large], larger.Sizes);
+        var cheaper = Reader.Read("under 4 million", larger);
+        Assert.Equal((4_000_000, 3), (cheaper.MaxPrice, cheaper.FewerThan));
+        Assert.Equal([PlotSize.Medium, PlotSize.Large], cheaper.Sizes);
+        var mist = Reader.Read("and in the Mist?", cheaper);
+        Assert.Equal([ResidentialDistrict.Mist], mist.Districts);
+        Assert.Equal(4_000_000, mist.MaxPrice);
+
+        Asks("And my figs?", "When are my onions ready?", AskTopic.Ready, 65);
+        Asks("what about onions", "What can I cross with my figs?", AskTopic.CrossWith, 50);
+        Asks("and glazenuts?", "how do i get onions", AskTopic.HowToGet, 42);
+        Assert.Equal(Frostlantern, Assert.Single(Reader.Read("and in Frostlantern?", Reader.Read("What needs water?")).Homes));
+
+        static void Asks(string text, string before, AskTopic topic, int crop)
+        {
+            var read = Reader.Read(text, Reader.Read(before));
+            Assert.Equal((topic, crop), (read.Topic, read.Crop));
+        }
+    }
+
+    /// <summary>"Why?" asks for the reason of what was just said, and names nothing of it.</summary>
+    [Theory]
+    [InlineData("Why?", "When are my onions ready?", AskTopic.Ready)]
+    [InlineData("how do you know that", "What needs water?", AskTopic.Water)]
+    [InlineData("why does it take so long", "How is my plan going?", AskTopic.Plans)]
+    [InlineData("why is it so low?", "What are my chances?", AskTopic.Chances)]
+    [InlineData("But why do they cost that much?", "How much is a Glade Mansion Wall?", AskTopic.Price)]
+    [InlineData("why that one", "What should I do now?", AskTopic.WhatNow)]
+    [InlineData("Are you sure?", "Why?", AskTopic.Unknown)]
+    public void Why_goes_on_from_the_question_before(string text, string before, AskTopic about)
+    {
+        var first = Reader.Read(before);
+        var why = Reader.Read(text, first);
+        Assert.Equal((AskTopic.Why, about, true), (why.Topic, why.About, why.GoesOn));
+        Assert.Equal((first.Crops, first.Rest, text), (why.Crops, why.Rest, why.Text));
+
+        // Asked once more, it's still about the same.
+        Assert.Equal(about, Reader.Read("why?", why).About);
+    }
+
+    /// <summary>"What if I craft it?" is about what was asked before, and "And twice a day?" goes on supposing.</summary>
+    [Fact]
+    public void What_if_goes_on_from_the_question_before()
+    {
+        var wall = Reader.Read("how much is a Glade Mansion Wall");
+        Assert.Equal((SupposedKind.Craft, wall.Rest), (Reader.Read("What if I craft it myself?", wall).If!.Kind, Reader.Read("What if I craft it myself?", wall).Rest));
+
+        var onions = Reader.Read("When are my onions ready?");
+        var fed = Reader.Read("what if i fertilise once a day", onions);
+        Assert.Equal((onions.Crops, 1), (fed.Crops, fed.If!.Number));
+        var more = Reader.Read("And every hour?", fed);
+        Assert.Equal((onions.Crops, 24, "And every hour?"), (more.Crops, more.If!.Number, more.Text));
+
+        var plot = Reader.Read("what are my chances for ward 5 plot 30 in the mist");
+        var busy = Reader.Read("what if 5 more people enter", plot);
+        Assert.Equal((plot.PlotNumber, plot.Ward, plot.Districts, 5), (busy.PlotNumber, busy.Ward, busy.Districts, busy.If!.Number));
+        Assert.Equal((plot.PlotNumber, 20), (Reader.Read("and 20 more?", busy).PlotNumber, Reader.Read("and 20 more?", busy).If!.Number));
+
+        var away = Reader.Read("What if I'm away for 5 days?");
+        Assert.Equal(TimeSpan.FromDays(14), Reader.Read("and for two weeks?", away).If!.Time);
+
+        // Something else is something else.
+        Assert.Equal(AskTopic.Ready, Reader.Read("When are my onions ready?", away).Topic);
+        Assert.Null(Reader.Read("When are my onions ready?", fed).If);
+    }
+
+    /// <summary>A whole question is its own, whatever came before.</summary>
+    [Fact]
+    public void A_new_question_starts_anew()
+    {
+        var before = new[] { "When are my onions ready?", "Show me plots with less than 3 bids", "How do I enter the lottery?" }.Select(q => Reader.Read(q)).ToList();
+        List<string> wrong = [];
+        foreach (var question in Questions())
+        {
+            var (text, topic) = ((string)question[0], (string)question[1]);
+
+            // A few words that only name something take their meaning from before, which is right.
+            if (text.Split(' ').Length >= 4)
+            {
+                wrong.AddRange(before.Where(b => Reader.Read(text, b).Topic.ToString() != topic).Select(b => $"{b.Text} {text}: {Reader.Read(text, b).Topic}"));
+            }
+        }
+
+        Assert.Empty(wrong);
+    }
+
+    /// <summary>Whatever is typed, it's read without a fault.</summary>
+    [Fact]
+    public void Anything_can_be_typed()
+    {
+        foreach (var text in new[] { string.Empty, " ", "?", "...", "999999999999 million", "ward 99 plot 99", "W5P", "10", "ten", "🌱🌱🌱", "Ünïcode tëxt", new string('a', 5000), string.Join(' ', Enumerable.Repeat("onion", 400)), "less than bids", "''", "less than 99999999999 bids", "99999999999999999999 gil", "\\d+(", "of of of the", "add", "remind me", "buy 5" })
+        {
+            Assert.Equal(text.Trim(), Reader.Read(text, Reader.Read("Show me plots")).Text);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Questions))]
+    public void It_understands(string text, string topic, string also)
+    {
+        var read = Reader.Read(text);
+        Assert.Equal(topic, read.Topic.ToString());
+        Assert.Equal(text, read.Text);
+        if (also.Length > 0)
+        {
+            // An item's name comes last, as it has spaces.
+            var rest = also.IndexOf("rest=", StringComparison.Ordinal);
+            if (rest >= 0)
+            {
+                Assert.Equal(also[(rest + 5)..], read.Rest, ignoreCase: true);
+                also = also[..rest];
+            }
+
+            Assert.All(also.Split(' ', StringSplitOptions.RemoveEmptyEntries), Check);
+        }
+
+        void Check(string part)
+        {
+            var value = part[(part.IndexOf('=', StringComparison.Ordinal) + 1)..];
+            var is_ = part.Split('=')[0] switch
+            {
+                "crop" => read.Crop?.ToString(CultureInfo.InvariantCulture),
+                "count" => read.Count?.ToString(CultureInfo.InvariantCulture),
+                "home" => read.Homes.Count == 1 && read.Homes[0] == Frostlantern ? "Frostlantern" : "another",
+                "under" => read.FewerThan?.ToString(CultureInfo.InvariantCulture),
+                "price" => read.MaxPrice?.ToString(CultureInfo.InvariantCulture),
+                "size" => string.Join('+', read.Sizes),
+                "district" => string.Join('+', read.Districts),
+                "ward" => read.Ward?.ToString(CultureInfo.InvariantCulture),
+                "plot" => read.PlotNumber?.ToString(CultureInfo.InvariantCulture),
+                "guide" => read.Guide,
+                "part" => read.Lottery.ToString(),
+                "about" => read.About.ToString(),
+                "if" => read.If?.Kind.ToString(),
+                "of" => read.If?.Number?.ToString(CultureInfo.InvariantCulture) ?? "none",
+                "days" => read.If?.Time?.TotalDays.ToString("0.##", CultureInfo.InvariantCulture) ?? "none",
+                "until" => read.If?.Until?.ToString() ?? (read.If?.UntilDate is { } date ? $"{date.Day}.{date.Month}" : "none"),
+                "all" => read.If?.All.ToString(),
+                "together" => read.If?.Together?.ToString() ?? "none",
+                "seeds" => read.Seeds ? value : "no",
+                "worth" => read.Worth ? value : "no",
+                "keeps" => read.Keeps ? value : "no",
+                "many" => read.HowMany ? value : "no",
+                "best" => read.Best ? value : "no",
+                "cheapest" => read.Cheapest ? value : "no",
+                "company" => read.Company == true ? value : "no",
+                "personal" => read.Company == false ? value : "no",
+                _ => "not a known sign",
+            };
+            Assert.True(value == is_, $"{part}: it understood {is_ ?? "nothing"}");
+        }
+    }
+}

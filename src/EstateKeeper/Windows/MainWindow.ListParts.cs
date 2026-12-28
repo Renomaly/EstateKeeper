@@ -357,6 +357,11 @@ internal sealed partial class MainWindow
     /// <param name="beside">What to show it beside, or null to show it at the pointer.</param>
     private static void DrawPiecePreview(string name, uint icon, string kind, string? more = null, (Vector2 Min, Vector2 Max)? beside = null)
     {
+        if (CaretakerLight.Takes(null))
+        {
+            return;
+        }
+
         const float Side = 180, Around = 16;
         var scale = ImGuiHelpers.GlobalScale;
         var side = Side * scale;

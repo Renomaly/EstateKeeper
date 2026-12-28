@@ -74,12 +74,57 @@ internal sealed partial class ConfigWindow
             v => Config.WindowsClickThrough = v,
             note: Config.WindowsClickThrough ? "on, /estate config opens Settings" : "clicks reach the game");
         changed |= SolidRow("Background", "How solid EstateKeeper's window and the shopping run's are. Lower it to see the game through them.", Config.WindowOpacity, v => Config.WindowOpacity = v);
+        changed |= DrawCaretaker();
         changed |= DrawMiniWindow();
 
         if (changed)
         {
             plugin.SaveConfiguration();
         }
+    }
+
+    /// <summary>Caretaker: whether it's there, and what it does by itself. Returns true when the player changes something.</summary>
+    private bool DrawCaretaker()
+    {
+        Section("Caretaker");
+        var changed = SwitchRow(
+            "Caretaker",
+            $"Caretaker comes out of the window when you click its picture, and answers your questions about EstateKeeper, your homes{(Features.Gardening ? ", your gardens" : string.Empty)} and the lottery. The answers come from your own records, and nothing you ask leaves your computer.\n\nOff, there's a question mark in the header instead, and the answers come without Caretaker.",
+            Config.Caretaker,
+            v =>
+            {
+                plugin.Caretaker.Leave();
+                Config.Caretaker = v;
+            },
+            note: Config.Caretaker ? "answers your questions" : "a question mark instead");
+        if (!Config.Caretaker)
+        {
+            return changed;
+        }
+
+        changed |= SwitchRow(
+            "Question field",
+            "The field under Caretaker where you write your question. Off, Caretaker stands there without it. A click on Caretaker does the same.",
+            !Config.CaretakerQuiet,
+            v => Config.CaretakerQuiet = !v,
+            note: "or click Caretaker");
+        changed |= SwitchRow(
+            "Bring reminders in person",
+            $"When something is due, Caretaker comes out and tells you, in place of the pop-up. It goes back by itself.\n\nIt also comes when you win a plot{(Features.Gardening ? ", when you don't, and at your first harvest" : " and when you don't")}.\n\nQuiet hours count as always. In a duty or a fight you get the pop-up.",
+            Config.CaretakerBrings,
+            v => Config.CaretakerBrings = v,
+            note: Config.AlertsAsToast ? "in place of pop-ups" : "needs Pop-up in Notifications");
+        changed |= SwitchRow(
+            "Seasonal outfits",
+            "Caretaker dresses up while one of the game's yearly events runs: Heavensturn, Valentione's Day, Little Ladies' Day, Hatching-tide, the Moonfire Faire, The Rising, All Saints' Wake and the Starlight Celebration.\n\nOff, it keeps its green scarf all year.",
+            Config.CaretakerOutfits,
+            v =>
+            {
+                Config.CaretakerOutfits = v;
+                plugin.Caretaker.Dress();
+            },
+            note: "for the game's yearly events");
+        return changed;
     }
 
     /// <summary>The mini window: when it comes back, and how it behaves beside the game. Returns true when the player changes something.</summary>

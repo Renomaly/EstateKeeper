@@ -55,7 +55,13 @@ internal sealed partial class MainWindow
                 Space(8);
             }
 
+            var head = ImGui.GetCursorScreenPos();
             DrawPlanHead(view, progress, clock, width);
+            if (Lantern.Any)
+            {
+                Lantern.Spot(PlanKey(use), head, new Vector2(head.X + (width * scale), ImGui.GetItemRectMax().Y));
+            }
+
             if (use.Away)
             {
                 DrawPlanTheirs(use, width);

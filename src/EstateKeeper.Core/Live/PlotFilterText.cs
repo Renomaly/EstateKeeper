@@ -20,6 +20,9 @@ public enum FilterChipKind
     /// <summary>The highest price.</summary>
     MaxPrice,
 
+    /// <summary>How many entries a plot has to stay under.</summary>
+    FewerThan,
+
     /// <summary>Plots awaiting confirmation are listed in This cycle and Next cycle too.</summary>
     Unconfirmed,
 }
@@ -101,6 +104,9 @@ public static class PlotFilterText
         _ => "Any buyer",
     };
 
+    /// <summary>Describes how many entries a plot has to stay under.</summary>
+    public static string FewerThan(int entries) => entries == 1 ? "No entries" : $"Fewer than {entries} entries";
+
     /// <summary>Gets the chips for everything that narrows the list, in toolbar order. The cycle and sort aren't chips.</summary>
     public static IReadOnlyList<FilterChip> Chips(PlotFilter filter, string? searchText)
     {
@@ -132,6 +138,11 @@ public static class PlotFilterText
             chips.Add(new FilterChip(FilterChipKind.MaxPrice, "Max price", Gil.Short(filter.MaxPrice)));
         }
 
+        if (filter.FewerThan > 0)
+        {
+            chips.Add(new FilterChip(FilterChipKind.FewerThan, string.Empty, FewerThan(filter.FewerThan)));
+        }
+
         if (filter.HideUnconfirmed)
         {
             chips.Add(new FilterChip(FilterChipKind.Unconfirmed, string.Empty, "No unconfirmed"));
@@ -157,6 +168,9 @@ public static class PlotFilterText
                 break;
             case FilterChipKind.MaxPrice:
                 filter.MaxPrice = 0;
+                break;
+            case FilterChipKind.FewerThan:
+                filter.FewerThan = 0;
                 break;
             case FilterChipKind.Unconfirmed:
                 filter.HideUnconfirmed = false;

@@ -132,6 +132,11 @@ internal sealed partial class MainWindow
 
         var tall = above + Name + (goal.IsActive ? over + meter + under : 2) + (note.Count * Line) + below;
         var (from, size) = (pen.At(x - Edge, y), new Vector2(width + (2 * Edge), tall) * scale);
+        if (Lantern.Any)
+        {
+            Lantern.Spot(GoalKey(goal.Id), from, from + size);
+        }
+
         ImGui.SetCursorScreenPos(from);
         var focused = BeginFocus(NavTarget.GoalKey(goal.Id));
         bool clicked;

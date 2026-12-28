@@ -220,6 +220,11 @@ internal sealed partial class MainWindow
             }
 
             Widgets.Outline(min, max, 8 * scale);
+            if (Lantern.Any)
+            {
+                Lantern.Spot(PlanKey(use), min, max);
+            }
+
             DrawPlanNumber(pen, 0, middle, i, PlanInk(use, i));
             Widgets.PiecePicture(Crops.Find(use.Target) is { } crop ? plugin.Crops.Icon(crop) : 0, pen.At(33, middle - (Picture / 2)), Picture * scale);
             const float From = 33 + Picture + 13;

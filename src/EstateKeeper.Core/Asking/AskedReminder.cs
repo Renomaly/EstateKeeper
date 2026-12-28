@@ -1,0 +1,57 @@
+namespace EstateKeeper.Core.Asking;
+
+/// <summary>Something the player asked Caretaker to remind them of, once.</summary>
+public sealed class AskedReminder
+{
+    /// <summary>Gets or sets its id.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Gets or sets what it's about, such as "Collect my refund".</summary>
+    public string Words { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets when it's due. For crops that's when they should be ready, and they can be earlier.</summary>
+    public DateTimeOffset At { get; set; }
+
+    /// <summary>Gets or sets the crop that has to be ready, or null when only the time counts.</summary>
+    public int? Crop { get; set; }
+
+    /// <summary>Gets or sets the home where it grows, or null.</summary>
+    public Guid? Home { get; set; }
+
+    /// <summary>Gets or sets how many of the crops were ready already when it was last looked at. One more, and it's due.</summary>
+    public int Before { get; set; }
+
+    /// <summary>Says what becomes of a reminder about a time.</summary>
+    /// <param name="now">The time.</param>
+    public AskedState StateAt(DateTimeOffset now) => now >= At ? AskedState.Due : AskedState.Waiting;
+
+    /// <summary>Says what becomes of a reminder about crops, and remembers how many of them are ready.</summary>
+    /// <param name="growing">How many of the crops are in that home's beds, ready ones included.</param>
+    /// <param name="ready">How many of those are ready.</param>
+    public AskedState StateOf(int growing, int ready)
+    {
+        if (ready > Before)
+        {
+            return AskedState.Due;
+        }
+
+        // Some of the ready ones were harvested, so the next one counts again.
+        Before = ready;
+
+        // Without any left that grow, there's nothing to wait for.
+        return growing > ready ? AskedState.Waiting : AskedState.Over;
+    }
+}
+
+/// <summary>What becomes of a reminder.</summary>
+public enum AskedState
+{
+    /// <summary>Its time hasn't come.</summary>
+    Waiting,
+
+    /// <summary>The player is told now.</summary>
+    Due,
+
+    /// <summary>It's about something that isn't there any more.</summary>
+    Over,
+}
