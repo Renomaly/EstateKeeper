@@ -760,6 +760,9 @@ public sealed class Plugin : IDisposable
     {
         shoppingWindow.ShowPlan = true;
         shoppingWindow.OpenWhole();
+
+        // Continue and Retry open the main window on the same plan, which would come up over the review.
+        shoppingWindow.StayInFront(mainWindow);
     }
 
     /// <summary>Opens the review of one trip for some lists, whichever tab or list is open. A round and a growing plan's page ask for it.</summary>
@@ -804,7 +807,7 @@ public sealed class Plugin : IDisposable
                 ShowMainWindow();
 
                 // The run's report is what the player looks at now (DalamudQA on PR 129: the main window covered it).
-                shoppingWindow.StayInFront();
+                shoppingWindow.StayInFront(mainWindow);
             }
         };
         return run;
@@ -1020,7 +1023,7 @@ public sealed class Plugin : IDisposable
             OpenMainUi();
 
             // Run again from Settings, it isn't covered either (DalamudQA on PR 128).
-            setup.StayInFront();
+            setup.StayInFront(mainWindow);
         }
     }
 
