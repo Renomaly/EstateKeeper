@@ -8,7 +8,7 @@ namespace EstateKeeper.Core.Decorating;
 /// <param name="TestingBuild">Whether this is a testing build.</param>
 /// <param name="BetaOn">Whether automatic shopping is on.</param>
 /// <param name="Lifestream">Whether Lifestream is loaded.</param>
-/// <param name="Vnavmesh">Whether vnavmesh is loaded.</param>
+/// <param name="Walker">The plugin that does the walking, or null for none.</param>
 /// <param name="Settings">The shopping settings, as label and value.</param>
 /// <param name="LastFailure">The last unexpected error (type and EstateKeeper frames only), or null.</param>
 public sealed record RunBugContext(
@@ -16,7 +16,7 @@ public sealed record RunBugContext(
     bool TestingBuild,
     bool BetaOn,
     bool Lifestream,
-    bool Vnavmesh,
+    string? Walker,
     IReadOnlyList<(string Label, string Value)> Settings,
     string? LastFailure);
 
@@ -36,7 +36,7 @@ public static class RunBugReport
         var c = CultureInfo.InvariantCulture;
         var text = new StringBuilder();
         text.AppendLine("**EstateKeeper shopping run report**");
-        text.AppendLine(c, $"Version {context.Version} ({(context.TestingBuild ? "testing" : "stable")}), automatic shopping {(context.BetaOn ? "on" : "off")}, Lifestream {(context.Lifestream ? "loaded" : "not loaded")}, vnavmesh {(context.Vnavmesh ? "loaded" : "not loaded")}");
+        text.AppendLine(c, $"Version {context.Version} ({(context.TestingBuild ? "testing" : "stable")}), automatic shopping {(context.BetaOn ? "on" : "off")}, Lifestream {(context.Lifestream ? "loaded" : "not loaded")}, walking with {context.Walker ?? "nothing"}");
         var outcome = record.CutOff ? "interrupted" : record.StoppedBecause is not null ? "stopped" : "finished";
         text.AppendLine(c, $"Run {outcome}: {record.Started.UtcDateTime:yyyy-MM-dd HH:mm} to {record.Ended.UtcDateTime:HH:mm} UTC, {record.Strategy}, {record.Scope}, {record.Projects.Count switch { 0 or 1 => "1 list", var n => $"{n} lists" }}");
         if (record.StoppedBecause is { Length: > 0 } why)

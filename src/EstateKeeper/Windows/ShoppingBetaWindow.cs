@@ -85,7 +85,7 @@ internal sealed class ShoppingBetaWindow : ThemedWindow
 
     private void DrawWarning()
     {
-        Widgets.WrappedText(Theme.Text, "Automatic shopping moves your character for you: it teleports and changes world or data centre (with Lifestream), walks to merchants and market boards (with vnavmesh), buys, and hands items to or takes them from your retainers.");
+        Widgets.WrappedText(Theme.Text, "Automatic shopping moves your character for you: it teleports and changes world or data centre (with Lifestream), walks to merchants and market boards (with vnavmesh or MappingTheRealm), buys, and hands items to or takes them from your retainers.");
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.Bullet(Theme.Muted, "It's a beta. A run can stop partway, skip an item, or leave some pieces for you to buy by hand.");
         Widgets.Bullet(Theme.Muted, "Stay at your keyboard. Stop or Pause works at any time.");

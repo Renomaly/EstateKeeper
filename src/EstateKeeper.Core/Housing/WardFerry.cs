@@ -56,6 +56,17 @@ public static class WardFerry
         && Vector2.Distance(new Vector2(end.X, end.Z), new Vector2(goal.X, goal.Z)) <= MaxShort
         && MathF.Abs(end.Y - goal.Y) <= MaxShortHeight;
 
+    /// <summary>
+    /// Gets whether the character stands on the very plot a trip goes to, such as in its back garden. Lifestream has nothing
+    /// to do then; for any other plot of the ward it teleports out and back in.
+    /// </summary>
+    /// <param name="ward">The trip's ward.</param>
+    /// <param name="plot">The trip's plot.</param>
+    /// <param name="currentWard">The ward the character is in.</param>
+    /// <param name="currentPlot">The plot the character is on, 0 or less on none.</param>
+    public static bool IsOnPlot(int ward, int plot, int currentWard, int currentPlot) =>
+        plot > 0 && ward == currentWard && plot == currentPlot;
+
     /// <summary>Picks the shortest walk between shards and where a trip goes or starts, among those that get there.</summary>
     /// <param name="ways">The walks vnavmesh was asked for.</param>
     /// <param name="longest">The longest walk worth taking.</param>

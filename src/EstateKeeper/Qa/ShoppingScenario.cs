@@ -94,6 +94,12 @@ internal sealed class ShoppingScenario
     public SimulatedDistrict? District { get; set; }
 
     /// <summary>
+    /// Gets or sets whether nothing leads to the merchants and the walk is taken on all the same, as MappingTheRealm does: the path
+    /// is empty and the character never sets off.
+    /// </summary>
+    public bool NoWayToWalk { get; set; }
+
+    /// <summary>
     /// Gets or sets the city the merchants stand in instead of Limsa, in a zone only its aethernet leads to, or null.
     /// </summary>
     public SimulatedCity? City { get; set; }
@@ -247,6 +253,9 @@ internal sealed class SimulatedDistrict
 
     /// <summary>Gets or sets a value indicating whether Lifestream refuses a trip to the district's ward.</summary>
     public bool WardTripRefused { get; set; }
+
+    /// <summary>Gets or sets where a trip to the district's ward ends; null for beside the first shard.</summary>
+    public SimulatedPlace? WardEntrance { get; set; }
 
     /// <summary>Gets or sets the district's aethernet shards.</summary>
     public List<SimulatedShard> Shards { get; set; } = [];

@@ -662,7 +662,7 @@ internal static class WardHop
         if (!yardChecked)
         {
             yardChecked = true;
-            if (game!.PlotGate is { } gate && Vector3.Distance(me, gate) is > YardExit.GateRange and < 80f)
+            if (!NavmeshWalker.KnowsYards && game!.PlotGate is { } gate && Vector3.Distance(me, gate) is > YardExit.GateRange and < 80f)
             {
                 var housing = HousingManager.Instance();
                 yard = new YardExit(gate, housing == null ? null : PlotMap.PlaceOf(district, housing->GetCurrentPlot() + 1));
@@ -975,8 +975,18 @@ internal static class WardHop
     /// Gives the trip to Lifestream, as without the hop. Once the trip has begun it says so in chat: until then it cost
     /// nothing, and Lifestream may teleport (DalamudQA, 2026-12-23: 70 gil without a word).
     /// </summary>
-    private static void HandBack(string why)
+    private static unsafe void HandBack(string why)
     {
+        // Lifestream ends the trip without a word when the character is on the plot (its Utils.GoTo; DalamudQA on PR 150,
+        // 2026-12-28).
+        var housing = HousingManager.Instance();
+        if (housing != null && WardFerry.IsOnPlot(ward, plot, housing->GetCurrentWard() + 1, housing->GetCurrentPlot() + 1))
+        {
+            Plugin.Log.Information($"{Tag} not to Lifestream, already on the plot: {why}");
+            Stop($"You're already on plot {plot}, but EstateKeeper couldn't find a way to its gate. Walk there, or try Move to Front Gate in the game's Housing menu.");
+            return;
+        }
+
         var address = TravelAddress.For(world, district, ward, plot);
         Plugin.Log.Information($"{Tag} handing back to Lifestream: {why}");
         if (underWay)
