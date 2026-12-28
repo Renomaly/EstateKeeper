@@ -18,6 +18,11 @@ public sealed class WalkWatch
     // Longer without a look and nobody was watching: a loading screen, or another part of the trip.
     private const long GapMs = 1_000;
 
+    // A walk that ends this much short of where it stops, after it set off, ran into something.
+    private const float Short = 3f;
+    private const float SetOff = 1f;
+
+    private (Vector3 From, Vector3 To, bool WayRound)? sent;
     private Vector3? from;
     private float nearest = float.MaxValue;
     private long since;
@@ -27,9 +32,30 @@ public sealed class WalkWatch
     /// <param name="now">The time in milliseconds.</param>
     public void Begin(long now)
     {
-        (from, nearest) = (null, float.MaxValue);
+        (from, nearest, sent) = (null, float.MaxValue, null);
         Wait(now);
     }
+
+    /// <summary>Notes that the character was sent off.</summary>
+    /// <param name="me">Where it was then.</param>
+    /// <param name="target">Where it goes.</param>
+    /// <param name="wayRound">Whether on a way past what it got stuck on. It has a path, so when it's over without a step, that way is blocked too.</param>
+    public void Sent(Vector3 me, Vector3 target, bool wayRound = false) => sent = (me, target, wayRound);
+
+    /// <summary>Notes that the character was stopped on purpose.</summary>
+    public void Stopped() => sent = null;
+
+    /// <summary>
+    /// Whether a walk that's over ended on its way. vnavmesh ends it by itself when the character is stuck, if the player has
+    /// that turned on. Asked for the same walk again, it leads into the same thing.
+    /// </summary>
+    /// <param name="me">Where the character is.</param>
+    /// <param name="target">Where it is to go now: a walk to another place says nothing about this one.</param>
+    /// <param name="left">How far it still is, in yalms.</param>
+    /// <param name="range">How near the walk was to go.</param>
+    /// <returns>True when something stopped it.</returns>
+    public bool EndedEarly(Vector3 me, Vector3 target, float left, float range) =>
+        sent is { } walk && left > range + Short && (walk.WayRound || Vector3.Distance(me, walk.From) > SetOff) && Vector3.Distance(target, walk.To) < 1f;
 
     /// <summary>Notes that the character isn't meant to move right now.</summary>
     /// <param name="now">The time in milliseconds.</param>

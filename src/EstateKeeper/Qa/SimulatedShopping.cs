@@ -1282,7 +1282,7 @@ internal sealed class SimulatedShopping : IShoppingGame
             Act("arrived", h.Shard.Name);
         }
 
-        if (!blocked && walk is { } w && Vector3.Distance(Where(), w.Way[^1]) <= Math.Max(0.1f, w.Range * 0.5f))
+        if ((!blocked || Scenario is { EndsWhenStuck: true }) && walk is { } w && Vector3.Distance(Where(), w.Way[^1]) <= (blocked ? 0.1f : Math.Max(0.1f, w.Range * 0.5f)))
         {
             Standing = Where();
             walk = null;

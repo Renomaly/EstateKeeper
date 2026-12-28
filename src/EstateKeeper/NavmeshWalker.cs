@@ -51,7 +51,7 @@ internal static class NavmeshWalker
     public static float? BuildProgress => Call<float?>(() => Plugin.PluginInterface.GetIpcSubscriber<float>("vnavmesh.Nav.BuildProgress").InvokeFunc(), null);
 
     // Every walk goes through here, so vnavmesh does what it was last told and nothing else.
-    private static readonly WalkOrders orders = new(new Calls());
+    private static readonly WalkOrders orders = new(new Calls(), () => KnowsYards);
 
     /// <summary>Gets a value indicating whether vnavmesh is walking or still working out a path.</summary>
     public static bool IsMoving => IsAvailable && orders.Moving;

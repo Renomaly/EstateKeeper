@@ -57,4 +57,28 @@ public class WalkWatchTests
 
         return null;
     }
+
+    [Fact]
+    public void A_walk_that_ends_on_its_way_ran_into_something()
+    {
+        var watch = new WalkWatch();
+        var goal = new Vector3(25, 0, 0);
+        watch.Begin(0);
+        Assert.False(watch.EndedEarly(new(5, 0, 0), goal, 20, 2.5f));
+
+        watch.Sent(Vector3.Zero, goal);
+        Assert.False(watch.EndedEarly(new(0.5f, 0, 0), goal, 20, 2.5f));
+        Assert.True(watch.EndedEarly(new(5, 0, 0), goal, 20, 2.5f));
+        Assert.False(watch.EndedEarly(new(20, 0, 0), goal, 5, 2.5f));
+
+        Assert.False(watch.EndedEarly(new(5, 0, 0), new(0, 0, 25), 25, 2.5f));
+
+        // A way round that is over without a step is blocked too.
+        watch.Sent(new(5, 0, 0), goal, wayRound: true);
+        Assert.True(watch.EndedEarly(new(5, 0, 0), goal, 20, 2.5f));
+
+        // Stopped on purpose, such as a pause: the player may have walked somewhere else since.
+        watch.Stopped();
+        Assert.False(watch.EndedEarly(new(5, 0, 0), goal, 20, 2.5f));
+    }
 }

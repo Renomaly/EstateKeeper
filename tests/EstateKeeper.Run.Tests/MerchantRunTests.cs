@@ -464,6 +464,20 @@ public sealed class MerchantRunTests
     }
 
     [Fact]
+    public void A_walk_that_ended_at_something_is_not_asked_for_again()
+    {
+        var t = Run("merchant-way-round-ended", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+
+        // The way round comes right after the walk that ended, not after the same walk once more.
+        var walks = t.Sim.Actions.Where(a => a.What is "walk" or "walk along").Select(a => a.What).ToList();
+        Assert.Equal(["walk", "walk along"], walks.Take(2));
+        Assert.DoesNotContain(walks.Zip(walks.Skip(1)), w => w is ("walk", "walk"));
+    }
+
+    [Fact]
     public void With_no_way_round_the_run_stops_and_says_where()
     {
         var t = Run("merchant-way-blocked", (Ingot, 3));

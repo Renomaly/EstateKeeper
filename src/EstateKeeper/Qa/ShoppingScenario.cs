@@ -110,6 +110,12 @@ internal sealed class ShoppingScenario
     /// </summary>
     public List<SimulatedObstacle> InTheWay { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets a value indicating whether vnavmesh ends a walk that touches one of those, as it does with "Stop pathing
+    /// when stuck" turned on, instead of pushing on.
+    /// </summary>
+    public bool EndsWhenStuck { get; set; }
+
     /// <summary>Gets or sets the currencies held (Poetics, scrips), by currency item id.</summary>
     public Dictionary<uint, long> Currencies { get; set; } = [];
 
