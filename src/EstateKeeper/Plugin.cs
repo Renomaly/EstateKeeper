@@ -144,6 +144,8 @@ public sealed class Plugin : IDisposable
 #endif
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
+        LifestreamTravel.OwnHouse = estates.OwnHouseAt;
+        LifestreamTravel.IsShared = estates.IsSharedAt;
         housework = new HouseworkWatcher(this);
         chores = new ChoreKeeper(this, housework);
         visitors = new VisitorAlerts(this);
@@ -228,6 +230,7 @@ public sealed class Plugin : IDisposable
         WardHop.Init(travelGame, territory => Sources.HousingShards(territory));
         TripStopper.Init(travelGame);
         LifestreamTravel.Bell = new BellTrip(travelGame);
+        LifestreamTravel.SharedHouse = new SharedHouseTrip(travelGame, travelGame.TeleportToShared, () => travelGame.Leaving);
 #endif
         everyFrame = EveryFrame();
         Framework.Update += OnFrameworkUpdate;
@@ -839,6 +842,7 @@ public sealed class Plugin : IDisposable
         Safely(() => Gathering.LeaveOff());
 #if !QA_BUILD
         Safely(() => LifestreamTravel.Bell?.Stop());
+        Safely(() => LifestreamTravel.SharedHouse?.Stop());
         Safely(WardHop.Shutdown);
 #endif
         Safely(() => Framework.Update -= OnFrameworkUpdate);
@@ -907,11 +911,14 @@ public sealed class Plugin : IDisposable
         Theme.Settings = null!;
         Theme.Fonts = null!;
         Landscape.Paintings = null!;
+        LifestreamTravel.OwnHouse = null;
+        LifestreamTravel.IsShared = null;
 #if QA_BUILD
         Qa.QaStage.Fonts = () => [];
         Qa.ShoppingSimulation.Game.Bought -= QaBought;
 #else
         LifestreamTravel.Bell = null;
+        LifestreamTravel.SharedHouse = null;
         TripStopper.Shutdown();
 #endif
     }
@@ -1923,6 +1930,7 @@ public sealed class Plugin : IDisposable
         {
             WardHop.Tick();
             LifestreamTravel.Bell?.Tick();
+            LifestreamTravel.SharedHouse?.Tick();
             TripStopper.Tick();
         }),
 #endif

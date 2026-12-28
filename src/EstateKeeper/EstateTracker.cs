@@ -146,6 +146,52 @@ internal sealed unsafe class EstateTracker
             && string.Equals(player.CurrentWorld.Value.Name.ToString(), place.World, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Gets which kind of house of the character's own stands at a place: their personal house or their Free Company's,
+    /// the ones the game's teleport list goes to. Null for any other plot, and for a house someone shares with them.
+    /// </summary>
+    internal EstateKind? OwnHouseAt(TravelPlace place)
+    {
+        if (!Plugin.PlayerState.IsLoaded)
+        {
+            return null;
+        }
+
+        // Abroad the game may leave out their homes, so what was saved at home counts there.
+        if (!AtHome)
+        {
+            return plugin.Store.Estates.OwnHouseAt(place, Plugin.PlayerState.ContentId)?.Kind;
+        }
+
+        foreach (var (type, kind) in OwnedKinds)
+        {
+            if (kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse
+                && HouseAddress.Decode((ulong)HousingManager.GetOwnedHouseId(type)) is { IsApartment: false } a
+                && (a.District, a.Ward, (int?)a.Plot) == (place.District, place.Ward, place.Plot)
+                && string.Equals(WorldName(a.WorldId), place.World, StringComparison.OrdinalIgnoreCase))
+            {
+                return kind;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Gets whether the house at a place is one someone shares with the character, which their teleport list has too.</summary>
+    internal bool IsSharedAt(TravelPlace place)
+    {
+        if (!Plugin.PlayerState.IsLoaded || place.Plot is null)
+        {
+            return false;
+        }
+
+        // As for the character's own house, what was saved at home counts abroad.
+        return AtHome
+            ? SharedHomes()?.Any(h => (h.Address.District, h.Address.Ward, (int?)h.Address.Plot) == (place.District, place.Ward, place.Plot)
+                && string.Equals(h.World, place.World, StringComparison.OrdinalIgnoreCase)) == true
+            : plugin.Store.Estates.IsSharedAt(place, Plugin.PlayerState.ContentId);
+    }
+
     internal static string WorldName(uint id) =>
         Plugin.DataManager.GetExcelSheet<World>().GetRowOrDefault(id) is { } world ? world.Name.ToString() : string.Empty;
 

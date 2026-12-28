@@ -1,5 +1,6 @@
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Travel;
 using Xunit;
 
 namespace EstateKeeper.Core.Tests;
@@ -27,6 +28,41 @@ public class EstateBookTests
         Assert.Equal(Now, house.LastVisitAt);
         Assert.Equal(VisitSource.Assumed, house.LastVisitSource);
         Assert.Equal(Now.AddDays(45), book.Status(house, Now).EarliestAt);
+    }
+
+    [Fact]
+    public void AnOwnHouseIsTheCharactersOrTheirCompanys()
+    {
+        var company = House(owner: 1, EstateKind.FreeCompanyHouse);
+        company.Plot = 20;
+        company.Members = [1, 2];
+        var theirs = House(owner: 9);
+        theirs.Plot = 21;
+        theirs.Members = [1];
+        var room = House(owner: 1, EstateKind.PrivateChamber);
+        room.Plot = 22;
+        var book = new EstateBook([House(owner: 1), company, room], shared: [theirs]);
+        TravelPlace At(int? plot, string world = "adamantoise", int ward = 12) => new(world, ResidentialDistrict.Mist, ward, plot);
+
+        Assert.Equal(EstateKind.PersonalHouse, book.OwnHouseAt(At(19), 1)?.Kind);
+        Assert.Equal(EstateKind.FreeCompanyHouse, book.OwnHouseAt(At(20), 1)?.Kind);
+        Assert.Equal(EstateKind.FreeCompanyHouse, book.OwnHouseAt(At(20), 2)?.Kind);
+
+        // Another character's, a company they aren't in, one shared with them, and a room whose house isn't listed.
+        Assert.Null(book.OwnHouseAt(At(19), 2));
+        Assert.Null(book.OwnHouseAt(At(20), 3));
+        Assert.Null(book.OwnHouseAt(At(21), 1));
+        Assert.Null(book.OwnHouseAt(At(22), 1));
+
+        Assert.True(book.IsSharedAt(At(21), 1));
+        Assert.False(book.IsSharedAt(At(21), 2));
+        Assert.False(book.IsSharedAt(At(21, world: "Gilgamesh"), 1));
+        Assert.False(book.IsSharedAt(At(20), 1));
+
+        // Another world, another ward, and a trip that only goes to the ward.
+        Assert.Null(book.OwnHouseAt(At(19, world: "Gilgamesh"), 1));
+        Assert.Null(book.OwnHouseAt(At(19, ward: 13), 1));
+        Assert.Null(book.OwnHouseAt(At(null), 1));
     }
 
     [Fact]
