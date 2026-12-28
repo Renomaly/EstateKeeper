@@ -94,6 +94,49 @@ public class YardCheckTests
     }
 
     [Fact]
+    public void A_wall_along_the_path_is_told_from_one_across_it()
+    {
+        // A long wall 0.3 yalms beside the path, then a fence right across it.
+        var world = new MadeUpWorld();
+        world.Things.Add(new(0.4f, -5, 0.1f, 2, 3, Name: "wall"));
+        world.Things.Add(new(0, -15, 3, 0.1f, 3, Name: "fence"));
+        var strides = LookAhead.Strides(Vector3.Zero, [new(0, 0, -20)]);
+        var along = LookAhead.Whole(world, strides);
+
+        Assert.Empty(along.Lost);
+        Assert.Equal(2, along.Met.Count);
+        Assert.False(along.Met[0].Through);
+        Assert.Equal(0.25f, along.Met[0].Free);
+        Assert.InRange(strides[along.Met[0].From].Z, -4, -2.4f);
+        Assert.True(along.Met[1].Through);
+        Assert.InRange(strides[along.Met[1].Worst].Z, -15.6f, -14.4f);
+    }
+
+    [Fact]
+    public void Lost_ground_is_counted_and_the_rest_is_still_looked_at()
+    {
+        var world = new Unloaded(new MadeUpWorld(), beyond: -8);
+        var strides = LookAhead.Strides(Vector3.Zero, [new(0, 0, -10), new(0, 0, 0)]);
+        var along = LookAhead.Whole(world, strides);
+
+        Assert.Empty(along.Met);
+        Assert.InRange(along.Lost.Count, 7, 9);
+    }
+
+    [Fact]
+    public void Without_a_way_it_says_how_near_it_got()
+    {
+        var world = Fenced(gate: 3);
+        world.Things.Add(new(0, -1, 14, 0.3f, 3, Name: "hedge"));
+        var report = Check(world, (_, _, _) => "a hedge");
+
+        var shut = report.Exits.Where(e => e.Outcome == YardCheck.Outcome.NoWay).ToList();
+        Assert.NotEmpty(shut);
+        Assert.All(shut, e => Assert.InRange(e.Nearest.Z, -2.6f, -1.8f));
+        Assert.All(shut, e => Assert.Equal("a hedge", e.Beyond));
+    }
+
+    [Fact]
     public void It_only_takes_the_time_it_gets()
     {
         var world = Fenced(gate: 3);

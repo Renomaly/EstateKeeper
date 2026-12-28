@@ -41,6 +41,7 @@ public sealed class WaySearch(ISolids solids, Vector3 from, Vector3 to, float? f
     private List<Vector3>? straight;
     private int anchor;
     private int upTo;
+    private Vector3? nearest;
 
     /// <summary>Gets the way, without the place it starts at; null until it's found, and when there is none.</summary>
     public IReadOnlyList<Vector3>? Way { get; private set; }
@@ -53,6 +54,9 @@ public sealed class WaySearch(ISolids solids, Vector3 from, Vector3 to, float? f
 
     /// <summary>Gets how many places it has looked at.</summary>
     public int Looked { get; private set; }
+
+    /// <summary>Gets the place nearest to where it goes that it got to, which says where the way ends when there is none.</summary>
+    public Vector3 Nearest => nearest ?? from;
 
     /// <summary>Goes on looking.</summary>
     /// <param name="goOn">Whether there's time for another look.</param>
@@ -128,6 +132,11 @@ public sealed class WaySearch(ISolids solids, Vector3 from, Vector3 to, float? f
     {
         place.Done = true;
         Looked++;
+        if (Flat(place.At - to) < Flat(Nearest - to))
+        {
+            nearest = place.At;
+        }
+
         if (Flat(place.At - to) <= There && MathF.Abs(place.At.Y - to.Y) < 2f)
         {
             found = [];

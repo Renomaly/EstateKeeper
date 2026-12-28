@@ -71,7 +71,9 @@ public sealed class YardCheck(ISolids solids, Vector3 gate, Vector2 middle, Func
     /// <param name="Other">Whether there's another way when the middle of the first is closed; null when it wasn't looked for.</param>
     /// <param name="Straight">What is in the way straight to the gate; empty when nothing is, null when that can't be seen.</param>
     /// <param name="Looked">How many places it looked at for the way.</param>
-    public sealed record Exit(Vector3 From, Outcome Outcome, bool Narrow, bool? Other, string? Straight, int Looked);
+    /// <param name="Nearest">The place nearest to the gate that it got to.</param>
+    /// <param name="Beyond">What is in the way from there straight to the gate, as in <paramref name="Straight"/>; only when there's no way.</param>
+    public sealed record Exit(Vector3 From, Outcome Outcome, bool Narrow, bool? Other, string? Straight, int Looked, Vector3 Nearest, string? Beyond);
 
     /// <summary>Gets what it found, once it's done.</summary>
     public Report? Result { get; private set; }
@@ -152,7 +154,7 @@ public sealed class YardCheck(ISolids solids, Vector3 gate, Vector2 middle, Func
 
     private void Add(Outcome outcome, bool? other)
     {
-        exits.Add(new Exit(start, outcome, search!.Narrow, other, straight, search.Looked));
+        exits.Add(new Exit(start, outcome, search!.Narrow, other, straight, search.Looked, search.Nearest, outcome == Outcome.Way ? null : Straight(search.Nearest)));
         (search, second) = (null, null);
     }
 

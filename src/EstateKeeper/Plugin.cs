@@ -53,6 +53,7 @@ public sealed class Plugin : IDisposable
 #if DEV_BUILD
     private Dev.GardenRecording? garden;
     private Dev.WalkCheck? walkCheck;
+    private Dev.WalkTrail? walkTrail;
 #endif
     private readonly PlacardWatcher placards;
     private readonly HouseworkWatcher housework;
@@ -1172,6 +1173,10 @@ public sealed class Plugin : IDisposable
         {
             ChatGui.Print((walkCheck ??= new Dev.WalkCheck()).Toggle(), "EstateKeeper Dev");
         }
+        else if (arg.Equals(Dev.WalkTrail.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print((walkTrail ??= new Dev.WalkTrail()).Toggle(), "EstateKeeper Dev");
+        }
 #endif
         else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
         {
@@ -1929,6 +1934,7 @@ public sealed class Plugin : IDisposable
         new("walking", 0, _ => NavmeshWalker.Tick()),
 #if DEV_BUILD
         new("walk check", 0, _ => walkCheck?.Tick()),
+        new("walk trail", 0, _ => walkTrail?.Tick()),
 #endif
 
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.

@@ -112,8 +112,19 @@ internal sealed unsafe class GameSolids : ISolids
         }
 
         var mesh = type == ColliderType.Mesh ? (ColliderMesh*)hit.Object : null;
-        return $"{kind} ({type}{(mesh != null && mesh->Resource != null ? $" {mesh->Resource->PathString}" : string.Empty)}, material {hit.Material:X})";
+        return $"{kind} ({type}{(mesh != null && mesh->Resource != null ? $" {mesh->Resource->PathString}" : string.Empty)}, material {hit.Material:X}{Size(hit.Object)})";
     }
+
+    // Boxes and cylinders have no file to name them, but their size and height tell a wall from a step.
+    private static string Size(Collider* thing) => thing->GetColliderType() switch
+    {
+        ColliderType.Box => Shape(((ColliderBox*)thing)->Translation, ((ColliderBox*)thing)->Scale, ((ColliderBox*)thing)->Rotation),
+        ColliderType.Cylinder => Shape(((ColliderCylinder*)thing)->Translation, ((ColliderCylinder*)thing)->Scale, ((ColliderCylinder*)thing)->Rotation),
+        _ => string.Empty,
+    };
+
+    private static string Shape(Vector3 middle, Vector3 half, Vector3 turned) =>
+        $", {half.X * 2:0.0} by {half.Z * 2:0.0} yalms and {half.Y * 2:0.0} tall, from {middle.Y - half.Y:0.0} to {middle.Y + half.Y:0.0} high, middle {middle.X:0.0},{middle.Z:0.0}, turned {turned.Y * 180 / MathF.PI:0} degrees";
 
     // A ball let down onto the ground stops its own size above it. If it doesn't, the game isn't read right and nothing is
     // worked out from it.

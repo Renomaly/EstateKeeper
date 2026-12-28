@@ -1,5 +1,6 @@
 // Compiled only into Dev builds (Configuration=Dev). See EstateKeeper.csproj.
 #if DEV_BUILD
+using System.Diagnostics;
 using System.Numerics;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
@@ -31,7 +32,12 @@ internal sealed class WalkCheck
     private uint territory;
     private int noGate;
     private int clear;
+    private int brushed;
     private int blocked;
+    private long lastFrame;
+    private double longest;
+    private double frames;
+    private int counted;
     private int unknown;
     private int noPath;
 
@@ -63,7 +69,8 @@ internal sealed class WalkCheck
         streets.Clear();
         seen.Clear();
         inTheWay.Clear();
-        (asked, before, noGate, clear, blocked, unknown, noPath) = (null, GameSolids.Cost, 0, 0, 0, 0, 0);
+        (asked, before, noGate, clear, brushed, blocked, unknown, noPath) = (null, GameSolids.Cost, 0, 0, 0, 0, 0, 0);
+        (lastFrame, longest, frames, counted) = (0, 0, 0, 0);
         List<(int Plot, Vector3 Gate)> gates = [];
         for (var plot = 1; plot <= HousingInfo.PlotsPerWard; plot++)
         {
@@ -101,6 +108,14 @@ internal sealed class WalkCheck
             return;
         }
 
+        var frame = Stopwatch.GetTimestamp();
+        if (lastFrame != 0)
+        {
+            var took = Stopwatch.GetElapsedTime(lastFrame, frame).TotalMilliseconds;
+            (longest, frames, counted) = (Math.Max(longest, took), frames + took, counted + 1);
+        }
+
+        lastFrame = frame;
         if (Plugin.ClientState.TerritoryType != territory || Plugin.ObjectTable.LocalPlayer?.Position is not { } me || !GameSolids.CanSee(me))
         {
             Plugin.ChatGui.Print(Finish("stopped, the collision can't be read any more"), "EstateKeeper Dev");
@@ -160,10 +175,12 @@ internal sealed class WalkCheck
 
             if (exit.Outcome != YardCheck.Outcome.Way)
             {
-                Say($"plot {plot}: {(exit.Outcome == YardCheck.Outcome.NoWay ? "no way" : "too much to look at")} from {exit.From}, {exit.Looked} places looked at; straight on: {(exit.Straight == string.Empty ? "clear" : exit.Straight ?? "unknown")}");
+                Say($"plot {plot}: {(exit.Outcome == YardCheck.Outcome.NoWay ? "no way" : "too much to look at")} from {exit.From}, {exit.Looked} places looked at; straight on: {Seen(exit.Straight)}; got as near to the gate as {exit.Nearest}, from there: {Seen(exit.Beyond)}");
             }
         }
     }
+
+    private static string Seen(string? thing) => thing == string.Empty ? "clear" : thing ?? "unknown";
 
     private void Street(int from, int to, Vector3 start, List<Vector3> path)
     {
@@ -175,21 +192,43 @@ internal sealed class WalkCheck
         }
 
         var strides = LookAhead.Strides(start, path);
-        var (sight, at) = LookAhead.Look(GameSolids.Instance, strides, 1_000);
-        switch (sight)
+        var along = LookAhead.Whole(GameSolids.Instance, strides);
+        var through = along.Met.Count(m => m.Through);
+        var name = $"plot {from}'s gate to plot {to}'s";
+        if (through > 0)
         {
-            case LookAhead.Sight.Clear:
-                clear++;
-                return;
-            case LookAhead.Sight.Unknown:
-                unknown++;
-                Say($"plot {from}'s gate to plot {to}'s: no ground in sight at {strides[at]}");
-                return;
+            blocked++;
+        }
+        else if (along.Lost.Count > 0)
+        {
+            unknown++;
+        }
+        else if (along.Met.Count > 0)
+        {
+            brushed++;
+        }
+        else
+        {
+            clear++;
         }
 
-        blocked++;
+        Say($"{name}: {(strides.Count - 1) * Footing.Stride:0} yalms, goes through {through} things, brushes {along.Met.Count - through}, no ground at {along.Lost.Count} of {strides.Count} places; corners {string.Join(" ", path)}");
+        foreach (var met in along.Met)
+        {
+            Say($"{name}: {(met.Through ? "through" : $"{met.Free:0.00} yalms free beside")} {What(strides[met.Worst - 1], strides[met.Worst])}, {met.From * Footing.Stride:0.0} to {met.To * Footing.Stride:0.0} yalms along, at {strides[met.Worst]}");
+        }
+
+        if (along.Lost.Count > 0)
+        {
+            Say($"{name}: no ground first {along.Lost[0] * Footing.Stride:0.0} yalms along, at {strides[along.Lost[0]]}");
+        }
+    }
+
+    // What is in the way of one stride, by the widest ball that says so.
+    private static string What(Vector3 feet, Vector3 next)
+    {
         var chest = new Vector3(0, LookAhead.Middle, 0);
-        Say($"plot {from}'s gate to plot {to}'s: in the way at {strides[at]} is {GameSolids.WhatIs(strides[at - 1] + chest, strides[at] + chest, LookAhead.Radius) ?? "something"}");
+        return GameSolids.WhatIs(feet + chest, next + chest, LookAhead.Radius) ?? GameSolids.WhatIs(feet + chest, next + chest, 0.1f) ?? "something";
     }
 
     private string Finish(string how)
@@ -207,8 +246,8 @@ internal sealed class WalkCheck
         var left = yards.Count + streets.Count + (asked is null ? 0 : 1);
         var result = $"Walk check {how}: {known.Count} yards looked at, {seen.Count - known.Count} can't be seen well enough, {noGate} without a known gate. "
             + $"{ways.Count} of {exits.Count} places have a way out ({ways.Count(e => e.Narrow)} narrow, {ways.Count(e => e.Other == true)} of {ways.Count(e => e.Other is not null)} with a second way). "
-            + $"Between gates: {clear} clear, {blocked} with something in the way, {unknown} unknown, {noPath} without a path.{(left > 0 ? $" {left} not looked at." : string.Empty)}";
-        Say($"{result} {looks} looks took {took.TotalMilliseconds:0} ms, {(looks > 0 ? took.TotalMicroseconds / looks : 0):0.0} microseconds each. At most {(exits.Count > 0 ? exits.Max(e => e.Looked) : 0)} places looked at for one way. Collision {GameSolids.State()}");
+            + $"Between gates: {clear} clear, {brushed} only brush something, {blocked} go through something, {unknown} unknown, {noPath} without a path.{(left > 0 ? $" {left} not looked at." : string.Empty)}";
+        Say($"{result} {looks} looks took {took.TotalMilliseconds:0} ms, {(looks > 0 ? took.TotalMicroseconds / looks : 0):0.0} microseconds each. At most {(exits.Count > 0 ? exits.Max(e => e.Looked) : 0)} places looked at for one way. Frames took {(counted > 0 ? frames / counted : 0):0.0} ms, {longest:0} at most. Collision {GameSolids.State()}");
         return $"{result} Details are in the log.";
     }
 
