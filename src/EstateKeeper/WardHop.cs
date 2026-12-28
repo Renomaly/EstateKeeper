@@ -620,7 +620,7 @@ internal static class WardHop
 
         // vnavmesh pushes on against what's in the way, or ends its path there (PR 72 QA: a fence corner beside a shard).
         // Its own path would lead there again.
-        if (walkStarted && (watch.Stuck(me, left, now, game.NavSearching) || (!game.NavMoving && watch.EndedEarly(me, target, left, range))))
+        if (walkStarted && (game.NavHeld || watch.Stuck(me, left, now, game.NavSearching) || (!game.NavMoving && watch.EndedEarly(me, target, left, range))))
         {
             watch.Stopped();
             game.StopWalking();

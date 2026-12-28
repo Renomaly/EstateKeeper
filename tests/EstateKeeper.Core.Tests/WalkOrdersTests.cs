@@ -77,12 +77,12 @@ public class WalkOrdersTests
         nav.GetStuck();
         Frames(10);
 
-        // It counts as on its way, so whoever asked for it sees that it's stuck.
+        // It counts as on its way, and whoever asked for it is told that it's stuck.
         Assert.Null(nav.Going);
-        Assert.True(orders is { Moving: true, Searching: false });
+        Assert.True(orders is { Moving: true, Searching: false, Held: true });
 
         orders.Stop();
-        Assert.False(orders.Moving);
+        Assert.False(orders.Moving || orders.Held);
         orders.MoveCloseTo(new(0, 0, 10), 2);
         Frames(6);
         Assert.Equal(new Vector3(0, 0, 10), nav.Going);

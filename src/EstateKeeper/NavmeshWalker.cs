@@ -59,6 +59,9 @@ internal static class NavmeshWalker
     /// <summary>Gets a value indicating whether vnavmesh is still working out a path, so the character stands still.</summary>
     public static bool IsSearching => IsAvailable && orders.Searching;
 
+    /// <summary>Gets a value indicating whether vnavmesh got stuck and was kept from taking the same path again.</summary>
+    public static bool IsHeld => IsAvailable && orders.Held;
+
     /// <summary>Keeps vnavmesh to what it was last told. Called every frame.</summary>
     public static void Tick()
     {

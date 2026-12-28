@@ -2124,7 +2124,7 @@ internal sealed partial class ShoppingRun
         {
             // Not getting on while vnavmesh says it's moving: stuck on something its mesh doesn't know. Asked again it
             // answers with the same path, so look for a way round it, as plot travel does (Renomaly, 2026-12-25).
-            if (game.Position is { } at && watch.Stuck(at, distance, now, game.NavSearching))
+            if (game.Position is { } at && (game.NavHeld || watch.Stuck(at, distance, now, game.NavSearching)))
             {
                 GoRound(at);
             }

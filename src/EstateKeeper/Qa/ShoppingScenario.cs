@@ -116,6 +116,12 @@ internal sealed class ShoppingScenario
     /// </summary>
     public bool EndsWhenStuck { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether vnavmesh wants to take the same path again there, as it does with "Retry" turned
+    /// on too, and is kept from it.
+    /// </summary>
+    public bool RetryHeldBack { get; set; }
+
     /// <summary>Gets or sets the currencies held (Poetics, scrips), by currency item id.</summary>
     public Dictionary<uint, long> Currencies { get; set; } = [];
 

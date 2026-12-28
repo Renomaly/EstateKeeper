@@ -56,6 +56,12 @@ public sealed class WalkOrders(IWalkCalls calls, Func<bool>? maySearchAgain = nu
     /// <summary>Gets a value indicating whether the character is on its way, or would be if nothing were in the way.</summary>
     public bool Moving => held || next is not null || calls.Running || calls.Searching;
 
+    /// <summary>
+    /// Gets a value indicating whether vnavmesh got stuck and was kept from trying again. The character stands still, so
+    /// whoever asked for the walk needn't wait to see that.
+    /// </summary>
+    public bool Held => held;
+
     /// <summary>Gets a value indicating whether it stands still because a path is being looked for.</summary>
     public bool Searching => !held && (next is not null || calls.Searching);
 

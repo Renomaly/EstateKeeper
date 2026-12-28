@@ -311,7 +311,7 @@ internal sealed class BellTrip(IShoppingGame game)
             return;
         }
 
-        if (game.NavMoving ? !watch.Stuck(me, left, now, game.NavSearching) : now - walkedAt < 1_000)
+        if (game.NavMoving ? !game.NavHeld && !watch.Stuck(me, left, now, game.NavSearching) : now - walkedAt < 1_000)
         {
             return;
         }

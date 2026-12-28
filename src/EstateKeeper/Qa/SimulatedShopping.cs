@@ -242,6 +242,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     public bool NavSearching => false;
 
     /// <inheritdoc/>
+    public bool NavHeld => NavMoving && blocked && Scenario is { RetryHeldBack: true } && walk is { } w && Vector3.Distance(Where(), w.Way[^1]) <= 0.1f;
+
+    /// <inheritdoc/>
     public bool RetainersReady => false;
 
     private string World { get; set; } = string.Empty;
