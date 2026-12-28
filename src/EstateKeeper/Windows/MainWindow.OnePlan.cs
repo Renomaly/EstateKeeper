@@ -249,8 +249,8 @@ internal sealed partial class MainWindow
     private void DrawPlanNews(CrossUse use, GardenClock clock, float width)
     {
         const float Pad = 13, Sign = 34, Cross = 26;
-        var fork = use.Fork is { Stops: true } or { Seen: false } ? use.Fork : null;
-        var asks = fork is null && use.Asks is not null;
+        var asks = CrossPage.AsksFirst(use);
+        var fork = !asks && use.Fork is { Stops: true } or { Seen: false } ? use.Fork : null;
         if (use.DoneAt is not null || (!asks && fork is null && use.News is null or { Seen: true }))
         {
             return;

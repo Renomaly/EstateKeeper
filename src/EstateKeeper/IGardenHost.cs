@@ -62,7 +62,7 @@ internal interface IGardenHost
     /// <param name="item">The item.</param>
     string? KeeperOf(uint item);
 
-    /// <summary>Gets prices on the market board, for one place that shows or needs them.</summary>
+    /// <summary>Gets what a trip to the market board is likely to pay, for one place that shows or needs it.</summary>
     IGardenPrices NewPrices();
 
     /// <summary>Gets whether players can sell an item on the market board. Where they can't, nobody ever knows its price.</summary>
@@ -231,7 +231,7 @@ internal sealed class PluginGardenHost(Plugin plugin) : IGardenHost
         : null;
 
     /// <inheritdoc/>
-    public IGardenPrices NewPrices() => new BrowsePrices(plugin);
+    public IGardenPrices NewPrices() => new BrowsePrices(plugin, trips: true);
 
     /// <inheritdoc/>
     public bool Marketable(uint item) => plugin.Furniture.IsMarketable(item);

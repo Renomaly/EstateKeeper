@@ -18,14 +18,12 @@ public sealed class GardenSightTests : IPatchStore
     private readonly Estate home = new() { Id = Guid.NewGuid(), Kind = EstateKind.PersonalHouse, Garden = new() };
     private readonly HarvestLog log = new();
     private readonly List<PatchSeen> yard = [];
-    private CropNumber names = new();
+    private readonly CropNumber names = new();
     private GardenSight sight;
     private DateTimeOffset now = new(2026, 12, 27, 9, 0, 0, TimeSpan.Zero);
 
     public GardenSightTests()
     {
-        // Which of the numbers is the crop is known by now, but for the tests about finding that out.
-        names.Learn(new(Mimett, 1, 0, 0, 123), Crop(Mimett));
         sight = Arrive();
     }
 
@@ -273,78 +271,95 @@ public sealed class GardenSightTests : IPatchStore
         Assert.Equal((BedLook.Empty, Kukuru), (Garden.Planters[0].Beds[0].Look, Garden.Planters[0].Beds[1].Crop));
     }
 
-    // The recording left open which of a bed's first two numbers is the crop.
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    public void Which_number_is_the_crop_shows_with_the_first_one_that_is_planted_or_clicked(bool first, bool planted)
+    /// <summary>Whatever stands in a bed that was empty on the last visit was planted since, and that waters it (Renomaly, 2026-12-28).</summary>
+    [Fact]
+    public void A_crop_in_a_bed_that_was_empty_on_the_last_visit_was_watered_since()
     {
-        BedNumbers Of(int crop, int other = 1) => first ? new(crop, other, 0, 0, 123) : new(other, crop, 0, 0, 123);
-        names = new();
-        Place(7, PlanterKind.Round);
-        Set(7, 1, Of(Onion, 3));
-        Set(7, 2, Of(Kukuru));
-        Set(7, 3, Of(Paprika));
+        Place(7, PlanterKind.Oblong, 0, Kukuru, Mimett);
+        Wait(1);
+        var visit = now;
+        now = now.AddHours(1);
+        Harvest(7, 3);
+        Wait(5);
+        var harvested = Garden.Planters[0].Beds[2].WateredSince;
+        Assert.InRange(harvested!.Value, visit.AddHours(1), now);
+
+        // The next day, before the game has filled in what grows there, and after it.
+        now = now.AddDays(1);
         Arrive();
-        Wait(6);
+        yard[0] = yard[0] with { Beds = [.. Enumerable.Repeat(default(BedNumbers), 8)] };
+        Wait(1);
+        Place(7, PlanterKind.Oblong, Onion, Kukuru, Onion);
+        Wait(10);
+        Assert.Equal([Onion, Kukuru, Onion], Garden.Planters[0].Beds.Take(3).Select(b => b.Crop));
+        Assert.InRange(Garden.Planters[0].Beds[0].WateredSince!.Value, visit.AddSeconds(-1), visit);
+        Assert.Equal(harvested, Garden.Planters[0].Beds[2].WateredSince);
 
-        // They wait to be clicked. Only where both numbers say the same, there's no question about what it is.
-        var beds = Garden.Planters[0].Beds;
-        Assert.Equal([0, 0, Paprika, 0], beds.Select(b => b.Crop));
-        Assert.Equal([BedLook.Unseen, BedLook.Unseen, BedLook.Unseen, BedLook.Empty], beds.Select(b => b.Look));
+        // It was there before the first visit, so nothing is known of it.
+        Assert.Null(Garden.Planters[0].Beds[1].WateredSince);
+    }
 
+    [Fact]
+    public void Zeros_that_may_not_be_filled_in_yet_say_nothing_about_a_watering()
+    {
+        Place(7, PlanterKind.Round);
+        yard[0] = yard[0] with { Beds = [.. Enumerable.Repeat(default(BedNumbers), 8)] };
+        Wait(1);
+        Assert.All(Garden.Planters[0].Beds, b => Assert.Equal((BedLook.Empty, null), (b.Look, b.WateredSince)));
+        Place(7, PlanterKind.Round, Mimett);
+        Wait(10);
+        Assert.Equal((Mimett, null), (Garden.Planters[0].Beds[0].Crop, Garden.Planters[0].Beds[0].WateredSince));
+    }
+
+    /// <summary>DalamudQA planted seeds in beds and a flowerpot of a real garden, and their first number was the crop (2026-12-27).</summary>
+    [Fact]
+    public void A_garden_seen_for_the_first_time_shows_its_crops_without_a_click()
+    {
+        Place(7, PlanterKind.Oblong);
+        foreach (var (bed, crop, fifth) in new[] { (2, Onion, 40), (3, Mimett, 0), (6, Kukuru, 11) })
+        {
+            Set(7, bed, new(crop, 1, 0, 0, fifth));
+        }
+
+        Wait(1);
+        Assert.Equal([0, Onion, Mimett, 0, 0, Kukuru], Garden.Planters[0].Beds.Select(b => b.Crop));
+        Assert.Equal([2, 3, 6], Garden.Planters[0].Beds.Where(b => b.Look == BedLook.Unseen).Select(b => b.Number));
+
+        yard.Clear();
+        Place(3, PlanterKind.Flowerpot);
+        Set(3, 1, new(Onion, 1));
+        Arrive(pots: true);
+        Wait(1);
+        Assert.Equal((Onion, BedLook.Unseen), (Garden.Planters[1].Beds[0].Crop, Garden.Planters[1].Beds[0].Look));
+    }
+
+    /// <summary>What the numbers mean may change with an update of the game.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Numbers_that_dont_name_the_crop_after_all_only_say_that_a_bed_isnt_empty(bool planted)
+    {
+        Place(7, PlanterKind.Round);
+        Wait(1);
+        Set(7, 1, new(1, Mimett, 0, 0, 123));
+        sight.Open(7, 1, now);
         if (planted)
         {
-            sight.Open(7, 4, now);
             sight.Pick(Crop(Mimett), Soil, now);
             sight.Say(GardenSaid.Planted, now);
-            Set(7, 4, Of(Mimett));
         }
         else
         {
+            Wait(6);
             sight.Open(7, 1, now);
-            sight.Show(BedLook.Well, Crop(Onion), now);
+            sight.Show(BedLook.Well, Crop(Mimett), now);
         }
 
         Wait(1);
-        Assert.Equal([Onion, Kukuru, Paprika, planted ? Mimett : 0], beds.Select(b => b.Crop));
-    }
-
-    [Fact]
-    public void A_crop_known_from_before_shows_it_too()
-    {
-        Place(7, PlanterKind.Round, Mimett);
-        Wait(1);
-        names = new();
-        Place(7, PlanterKind.Round, Mimett, Kukuru);
-        Arrive();
-        Wait(1);
-        Assert.Equal([Mimett, Kukuru], Garden.Planters[0].Beds.Take(2).Select(b => b.Crop));
-
-        // What was there before is no proof: another crop may have been planted since then.
-        names = new();
-        Place(7, PlanterKind.Round, Onion);
-        Arrive();
-        Wait(1);
-        Assert.False(names.None);
-    }
-
-    [Fact]
-    public void Numbers_that_never_name_a_crop_only_say_that_a_bed_isnt_empty()
-    {
-        Place(7, PlanterKind.Round);
-        Wait(1);
-        sight.Open(7, 1, now);
-        sight.Pick(Crop(Mimett), Soil, now);
-        sight.Say(GardenSaid.Planted, now);
-        Set(7, 1, new(1, 1, Mimett, 0, 123));
-        Wait(1);
-        Assert.True(names.None);
+        Assert.True(names.Wrong);
         Assert.Equal(Mimett, Garden.Planters[0].Beds[0].Crop);
 
-        Set(7, 2, new(1, 1, Kukuru, 0, 123));
+        Set(7, 2, new(1, Kukuru, 0, 0, 123));
         Wait(6);
         Assert.Equal((0, BedLook.Unseen), (Garden.Planters[0].Beds[1].Crop, Garden.Planters[0].Beds[1].Look));
     }
@@ -540,12 +555,11 @@ public sealed class GardenSightTests : IPatchStore
         Place(5, PlanterKind.Flowerpot);
         Arrive(pots: true);
         Wait(6);
-        Assert.Equal([BedLook.Unseen, BedLook.Unseen], Garden.Planters.Skip(1).Select(p => p.Beds[0].Look));
+        Assert.Equal([BedLook.Empty, BedLook.Empty], Garden.Planters.Skip(1).Select(p => p.Beds[0].Look));
         Plant(5, 1, 70);
         Assert.Equal([PlanterKind.Round, PlanterKind.Flowerpot, PlanterKind.Flowerpot], Garden.Planters.Select(p => p.Kind));
         Assert.Equal((2, 70), (Garden.Planters[2].Number, Garden.Planters[2].Beds[0].Crop));
 
-        // Nobody has recorded a flowerpot's numbers, so its zeros count once another one's have said something.
         Assert.Equal(BedLook.Empty, Garden.Planters[1].Beds[0].Look);
 
         // One that's picked up is gone.

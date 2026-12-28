@@ -144,13 +144,16 @@ public sealed class CrossShares
     /// <summary>Gets how many of an item no plan needs.</summary>
     public int Free(uint item) => held(item) - plans.Sum(p => p.Kept.GetValueOrDefault(item));
 
-    /// <summary>Gets the plan that keeps a patch, or null when its beds are free for whatever the player wants.</summary>
+    /// <summary>
+    /// Gets the plan that keeps a patch, or null when its beds are free for whatever the player wants. A plan that's done
+    /// keeps none, though its last crops may still grow there (DalamudQA, 2026-12-29).
+    /// </summary>
     /// <param name="home">The home.</param>
     /// <param name="planter">The patch.</param>
     public CrossUse? Keeps(Guid home, Planter planter)
     {
         ArgumentNullException.ThrowIfNull(planter);
-        return Queue(home, planter.Place) is [var use, ..] && !(use.Paused && !use.KeepsBeds) ? use : null;
+        return Queue(home, planter.Place).FirstOrDefault(u => u.DoneAt is null) is { } use && !(use.Paused && !use.KeepsBeds) ? use : null;
     }
 
     /// <summary>
@@ -196,7 +199,7 @@ public sealed class CrossShares
         ArgumentNullException.ThrowIfNull(home);
         var parts = plans.Select(p => (p.Use, Tending: p.Progress.In(home, harvests, i => p.Kept.GetValueOrDefault(i), holds, (at, patch) => Mine(p.Use, at, patch)))).ToList();
         return parts.Count == 0 ? CrossTending.None : new(
-            parts.SelectMany(p => p.Tending.Patches).ToHashSet(),
+            parts.Where(p => p.Use.DoneAt is null).SelectMany(p => p.Tending.Patches).ToHashSet(),
             [.. parts.SelectMany(p => p.Tending.Steps), .. byHand ? plans.SelectMany(p => p.Progress.Swaps(home, i => p.Kept.GetValueOrDefault(i) + Math.Max(0, Free(i)))) : []],
             parts.Select(p => p.Tending.Lacks).FirstOrDefault(l => l != 0)) { After = parts.SelectMany(p => p.Tending.After).ToHashSet(), Feeds = parts.SelectMany(p => p.Tending.Feeds).ToHashSet() };
     }

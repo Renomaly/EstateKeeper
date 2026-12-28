@@ -115,9 +115,10 @@ internal sealed partial class MainWindow
 
             var said = pen.Fit(face, fact.Text.Words, end - Label);
             pen.Write(face, Label, y, Row, fact.Text.Tone == Tone.Plain ? Theme.Text : Theme.Of(fact.Text.Tone), said);
-            if (said != fact.Text.Words && OnRow(pen.At(0, y), pen.At(width, y + Row)))
+            var tip = said == fact.Text.Words ? fact.Why : fact.Why is null ? fact.Text.Words : $"{fact.Text.Words}\n{fact.Why}";
+            if (tip is not null && OnRow(pen.At(0, y), pen.At(width, y + Row)))
             {
-                Widgets.Tooltip(fact.Text.Words);
+                Widgets.Tooltip(tip);
             }
 
             y += Row;

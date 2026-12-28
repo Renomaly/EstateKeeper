@@ -323,11 +323,24 @@ public static class CrossPage
         if (!fork.Stops)
         {
             var what = fork.Best switch { CrossOnward.Pair => "Another pair", CrossOnward.Route => "Another route", _ => fork.Ways.Exists(Without) ? "Going on without this cross" : "Buying the rest" };
-            return ("A better way from here", $"{gave} {what} would be better now.".Trim(), $"{gave}{normally} The plan goes on as before until you choose.".Trim());
+            var goes = use.Asks is null ? "The plan goes on as before until you choose." : "The plan also needs your OK, and plants nothing new until then.";
+            return ("A better way from here", $"{gave} {what} would be better now.".Trim(), $"{gave}{normally} {goes}".Trim());
         }
 
         var stopped = "Planting and buying for this cross have stopped. Your other crops are still cared for.";
         return (fork.Got == 0 ? $"No {seeds} yet" : $"Too few {seeds}", $"{gave} Choose how this plan goes on.", $"{gave}{normally} {stopped}");
+    }
+
+    /// <summary>
+    /// Gets whether a plan first asks for what it needs an OK for, such as a higher spending limit. A better way that's only a
+    /// suggestion waits for that: until the player allows it the plan plants nothing, and with only the suggestion on its page
+    /// it once waited for weeks without saying so (DalamudQA on PR 172).
+    /// </summary>
+    /// <param name="use">The plan.</param>
+    public static bool AsksFirst(CrossUse use)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        return use.Asks is not null && use.Fork is not { Stops: true };
     }
 
     /// <summary>Gets what a way on is called.</summary>
@@ -619,8 +632,8 @@ public static class CrossPage
         var likely = beds * (log ?? new()).Odds()(pair, soil.Item, gives.Id);
         return
         [
-            ("Any crossbred seed", $"{soil.CrossesIn100}%"),
-            (names.Seeds(gives), $"{soil.CrossesIn100 * pair.Share(gives.Id):0}%"),
+            ("Any crossbred seed", $"{soil.CrossesIn100}% per bed"),
+            (names.Seeds(gives), $"{soil.CrossesIn100 * pair.Share(gives.Id):0}% per bed"),
             ("Your own success rate", tried == 0 ? "nothing harvested yet" : $"{100.0 * gave / tried:0}%, {gave} of {tried}"),
             ("Otherwise it gives", also.Count > 0 ? string.Join(" or ", also) : pair.Share(gives.Id) < 1 ? "no seed" : "nothing else"),
             ($"Likely from {beds} {(beds == 1 ? "bed" : "beds")}", Likely(likely)),

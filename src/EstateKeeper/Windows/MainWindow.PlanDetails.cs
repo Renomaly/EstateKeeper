@@ -39,7 +39,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         DrawPlanSchedule(use, progress, shares, clock, width);
         Space(20);
-        var next = progress.Next ?? (progress.Later is [var later, ..] ? later : progress.Growing is [var grows, ..] ? grows : null);
+        var next = progress.Shown;
         List<Action<float>> parts = [];
 
         // One that keeps growing only has supplies for the week, and those are on its page already.

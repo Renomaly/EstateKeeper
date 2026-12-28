@@ -255,6 +255,9 @@ internal sealed class QaWorld(EstateData data, Func<IReadOnlyCollection<Estate>>
                 knownSoil = b.Known.Soil,
                 knownPlanted = b.Known.PlantedAt,
                 knownWatered = b.Known.WateredAt,
+
+                // Someone watered it after this, though EstateKeeper didn't see that.
+                knownWateredSince = b.Known.WateredSince,
                 knownFertilized = b.Known.FertilizedAt,
                 someoneElses = b.Known.ByOthers,
 

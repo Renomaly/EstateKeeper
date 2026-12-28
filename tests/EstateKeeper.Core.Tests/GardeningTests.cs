@@ -184,6 +184,125 @@ public class GardeningTests
         Assert.Equal([Certainty.Unknown, Certainty.Unknown, Certainty.Unknown], new[] { late, strange, new Bed() }.Select(b => LastWatering.Of(b).How));
     }
 
+    // Renomaly, 2026-12-28: "Anything that can narrow down when something was last watered by someone?"
+    [Fact]
+    public void WiltingOnOneVisitAndWellOnTheNextWasWateredInBetween()
+    {
+        var bed = PlantedBed(CurielRoot);
+        bed.See(BedLook.Wilting, Crop(CurielRoot), After(50));
+        bed.See(BedLook.Well, Crop(CurielRoot), After(60));
+        Assert.Equal(new LastWatering(Certainty.Estimated, After(50)), LastWatering.Of(bed));
+
+        // Without the first look, it could have begun to wilt right after the second one.
+        Assert.Equal(After(98), BedReading.DryAt(bed));
+
+        // A later look doesn't take that away, until its own hours say more.
+        bed.See(BedLook.Well, Crop(CurielRoot), After(70));
+        Assert.Equal((After(50), After(98)), (LastWatering.Of(bed).At, BedReading.DryAt(bed)));
+        bed.See(BedLook.Well, Crop(CurielRoot), After(103));
+        Assert.Equal((After(55), After(103)), (LastWatering.Of(bed).At, BedReading.DryAt(bed)));
+
+        // The player's own watering is exact, and comes after all of that.
+        bed.Water(After(104));
+        Assert.Equal((new LastWatering(Certainty.Seen, After(104)), null), (LastWatering.Of(bed), bed.WateredSince));
+    }
+
+    [Fact]
+    public void EmptyOnOneVisitAndPlantedOnTheNextWasWateredInBetween()
+    {
+        var bed = new Bed();
+        bed.See(BedLook.Empty, null, Planted);
+        bed.See(BedLook.Empty, null, After(3));
+
+        // The game shows what grows there, and a click on a later visit how it does.
+        Assert.True(bed.Notice(Crop(CurielRoot), After(20)));
+        bed.See(BedLook.Well, Crop(CurielRoot), After(30));
+        Assert.Equal(new LastWatering(Certainty.Estimated, After(3)), LastWatering.Of(bed));
+        Assert.Equal((null, After(75)), (Read(bed, 30).WiltsAt, Read(bed, 30).DiesAt));
+
+        // Wilting later, it can't have begun before that either.
+        bed.See(BedLook.Wilting, Crop(CurielRoot), After(60));
+        Assert.Equal((After(51), After(75)), (bed.WiltingFrom, Read(bed, 60).DiesAt));
+
+        // Harvested and planted again between two visits is the same.
+        bed.See(BedLook.Ready, Crop(CurielRoot), After(150));
+        bed.See(BedLook.Well, Crop(CurielRoot), After(170));
+        Assert.Equal((After(150), After(198)), (LastWatering.Of(bed).At, BedReading.DryAt(bed)));
+    }
+
+    [Fact]
+    public void WhatOnlyThePlayerSaysNarrowsNothingDown()
+    {
+        // They say that it's empty, and the game shows a crop later: it may have been there all along.
+        var bed = PlantedBed(CurielRoot);
+        bed.Clear(After(60), shown: false);
+        bed.See(BedLook.Well, Crop(CurielRoot), After(61));
+        Assert.Equal((null, After(61)), (bed.WateredSince, BedReading.DryAt(bed)));
+
+        // The same when they say what grows in a bed that was empty.
+        var told = new Bed();
+        told.See(BedLook.Empty, null, Planted);
+        told.Tell(Crop(CurielRoot), null, After(10));
+        Assert.Null(told.WateredSince);
+
+        // Nor does the time when they say something about a crop that was seen wilting.
+        var wilting = PlantedBed(CurielRoot);
+        wilting.See(BedLook.Wilting, Crop(CurielRoot), After(50));
+        wilting.Tell(Crop(CurielRoot), Planted, After(55));
+        wilting.See(BedLook.Well, Crop(CurielRoot), After(60));
+        Assert.Equal(After(50), wilting.WateredSince);
+    }
+
+    // Anyone may water, harvest and plant at any time, and the player only looks now and then. Whatever is worked out from that must
+    // never be later than the truth, or a crop dies that was said to be safe.
+    [Theory]
+    [InlineData(ThavnairianOnion)]
+    [InlineData(CurielRoot)]
+    public void NoLimitIsEverLaterThanTheTruth(int crop)
+    {
+        var (random, narrowed, looks) = (new Random(crop), 0, 0);
+        for (var garden = 0; garden < 400; garden++)
+        {
+            var (bed, grows, wilts, at) = (new Bed(), Crop(crop).GrowHours, Crop(crop).WiltHours!.Value, 0d);
+            double? planted = null, watered = null;
+            while (at < 900)
+            {
+                at += random.NextDouble() * 20;
+                var dead = watered + wilts + 24 < at && !(planted + grows < watered + wilts + 24);
+                var ripe = !dead && planted + grows <= at;
+                switch (random.Next(5))
+                {
+                    case 0 when planted is null || ripe || dead:
+                        planted = watered = random.Next(3) == 0 ? null : at;
+                        break;
+                    case 1 when planted is not null && !ripe && !dead:
+                        watered = at;
+                        break;
+                    case 2 when planted is not null && !ripe && !dead && random.Next(4) == 0:
+                        bed.See(at - watered >= wilts ? BedLook.Wilting : BedLook.Well, Crop(crop), After(at));
+                        bed.Water(After(at));
+                        watered = at;
+                        break;
+                    case 3 or 4:
+                        bed.See(planted is null ? BedLook.Empty : dead ? BedLook.Dead : ripe ? BedLook.Ready : at - watered >= wilts ? BedLook.Wilting : BedLook.Well, planted is null ? null : Crop(crop), After(at));
+                        if (planted is null || dead || ripe)
+                        {
+                            break;
+                        }
+
+                        looks++;
+                        narrowed += BedReading.DryAt(bed) > After(at) && bed.LastWatered is null ? 1 : 0;
+                        Assert.True(!(LastWatering.Of(bed).At > After(watered!.Value)), $"garden {garden}, {at:0.0} h: watered {watered:0.0} h, said after {LastWatering.Of(bed).At - Planted}");
+                        Assert.True(!(BedReading.DryAt(bed) > After(Math.Max(at, watered.Value + wilts))), $"garden {garden}, {at:0.0} h: wilts at {watered + wilts:0.0} h, said {BedReading.DryAt(bed) - Planted}");
+                        Assert.True(!(Read(bed, at).DiesAt > After(watered.Value + wilts + 24)), $"garden {garden}, {at:0.0} h: dies at {watered + wilts + 24:0.0} h, said {Read(bed, at).DiesAt - Planted}");
+                        break;
+                }
+            }
+        }
+
+        Assert.InRange(narrowed, looks / 20, looks);
+    }
+
     [Fact]
     public void ACropFirstSeenWiltingCanDieAnyMoment()
     {
