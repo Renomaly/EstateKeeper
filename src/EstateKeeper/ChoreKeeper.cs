@@ -2,7 +2,7 @@ using EstateKeeper.Core.Estates;
 
 namespace EstateKeeper;
 
-/// <summary>Keeps the player's chores up to date with the housework that was seen.</summary>
+/// <summary>Keeps the player's chores up to date with the housework that was seen, and the reminders about them.</summary>
 internal sealed class ChoreKeeper : IDisposable
 {
     private readonly Plugin plugin;
@@ -26,6 +26,7 @@ internal sealed class ChoreKeeper : IDisposable
         if (ChoreTicks.Counted(plugin.Store.Chores, count, count.At))
         {
             plugin.Store.Save();
+            plugin.Toasts.Refresh();
         }
     }
 
@@ -35,6 +36,7 @@ internal sealed class ChoreKeeper : IDisposable
         {
             Plugin.Log.Information($"Chores: saw {seen.Work}, and noted it.");
             plugin.Store.Save();
+            plugin.Toasts.Refresh();
         }
     }
 }

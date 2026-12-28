@@ -84,6 +84,14 @@ internal sealed partial class MainWindow
             }
         }
 
+        // A trip that pays no gil has nothing to do with prices or what's kept in the bags (DalamudQA recheck of PR 157).
+        // "More" still has the choices.
+        var gil = !view.Run.PaysNoGil;
+        if (!gil)
+        {
+            words = words with { Tolerance = null, Keep = null };
+        }
+
         var x = at.X;
         Next(words.Scope);
         ChooseScope(project, view, words.Scope, places);
@@ -117,15 +125,15 @@ internal sealed partial class MainWindow
         // When the prices were checked, at the right, in as many words as there's room for. "Prices checked 5 minutes ago" is
         // longer than "Prices checked just now", so it was gone after a minute (DalamudQA on PR 178).
         const string refresh = "Refresh";
-        var ages = PricesAge(view);
+        var ages = gil ? PricesAge(view) : [string.Empty];
         var fetching = plugin.Prices.IsFetching;
-        var link = fetching || view.Region.Length == 0 ? 0 : Widgets.LinkWidth(refresh);
+        var link = !gil || fetching || view.Region.Length == 0 ? 0 : Widgets.LinkWidth(refresh);
         var room = at.X + width - x;
         var age = ages.FirstOrDefault(Fits) ?? ages[0];
         var told = Widgets.NoteWidth(age);
         var both = Fits(age);
         planChoicesInMenu = (words.Tolerance is null, words.Keep is null, !both);
-        if (both)
+        if (both && gil)
         {
             var pen = new Lettering(ImGui.GetWindowDrawList(), at);
             var end = (width - (link > 0 ? link + (12 * scale) : 0)) / scale;
@@ -139,7 +147,6 @@ internal sealed partial class MainWindow
             DrawRefreshLink(view, refresh, both ? null : age);
         }
 
-        planChoicesInMenu.Prices &= link == 0 || link > room;
         ImGui.SetCursorScreenPos(new Vector2(x, at.Y));
         DrawRunPreferences(project, name, view);
         ImGui.SetCursorScreenPos(at + new Vector2(0, line + ((above + below) * scale)));

@@ -215,6 +215,19 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void A_plan_without_gil_leaves_out_what_only_matters_to_gil()
+    {
+        // DalamudQA on PR 157: "No prices yet", "Pay up to 10% over" and "Keep 100,000 gil" on a trip paid in seals.
+        var none = new ShoppingRun.RunPlan(new Dictionary<uint, IReadOnlyList<WorldPrice>>(), new ShoppingRoute<ShoppingRun.Merchant>([], []), [], [], false, [], [], 0);
+        var seals = none with { NotBuyable = [new("Coated Grindstone", 2, "exchange for 50 Allied Seals each, you have 0", ShortOf: "Allied Seals")] };
+        Assert.True(seals.PaysNoGil);
+        Assert.False(none.PaysNoGil);
+        Assert.False((seals with { MarketCost = 100 }).PaysNoGil);
+        Assert.False((seals with { Unpriced = ["Oak Counter"] }).PaysNoGil);
+        Assert.False((none with { NotBuyable = [new("Festival Banner", 1, "from an event")] }).PaysNoGil);
+    }
+
+    [Fact]
     public void The_review_says_when_there_is_too_little_of_a_currency()
     {
         List<ShoppingRun.CurrencyNeed> needs = [new(ExchangeCurrencies.AlliedSeal, "Allied Seals", 600), new(ExchangeCurrencies.BicolorGemstone, "Bicolor Gemstones", 700)];
