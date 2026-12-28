@@ -893,7 +893,27 @@ public sealed class Plugin : IDisposable
             }
         });
         Safely(Store.Dispose);
+        Safely(LetGo);
+    }
+
+    // Dalamud keeps every version of a plugin it has loaded in memory until the game closes, because saving a plugin's
+    // settings has .NET remember their type for good. What a static field still holds then stays as well: all the plugin's
+    // data, about 30 MB with every reload or update (DalamudQA's log of 28 December). So none may lead to this plugin.
+    private void LetGo()
+    {
         Features.Settings = null;
+        FoldingWindow.Settings = ([], () => { });
+        ThemedWindow.Ready = () => true;
+        Theme.Settings = null!;
+        Theme.Fonts = null!;
+        Landscape.Paintings = null!;
+#if QA_BUILD
+        Qa.QaStage.Fonts = () => [];
+        Qa.ShoppingSimulation.Game.Bought -= QaBought;
+#else
+        LifestreamTravel.Bell = null;
+        TripStopper.Shutdown();
+#endif
     }
 
     private static void Safely(Action dispose)
