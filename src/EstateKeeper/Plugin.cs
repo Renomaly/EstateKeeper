@@ -210,8 +210,7 @@ public sealed class Plugin : IDisposable
 #endif
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
-        PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
-        PluginInterface.UiBuilder.Draw += mainWindow.DrawGardenButton;
+        PluginInterface.UiBuilder.Draw += DrawFloatingButtons;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
         PluginInterface.UiBuilder.Draw += paintings.Tidy;
 #if QA_BUILD
@@ -855,8 +854,7 @@ public sealed class Plugin : IDisposable
 #endif
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
-            PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
-            PluginInterface.UiBuilder.Draw -= mainWindow.DrawGardenButton;
+            PluginInterface.UiBuilder.Draw -= DrawFloatingButtons;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
             PluginInterface.UiBuilder.Draw -= paintings.Tidy;
             PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
@@ -1921,7 +1919,7 @@ public sealed class Plugin : IDisposable
         new("price drops", 8, WhenLoggedIn(now => priceDrops.Tick(now, notifier.SummaryPending, notifier.Present))),
         new("quiet hours", 9, WhenLoggedIn(quiet.Tick)),
         new("live plots", 1, now => live.Tick(now, mainWindow.IsOpen)),
-        new("estates", 4, estates.Tick),
+        new("estates", 4, OnceCompiled(estates.Tick)),
         new("visitors", 5, WhenLoggedIn(now =>
         {
             if (Features.VisitorAlerts)
@@ -1930,7 +1928,7 @@ public sealed class Plugin : IDisposable
             }
         })),
         new("gil", 6, gil.Tick),
-        new("furnishings", 7, furnishings.Tick),
+        new("furnishings", 7, OnceCompiled(furnishings.Tick)),
         new("performance check", 0, MaybeMeasurePerformance),
         new("history save", 0, Store.MaybeSaveHistory),
         new("saving", 0, now =>
@@ -1952,6 +1950,43 @@ public sealed class Plugin : IDisposable
             tick(now);
         }
     };
+
+    // For the two that look at a home: their code is compiled first in the background, and not on the game's own thread (25 to
+    // 110 ms for each of them after loading, in DalamudQA's log of 28 December).
+    private Action<DateTimeOffset> OnceCompiled(Action<DateTimeOffset> tick) => now =>
+    {
+        if (codeWarmup.VisitsReady || CodeReady)
+        {
+            tick(now);
+        }
+    };
+
+    /// <summary>
+    /// Gets a value indicating whether the background is done compiling the plugin's code, or took so long that nothing should
+    /// wait for it any more.
+    /// </summary>
+    private bool CodeReady => codeWarmup.Done || Environment.TickCount64 - loadedAtTicks > 30_000;
+
+    // The buttons are the first thing drawn after loading, with all the code that takes. They come once it's compiled.
+    private void DrawFloatingButtons()
+    {
+        if (!CodeReady)
+        {
+            return;
+        }
+
+#if DEV_BUILD || QA_BUILD
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+        mainWindow.DrawDirectoryButton();
+        mainWindow.DrawGardenButton();
+#if DEV_BUILD || QA_BUILD
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(started) is { TotalMilliseconds: >= 10 } took)
+        {
+            Log.Information($"[perf] floating buttons drew in {took.TotalMilliseconds:F0} ms");
+        }
+#endif
+    }
 
     private void OnFrameworkUpdate(IFramework framework)
     {
