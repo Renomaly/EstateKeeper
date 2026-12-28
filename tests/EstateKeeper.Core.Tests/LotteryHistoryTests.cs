@@ -91,6 +91,26 @@ public sealed class LotteryHistoryTests : IDisposable
     }
 
     [Fact]
+    public void ComparesWithTheSamePlotOnlyHoweverTheWorldIsWritten()
+    {
+        var history = new LotteryHistory(new LotteryHistoryData());
+        var elsewhere = Live(1, 9, Day(1));
+        elsewhere.World = "Cactuar";
+        history.Record([Live(1, 5, Day(1)), elsewhere], Clock, Day(1.1));
+
+        // Both in one download: the second is compared with the first, too.
+        var written = Live(1, 5, Day(1));
+        written.World = $" {written.World.ToUpperInvariant()} ";
+        var report = history.Record([written, Live(2, 7, Day(1)), Live(2, 7, Day(1))], Clock, Day(1.2));
+
+        Assert.Equal(2, report.Duplicates);
+        Assert.Equal(1, report.Added);
+        Assert.Equal(0, report.Flagged);
+        Assert.Equal(3, history.Data.Observations.Count);
+        Assert.Equal(3, history.Data.Outcomes.Count);
+    }
+
+    [Fact]
     public void SurvivesARestartWithoutDuplicating()
     {
         var file = HistoryStorage.StoreIn(directory);

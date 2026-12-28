@@ -79,6 +79,9 @@ public sealed class CycleOutcome
     /// <summary>Gets the plot and period it belongs to.</summary>
     [JsonIgnore]
     public PlotCycleKey Key => new PlotCycleKey(World, District, Ward, Plot, CycleStart).Normalised;
+
+    /// <summary>Asks whether <see cref="Key"/> is this one, without making a key for each record.</summary>
+    internal bool IsFor(PlotCycleKey key) => key.Matches(World, District, Ward, Plot, CycleStart);
 }
 
 /// <summary>A projection EstateKeeper made, kept so it can be checked against the outcome later.</summary>
@@ -167,6 +170,9 @@ public sealed class PredictionRecord
     /// <summary>Gets the plot and period it belongs to.</summary>
     [JsonIgnore]
     public PlotCycleKey Key => new PlotCycleKey(World, District, Ward, Plot, CycleStart).Normalised;
+
+    /// <summary>Asks whether <see cref="Key"/> is this one, without making a key for each record.</summary>
+    internal bool IsFor(PlotCycleKey key) => key.Matches(World, District, Ward, Plot, CycleStart);
 }
 
 /// <summary>

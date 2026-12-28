@@ -34,7 +34,7 @@ internal sealed class CodeWarmup : IDisposable
     private readonly Thread thread;
     private readonly List<Thread> helpers = [];
     private volatile bool ready;
-    private volatile bool visitsReady;
+    private volatile bool firstReady;
     private long? askedAt;
 
     public CodeWarmup()
@@ -46,8 +46,8 @@ internal sealed class CodeWarmup : IDisposable
     /// <summary>Gets a value indicating whether the code is compiled, or won't be.</summary>
     public bool Done => ready;
 
-    /// <summary>Gets a value indicating whether the code that looks at a home and its furnishings is compiled, or won't be.</summary>
-    public bool VisitsReady => visitsReady || ready;
+    /// <summary>Gets a value indicating whether the code that is needed first is compiled, or won't be: homes, furnishings and live plots.</summary>
+    public bool FirstReady => firstReady || ready;
 
     /// <summary>Asks whether a window that is open can be drawn now. Until it can, the code is compiled without waiting.</summary>
     public bool WindowsReady()
@@ -127,11 +127,11 @@ internal sealed class CodeWarmup : IDisposable
 #endif
             // First what looks at a home: a short visit right after loading would be over before the rest is compiled, and its
             // furnishings weren't counted (DalamudQA on PR 155).
-            var visits = new CodeWarmer(Followed, stop.Token);
-            visits.Prepare(ForVisits());
-            visitsReady = true;
+            var first = new CodeWarmer(Followed, stop.Token);
+            first.Prepare(First());
+            firstReady = true;
 #if DEV_BUILD || QA_BUILD
-            Plugin.Log.Information($"[perf] code for homes and furnishings: {visits.Count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+            Plugin.Log.Information($"[perf] code for homes, furnishings and live plots: {first.Count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
 #endif
             warmer.Prepare(Wanted());
 #if DEV_BUILD || QA_BUILD
@@ -150,9 +150,9 @@ internal sealed class CodeWarmup : IDisposable
         }
     }
 
-    // The two that look at a home, with the types .NET makes for the queries in them.
-    private static IEnumerable<Type> ForVisits() =>
-        new[] { typeof(EstateTracker), typeof(FurnishingWatcher) }.SelectMany(t => t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Prepend(t));
+    // The two that look at a home, and what takes in the first download of a world, with the types .NET makes for the queries in them.
+    private static IEnumerable<Type> First() =>
+        new[] { typeof(EstateTracker), typeof(FurnishingWatcher), typeof(LivePlotService) }.SelectMany(t => t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Prepend(t));
 
     // The main window, its widgets and colours first: the first open draws them whichever page it opens on. Then the rest of
     // what the pages work with. The tools for the predictions' own tests aren't used in the game.
