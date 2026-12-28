@@ -54,6 +54,11 @@ public class EstateBookTests
         Assert.Null(book.OwnHouseAt(At(21), 1));
         Assert.Null(book.OwnHouseAt(At(22), 1));
 
+        Assert.True(book.IsSharedAt(At(21), 1));
+        Assert.False(book.IsSharedAt(At(21), 2));
+        Assert.False(book.IsSharedAt(At(21, world: "Gilgamesh"), 1));
+        Assert.False(book.IsSharedAt(At(20), 1));
+
         // Another world, another ward, and a trip that only goes to the ward.
         Assert.Null(book.OwnHouseAt(At(19, world: "Gilgamesh"), 1));
         Assert.Null(book.OwnHouseAt(At(19, ward: 13), 1));

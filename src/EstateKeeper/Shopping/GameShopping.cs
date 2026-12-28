@@ -169,6 +169,35 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     /// <inheritdoc/>
     public bool Teleport(uint aetheryte) => FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance()->Teleport(aetheryte, 0);
 
+    /// <summary>
+    /// Teleports to a house someone shares with the character, by its entry in the game's teleport list. Those are the only
+    /// entries with a ward and a plot. Returns false when the list doesn't have it or the game refuses.
+    /// </summary>
+    public bool TeleportToShared(Core.Travel.TravelPlace place)
+    {
+        var telepo = FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance();
+        if (telepo == null || Plugin.ObjectTable.LocalPlayer is null)
+        {
+            return false;
+        }
+
+        telepo->UpdateAetheryteList();
+        foreach (ref readonly var entry in telepo->TeleportList.AsSpan())
+        {
+            if (entry.IsSharedHouse && entry.Ward == place.Ward && entry.Plot == place.Plot
+                && Core.Live.PaissaMapping.DistrictWithId(entry.TerritoryId) == place.District)
+            {
+                var (aetheryte, index) = (entry.AetheryteId, entry.SubIndex);
+                var started = telepo->Teleport(aetheryte, index);
+                Plugin.Log.Information($"[shared house] teleport to aetheryte {aetheryte}/{index} for {entry.GilCost} gil: {(started ? "asked for" : "refused")}");
+                return started;
+            }
+        }
+
+        Plugin.Log.Warning($"[shared house] {place.Address} isn't in the teleport list");
+        return false;
+    }
+
     // The teleport fees last read, where and when. They depend on where the player stands, so they're read again in
     // another zone and every few seconds.
     private readonly Dictionary<uint, uint> teleportFees = [];

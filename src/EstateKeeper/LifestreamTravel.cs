@@ -22,6 +22,9 @@ internal static class LifestreamTravel
     /// </summary>
     internal static Func<TravelPlace, EstateKind?>? OwnHouse { get; set; }
 
+    /// <summary>Gets or sets what tells whether the house at a place is shared with the character. The plugin sets it.</summary>
+    internal static Func<TravelPlace, bool>? IsShared { get; set; }
+
     // The place EstateKeeper last sent Lifestream to, and when (see IsTravellingTo).
     private static string? destination;
     private static long destinationSince;
@@ -35,7 +38,7 @@ internal static class LifestreamTravel
     /// <summary>Gets the teleport fee of the trip to a summoning bell when none is near, or null when it isn't known.</summary>
     public static uint? BellFee => null;
 #else
-    private static bool HopActive => WardHop.Active;
+    private static bool HopActive => WardHop.Active || SharedHouse is { Active: true };
 
     /// <summary>Gets a value indicating whether the trip to a summoning bell is under way.</summary>
     public static bool IsTravellingToBell => Bell is { Active: true };
@@ -45,6 +48,9 @@ internal static class LifestreamTravel
 
     /// <summary>Gets or sets the trip to a summoning bell. The plugin sets it.</summary>
     internal static BellTrip? Bell { get; set; }
+
+    /// <summary>Gets or sets the trip to a house someone shares with the character. The plugin sets it.</summary>
+    internal static SharedHouseTrip? SharedHouse { get; set; }
 #endif
 
     /// <summary>
@@ -108,11 +114,11 @@ internal static class LifestreamTravel
             var place = new TravelPlace(world, district, ward, plot);
             var address = place.Address;
 #if !QA_BUILD
-            // The character's own house is a teleport away, right to its plot, so only a trip inside its ward goes
-            // without. To any other plot, inside its district, change ward at the ferry skipper or stay in the ward,
+            // The character's own house, or one shared with them, is a teleport away, right to its plot, so only a trip
+            // inside its ward goes without. To any other plot, inside its district, change ward at the ferry skipper or stay in the ward,
             // instead of Lifestream's trip back to the city aetheryte (Renomaly, 2026-12-20). WardHop hands back to
             // Lifestream when it can't.
-            if ((OwnHouse?.Invoke(place) is null || EstateTracker.InWardOf(place)) && WardHop.TryStart(world, district, ward, plot))
+            if ((!HasTeleport(place) || EstateTracker.InWardOf(place)) && WardHop.TryStart(world, district, ward, plot))
             {
                 destination = address;
                 destinationSince = Environment.TickCount64;
@@ -187,6 +193,7 @@ internal static class LifestreamTravel
 #if !QA_BUILD
         TripStopper.Forget();
         Bell?.Stop();
+        SharedHouse?.Stop();
 #endif
         return true;
     }
@@ -199,6 +206,11 @@ internal static class LifestreamTravel
         HandOver(place);
     }
 
+    /// <summary>Gets whether the game's teleport list has the house at a place: the character's own, or one shared with them.</summary>
+    private static bool HasTeleport(TravelPlace place) => OwnHouse?.Invoke(place) is not null || IsShared?.Invoke(place) == true;
+
+    private static bool OnPlot(TravelPlace place) => EstateTracker.InWardOf(place) && EstateTracker.PlotOutside()?.Address.Plot == place.Plot;
+
     /// <summary>
     /// Gives a trip to a plot to Lifestream. The character's own house goes by the estate teleport in the game's teleport
     /// list, which lands right outside it (Renomaly, 2026-12-28). Lifestream takes an address through the city's aetheryte
@@ -206,9 +218,17 @@ internal static class LifestreamTravel
     /// </summary>
     private static void HandOver(TravelPlace place)
     {
+#if !QA_BUILD
+        // One shared with them EstateKeeper teleports to itself: Lifestream only knows the one set in its settings.
+        if (SharedHouse is { } trip && IsShared?.Invoke(place) == true && !OnPlot(place))
+        {
+            trip.Start(place);
+            return;
+        }
+
+#endif
         // Already on the plot, the teleport would only cost gil.
-        var onPlot = EstateTracker.InWardOf(place) && EstateTracker.PlotOutside()?.Address.Plot == place.Plot;
-        if (!onPlot && OwnHouse?.Invoke(place) is { } kind)
+        if (!OnPlot(place) && OwnHouse?.Invoke(place) is { } kind)
         {
             try
             {
@@ -451,6 +471,14 @@ internal static class LifestreamTravel
     /// </summary>
     public static bool IsTravellingTo(TravelPlace place)
     {
+#if !QA_BUILD
+        // Its way home from another world forgets the destination, as every change of world does.
+        if (SharedHouse?.Place is { } shared)
+        {
+            return shared.Address == place.Address;
+        }
+
+#endif
         if (destination is null)
         {
             return false;
@@ -491,6 +519,7 @@ internal static class LifestreamTravel
 #if !QA_BUILD
         WardHop.Stop(null);
         Bell?.Stop();
+        SharedHouse?.Stop();
 #endif
         try
         {

@@ -991,7 +991,11 @@ internal static class WardHop
         Plugin.Log.Information($"{Tag} handing back to Lifestream: {why}");
         if (underWay)
         {
-            Plugin.ChatGui.Print($"Lifestream takes over: {why}. If it teleports, that costs gil.", "EstateKeeper");
+            Plugin.ChatGui.Print(
+                LifestreamTravel.IsShared?.Invoke(place) == true
+                    ? $"EstateKeeper teleports you instead: {why}. That costs gil."
+                    : $"Lifestream takes over: {why}. If it teleports, that costs gil.",
+                "EstateKeeper");
         }
 
         step = Step.None;

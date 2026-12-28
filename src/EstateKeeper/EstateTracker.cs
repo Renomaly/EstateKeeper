@@ -177,6 +177,21 @@ internal sealed unsafe class EstateTracker
         return null;
     }
 
+    /// <summary>Gets whether the house at a place is one someone shares with the character, which their teleport list has too.</summary>
+    internal bool IsSharedAt(TravelPlace place)
+    {
+        if (!Plugin.PlayerState.IsLoaded || place.Plot is null)
+        {
+            return false;
+        }
+
+        // As for the character's own house, what was saved at home counts abroad.
+        return AtHome
+            ? SharedHomes()?.Any(h => (h.Address.District, h.Address.Ward, (int?)h.Address.Plot) == (place.District, place.Ward, place.Plot)
+                && string.Equals(h.World, place.World, StringComparison.OrdinalIgnoreCase)) == true
+            : plugin.Store.Estates.IsSharedAt(place, Plugin.PlayerState.ContentId);
+    }
+
     internal static string WorldName(uint id) =>
         Plugin.DataManager.GetExcelSheet<World>().GetRowOrDefault(id) is { } world ? world.Name.ToString() : string.Empty;
 
