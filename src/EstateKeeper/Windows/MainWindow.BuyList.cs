@@ -689,7 +689,7 @@ internal sealed partial class MainWindow
             notes.Add(held is not { } have ? ($"This needs {Figure(cost)} {offer.Short}.", Theme.Muted)
                 : have >= cost ? ($"This needs {Figure(cost)} {offer.Short}. You have {Figure(have)}.", Theme.Muted)
                 : have < offer.Each ? ($"You have {(have <= 0 ? "no" : Figure(have))} {offer.Short}{(have <= 0 ? string.Empty : ", not enough for one")}, so the trip skips what needs them.", Theme.Attention)
-                : ($"You're {Figure(cost - have)} {offer.Short} short. The trip buys what your {Figure(have)} cover and reports the rest.", Theme.Attention));
+                : (ShortBy(have, cost, offer.Short), Theme.Attention));
         }
 
         if (sources.Where(s => s.Source.FromDecorate).SelectMany(s => s.Items).Sum(i => plugin.Plans.Line(i).Availability.ToRetrieve) is var retrieve && retrieve > 0)
