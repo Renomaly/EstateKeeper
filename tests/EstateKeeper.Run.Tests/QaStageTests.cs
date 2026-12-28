@@ -26,7 +26,7 @@ public sealed unsafe class QaStageTests : IDisposable
     private readonly QaCommands commands = new(() => Environment.TickCount64);
     private Action draw = () => { };
     private int pressed;
-    private Vector2 mouse = Away;
+    private Vector2 realMouse = Away;
 
     public QaStageTests()
     {
@@ -57,7 +57,7 @@ public sealed unsafe class QaStageTests : IDisposable
         for (var i = 0; i < times; i++)
         {
             commands.BeginFrame();
-            ImGui.GetIO().AddMousePosEvent(mouse.X, mouse.Y); // the real mouse, elsewhere unless a test moves it
+            ImGui.GetIO().AddMousePosEvent(realMouse.X, realMouse.Y); // elsewhere, unless a test moves it
             ImGui.NewFrame();
             before?.Invoke();
             QaStage.Begin(commands);
@@ -101,13 +101,13 @@ public sealed unsafe class QaStageTests : IDisposable
     private void ClickForReal(string words)
     {
         var text = Assert.Single(Read().Text, t => t.T == words);
-        mouse = new Vector2(text.X + (text.W / 2), text.Y + (text.H / 2));
+        realMouse = new Vector2(text.X + (text.W / 2), text.Y + (text.H / 2));
         Frame(3);
         ImGui.GetIO().AddMouseButtonEvent(0, true);
         Frame(2);
         ImGui.GetIO().AddMouseButtonEvent(0, false);
         Frame(2);
-        mouse = Away;
+        realMouse = Away;
         Frame(2);
     }
 
