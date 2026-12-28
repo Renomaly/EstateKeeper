@@ -762,6 +762,8 @@ public sealed record StrategyComparison(IReadOnlyList<StrategyResult> Results, R
     // A trip isn't worth it only because nearer prices are a day old: a data centre transfer was recommended to pay 16 gil
     // for what costs 40 at home (DalamudQA, 2026-12-28). So the pieces the route travels for may come from older listings
     // when that saves a trip, unless the trip saves more than such a trip has to. Maximum Savings travels for any saving.
+    // An older listing never counts as cheaper than the prices it stands in for. It's often gone, and a plan of 1.5 million
+    // gil read as 520,000 (DalamudQA, 2026-12-28).
     private static RoutePlan WithLessTravel(RoutePlan plan, IReadOnlyList<RouteNeed> needs, RouteOptions options)
     {
         if (plan.Strategy == RouteStrategy.MaximumSavings || plan.Trips == 0)
@@ -775,9 +777,17 @@ public sealed record StrategyComparison(IReadOnlyList<StrategyResult> Results, R
             return plan;
         }
 
-        var near = RoutePlanner.Plan([.. needs.Select(n => away.Contains(n.ItemId) ? n with { Listings = [.. n.Listings, .. n.OlderListings] } : n)], plan.Strategy, options);
+        var dearest = plan.Stops.SelectMany(s => s.Lines).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.SelectMany(l => l.Listings).Max(l => l.Unit));
+        var near = RoutePlanner.Plan([.. needs.Select(n => away.Contains(n.ItemId) ? n with { Listings = [.. n.Listings, .. n.OlderListings.Select(l => l.NoCheaperThan(dearest[n.ItemId]))] } : n)], plan.Strategy, options);
         var (transfers, trips) = (plan.Transfers - near.Transfers, plan.Trips - near.Trips);
         if (near.Covered < plan.Covered || transfers < 0 || (transfers == 0 && trips <= 0))
+        {
+            return plan;
+        }
+
+        // Older stacks can also fit together with fresh ones that couldn't be used without them. That's a saving that may not
+        // be there. Compared before tax, which is rounded down for each stack.
+        if (Goods(near) < Goods(plan))
         {
             return plan;
         }
@@ -785,5 +795,7 @@ public sealed record StrategyComparison(IReadOnlyList<StrategyResult> Results, R
         // The first world after a transfer counts as the transfer, as it does when a route is planned.
         var worth = (transfers * options.TransferThreshold) + (Math.Max(0, trips - transfers) * options.WorldThreshold);
         return near.Cost - plan.Cost <= worth ? near : plan;
+
+        static long Goods(RoutePlan route) => route.MerchantCost + route.Stops.SelectMany(s => s.Lines).SelectMany(l => l.Listings).Sum(l => l.Unit * l.Quantity);
     }
 }

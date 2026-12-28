@@ -16,6 +16,14 @@ public sealed record MarketListing(string World, int Quantity, long Unit, bool H
     /// <summary>Gets what buying the whole stack costs, tax included.</summary>
     public long Cost => (Unit * Quantity) + (Tax > 0 ? Tax : TaxOn(Unit * Quantity));
 
+    /// <summary>Gets the price it was seen at when it's counted as dearer (<see cref="NoCheaperThan"/>), before tax, else null.</summary>
+    public long? SeenAt { get; init; }
+
+    /// <summary>Gets this listing counted at no less than a price, for one that's too old to rely on.</summary>
+    /// <param name="unit">The least one counts as, before tax.</param>
+    /// <returns>The listing, or a dearer copy.</returns>
+    public MarketListing NoCheaperThan(long unit) => Unit >= unit ? this : this with { Unit = unit, Tax = 0, SeenAt = Unit };
+
     /// <summary>
     /// Gets what one costs, tax included, to the nearest gil as a row shows it. The tax is on the whole stack, so 20 at 99
     /// come to 104 each and not 103 (DalamudQA, 2026-12-28).
