@@ -484,6 +484,39 @@ public class SourceGuardTests
         Assert.Matches(@"TestLimit\?\.Buy\(price, currency, game\.Gil\)[\s\S]*ledger\.Send\(", files["ShoppingRun.Ledger.cs"]);
     }
 
+    /// <summary>
+    /// "I'd rather release gardening to stable when it has all been tested" (Renomaly, 2026-12-28). A stable build shows none
+    /// of it and runs none of it, so each place where Gardening starts by itself or meets the rest of the plugin asks first.
+    /// </summary>
+    [Fact]
+    public void Gardening_stays_out_of_stable()
+    {
+        var code = ReleaseSources().ToDictionary(kv => kv.Key, kv => StripComments(kv.Value));
+        Assert.Matches(@"#if \(TESTING_FEATURES \|\| QA_BUILD\) && !AS_STABLE\s+public static bool Gardening => true;\s+#else\s+public static bool Gardening => false;\s+#endif", File.ReadAllText(Path.Combine(PluginDir, "Features.cs")));
+
+        // What runs by itself: reading gardens, the plans and rounds, the button on the game screen, and the shopping lists.
+        var plugin = code["Plugin.cs"];
+        Assert.Equal(["Plugin.cs"], code.Where(f => Regex.IsMatch(f.Value, @"new GardenWatcher\(")).Select(f => f.Key));
+        Assert.Matches(@"gardenWatcher = Features\.Gardening \? new GardenWatcher\(this\) : null;", plugin);
+        Assert.Matches(@"if \(Features\.Gardening && codeWarmup\.Done\)\s*\{\s*gardenWatcher\?\.Tick\(\);\s*gardens\.Tick\(\);", plugin);
+        Assert.Single(Regex.Matches(plugin, @"gardens\.Tick\("));
+        Assert.Matches(@"if \(Features\.Gardening\)\s*\{\s*mainWindow\.DrawGardenButton\(\);", plugin);
+        Assert.Single(Regex.Matches(plugin, @"DrawGardenButton"));
+        Assert.Contains("PlanLists.Settle(Data, Features.Gardening)", code["EstateStore.cs"], StringComparison.Ordinal);
+
+        // What shows: the place and its pages, reminders and the login summary, lines under the homes, and the settings.
+        Assert.DoesNotContain(code, f => Regex.IsMatch(f.Value, @"foreach \([^)]* in Places\.All\)|Places\.All\.(Sum|Select)"));
+        Assert.Equal(["Plugin.cs", "Windows/MainWindow.Header.cs"], code.Where(f => f.Value.Contains("Configuration.RecentPages", StringComparison.Ordinal)).Select(f => f.Key).Order(StringComparer.Ordinal));
+        Assert.Single(Regex.Matches(code["Windows/MainWindow.Header.cs"], @"Configuration\.RecentPages"));
+        Assert.Matches(@"if \(!Features\.Gardening && Places\.Of\(page\) == MainPlace\.Gardening\)", code["Windows/MainWindow.cs"]);
+        Assert.Matches(@"GardensAt\(DateTimeOffset now\) => !Features\.Gardening \? \[\] :", code["DeadlineNotifier.cs"]);
+        Assert.Matches(@"if \(!Features\.Gardening \|\| home\.Garden is not", code["Windows/MainWindow.Garden.cs"]);
+        Assert.Matches(@"bool HasGardens => Features\.Gardening && ", code["Windows/ConfigWindow.Notifications.cs"]);
+
+        // Without it a garden has no reminders of its own, so the chore for it is suggested to everyone.
+        Assert.Matches(@"Where\(s => !Features\.Gardening \|\| s\.Work != Housework\.Garden \|\|", code["Windows/MainWindow.Chores.cs"]);
+    }
+
     [Fact]
     public void Preprocessor_resolves_qa_blocks()
     {

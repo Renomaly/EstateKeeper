@@ -148,6 +148,11 @@ internal sealed partial class MainWindow : FoldingWindow
             OpenPage(MainTab.Estates);
         }
 
+        if (!Features.Gardening && Places.Of(page) == MainPlace.Gardening)
+        {
+            OpenPage(MainTab.Overview);
+        }
+
         if (page == MainTab.Garden && GardenHome is null)
         {
             OpenPage(MainTab.Gardens);

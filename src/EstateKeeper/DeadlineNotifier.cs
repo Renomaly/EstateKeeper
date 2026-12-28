@@ -283,8 +283,11 @@ internal sealed class DeadlineNotifier
         };
     }
 
-    /// <summary>Gets every home with a garden, as it is now. A home the game stopped listing has none any more.</summary>
-    private List<HomeGarden> GardensAt(DateTimeOffset now) =>
+    /// <summary>
+    /// Gets every home with a garden, as it is now. A home the game stopped listing has none any more, and in a build without
+    /// Gardening no home has one: no reminder, and no line in the login summary.
+    /// </summary>
+    private List<HomeGarden> GardensAt(DateTimeOffset now) => !Features.Gardening ? [] :
         [.. from home in store.Estates.All.Concat(store.Estates.Shared)
             where home is { NotListedSince: null, Garden.Planters.Count: > 0 }
             select new HomeGarden(home, new GardenPage(home.Garden!, now, TimeZoneInfo.Local, plugin.Crops.Name))];

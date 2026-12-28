@@ -265,7 +265,7 @@ internal sealed partial class MainWindow
         var picture = Theme.Display == DisplayOption.Immersive ? Math.Clamp(mainWindow.Y - 640, 116, 176) : 84;
 
         // Every card has room for a line about a garden once one of the homes has one.
-        var words = 126 + (GardensNow().Homes.Count > 0 ? NoteLine : 0);
+        var words = 126 + (Features.Gardening && GardensNow().Homes.Count > 0 ? NoteLine : 0);
         var (min, max) = (pen.At(x, y), pen.At(x + width, y + picture + words));
         var clicked = OpensPage($"home-{home.Id}", HomeText.Name(home), min, max, Corner * scale, out var hovered);
         HomeMenuOnRightClick(home);

@@ -5,6 +5,11 @@
     <DefineConstants>$(DefineConstants);TESTING_FEATURES</DefineConstants>
   </PropertyGroup>
 
+  <!-- A QA or Dev build made with AsStable=true leaves out what stable leaves out, to test that in the game. -->
+  <PropertyGroup Condition="'$(AsStable)' == 'true'">
+    <DefineConstants>$(DefineConstants);AS_STABLE</DefineConstants>
+  </PropertyGroup>
+
   <PropertyGroup>
     <Version>0.1.0.0</Version>
     <!-- Plugin manifest fields, read by DalamudPackager. -->

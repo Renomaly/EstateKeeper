@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
     /// </summary>
     internal void GoToOpeningPage()
     {
-        page = Places.OpensOn(plugin.Configuration.OpensAt, plugin.Configuration.RecentPages);
+        page = Places.OpensOn(plugin.OpensAt, plugin.RecentPages);
         focus = null;
     }
 
@@ -92,11 +92,12 @@ internal sealed partial class MainWindow
         _ => plugin.Fonts.Lead,
     };
 
-    private string PlaceLabel(MainPlace place, PlacesLook look) =>
-        look.ShortNames ? Places.ShortName(place) : Places.Name(place);
+    // Without Gardening there's room for the other names in full, and only House Hunt's gets short.
+    private static string PlaceLabel(MainPlace place, PlacesLook look) =>
+        look.ShortNames && (place == MainPlace.HouseHunt || Features.Gardening) ? Places.ShortName(place) : Places.Name(place);
 
     private float PlacesWidth(Lettering pen, PlacesLook look) =>
-        (look.Gap * (Places.All.Count - 1)) + Places.All.Sum(p => pen.Width(PlaceFont(look), PlaceLabel(p, look)));
+        (look.Gap * (Plugin.PlacesShown.Count - 1)) + Plugin.PlacesShown.Sum(p => pen.Width(PlaceFont(look), PlaceLabel(p, look)));
 
     private const float NotePad = 10;
     private const float NoteClock = 5.5f;
@@ -179,7 +180,7 @@ internal sealed partial class MainWindow
         addressWords = HeaderWords.AddressBook(SavedHouses.Count);
         savedDistricts = DistrictsOf(SavedHouses.Select(h => h.District)) ?? AllDistricts;
         CountPlots(now);
-        foreach (var place in Places.All)
+        foreach (var place in Plugin.PlacesShown)
         {
             placeNotes[(int)place] = place switch
             {

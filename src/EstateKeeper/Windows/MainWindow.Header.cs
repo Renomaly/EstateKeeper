@@ -617,7 +617,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var open = Places.Of(page);
         var x = left;
-        foreach (var place in Places.All)
+        foreach (var place in Plugin.PlacesShown)
         {
             var name = PlaceLabel(place, look);
             var nameWidth = pen.Width(font, name);
@@ -628,7 +628,7 @@ internal sealed partial class MainWindow
 #endif
             if (clicked)
             {
-                OpenPage(Places.OpensFrom(place, page, plugin.Configuration.RecentPages));
+                OpenPage(Places.OpensFrom(place, page, plugin.RecentPages));
             }
 
 #if QA_BUILD
@@ -984,7 +984,7 @@ internal sealed partial class MainWindow
     {
         MainTab.Plots when PlotOnItsOwn is not null => (BackToPlots, "plots.back", () => openPlot = null),
         MainTab.Browse when BrowseProject() is { } into => (into.Name, "browse.back", () => OpenProjectPage(into.Id)),
-        _ when Places.OpensBehind(page) => BackToBefore(Places.Before(page, plugin.Configuration.RecentPages)),
+        _ when Places.OpensBehind(page) => BackToBefore(Places.Before(page, plugin.RecentPages)),
         _ => null,
     };
 

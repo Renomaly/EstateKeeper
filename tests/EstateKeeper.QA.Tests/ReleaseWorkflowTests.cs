@@ -66,6 +66,17 @@ public class ReleaseWorkflowTests
         Assert.Contains("Assert-PublicPackage.ps1 -Zip latest.zip -InternalName EstateKeeper", plugin, StringComparison.Ordinal);
     }
 
+    /// <summary>What only testing has is told by TestingFeatures (Features.cs), so stable is always built without it.</summary>
+    [Fact]
+    public void Stable_is_built_without_what_only_testing_has()
+    {
+        Assert.Contains("-p:TestingFeatures=${{ inputs.release == 'stable' && 'false' || 'true' }}", Job("plugin"), StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(Workflow, "-p:TestingFeatures"));
+
+        // The switch that has a QA or Dev build leave the same things out never reaches a published one.
+        Assert.DoesNotContain("AsStable", Workflow, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_published_zip_must_be_the_validated_one()
     {

@@ -37,6 +37,10 @@ public sealed class EstateData
     /// <summary>Gets or sets the rounds through gardens that are going on or broke off, one for each home; null until there is one.</summary>
     public List<Gardening.Round>? Rounds { get; set; }
 
+    /// <summary>Gets or sets the shopping lists of the plans while a build without Gardening looks after the data, or null. See <see cref="Gardening.PlanLists"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Gardening.PlanLists? PlanListsAside { get; set; }
+
     /// <summary>Gets or sets the plots the player picked for their characters to enter for, in the lottery that's on or the next; null until there are any.</summary>
     public List<PlotChoice>? PlotChoices { get; set; }
 

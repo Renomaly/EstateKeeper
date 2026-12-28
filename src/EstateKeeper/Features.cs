@@ -6,11 +6,24 @@ namespace EstateKeeper;
 /// Features that differ between builds or need the player's opt-in. Testing builds are made with TESTING_FEATURES, which
 /// is kept for features that must wait for an in-game test. Visitor alerts were tried in game and ship everywhere from
 /// Release 12. Automatic shopping ships in every build from Release 13 as an opt-in beta (Renomaly, 2026-12-16).
+/// Gardening waits: see <see cref="Gardening"/>.
 /// </summary>
 internal static class Features
 {
     /// <summary>Gets a value indicating whether visitor alerts are in this build.</summary>
     public static bool VisitorAlerts => true;
+
+    /// <summary>
+    /// Gets a value indicating whether Gardening is in this build. "I'd rather release gardening to stable when it has all
+    /// been tested" (Renomaly, 2026-12-28), so until then a stable build shows none of it, and none of it runs. What's saved
+    /// about gardens stays as it is, for players who switch between testing and stable
+    /// (<see cref="Core.Gardening.PlanLists"/>). A QA or Dev build made with -p:AsStable=true leaves it out too, to test that.
+    /// </summary>
+#if (TESTING_FEATURES || QA_BUILD) && !AS_STABLE
+    public static bool Gardening => true;
+#else
+    public static bool Gardening => false;
+#endif
 
     /// <summary>Gets a value indicating whether this is a testing build, for bug reports.</summary>
 #if TESTING_FEATURES

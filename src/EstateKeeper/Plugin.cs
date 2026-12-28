@@ -56,7 +56,9 @@ public sealed class Plugin : IDisposable
     private readonly PlacardWatcher placards;
     private readonly HouseworkWatcher housework;
     private readonly ChoreKeeper chores;
-    private readonly GardenWatcher gardenWatcher;
+
+    // Null in a build without Gardening: gardens aren't read there.
+    private readonly GardenWatcher? gardenWatcher;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
@@ -138,9 +140,9 @@ public sealed class Plugin : IDisposable
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
 #if QA_BUILD
-        gardenWatcher = new GardenWatcher(this) { Off = () => qaWorld!.Stands || qaGarden!.Pretends };
+        gardenWatcher = Features.Gardening ? new GardenWatcher(this) { Off = () => qaWorld!.Stands || qaGarden!.Pretends } : null;
 #else
-        gardenWatcher = new GardenWatcher(this);
+        gardenWatcher = Features.Gardening ? new GardenWatcher(this) : null;
 #endif
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
@@ -423,9 +425,20 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
 
+    /// <summary>Gets the places this build has, in their order. Stable goes without Gardening for now (<see cref="Features.Gardening"/>).</summary>
+    internal static IReadOnlyList<Core.Dashboard.MainPlace> PlacesShown { get; } = [.. Core.Dashboard.Places.All.Where(Shows)];
+
+    private static bool Shows(Core.Dashboard.MainPlace place) => Features.Gardening || place != Core.Dashboard.MainPlace.Gardening;
+
+    /// <summary>Gets the pages last open, the latest first, but for those of a place that this build doesn't have.</summary>
+    internal IReadOnlyList<string> RecentPages => Features.Gardening ? Configuration.RecentPages : Core.Dashboard.Places.Without(Core.Dashboard.MainPlace.Gardening, Configuration.RecentPages);
+
+    /// <summary>Gets where the main window opens. It's where the player left off when they chose a place that this build doesn't have.</summary>
+    internal Core.Dashboard.OpensAt OpensAt => Openings.Exists(o => o.At == Configuration.OpensAt) ? Configuration.OpensAt : Core.Dashboard.OpensAt.WhereILeftOff;
+
     /// <summary>Gets where the main window can open, with the choices' names.</summary>
     internal static List<(Core.Dashboard.OpensAt At, string Name)> Openings { get; } =
-        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. Core.Dashboard.Places.All.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
+        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. PlacesShown.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
 
     internal FurnitureCatalog Furniture => furniture.Value;
 
@@ -859,7 +872,7 @@ public sealed class Plugin : IDisposable
         Safely(placards.Dispose);
         Safely(chores.Dispose);
         Safely(housework.Dispose);
-        Safely(gardenWatcher.Dispose);
+        Safely(() => gardenWatcher?.Dispose());
         Safely(live.Dispose);
         Safely(prices.Dispose);
         Safely(() =>
@@ -1938,9 +1951,9 @@ public sealed class Plugin : IDisposable
         // Its first looks held the game up for 50 ms beside a garden while their code was being compiled (DalamudQA on PR 165).
         new("garden", 1, _ =>
         {
-            if (codeWarmup.Done)
+            if (Features.Gardening && codeWarmup.Done)
             {
-                gardenWatcher.Tick();
+                gardenWatcher?.Tick();
                 gardens.Tick();
             }
         }),
@@ -2035,7 +2048,11 @@ public sealed class Plugin : IDisposable
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
         mainWindow.DrawDirectoryButton();
-        mainWindow.DrawGardenButton();
+        if (Features.Gardening)
+        {
+            mainWindow.DrawGardenButton();
+        }
+
 #if DEV_BUILD || QA_BUILD
         if (System.Diagnostics.Stopwatch.GetElapsedTime(started) is { TotalMilliseconds: >= 10 } took)
         {
