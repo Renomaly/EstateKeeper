@@ -297,6 +297,48 @@ public class PriceBookTests
     }
 
     [Fact]
+    public void AWorldAskedForByItselfJoinsARegionWhoseCheapestListingsLeftItOut()
+    {
+        string Listing(int price, string world) => $$"""{ "pricePerUnit": {{price}}, "quantity": 1, "hq": false, "tax": 0, "lastReviewTime": 0, "worldName": "{{world}}", "listingID": "{{world}}-{{price}}" }""";
+        string Answer(params string[] listings) => $$"""{ "itemID": 7, "lastUploadTime": {{NowMs}}, "listings": [ {{string.Join(",", listings)}} ] }""";
+        var part = $$"""{ "itemID": 7, "lastUploadTime": {{NowMs + 1000}}, "listings": [ { "pricePerUnit": 90, "quantity": 5, "hq": false, "tax": 0, "lastReviewTime": 0, "listingID": "h" } ] }""";
+        ItemMarket Read(string json, string scope, int asked) => UniversalisMarket.ParseListings(json, scope, Now, World, asked)[7];
+
+        var book = new PriceBook();
+        book.Add([Read(Answer(Listing(10, "Balmung"), Listing(11, "Balmung")), "North-America", 2)]);
+        Assert.True(book.Market(7, "North-America")!.Misses("Adamantoise"));
+
+        // Fewer than were asked for is everything there is.
+        Assert.False(Read(Answer(Listing(10, "Balmung"), Listing(11, "Balmung")), "North-America", 3).Misses("Adamantoise"));
+
+        book.AddTo("North-America", Read(part, "Adamantoise", 100), w => w == "Adamantoise");
+        var market = book.Market(7, "North-America")!;
+        Assert.False(market.Misses("adamantoise"));
+        Assert.True(market.Misses("Cactuar"));
+        Assert.Equal([10L, 11L, 90L], market.Listings.Select(l => l.Unit));
+        Assert.Equal("Adamantoise", market.Listings[^1].World);
+        Assert.Equal(Now.AddSeconds(1).ToUnixTimeSeconds(), market.UploadOf("Adamantoise")!.Value.ToUnixTimeSeconds());
+
+        // The data centre's answer afterwards doesn't cut the world's own short.
+        book.AddTo("North-America", Read(Answer(Listing(20, "Cactuar")), "Aether", 1), w => w is "Adamantoise" or "Cactuar" or "Aether");
+        Assert.Equal([10L, 11L, 20L, 90L], book.Market(7, "North-America")!.Listings.Select(l => l.Unit));
+
+        // What was read stays known when a listing changes live or a run reads a board.
+        Assert.True(book.ApplyLive(7, "Adamantoise", null, new HashSet<string> { "h" }, Now.AddMinutes(1)));
+        book.Observe(7, "Balmung", [], Now.AddMinutes(1));
+        market = book.Market(7, "North-America")!;
+        Assert.False(market.Misses("Adamantoise"));
+        Assert.True(market.Misses("Goblin"));
+        Assert.DoesNotContain(market.Listings, l => l.World is "Adamantoise" or "Balmung");
+
+        // Nothing at all known there leaves the listings alone, and isn't asked again.
+        var before = Read(Answer(Listing(10, "Balmung")), "North-America", 1);
+        var after = before.With(Read("""{ "itemID": 7, "listings": [] }""", "Balmung", 100), w => w == "Balmung");
+        Assert.Single(after.Listings);
+        Assert.False(after.Misses("Balmung"));
+    }
+
+    [Fact]
     public void LiveFeedRemovesSoldListingsAndAddsNewOnes()
     {
         var book = new PriceBook();

@@ -1,0 +1,27 @@
+{
+  "name": "home-behind-cheaper-worlds",
+  "description": "The home world lists the piece, but another world has more cheaper listings than a region's prices hold. With Shop on set to the home world, the plan buys at home.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 1,
+          "unitPrice": 50,
+          "hq": false,
+          "copies": 70
+        }
+      ]
+    }
+  }
+}

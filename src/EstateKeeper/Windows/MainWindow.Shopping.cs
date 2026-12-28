@@ -368,6 +368,11 @@ internal sealed partial class MainWindow
             var list = DecorProjectOf(item);
             var (worlds, label) = plugin.Planner.ShopIn(list);
             var market = plugin.Prices.LastRegion is { Length: > 0 } region ? plugin.Prices.Book.Market(item.ItemId, region) : null;
+            if (market is not null && !market.Listings.Any(l => item.Quality.Accepts(l.Hq) && worlds?.Contains(l.World) != false) && plugin.Planner.Unread(list, market))
+            {
+                return plugin.Prices.IsFetching ? ("Fetching prices", null) : ("Couldn't fetch prices", plugin.Prices.Failure);
+            }
+
             if (worlds is not null && label.Length > 0 && market is not null
                 && market.Listings.Any(l => item.Quality.Accepts(l.Hq)) && !market.Listings.Any(l => item.Quality.Accepts(l.Hq) && worlds.Contains(l.World))
                 && line.Unresolved is { Reason: not UnresolvedReason.Excluded })
