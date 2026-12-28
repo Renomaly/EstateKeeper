@@ -54,6 +54,7 @@ public sealed class StorageRecoveryTests : IDisposable
         var result = Store().Load();
 
         Assert.True(result.FinishedLastSave);
+        Assert.False(result.StillHeld);
         Assert.Equal(LoadSource.File, result.Source);
         Assert.Equal(2UL, Assert.Single(result.Value.Characters).ContentId);
         Assert.False(File.Exists(MainPath + ".tmp"));

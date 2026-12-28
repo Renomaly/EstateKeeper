@@ -2145,6 +2145,7 @@ public sealed class Plugin : IDisposable
                 {
                     Title = notice.Title,
                     Content = notice.Body,
+                    MinimizedText = notice.Short,
                     Type = NotificationType.Success,
                     InitialDuration = TimeSpan.FromSeconds(8),
                 });

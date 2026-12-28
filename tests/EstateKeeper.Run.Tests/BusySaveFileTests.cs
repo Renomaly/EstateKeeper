@@ -79,12 +79,14 @@ public sealed class BusySaveFileTests : IDisposable
             var held = Store();
             var result = held.Load();
             Assert.True(result.FinishedLastSave);
+            Assert.True(result.StillHeld);
             Assert.Equal(DateTimeOffset.UnixEpoch, result.Value.LotteryAnchor);
             Assert.Throws<UnauthorizedAccessException>(() => held.Save(result.Value));
         }
 
         var freed = Store().Load();
         Assert.True(freed.FinishedLastSave);
+        Assert.False(freed.StillHeld);
         Assert.Equal(DateTimeOffset.UnixEpoch, freed.Value.LotteryAnchor);
         Assert.NotEmpty(Directory.GetFiles(directory, "*.unfinished-save-*"));
 
