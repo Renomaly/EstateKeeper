@@ -125,6 +125,7 @@ internal static class WardHop
         Stop(null);
         game?.Dispose();
         game = null;
+        shardsOf = _ => [];
     }
 
     /// <summary>
