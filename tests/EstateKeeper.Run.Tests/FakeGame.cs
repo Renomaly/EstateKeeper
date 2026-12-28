@@ -153,6 +153,8 @@ internal sealed class FakeGame : IShoppingGame
 
     public Vector3? PlotGate => null;
 
+    public Vector2? PlotMiddle => null;
+
     public string HowToWalk => "Install vnavmesh or MappingTheRealm";
 
     public bool Mounted => false;

@@ -5,7 +5,7 @@ namespace EstateKeeper.Core.Travel;
 /// <summary>
 /// The way out of a plot's yard, which vnavmesh's mesh leaves out. A straight line to the gate works from most of a yard,
 /// but from beside the gate it meets the fence (DalamudQA, 2026-12-23). Then the character goes to a place in front of the
-/// gate first, and out from there.
+/// gate first, and out from there. From behind the house it goes round it.
 /// </summary>
 /// <param name="gate">The plot's gate.</param>
 /// <param name="middle">The middle of the plot on the ground plane (x, z), or null when it isn't known.</param>
@@ -20,7 +20,16 @@ public sealed class YardExit(Vector3 gate, Vector2? middle)
     // How long the character may go without getting any nearer before it's stuck.
     private const long StuckMs = 2_000;
 
-    private Queue<Vector3>? places;
+    // How far to the side of the house it goes round, as a share of the way from the gate to the middle of the plot.
+    private const float Beside = 0.75f;
+
+    // How far in it passes behind the house, in the same way: the yard's back fence is at about twice that.
+    private const float Behind = 1.85f;
+
+    // The ways to the gate still to try, and the places the one it's on goes by first.
+    private Queue<Way>? ways;
+    private Queue<Vector3> next = [];
+    private bool round;
     private Vector3? place;
     private float nearest = float.MaxValue;
     private long? nearestAt;
@@ -47,10 +56,10 @@ public sealed class YardExit(Vector3 gate, Vector2? middle)
             return null;
         }
 
-        // The first thing to try, and what comes after each place in front of the gate.
-        if (nearestAt is not { } since || (place is { } front && InFront(me, front)))
+        // The first thing to try, and what comes after each place on the way.
+        if (nearestAt is not { } since || (place is { } reached && There(me, reached)))
         {
-            return Aim(null, now);
+            return Aim(now);
         }
 
         var left = Flat(me - (place ?? gate)).Length();
@@ -65,18 +74,20 @@ public sealed class YardExit(Vector3 gate, Vector2? middle)
             return null;
         }
 
-        // Something stands in that place too, but the gate may be open from here.
-        if (place is not null)
+        // Something stands in that place too, but the next one, or the gate, may be open from here. Beside the house
+        // there's no other way on.
+        if (place is not null && (!round || next.Count > 1))
         {
-            return Aim(null, now);
+            return Aim(now);
         }
 
-        places ??= new(Places(me));
-        while (places.TryDequeue(out var next))
+        ways ??= new([.. RoundTheHouse(me), .. Places(me).Select(p => new Way([p], Round: false))]);
+        while (ways.TryDequeue(out var way))
         {
-            if (!InFront(me, next))
+            if (way.Round || !InFront(me, way.By[0]))
             {
-                return Aim(next, now);
+                (next, round) = (new(way.By), way.Round);
+                return Aim(now);
             }
         }
 
@@ -84,26 +95,63 @@ public sealed class YardExit(Vector3 gate, Vector2? middle)
         return null;
     }
 
-    private Vector3 Aim(Vector3? next, long now)
+    // To the next place on the way, and to the gate after the last.
+    private Vector3 Aim(long now)
     {
-        (place, nearest, nearestAt) = (next, float.MaxValue, now);
-        return next ?? gate;
+        (place, nearest, nearestAt) = (next.TryDequeue(out var to) ? to : null, float.MaxValue, now);
+        return place ?? gate;
     }
+
+    private bool There(Vector3 me, Vector3 to) => round && next.Count > 0 ? Flat(me - to).Length() <= 1f : InFront(me, to);
+
+    // From the back garden the house is in the way (DalamudQA on PR 150, 2026-12-28): out to the side first, along the
+    // house, and to the place in front of the gate. The nearer side first, then back and round the other.
+    private IEnumerable<Way> RoundTheHouse(Vector3 me)
+    {
+        if (middle - Flat(gate) is not { } inward || inward.Length() is not (> 6f and < 60f))
+        {
+            yield break;
+        }
+
+        var deep = inward.Length();
+        inward = Vector2.Normalize(inward);
+        Vector2 across = new(-inward.Y, inward.X), at = Flat(me - gate);
+        var back = Vector2.Dot(at, inward);
+        if (back < deep * 0.6f)
+        {
+            yield break;
+        }
+
+        var near = Vector2.Dot(at, across) < 0 ? -1 : 1;
+        var front = gate + On(inward * FromGate);
+        foreach (var side in new[] { near, -near })
+        {
+            var aside = across * (side * deep * Beside);
+            Vector3[] on = [gate + On((inward * FromGate) + aside), front];
+            yield return new Way(
+                side == near
+                    ? [gate + On((inward * back) + aside), .. on]
+                    : [gate + On((inward * (deep * Behind)) - aside), gate + On((inward * (deep * Behind)) + aside), .. on],
+                Round: true);
+        }
+    }
+
+    private static Vector3 On(Vector2 flat) => new(flat.X, 0, flat.Y);
 
     // The likeliest first. Beside the gate, the way in is nearly square to the line from the gate to the character.
     private IEnumerable<Vector3> Places(Vector3 me)
     {
         var toMe = Vector2.Normalize(Flat(me - gate));
-        List<Vector2> ways = [Turned(toMe, 75f), Turned(toMe, -75f)];
+        List<Vector2> sides = [Turned(toMe, 75f), Turned(toMe, -75f)];
 
         // The smallest yard is some 20 yalms deep, so what's right by the gate isn't its middle.
         if (middle - Flat(gate) is { } inward && inward.Length() is > 6f and < 60f)
         {
             inward = Vector2.Normalize(inward);
-            ways = [inward, .. ways.Where(w => Vector2.Dot(w, inward) < 0.9f).OrderByDescending(w => Vector2.Dot(w, inward))];
+            sides = [inward, .. sides.Where(w => Vector2.Dot(w, inward) < 0.9f).OrderByDescending(w => Vector2.Dot(w, inward))];
         }
 
-        return ways.Select(w => gate + (new Vector3(w.X, 0, w.Y) * FromGate));
+        return sides.Select(w => gate + (new Vector3(w.X, 0, w.Y) * FromGate));
     }
 
     // Within a yalm of the line from the gate to the place, and well inside the yard: straight on is out.
@@ -120,4 +168,7 @@ public sealed class YardExit(Vector3 gate, Vector2? middle)
         var (sin, cos) = MathF.SinCos(degrees * MathF.PI / 180f);
         return new((way.X * cos) - (way.Y * sin), (way.X * sin) + (way.Y * cos));
     }
+
+    // A way to the gate: the places it goes by first, and whether it's one round the house.
+    private sealed record Way(IReadOnlyList<Vector3> By, bool Round);
 }

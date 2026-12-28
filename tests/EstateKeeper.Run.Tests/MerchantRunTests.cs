@@ -311,13 +311,25 @@ public sealed class MerchantRunTests
     }
 
     [Fact]
+    public void From_the_back_garden_the_run_goes_round_the_house_instead_of_paying_for_a_teleport()
+    {
+        // DalamudQA's Fish Meal run, 2026-12-28: one straight line to the gate, then 70 gil.
+        var t = Run("merchant-goblet-from-back-garden", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 4, 6);
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "ward" or "teleport");
+    }
+
+    [Fact]
     public void From_a_yard_with_the_gate_blocked_Lifestream_takes_the_trip_once()
     {
         var t = Run("merchant-goblet-from-fenced-yard", (Ingot, 3));
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
-        Assert.Single(t.Sim.Actions, a => a.What == "walk straight");
+        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 2, 8);
         Assert.Single(t.Sim.Actions, a => a.What == "ward");
         Assert.True(t.Elapsed < 90_000, $"took {t.Elapsed} ms");
     }

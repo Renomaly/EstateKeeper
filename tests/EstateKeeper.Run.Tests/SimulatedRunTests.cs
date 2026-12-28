@@ -131,13 +131,23 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void From_the_back_garden_the_run_goes_round_the_house_to_the_wards_market_board()
+    {
+        var t = Run("market-from-back-garden");
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "teleport");
+    }
+
+    [Fact]
     public void From_a_yard_with_no_way_out_the_run_takes_the_market_board_in_Limsa()
     {
         var t = Run("market-from-fenced-yard");
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Camise));
-        Assert.Single(t.Sim.Actions, a => a.What == "walk straight");
+        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 2, 8);
         Assert.Single(t.Sim.Actions, a => a.What == "teleport");
         Assert.Single(t.Sim.Chat, c => c.Contains("Limsa Lominsa", StringComparison.Ordinal));
         Assert.True(t.Sim.Actions[^1].AtMs < 90_000, $"took {t.Sim.Actions[^1].AtMs} ms");

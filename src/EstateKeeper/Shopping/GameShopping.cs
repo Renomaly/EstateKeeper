@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Live;
 using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
 using System.Runtime.CompilerServices;
@@ -248,6 +249,17 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
             // Counts from 0, and is negative off a plot.
             var plot = housing->GetCurrentPlot() + 1;
             return plot is < 1 or > HousingInfo.PlotsPerWard ? null : LifestreamTravel.PlotEntrance(Territory, plot);
+        }
+    }
+
+    /// <inheritdoc/>
+    public Vector2? PlotMiddle
+    {
+        get
+        {
+            var housing = HousingManager.Instance();
+            return housing != null && housing->IsOutside() && PaissaMapping.DistrictWithId((int)Territory) is { } district
+                ? PlotMap.PlaceOf(district, housing->GetCurrentPlot() + 1) : null;
         }
     }
 

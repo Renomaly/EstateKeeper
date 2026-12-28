@@ -36,6 +36,26 @@ public class YardExitTests
         Assert.InRange(lines, 3, 5);
     }
 
+    [Theory]
+    [InlineData(0, -22)]
+    [InlineData(3, -20)]
+    [InlineData(-4, -22.5f)]
+    [InlineData(10, -23)]
+    public void From_the_back_garden_it_goes_round_the_house(float x, float z)
+    {
+        // DalamudQA on PR 150, 2026-12-28: it pushed at the back of the house and never left the yard.
+        Assert.True(Walk(new(Gate, Middle), new(x, 0, z), Yard()).AtGate);
+    }
+
+    [Theory]
+    [InlineData(5, 12)]
+    [InlineData(-12, -5)]
+    public void With_one_side_of_the_house_shut_it_goes_round_the_other(float left, float right)
+    {
+        var x = left > 0 ? 2 : -2;
+        Assert.True(Walk(new(Gate, Middle), new(x, 0, -22), [.. Yard(), new(left, -15, right, -14.6f)]).AtGate);
+    }
+
     [Fact]
     public void A_middle_that_is_wrong_only_costs_a_try()
     {

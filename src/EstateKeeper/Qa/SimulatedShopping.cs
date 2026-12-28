@@ -660,6 +660,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     public Vector3? PlotGate => Scenario?.District is { Gate: { } gate } district && Vector3.Distance(Where(), district.Start.At) < 20f ? gate.At : null;
 
     /// <inheritdoc/>
+    public Vector2? PlotMiddle => PlotGate is not null && Scenario?.District?.Middle is { } middle ? new(middle.X, middle.Z) : null;
+
+    /// <inheritdoc/>
     public bool WalkStraight(Vector3 target)
     {
         Update();
@@ -670,7 +673,7 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         Act("walk straight", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0}");
         blocked = district.GateBlocked;
-        walk = (Now, [Standing, blocked ? Vector3.Lerp(Standing, target, 0.3f) : target], 0.1f);
+        walk = (Now, UpToAnything([Standing, blocked ? Vector3.Lerp(Standing, target, 0.3f) : target]), 0.1f);
         if (!blocked && Vector3.Distance(gate.At, target) < 1f)
         {
             floor = gate.Floor;

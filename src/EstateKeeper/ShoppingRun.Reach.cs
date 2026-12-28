@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper;
 
@@ -15,7 +16,7 @@ internal sealed partial class ShoppingRun
     private const int MostShardHops = 4;
 
     // How close to a plot's gate counts as standing at it.
-    private const float GateRange = 1.5f;
+    private const float GateRange = YardExit.GateRange;
 
     // The last question asked of vnavmesh, and its answer once it came.
     private (Vector3 From, Vector3 Goal, long AskedAt, Task<List<Vector3>> Path)? reachAsked;
@@ -106,7 +107,7 @@ internal sealed partial class ShoppingRun
 
     // Whether the way to the ward's own market board leads on from here, so it isn't asked again on the way.
     private bool boardInReach;
-    private Vector3? gateWalk;
+    private YardExit? gateWalk;
     private bool wardTripTried;
     private bool wardTripOn;
     private bool wardTripBusySeen;
@@ -243,7 +244,8 @@ internal sealed partial class ShoppingRun
         Stop($"couldn't find a way to walk to {vendor.Name} from here. Go to an aethernet shard, then start the run again.");
     }
 
-    // Sets off straight to the plot's gate, once. False when it was tried before or the character isn't in a yard.
+    // Begins the way out to the plot's gate, once: straight to it, else round what's in the way, as plot travel does (a run
+    // from the back garden tried one straight line and paid for a teleport: DalamudQA, 2026-12-28). False when it was tried before or the character isn't in a yard.
     private bool WalkToGate(Vector3 me)
     {
         if (gateTried)
@@ -252,18 +254,15 @@ internal sealed partial class ShoppingRun
         }
 
         gateTried = true;
-        if (game.PlotGate is not { } gate || Vector3.Distance(me, gate) is not (> GateRange and < 80f) || !game.WalkStraight(gate))
+        if (game.PlotGate is not { } gate || Vector3.Distance(me, gate) is not (> GateRange and < 80f))
         {
             return false;
         }
 
-        Plugin.Log.Information($"{Tag} in a yard: going straight to the plot's gate at {gate} ({Vector3.Distance(me, gate):0.0} yalms)");
         Status = "Leaving the yard";
-        gateWalk = gate;
+        gateWalk = new YardExit(gate, game.PlotMiddle);
         stepStarted = game.Now;
-        walkBest = float.MaxValue;
-        walkBestAt = game.Now;
-        return true;
+        return WayOutUnderWay(me);
     }
 
     /// <summary>
@@ -273,12 +272,12 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool LeavingYardForBoard(Vector3 me, Vector3 board)
     {
-        if (gateWalk is { } way)
+        if (gateWalk is { } leaving)
         {
             WayOutUnderWay(me);
             if (gateWalk is null)
             {
-                boardInReach = Vector3.Distance(me, way) <= GateRange;
+                boardInReach = leaving.AtGate;
                 Status = "Walking to the market board";
             }
 
@@ -328,22 +327,26 @@ internal sealed partial class ShoppingRun
     /// <summary>Follows the way out that is under way. Returns true while it lasts.</summary>
     private bool WayOutUnderWay(Vector3 me)
     {
-        if (gateWalk is { } gate)
+        if (gateWalk is { } exit)
         {
-            var left = Vector3.Distance(me, gate);
-            if (left < walkBest - 1f)
+            if (exit.Move(me, game.Now) is { } next)
             {
-                walkBest = left;
-                walkBestAt = game.Now;
+                Plugin.Log.Information($"{Tag} in a yard, at {me}: {(next == exit.Gate ? "straight to its gate" : "to its gate")} by {next}");
+                StopWalking();
+                if (!game.WalkStraight(next))
+                {
+                    gateWalk = null;
+                    LookForShardAgain();
+                    return true;
+                }
             }
 
-            var there = left <= GateRange;
-            if (!there && game.Now - walkBestAt < 4_000)
+            if (!exit.Over)
             {
                 return true;
             }
 
-            Plugin.Log.Information($"{Tag} {(there ? "at the plot's gate" : $"stuck {left:0.0} yalms from the plot's gate")}");
+            Plugin.Log.Information($"{Tag} {(exit.AtGate ? "at the plot's gate" : $"no way out: stuck {Vector3.Distance(me, exit.Gate):0.0} yalms from the plot's gate")}");
             StopWalking();
             gateWalk = null;
             LookForShardAgain();

@@ -248,6 +248,9 @@ internal sealed class SimulatedDistrict
     /// <summary>Gets or sets the road in front of the plot the character starts on; null when they aren't on one.</summary>
     public SimulatedPlace? Gate { get; set; }
 
+    /// <summary>Gets or sets the middle of that plot, where its house stands; null when it isn't known.</summary>
+    public SimulatedPlace? Middle { get; set; }
+
     /// <summary>Gets or sets a value indicating whether a fence stops the way straight from the start to the gate.</summary>
     public bool GateBlocked { get; set; }
 

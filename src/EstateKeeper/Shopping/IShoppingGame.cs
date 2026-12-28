@@ -145,6 +145,9 @@ internal interface IShoppingGame
     /// </summary>
     System.Numerics.Vector3? PlotGate { get; }
 
+    /// <summary>Gets the middle of that plot on the ground plane (x, z), or null when it isn't known.</summary>
+    System.Numerics.Vector2? PlotMiddle { get; }
+
     /// <summary>Gets a value indicating whether the player is on a mount.</summary>
     bool Mounted { get; }
 
