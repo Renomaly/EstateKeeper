@@ -97,6 +97,15 @@ public sealed class EstateBook
         return estates.Concat(shared).FirstOrDefault(e => IsAt(e, world, address));
     }
 
+    /// <summary>Gets the homes a character owns, lives in with their company or has shared with them.</summary>
+    public IReadOnlyList<Estate> HomesOf(ulong characterId) =>
+        characterId == 0 ? [] : [.. estates.Concat(shared).Where(e => (!e.Shared && e.OwnerCharacterId == characterId) || e.Members.Contains(characterId))];
+
+    /// <summary>Gets a character's apartment in a ward, or null.</summary>
+    public Estate? ApartmentIn(string world, ResidentialDistrict district, int ward, ulong characterId) =>
+        estates.Find(e => e.Kind == EstateKind.Apartment && e.OwnerCharacterId == characterId && e.District == district && e.Ward == ward
+            && string.Equals(e.World, world, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// Notes the name on a house's placard, and calls the home that when the player hasn't named it (Renomaly, 2026-12-25).
     /// A name the player typed stays, and so does one they took away.
@@ -543,13 +552,6 @@ public sealed class EstateBook
 
         return due;
     }
-
-    /// <summary>Chores with reminders on that became due in (<paramref name="since"/>, <paramref name="now"/>].</summary>
-    public IReadOnlyList<(Estate Estate, Chore Chore)> DueChores(DateTimeOffset since, DateTimeOffset now) =>
-        estates.Concat(shared)
-            .SelectMany(e => e.Chores.Select(c => (Estate: e, Chore: c)))
-            .Where(x => x.Chore.Remind && x.Chore.LastDoneAt is not null && x.Chore.DueAt(now) > since && x.Chore.DueAt(now) <= now)
-            .ToList();
 
     private static void AddMember(Estate estate, ulong characterId)
     {

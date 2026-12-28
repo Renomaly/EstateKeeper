@@ -3,6 +3,7 @@ using System.Reflection;
 using Dalamud.Plugin.Services;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Shopping;
 using EstateKeeper.Qa;
 
 namespace EstateKeeper.Run.Tests;
@@ -16,6 +17,7 @@ public sealed class ExchangeRunTests
 {
     private const uint Poetics = 28;
     private const uint PurpleCrafters = 33913;
+    private const uint NamazuKoban = 22525;
     private const uint Bracelet = 23000;
     private const uint Choker = 23001;
     private const uint Materia = 41000;
@@ -190,6 +192,60 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void Seals_gemstones_and_society_currencies_each_pay_at_their_own_exchange()
+    {
+        var t = Run("exchange-seals-and-gemstones", (Bracelet, 2), (Materia, 3), (Choker, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((2, 3, 1), (t.Sim.Held(Bracelet), t.Sim.Held(Materia), t.Sim.Held(Choker)));
+        Assert.Equal((0L, 350L, 10L), (t.Sim.CurrencyCount(ExchangeCurrencies.BicolorGemstone), t.Sim.CurrencyCount(ExchangeCurrencies.AlliedSeal), t.Sim.CurrencyCount(NamazuKoban)));
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.Equal(new Dictionary<string, long> { ["Bicolor Gemstones"] = 700, ["Allied Seals"] = 150, ["Namazu Koban"] = 30 }, t.Run.CurrencySpentThisRun);
+        Assert.Equal("not enough Namazu Koban: you have 10, one costs 30", t.Run.Report!.Single(l => l.Name == $"Item {Choker}").Problem);
+    }
+
+    [Fact]
+    public void Gil_is_not_named_when_only_another_currency_is_paid()
+    {
+        // DalamudQA on PR 157: "0 gil, 600 Allied Seals".
+        var coin = Windows.Lettering.Coin;
+        Assert.Equal("600 Allied Seals", Windows.ShoppingWindow.Paid(0, [("Allied Seals", 600)]));
+        Assert.Equal($"1,200{coin}, 600 Allied Seals", Windows.ShoppingWindow.Paid(1200, [("Allied Seals", 600)]));
+        Assert.Equal($"0{coin}", Windows.ShoppingWindow.Paid(0, []));
+    }
+
+    [Fact]
+    public void The_review_says_when_there_is_too_little_of_a_currency()
+    {
+        List<ShoppingRun.CurrencyNeed> needs = [new(ExchangeCurrencies.AlliedSeal, "Allied Seals", 600), new(ExchangeCurrencies.BicolorGemstone, "Bicolor Gemstones", 700)];
+        Assert.StartsWith("You have 500 of the 600 Allied Seals this trip needs.", Windows.ShoppingWindow.TooFew(needs, id => id == ExchangeCurrencies.AlliedSeal ? 500 : 700), StringComparison.Ordinal);
+        Assert.Null(Windows.ShoppingWindow.TooFew(needs, _ => 700));
+        Assert.Null(Windows.ShoppingWindow.TooFew(needs, _ => null));
+    }
+
+    [Fact]
+    public void Only_what_the_balance_still_pays_for_is_offered_again()
+    {
+        // DalamudQA on PR 157: Retry with 0 seals left opened a review with nothing in it.
+        var record = Run("exchange-short", (Bracelet, 2), (Choker, 2)).Run.LastRecord!;
+        var left = record.Unresolved().Select(m => m.ItemId).Distinct().ToList();
+        Assert.NotEmpty(left);
+
+        var none = Windows.ShoppingWindow.OutOfReach(record, _ => ("Poetics", 100, 0));
+        Assert.Equal(left.Order(), none.Keys.Order());
+        Assert.Equal("You have 0 Poetics, too few for one more piece. Retry comes back once you have enough.", Windows.ShoppingWindow.WhyOutOfReach(none, true, "Retry"));
+
+        Assert.Empty(Windows.ShoppingWindow.OutOfReach(record, _ => ("Poetics", 100, 100)));
+        Assert.Empty(Windows.ShoppingWindow.OutOfReach(record, _ => ("Poetics", 100, null)));
+        Assert.Empty(Windows.ShoppingWindow.OutOfReach(record, _ => null));
+        Assert.Null(Windows.ShoppingWindow.WhyOutOfReach(new Dictionary<uint, (string, long)>(), true, "Retry"));
+
+        // A piece meant for a market board is paid in gil.
+        record.Lines.ForEach(l => l.Currency = null);
+        Assert.Empty(Windows.ShoppingWindow.OutOfReach(record, _ => ("Poetics", 100, 0)));
+    }
+
+    [Fact]
     public void A_refused_exchange_spends_nothing()
     {
         var t = Run("exchange-refused", (Bracelet, 1));
@@ -232,7 +288,7 @@ public sealed class ExchangeRunTests
             }
 
             var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, merchant.NpcId, merchant.Y);
-            var name = merchant.Currency switch { Poetics => "Poetics", PurpleCrafters => "Purple Crafters' Scrips", _ => null };
+            var name = merchant.Currency == 0 ? null : ExchangeCurrencies.Short(merchant.Currency, "Purple Crafters' Scrip");
             (merchant.Currency == 0 ? merchants : exchanges).Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId, merchant.Currency, name, merchant.Inclusion is { Length: 2 } page ? (page[0], page[1]) : null), needs));
         }
 

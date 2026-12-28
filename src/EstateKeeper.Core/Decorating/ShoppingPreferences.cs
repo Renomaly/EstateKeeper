@@ -217,7 +217,7 @@ public sealed record RunAuthorisation(long Estimate, int TolerancePercent, long 
     public bool CarriedTooLittle => Carried is { } left && Estimate > left && !Raised;
 
     /// <summary>Gets why the run can't start with this much gil, or null.</summary>
-    public string? RefuseStart(long gil) => SpendGuard.RefuseStart(Estimate, gil, Math.Max(0, KeepGil));
+    public string? RefuseStart(long gil) => Estimate > 0 ? SpendGuard.RefuseStart(Estimate, gil, Math.Max(0, KeepGil)) : null;
 
     /// <summary>Gets why a purchase must not go ahead, or null.</summary>
     public string? Refuse(long price, long spent, long gil) => SpendGuard.Refuse(price, spent, Limit, gil, Math.Max(0, KeepGil));

@@ -333,6 +333,6 @@ public class GardenReminderTests
         visit.LastVisitAt = Evening.AddDays(-44.5);
         Assert.Equal("Visit Visit, Thirsty Garden, Ripe Garden", Picked());
 
-        string Picked() => string.Join(", ", MiniPicks.Homes([.. new[] { ripe, visit, thirsty }.Select(h => new HomeNeeds(DemolitionClock.StatusOf(h, [], Evening), [], 0, At(h, Evening).Page))]).Select(h => $"{h.Home.Status.Estate.Nickname} {h.Why}"));
+        string Picked() => string.Join(", ", MiniPicks.Homes([.. new[] { ripe, visit, thirsty }.Select(h => new HomeNeeds(DemolitionClock.StatusOf(h, [], Evening), 0, At(h, Evening).Page))]).Select(h => $"{h.Home.Status.Estate.Nickname} {h.Why}"));
     }
 }

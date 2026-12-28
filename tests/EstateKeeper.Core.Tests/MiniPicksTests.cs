@@ -10,7 +10,7 @@ public class MiniPicksTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
 
-    private static HomeNeeds Home(string name, double daysAgo, int chores = 0, int ready = 0, EstateKind kind = EstateKind.PersonalHouse, params DemolitionPause[] pauses)
+    private static HomeNeeds Home(string name, double daysAgo, int ready = 0, EstateKind kind = EstateKind.PersonalHouse, params DemolitionPause[] pauses)
     {
         var home = new Estate
         {
@@ -23,7 +23,7 @@ public class MiniPicksTests
             LastVisitAt = Now.AddDays(-daysAgo),
             LastVisitSource = VisitSource.Seen,
         };
-        return new HomeNeeds(DemolitionClock.StatusOf(home, pauses, Now), [.. Enumerable.Range(1, chores).Select(i => new Chore { Title = $"Chore {i}" })], ready);
+        return new HomeNeeds(DemolitionClock.StatusOf(home, pauses, Now), ready);
     }
 
     private static string Picked(params HomeNeeds[] homes) => string.Join(", ", MiniPicks.Homes(homes).Select(h => $"{h.Home.Status.Estate.Nickname} {h.Why}"));
@@ -60,10 +60,10 @@ public class MiniPicksTests
     [Fact]
     public void VisitsComeFirstAndTheMostPressingLeads()
     {
-        Assert.Equal("Fern Visit, Violet Visit, Amber Chores", Picked(
-            Home("Amber", 3, chores: 2, ready: 38),
+        Assert.Equal("Fern Visit, Violet Visit", Picked(
+            Home("Amber", 3, ready: 38),
             Home("Violet", 37),
-            Home("Fern", 41, chores: 1),
+            Home("Fern", 41),
             Home("Frost", 10, ready: 5)));
     }
 
@@ -71,6 +71,13 @@ public class MiniPicksTests
     public void PiecesWaitUntilNothingIsDue()
     {
         Assert.Equal("Amber Place, Room Place", Picked(Home("Amber", 3, ready: 38), Home("Violet", 20), Home("Room", 60, ready: 1, kind: EstateKind.Apartment)));
+    }
+
+    [Fact]
+    public void PiecesAndTheNextVisitWaitForADueChore()
+    {
+        Assert.Empty(MiniPicks.Homes([Home("Amber", 3, ready: 38)], choresDue: true));
+        Assert.Single(MiniPicks.Homes([Home("Amber", 3, ready: 38), Home("Violet", 37)], choresDue: true));
     }
 
     [Fact]
@@ -86,7 +93,6 @@ public class MiniPicksTests
     {
         var pause = new DemolitionPause { From = Now.AddDays(-2) };
         Assert.Equal(string.Empty, Picked(Home("Violet", 40, pauses: pause)));
-        Assert.Equal("Violet Chores", Picked(Home("Violet", 40, chores: 1, pauses: pause)));
     }
 
     [Theory]

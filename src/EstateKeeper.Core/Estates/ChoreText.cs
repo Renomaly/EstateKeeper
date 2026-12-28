@@ -71,8 +71,8 @@ public static class ChoreText
     }
 
     /// <summary>
-    /// Says when a chore is due, or when it was done. It keeps its tick for a third of its round: long enough to see it was
-    /// done, and gone well before the next time.
+    /// Says when a chore is due, or when it was done. It says that it was done for a third of its round, and after that when
+    /// it comes round again. Its box stays ticked until then.
     /// </summary>
     /// <param name="chore">The chore.</param>
     /// <param name="now">The time now.</param>
@@ -102,6 +102,64 @@ public static class ChoreText
         var day = Day(due, now, zone);
         return (ChoreState.Waiting, hourly || day == "today" ? $"due in {Left(due - now)}" : $"due {day}");
     }
+
+    /// <summary>
+    /// Gets the small line under a chore's name: how it's ticked, and what EstateKeeper saw. Every chore has one, so that all
+    /// of them read the same way (Renomaly, 2026-12-27: "users shouldn't have to think about whether a chore is automated").
+    /// </summary>
+    /// <param name="chore">The chore.</param>
+    /// <param name="now">The time now.</param>
+    /// <param name="zone">The player's time zone.</param>
+    /// <returns>The words, and whether they ask the player to tick it.</returns>
+    public static (string Words, bool Asks) About(Chore chore, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(chore);
+        ArgumentNullException.ThrowIfNull(zone);
+        if (ChoreTicks.LooksDone(chore, now) is { } seen)
+        {
+            return ($"{Did(seen.Work)} {Moment(seen.At)}. Was that it?", true);
+        }
+
+        var every = Every(chore.Every);
+        if (ChoreTicks.WorkOf(chore) == Housework.None)
+        {
+            return (char.ToUpperInvariant(every[0]) + every[1..], false);
+        }
+
+        return (!chore.IsDue(now) && chore.LastDoneAt is { } done ? $"Automatic, done {Moment(done)}" : $"Automatic, {every}", false);
+
+        string Moment(DateTimeOffset at)
+        {
+            var time = TimeZoneInfo.ConvertTime(at, zone).ToString("h:mm tt", CultureInfo.InvariantCulture);
+            return Day(at, now, zone) is var day && day == "today" ? $"at {time}" : $"{day} at {time}";
+        }
+    }
+
+    /// <summary>The same for a chore the game counts by the day: "1 of 3 done", and which roulettes are left.</summary>
+    public static (ChoreState State, string Words, string About) Counted((int Done, int Of, IReadOnlyList<string> Left) progress, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var (done, of, left) = progress;
+        var reset = TimeZoneInfo.ConvertTime(GameDay.After(now), zone).ToString("h:mm tt", CultureInfo.InvariantCulture);
+        return done >= of ? (ChoreState.Done, "done today", $"Automatic, starts over at {reset}")
+            : (ChoreState.Due, $"{done} of {of} done", left.Count == 0 ? $"Automatic, until {reset}" : $"Automatic, {And(left)} left");
+    }
+
+    private static string And(IReadOnlyList<string> names) => names.Count switch
+    {
+        1 => names[0],
+        > 3 => $"{names[0]}, {names[1]} and {names.Count - 2} more",
+        _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}",
+    };
+
+    private static string Did(Housework work) => work switch
+    {
+        Housework.Garden => "You tended a crop",
+        Housework.Chocobo => "You looked after a chocobo",
+        Housework.Stable => "You cleaned the stable",
+        Housework.Mail => "You opened your mail",
+        Housework.Retainers => "You opened your retainers",
+        _ => "You were here",
+    };
 
     private static string Left(TimeSpan left)
     {

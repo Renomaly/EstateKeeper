@@ -44,6 +44,12 @@ internal sealed partial class MainWindow
         var pen = new Lettering(ImGui.GetWindowDrawList(), start);
         var full = Theme.Display == DisplayOption.Immersive;
         float y = SmallWindow ? -3 : full ? 5 : 1;
+        y = DrawHouseholdChores(pen, y, width, now) + (SmallWindow ? 10 : full ? 20 : 15);
+        if (!GoesOn("homes"))
+        {
+            return;
+        }
+
         y = SmallWindow || Theme.Display == DisplayOption.Minimal ? DrawHomeLines(pen, y, width, now) : DrawHomeCards(pen, y, width, now);
         if (!GoesOn("projects"))
         {

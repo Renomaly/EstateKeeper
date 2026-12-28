@@ -11,34 +11,12 @@ using EstateKeeper.Core.Look;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// What a home itself needs (Renomaly approved the Daylight mock-ups, 2026-12-23): its visit timer and its chores, with the
-/// player's notes beside them, or under them in a small window.
+/// What a home itself needs (Renomaly approved the Daylight mock-ups, 2026-12-23): its visit timer, with the player's
+/// notes beside it, or under it in a small window.
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private const string ChoreMenu = "##chore-menu";
     private const string RemoveHome = "Remove this home?###remove-home";
-
-    private const string TendTheGarden = "Tend the garden";
-
-    private static readonly (string Title, TimeSpan Every)[] ChorePresets =
-    [
-        (TendTheGarden, TimeSpan.FromDays(1)),
-        ("Train and feed chocobos", TimeSpan.FromHours(1)),
-        ("Check the mail and retainers", TimeSpan.FromDays(1)),
-    ];
-
-    private static readonly string[] ChoreUnits = ["hours", "days", "weeks", "months"];
-
-    // The chore whose menu is open, or null while a new one is made, and what's typed for it.
-    private Guid? choreOpen;
-    private string choreTitle = string.Empty;
-    private int choreNumber = 1;
-    private ChoreUnit choreUnit = ChoreUnit.Days;
-    private bool choreReminds;
-
-    // When a chore was done before it was last ticked, so that taking the tick away puts that back.
-    private readonly Dictionary<Guid, DateTimeOffset?> choreBefore = [];
 
     // The home waiting for the player to confirm that it goes.
     private Guid? removingHome;
@@ -55,7 +33,6 @@ internal sealed partial class MainWindow
             DrawScroll("##upkeep", bottom, () =>
             {
                 DrawVisitTimer(home, now);
-                DrawChores(home, now);
                 ImGui.Dummy(new Vector2(0, 14 * scale));
                 DrawNotes(home.Id, home.Notes, home.NotesEditedAt, 180, text => (home.Notes, home.NotesEditedAt) = (text, now));
                 DrawRemoveHome(home);
@@ -70,8 +47,7 @@ internal sealed partial class MainWindow
                 () =>
                 {
                     DrawVisitTimer(home, now);
-                    DrawChores(home, now);
-                    DrawRemoveHome(home);
+                        DrawRemoveHome(home);
                 },
                 left * scale);
             ImGui.SetCursorScreenPos(at + new Vector2((left + Gap) * scale, 0));
@@ -148,244 +124,6 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void DrawChores(Estate home, DateTimeOffset now)
-    {
-        const string Add = "Add a chore";
-        const float Box = 18;
-        var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        ImGui.Dummy(new Vector2(0, 17 * scale));
-        var start = ImGui.GetCursorScreenPos();
-        var width = ImGui.GetContentRegionAvail().X / scale;
-        DrawPartHead("Chores");
-        ImGui.SetCursorScreenPos(start + new Vector2((width * scale) - Widgets.LinkWidth(Add), 1.5f * scale));
-        var add = Widgets.LinkText(Add);
-#if TEST_COMMANDS
-        Qa.TestHook.Press("upkeep.add-chore", ref add);
-#endif
-        if (add)
-        {
-            OpenChore(null);
-        }
-
-        ImGui.SetCursorScreenPos(start + new Vector2(0, (22.5f + 6) * scale));
-        var tall = (SmallPage, Theme.Display) switch
-        {
-            (false, DisplayOption.Immersive) => 42f,
-            (false, DisplayOption.Compact) => 36f,
-            (false, _) => 28f,
-            (true, DisplayOption.Immersive) => 50f,
-            (true, DisplayOption.Compact) => 42f,
-            _ => 34f,
-        };
-        foreach (var chore in home.Chores)
-        {
-            var at = ImGui.GetCursorScreenPos();
-            Widgets.Rule(at, width * scale);
-            var (state, words) = ChoreText.When(chore, now, TimeZoneInfo.Local);
-            var ticked = state == ChoreState.Done;
-            var ink = Theme.Quiet(ChoreText.ToneOf(state));
-
-            // The box ticks it, the rest of the row opens it.
-            var tick = ImGui.InvisibleButton($"##chore-done-{chore.Id}", new Vector2(Box + 8, tall) * scale);
-#if TEST_COMMANDS
-            Qa.TestHook.Press($"upkeep.done.{chore.Title}", ref tick, ticked);
-#endif
-            var pen = new Lettering(ImGui.GetWindowDrawList(), at);
-            var box = pen.At(0, (tall - Box) / 2);
-            Widgets.Tick(box, Box * scale, ticked, ImGui.IsItemHovered());
-            Widgets.Outline(box, box + new Vector2(Box * scale), 5 * scale);
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip(ticked ? "Not done after all" : "Done");
-            }
-
-            ImGui.SetCursorScreenPos(pen.At(Box + 8, 0));
-            var open = ImGui.InvisibleButton($"##chore-{chore.Id}", new Vector2(width - Box - 8, tall) * scale);
-#if TEST_COMMANDS
-            Qa.TestHook.Press($"upkeep.chore.{chore.Title}", ref open);
-#endif
-            Widgets.Outline(pen.At(Box + 11, 3), pen.At(width, tall - 3), 6 * scale);
-            var hovered = ImGui.IsItemHovered();
-            if (hovered)
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            }
-
-            var end = pen.Right(fonts.Note, width, 0, tall, ink, words) - 14;
-            var from = Box + 11;
-            var name = pen.Fit(fonts.Medium, chore.Title, end - from);
-            var after = pen.Write(fonts.Medium, from, 0, tall, hovered ? Theme.Plain : Theme.Text, name) + 11;
-            var every = ChoreText.Every(chore.Every);
-            if (after + pen.Width(fonts.Note, every) <= end - (chore.Remind ? 20 : 0))
-            {
-                after = pen.Write(fonts.Note, after, 0, tall, Theme.Muted, every) + 8;
-            }
-
-            var whole = name == chore.Title && after <= end;
-            if (chore.Remind && after + 12 <= end)
-            {
-                pen.Icon(FontAwesomeIcon.Bell, after + 6, tall / 2, 11, Theme.Muted);
-                Tell(pen, after - 2, after + 14, tall, whole ? "EstateKeeper reminds you when it's due." : null);
-            }
-
-            Tell(pen, from, end, tall, whole ? null : $"{chore.Title}, {every}{(chore.Remind ? ", with a reminder" : string.Empty)}");
-            if (tick)
-            {
-                TickChore(chore, !ticked, now);
-            }
-
-            if (open)
-            {
-                OpenChore(chore);
-            }
-
-            ImGui.SetCursorScreenPos(at + new Vector2(0, tall * scale));
-        }
-
-        if (home.Chores.Count > 0)
-        {
-            Widgets.Rule(ImGui.GetCursorScreenPos(), width * scale);
-        }
-        else
-        {
-            using var note = fonts.Note.Push();
-            Widgets.WrappedText(Theme.Muted, HasGarden(home)
-                ? "Anything that comes round, such as feeding your chocobo. EstateKeeper can remind you. The garden has reminders of its own."
-                : "Anything that comes round, such as tending the garden or feeding your chocobo. EstateKeeper can remind you.");
-        }
-
-        DrawChoreMenu(home);
-    }
-
-    private static bool HasGarden(Estate home) => home.Garden is { Any: true };
-
-    private void TickChore(Chore chore, bool done, DateTimeOffset now)
-    {
-        if (done)
-        {
-            choreBefore[chore.Id] = chore.LastDoneAt;
-            chore.LastDoneAt = now;
-        }
-        else
-        {
-            chore.LastDoneAt = choreBefore.TryGetValue(chore.Id, out var before) ? before : null;
-        }
-
-        plugin.Store.Save();
-
-        // The note beside Homes counts what's due.
-        placeNotesAt = long.MinValue;
-    }
-
-    private void OpenChore(Chore? chore)
-    {
-        choreOpen = chore?.Id;
-        choreTitle = chore?.Title ?? string.Empty;
-        choreReminds = chore?.Remind ?? false;
-        (choreNumber, choreUnit) = chore is null ? (1, ChoreUnit.Days) : ChoreText.Split(chore.Every);
-        ImGui.OpenPopup(ChoreMenu);
-    }
-
-    /// <summary>What a chore is, how often it comes round and whether to say so. For a new one, a few to pick from too.</summary>
-    private void DrawChoreMenu(Estate home)
-    {
-        using var menu = Widgets.Popup(ChoreMenu);
-        if (!menu)
-        {
-            return;
-        }
-
-        const float Width = 260;
-        var scale = ImGuiHelpers.GlobalScale;
-        var chore = home.Chores.Find(c => c.Id == choreOpen);
-        ImGui.TextColored(Theme.Muted, chore is null ? "What needs doing here?" : "Chore");
-        if (chore is null && ImGui.IsWindowAppearing())
-        {
-            ImGui.SetKeyboardFocusHere();
-        }
-
-        ImGui.SetNextItemWidth(Width * scale);
-        var enter = ImGui.InputTextWithHint("##chore-title", HasGarden(home) ? "Feed the chocobo" : "Water the garden patch", ref choreTitle, 60, ImGuiInputTextFlags.EnterReturnsTrue);
-#if TEST_COMMANDS
-        Qa.TestHook.Text("chore.title", ref choreTitle, ref enter, 60);
-#endif
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Every");
-        ImGui.SameLine();
-        Widgets.Stepper("chore-number", ref choreNumber, 1, choreUnit == ChoreUnit.Hours ? 72 : 90, inForm: true);
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(110 * scale);
-        using (var units = Widgets.Combo("##chore-unit", ChoreUnits[(int)choreUnit]))
-        {
-            if (units)
-            {
-                for (var i = 0; i < ChoreUnits.Length; i++)
-                {
-                    if (ImGui.Selectable(ChoreUnits[i], i == (int)choreUnit))
-                    {
-                        choreUnit = (ChoreUnit)i;
-                    }
-                }
-            }
-        }
-
-        Widgets.Checkbox("Remind me when it's due", ref choreReminds);
-        using (ImRaii.Disabled(choreTitle.Trim().Length == 0))
-        {
-            enter |= Widgets.PrimaryButton(chore is null ? "Add" : "Save");
-#if TEST_COMMANDS
-            Qa.TestHook.Press("chore.save", ref enter);
-#endif
-        }
-
-        if (enter && choreTitle.Trim().Length > 0)
-        {
-            if (chore is null)
-            {
-                chore = new Chore();
-                home.Chores.Add(chore);
-            }
-
-            (chore.Title, chore.Every, chore.Remind) = (choreTitle.Trim(), ChoreText.Round(choreNumber, choreUnit), choreReminds);
-            plugin.Store.Save();
-            ImGui.CloseCurrentPopup();
-            return;
-        }
-
-        if (chore is not null)
-        {
-            ImGui.SameLine();
-            if (Widgets.Button("Delete chore"))
-            {
-                home.Chores.Remove(chore);
-                plugin.Store.Save();
-                ImGui.CloseCurrentPopup();
-            }
-
-            return;
-        }
-
-        // A garden EstateKeeper knows reminds by itself, at the right time.
-        var presets = ChorePresets.Where(p => home.Chores.TrueForAll(c => c.Title != p.Title) && !(HasGarden(home) && p.Title == TendTheGarden)).ToList();
-        if (presets.Count == 0)
-        {
-            return;
-        }
-
-        Widgets.Divider();
-        using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 7) * scale);
-        foreach (var (title, every) in presets)
-        {
-            if (ImGui.Selectable($"{title}, {ChoreText.Every(every)}"))
-            {
-                home.Chores.Add(new Chore { Title = title, Every = every });
-                plugin.Store.Save();
-            }
-        }
-    }
-
     /// <summary>The way to take a home off the list. At the very end, because it's hardly ever needed.</summary>
     private void DrawRemoveHome(Estate home)
     {
@@ -434,7 +172,7 @@ internal sealed partial class MainWindow
         }
 
         var projects = ProjectsOf(home).Count;
-        Question.Tell("Its visit timer, chores and notes go with it.");
+        Question.Tell(plugin.Store.Chores.Exists(c => c.HomeId == home.Id) ? "Its visit timer, notes and own chores go with it." : "Its visit timer and notes go with it.");
         Question.Explain($"{(projects == 0 ? string.Empty : projects == 1 ? "Its project stays, without a home. " : "Its projects stay, without a home. ")}If the game still lists this home for you, it comes back at your next login, without them.");
         if (Question.Answers(("Cancel", Answer.Plain), ("Remove", Answer.Stop)) is not { } answer)
         {
@@ -444,6 +182,7 @@ internal sealed partial class MainWindow
         if (answer == 1)
         {
             book.Remove(home.Id);
+            plugin.Store.Chores.RemoveAll(c => c.HomeId == home.Id);
             plugin.Store.Save();
             plugin.Planner.Invalidate();
             OpenPage(MainTab.Estates);

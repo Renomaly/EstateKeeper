@@ -152,7 +152,7 @@ internal sealed class DeadlineNotifier
                 _ => configuration.DemolitionWarn44,
             }).ToList()
             : [];
-        var chores = store.Estates.DueChores(since, now);
+        var chores = ChoreTicks.CameDue(store.Chores, since, now);
 
         // Gardening's own clock can be ahead of the others in a test, and may jump. Whatever came due on the way counts.
         var gardensNow = plugin.GardenTime.Now;
@@ -248,15 +248,19 @@ internal sealed class DeadlineNotifier
             }, QuietPass.HomeAtRisk);
         }
 
-        foreach (var (estate, chore) in chores)
+        foreach (var chore in chores)
         {
-            var target = NavTarget.Estate(estate.Id);
-            Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {HomeText.Name(estate, brief: false)}.", target)
+            var home = chore.HomeId is { } id ? store.Estates.Find(id) : null;
+            var target = NavTarget.Chores;
+            var main = new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false);
+            Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Chores", chore.Title, home is null ? "Due now." : $"Due now at {HomeText.Name(home, brief: false)}.", target)
             {
-                Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
+                Buttons = home is null ? [main] : WithTravel(plugin, main, Trip.For(home)),
                 Prop = AlertProp.Broom,
-                District = estate.District,
-                Display = configuration.LookOf(estate.Look).Display,
+
+                // One for all homes takes the card's own colours.
+                District = home?.District,
+                Display = home is null ? null : configuration.LookOf(home.Look).Display,
             });
         }
 
@@ -601,7 +605,7 @@ internal sealed class DeadlineNotifier
 
         if (sections.HasFlag(SummarySections.Homes))
         {
-            rows.AddRange(LoginSummaries.Homes(store.Estates.Statuses(now), store.Estates.All, now));
+            rows.AddRange(LoginSummaries.Homes(store.Estates.Statuses(now), store.Chores, store.Estates.Find, now));
             rows.AddRange(LoginSummaries.Gardens(GardensAt(plugin.GardenTime.Now), plugin.GardenTime.Now));
         }
 

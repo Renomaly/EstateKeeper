@@ -62,6 +62,23 @@ internal sealed partial class ShoppingWindow
                 Say(Theme.Attention, $"This is the plan for {preview.ProjectName}. The main window shows {other}.");
             }
 
+            // With nothing planned there's no route and nothing to pay, only why (DalamudQA on PR 157).
+            if (view is { Pieces: 0, Planning: false } && preview.Collect.Count == 0 && !preview.CanStart)
+            {
+                Say(Theme.Attention, "Nothing here can be bought right now.");
+                foreach (var item in preview.Plan.NotBuyable)
+                {
+                    Quiet($"{item.Name}: {item.How}.");
+                }
+
+                foreach (var name in preview.Plan.Unpriced)
+                {
+                    Quiet($"{name}: no price found.");
+                }
+
+                return;
+            }
+
             DrawTerms(preview, auth, continuing, gil, refused, out var needed, out var free);
             if (continuing is not null)
             {
@@ -130,7 +147,7 @@ internal sealed partial class ShoppingWindow
             // A ticked list this run buys nothing for isn't named (DalamudQA recheck on PR 39).
             foreach (var list in lists.Where(l => l.Pieces > 0))
             {
-                Fact($"For {list.Name}", $"{Pieces(list.Pieces)}, {Sum(list.Gil)}");
+                Fact($"For {list.Name}", list.Gil > 0 || plan.CurrencyCosts.Count == 0 ? $"{Pieces(list.Pieces)}, {Sum(list.Gil)}" : Pieces(list.Pieces));
             }
         }
 
@@ -141,23 +158,22 @@ internal sealed partial class ShoppingWindow
             Fact("Collected before buying", $"{Pieces(collected)} from {holders} retainer{(holders == 1 ? string.Empty : "s")}");
         }
 
-        // The exchanges' Poetics and scrips sit beside the gil limit, so a currency-only run doesn't read as "may spend
-        // 0 gil" (DalamudQA recheck of PR 58).
-        var currencies = string.Concat(plan.CurrencyCosts.Select(c => $", {c.Value:N0} {c.Key}"));
+        // The exchanges' currencies stand beside the gil, and alone when no gil is paid (DalamudQA rechecks of PRs 58 and 157).
+        var currencies = plan.CurrencyCosts.Select(c => (c.Key, c.Value)).ToList();
 
         // What the limit covers (follow-up review, 2026-12-15): purchases, not the game's teleport fees.
         const string Covers = "Counts purchases with the 5% market tax. Teleport fees are paid on top and aren't included.";
-        Fact("Expected total, with tax", Sum(auth.Estimate) + currencies, tip: Covers);
+        Fact("Expected total, with tax", Paid(auth.Estimate, currencies), tip: Covers);
         var tolerance = $"A listing may cost up to {prefs.TolerancePercent}% more than planned, compared before tax.\n{Covers}";
         if (continuing is null)
         {
-            Fact("Most this run may spend", Sum(auth.Limit) + currencies, note: prefs.TolerancePercent > 0 ? $"+{prefs.TolerancePercent}%" : null, tip: tolerance);
+            Fact("Most this run may spend", Paid(auth.Limit, currencies), note: prefs.TolerancePercent > 0 && auth.Limit > 0 ? $"+{prefs.TolerancePercent}%" : null, tip: tolerance);
         }
         else
         {
             Fact(
                 "Spending limit",
-                Sum(auth.Limit) + currencies,
+                Paid(auth.Limit, currencies),
                 auth.CarriedTooLittle ? Theme.Lost : auth.IsRaised ? Theme.Attention : null,
                 auth.IsRaised ? $"raised by you from {Sum(continuing.Left)}" : $"left of the last run's {Sum(continuing.LastLimit)}",
                 tolerance);
@@ -185,12 +201,17 @@ internal sealed partial class ShoppingWindow
                 tip: $"{fees.Trips} teleport{(fees.Trips == 1 ? string.Empty : "s")}, at the fees from where you are now. The spending limit doesn't include them. Trips to retainers and detours can add more.");
         }
 
-        Fact(
-            "Always left in your bags",
-            Sum(prefs.KeepGil),
-            refused is null ? null : Theme.Lost,
-            gil is { } owned ? $"you have {Gil.Short(owned)}{Lettering.Coin}" : null,
-            gil is { } all ? $"You have {all:N0} gil. The run always leaves {prefs.KeepGil:N0}." : "Your gil isn't known while you're logged out.");
+        // A trip that pays no gil has nothing to leave (DalamudQA recheck of PR 157).
+        if (auth.Limit > 0 || currencies.Count == 0 || refused is not null)
+        {
+            Fact(
+                "Always left in your bags",
+                Sum(prefs.KeepGil),
+                refused is null ? null : Theme.Lost,
+                gil is { } owned ? $"you have {Gil.Short(owned)}{Lettering.Coin}" : null,
+                gil is { } all ? $"You have {all:N0} gil. The run always leaves {prefs.KeepGil:N0}." : "Your gil isn't known while you're logged out.");
+        }
+
         (needed, free) = InventorySpace(plan);
         needed += collected;
         if (free is { } slots)
@@ -319,6 +340,11 @@ internal sealed partial class ShoppingWindow
                 plugin.Configuration.ShoppingUseRetainers
                     ? $"{shortfall} When your bags fill up, the run goes home and hands what it bought to your retainers, then carries on."
                     : $"{shortfall} The run stops when your inventory is full. Settings › Shopping › Retainers can have it hand purchases to your retainers instead.");
+        }
+
+        if (TooFew(preview.Plan.CurrencyNeeds, CurrencyHeld) is { } few)
+        {
+            Say(Theme.Attention, few);
         }
 
         if (preview.View.PricesFrom is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceWarnHours)))

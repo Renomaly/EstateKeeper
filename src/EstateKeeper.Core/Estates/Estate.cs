@@ -39,8 +39,36 @@ public sealed class Chore
     /// <summary>Gets or sets a value indicating whether to send a reminder when it becomes due.</summary>
     public bool Remind { get; set; }
 
-    /// <summary>Gets when the chore is next due; a chore never done is due now.</summary>
-    public DateTimeOffset DueAt(DateTimeOffset now) => LastDoneAt is { } done ? done + Every : now;
+    /// <summary>
+    /// Gets or sets what the player does that ticks it, or null when nothing was saved for it, so that a chore EstateKeeper
+    /// offered goes by its name. See <see cref="ChoreTicks.WorkOf"/>.
+    /// </summary>
+    public Housework? TicksOn { get; set; }
+
+    /// <summary>Gets or sets when it was done the time before, for taking a tick away.</summary>
+    public DateTimeOffset? DoneBefore { get; set; }
+
+    /// <summary>
+    /// Gets or sets what was seen without being enough to tick it, or null: half of a chore that takes two, such as the mail
+    /// but not yet the retainers, or what may have been a chore the player ticks.
+    /// </summary>
+    public Housework? SeenWork { get; set; }
+
+    /// <summary>Gets or sets when that was seen.</summary>
+    public DateTimeOffset? SeenAt { get; set; }
+
+    /// <summary>Gets or sets the one home it's for, or null when it's for all of them.</summary>
+    public Guid? HomeId { get; set; }
+
+    /// <summary>Gets or sets which roulettes make up a chore of roulettes, as rows of the game's ContentRoulette sheet.</summary>
+    public List<byte>? Roulettes { get; set; }
+
+    /// <summary>Gets or sets how many society quests a day are enough, or null for all the game allows.</summary>
+    public int? Quests { get; set; }
+
+    /// <summary>Gets when the chore is next due; a chore never done is due now. What the game counts by the day starts over with it.</summary>
+    public DateTimeOffset DueAt(DateTimeOffset now) => LastDoneAt is not { } done ? now
+        : GameDay.Counts(ChoreTicks.WorkOf(this)) ? GameDay.After(done) : done + Every;
 
     /// <summary>Gets a value indicating whether the chore is due.</summary>
     public bool IsDue(DateTimeOffset now) => DueAt(now) <= now;

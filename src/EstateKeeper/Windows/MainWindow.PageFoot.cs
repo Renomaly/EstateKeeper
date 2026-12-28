@@ -81,9 +81,18 @@ internal sealed partial class MainWindow
         var frame = new WindowFrame(page, Low: !big);
         using var shape = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, frame.ButtonPad);
 
+        // Currencies have long names: smaller where they don't fit before the main button, then cut, with all of it on pointing.
+        var most = width - gap - (buttons.Length > 0 ? WindowFrame.WidthOf(buttons[^1]) / scale : 0);
+        if (pen.Width(figure, total.Amount) > most)
+        {
+            figure = fonts.Strong;
+        }
+
+        var amount = pen.Width(figure, total.Amount) > most ? pen.Fit(figure, total.Amount, most) : total.Amount;
+
         // The longer label where the main button leaves room for it.
         var over = big || (small && tall > 50);
-        var room = width - gap - (buttons.Length > 0 ? WindowFrame.WidthOf(buttons[^1]) / scale : 0) - (over ? 0 : pen.Width(figure, total.Amount) + 12);
+        var room = most - (over ? 0 : pen.Width(figure, amount) + 12);
         var label = total.Label is { } longer && pen.Width(fonts.Note, longer) <= room ? longer : Short;
         if (total.Labels is { } ways)
         {
@@ -95,15 +104,15 @@ internal sealed partial class MainWindow
         {
             // The label over the amount.
             var top = (tall - 18.9f - line) / 2;
-            after = Math.Max(pen.Write(fonts.Note, 0, top, 18.9f, Theme.Muted, label), pen.Write(figure, 0, top + 18.9f - (big ? 0 : 1), line, Theme.Text, total.Amount));
+            after = Math.Max(pen.Write(fonts.Note, 0, top, 18.9f, Theme.Muted, label), pen.Write(figure, 0, top + 18.9f - (big ? 0 : 1), line, Theme.Text, amount));
         }
         else
         {
             var foot = pen.Foot(fonts.Note, tall);
-            after = pen.Stand(figure, pen.Stand(fonts.Note, 0, foot, Theme.Muted, label) + (small ? 12 : 10), foot + 1, Theme.Text, total.Amount);
+            after = pen.Stand(figure, pen.Stand(fonts.Note, 0, foot, Theme.Muted, label) + (small ? 12 : 10), foot + 1, Theme.Text, amount);
         }
 
-        if (total.Tip is { } tip && OnRow(pen.At(0, 4), pen.At(after, tall - 4)))
+        if ((amount == total.Amount ? total.Tip : string.Join('\n', new[] { total.Amount, total.Tip }.OfType<string>())) is { } tip && OnRow(pen.At(0, 4), pen.At(after, tall - 4)))
         {
             Widgets.Tooltip(tip);
         }

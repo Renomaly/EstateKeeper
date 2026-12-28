@@ -414,7 +414,7 @@ internal sealed partial class ShoppingRun
                         marketCost[need] = part.Cost ?? 0;
                         stale |= item.PriceFetchedAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromHours(1);
                         break;
-                    // Shopping tab lists exchange Poetics and scrips (general shopping step 3); Decorate keeps them by hand.
+                    // Shopping tab lists pay at exchanges (general shopping step 3); Decorate keeps them by hand.
                     case SourceKind.SpecialCurrency when plugin.ShoppingQuality(item) is not null
                         && sources.ReachableCurrencyOffers(item.ItemId).FirstOrDefault() is { } offer:
                         // No stop for an exchange the balance can't pay for one piece at (owner, 2026-12-18).
@@ -534,6 +534,11 @@ internal sealed partial class ShoppingRun
     /// <summary>Says how to get an item the run can't buy: special currency, crafting, or nothing known.</summary>
     private string HowToGet(uint itemId)
     {
+        if (plugin.Sources.ExchangeLockedBy(itemId) is { } locked)
+        {
+            return $"an exchange has it {locked.When}";
+        }
+
         if (plugin.Sources.SpecialCost(itemId) is { Length: > 0 } cost)
         {
             return $"trade {cost} at a scrip or token merchant";
@@ -2601,7 +2606,7 @@ internal sealed partial class ShoppingRun
             }
 
             if (text.Contains(need.Name, StringComparison.OrdinalIgnoreCase) || text.Contains("gil", StringComparison.OrdinalIgnoreCase)
-                || (stop.Vendor.CurrencyName is { } paidIn && text.Contains(paidIn.TrimEnd('s'), StringComparison.OrdinalIgnoreCase)))
+                || (stop.Vendor.CurrencyName is { } paidIn && (text.Contains(paidIn, StringComparison.OrdinalIgnoreCase) || text.Contains(paidIn.TrimEnd('s'), StringComparison.OrdinalIgnoreCase))))
             {
                 game.FireCallbackInt("SelectYesno", 0);
                 return;
@@ -3613,6 +3618,11 @@ internal sealed partial class ShoppingRun
             .GroupBy(s => s.Vendor.CurrencyName ?? string.Empty)
             .ToDictionary(g => g.Key, g => g.Sum(s => s.Items.Sum(i => i.UnitPrice * i.Quantity)));
 
+        /// <summary>Gets the same by the currency's item, to compare with what the player holds.</summary>
+        public IReadOnlyList<CurrencyNeed> CurrencyNeeds => [.. Exchanges.Stops
+            .GroupBy(s => (s.Vendor.Currency, Name: s.Vendor.CurrencyName ?? "currency"))
+            .Select(g => new CurrencyNeed(g.Key.Currency, g.Key.Name, g.Sum(s => s.Items.Sum(i => i.UnitPrice * i.Quantity))))];
+
         /// <summary>Gets the run's estimate: merchants plus the plan's market lines with tax, the same figure as Cost to finish.</summary>
         public long Total => Merchants.Total + MarketCost;
 
@@ -3626,6 +3636,12 @@ internal sealed partial class ShoppingRun
                 .Concat(Exchanges.Unreachable.Select(i => (Where: "Exchange (travel there yourself)", Item: i.Name, i.Quantity, Price: 0L)))
                 .Concat(NotBuyable.Select(i => (Where: i.ShortOfCurrency ? $"Not enough to {i.How}" : $"Not sold for gil: {i.How}", Item: i.Name, i.Quantity, Price: 0L)));
     }
+
+    /// <summary>What a trip pays in one currency.</summary>
+    /// <param name="Currency">The currency's item.</param>
+    /// <param name="Name">Its short name.</param>
+    /// <param name="Cost">How much of it.</param>
+    internal sealed record CurrencyNeed(uint Currency, string Name, long Cost);
 
     /// <summary>An item the run can't buy for gil.</summary>
     /// <param name="Name">The item's name.</param>

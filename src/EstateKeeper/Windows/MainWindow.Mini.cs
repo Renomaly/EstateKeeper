@@ -408,11 +408,17 @@ internal sealed partial class MainWindow
             return [.. pieces, .. review];
         }
 
+        // The chores are for all homes, so they have one line together.
+        var due = plugin.Store.Chores.FindAll(c => c.Remind && c.IsDue(now));
+        if (due.Count > 0)
+        {
+            review = review.Prepend(MiniLink(due is [var one] ? $"{one.Title}, due" : $"{due.Count} chores due", "chores", () => Navigate(NavTarget.Chores)));
+        }
+
         var called = MiniPicks.Homes([.. homes.Select(h => new HomeNeeds(
             estates.Status(h, now),
-            [.. h.Chores.Where(c => c.Remind && c.IsDue(now))],
             ProjectsOf(h).Sum(p => ReadyIn(p).Pieces),
-            GardenOf(h, now)))]);
+            GardenOf(h, now)))], due.Count > 0);
 
         if (called.Count == 0)
         {
@@ -456,16 +462,13 @@ internal sealed partial class MainWindow
         var home = needs.Status.Estate;
         var words = why switch
         {
-            HomeCall.Chores => new VisitText(string.Empty, needs.Chores is [var chore] ? chore.Title : $"{needs.Chores.Count} chores due", string.Empty, true),
             HomeCall.Place => new VisitText(string.Empty, $"{Figure(needs.Ready)} piece{(needs.Ready == 1 ? string.Empty : "s")} to place", string.Empty, false),
             _ => HomeText.Visit(needs.Status, now, TimeZoneInfo.Local),
         };
 
         // For a visit it matters who goes. The rest anyone can do who can go in.
         var trip = here ? null : why is HomeCall.Visit or HomeCall.Later ? Trip.For(needs.Status) : Trip.For(home);
-        var tip = why is HomeCall.Visit or HomeCall.Later ? words.Line
-            : needs.Chores.Count > 1 ? string.Join('\n', needs.Chores.Select(c => c.Title))
-            : null;
+        var tip = why is HomeCall.Visit or HomeCall.Later ? words.Line : null;
         return new MiniLine(MiniRow, (pen, y) => DrawMiniHome(pen, y, home, words, why == HomeCall.Garden ? needs.Garden : null, trip, here, tip, () =>
         {
             if (why == HomeCall.Garden)

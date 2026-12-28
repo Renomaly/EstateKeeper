@@ -54,6 +54,8 @@ public sealed class Plugin : IDisposable
     private Dev.GardenRecording? garden;
 #endif
     private readonly PlacardWatcher placards;
+    private readonly HouseworkWatcher housework;
+    private readonly ChoreKeeper chores;
     private readonly GardenWatcher gardenWatcher;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
@@ -142,6 +144,8 @@ public sealed class Plugin : IDisposable
 #endif
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
+        housework = new HouseworkWatcher(this);
+        chores = new ChoreKeeper(this, housework);
         visitors = new VisitorAlerts(this);
         quiet = new QuietGate(this);
         gil = new GilWatcher(this);
@@ -695,8 +699,15 @@ public sealed class Plugin : IDisposable
     internal bool CanContinue(Core.Decorating.ShoppingRunRecord record) =>
         Features.AutomaticShopping && record.CutOff && record.ContinuedAt is null
         && Core.Decorating.RunLedgers.NothingInDoubt(Store.Data, record)
-        && record.Unresolved().Any(m => m.ItemId != 0)
+        && OutOfReach(record) is var dear && record.Unresolved().Any(m => m.ItemId != 0 && !dear.ContainsKey(m.ItemId))
         && Core.Decorating.ShoppingSources.Reopen(record, Store.Data.DecorProjects) is not null;
+
+    /// <summary>
+    /// Gets what a run left that the player can't pay for one piece of at its exchange. Going on with only those led to an
+    /// empty review (DalamudQA on PR 157).
+    /// </summary>
+    internal Dictionary<uint, (string Currency, long Held)> OutOfReach(Core.Decorating.ShoppingRunRecord record) =>
+        ShoppingWindow.OutOfReach(record, item => Sources.ReachableCurrencyOffers(item).FirstOrDefault() is { } offer ? (offer.Short, offer.Each, ShoppingWindow.CurrencyHeld(offer.Currency)) : null);
 
     /// <summary>Opens the review for what an interrupted run didn't buy, with fresh prices.</summary>
     internal void ContinueRun(Core.Decorating.ShoppingRunRecord record)
@@ -813,6 +824,9 @@ public sealed class Plugin : IDisposable
         return run;
     }
 
+    /// <summary>Gets what the character has done since the game's daily reset, or null before it's known.</summary>
+    internal Core.Estates.DayCount? Today => housework?.Today;
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -839,6 +853,8 @@ public sealed class Plugin : IDisposable
         Safely(capture.Dispose);
         Safely(placardPrompt.Detach);
         Safely(placards.Dispose);
+        Safely(chores.Dispose);
+        Safely(housework.Dispose);
         Safely(gardenWatcher.Dispose);
         Safely(live.Dispose);
         Safely(prices.Dispose);
@@ -1657,11 +1673,16 @@ public sealed class Plugin : IDisposable
 
                 placards.TakeName(house.World, new Core.Estates.HouseAddress(0, at.District, at.Ward, at.Plot, 0, false, false), called);
                 return null;
+            case "chore" when Enum.TryParse<Core.Estates.Housework>(text, out var work):
+                // As if the player had just done it, at the home a chore of it is for, or else at the first.
+                var only = Store.Chores.Find(c => c.HomeId is not null && ((Core.Estates.ChoreTicks.WorkOf(c) | Core.Estates.ChoreTicks.SoundsLike(c.Title)) & work) != 0)?.HomeId;
+                housework.Did(work, only is { } id0 ? Store.Estates.Find(id0) : Store.Estates.All.Concat(Store.Estates.Shared).FirstOrDefault());
+                return null;
             case "log" when uint.TryParse(text, out var id):
                 placards.Logged(id);
                 return null;
             default:
-                return "say open, close, name, line, gil, prompt, deposit or log";
+                return "say open, close, name, line, gil, prompt, deposit, chore or log";
         }
     }
 
@@ -1923,6 +1944,7 @@ public sealed class Plugin : IDisposable
         new("quiet hours", 9, WhenLoggedIn(quiet.Tick)),
         new("live plots", 1, now => live.Tick(now, mainWindow.IsOpen)),
         new("estates", 4, OnceCompiled(estates.Tick)),
+        new("housework", 4, WhenLoggedIn(housework.Tick)),
         new("visitors", 5, WhenLoggedIn(now =>
         {
             if (Features.VisitorAlerts)

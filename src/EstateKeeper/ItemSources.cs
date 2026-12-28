@@ -42,7 +42,7 @@ internal sealed class ItemSources
     private static readonly Dictionary<(uint Npc, uint Territory), List<System.Numerics.Vector3>> AllSpots = [];
     private readonly Dictionary<uint, IReadOnlyList<(uint ItemId, string Name)>> shopLines = [];
 
-    // Exchanges that trade an item for Poetics or scrips, by the item they hand over (general shopping step 3).
+    // Exchanges that trade an item for a currency the run may spend, by the item they hand over (general shopping step 3).
     private readonly Dictionary<uint, List<CurrencyOffer>> currencyOffers = [];
 
     /// <summary>
@@ -52,7 +52,13 @@ internal sealed class ItemSources
     public sealed record CurrencyOffer(uint ShopId, uint Currency, string CurrencyName, long Cost, int Yield)
     {
         /// <summary>Gets the short plural shown in the Shopping tab, such as "Poetics".</summary>
-        public string Short => Core.Shopping.ExchangeCurrencies.Short(CurrencyName);
+        public string Short => Core.Shopping.ExchangeCurrencies.Short(Currency, CurrencyName);
+
+        /// <summary>Gets the quests the shop and this line of it need; 0 is none.</summary>
+        public IReadOnlyList<uint> Quests { get; init; } = [];
+
+        /// <summary>Gets the achievement this line needs, or 0.</summary>
+        public uint Achievement { get; init; }
 
         /// <summary>Gets the cost of one piece, rounded up when a trade hands over several.</summary>
         public long Each => (Cost + Math.Max(1, Yield) - 1) / Math.Max(1, Yield);
@@ -125,18 +131,22 @@ internal sealed class ItemSources
 
         var tomestones = Plugin.DataManager.GetExcelSheet<TomestonesItem>().Where(t => t.Tomestones.RowId != 0 && t.Item.RowId != 0)
             .GroupBy(t => t.Tomestones.RowId).ToDictionary(g => g.Key, g => g.First().Item.RowId);
+        // A gemstone trader of a later zone opens a bigger shop at each shared FATE rank. EstateKeeper can't read the rank,
+        // so only what the first one has is planned, which the bigger ones have too.
+        var rankShops = Plugin.DataManager.GetExcelSheet<FateShop>().SelectMany(f => f.SpecialShop.Skip(1)).Select(s => s.RowId).Where(id => id != 0).ToHashSet();
         foreach (var shop in Plugin.DataManager.GetExcelSheet<SpecialShop>())
         {
             foreach (var entry in shop.Item)
             {
-                // Poetics and scrip trades for any item: one currency in, one item out (general shopping step 3).
+                // Trades of a currency for any item: one currency in, one item out (general shopping step 3).
                 var costs = entry.ItemCosts.Where(c => c.ItemCost.RowId != 0 && c.CurrencyCost > 0).ToList();
                 var gets = entry.ReceiveItems.Where(r => r.Item.RowId != 0 && r.ReceiveCount > 0).ToList();
                 // Trades that hand over one piece only, so pieces and trades are the same count for the run.
                 if (costs.Count == 1 && gets.Count == 1 && gets[0].ReceiveCount == 1 && !gets[0].ReceiveHq
+                    && !rankShops.Contains(shop.RowId) && !Core.Shopping.ExchangeCurrencies.NeedsMoreThanAQuest(entry.Quest.RowId)
                     && CurrencyItem(costs[0].ItemCost.RowId, shop.UseCurrencyType, tomestones) is { } paidIn
                     && items.GetRowOrDefault(paidIn) is { } currencyRow
-                    && Core.Shopping.ExchangeCurrencies.Supported(currencyRow.Name.ToString()))
+                    && Core.Shopping.ExchangeCurrencies.Supported(paidIn))
                 {
                     var got = gets[0].Item.RowId;
                     if (!currencyOffers.TryGetValue(got, out var offers))
@@ -146,7 +156,11 @@ internal sealed class ItemSources
 
                     if (!offers.Any(o => o.ShopId == shop.RowId))
                     {
-                        offers.Add(new CurrencyOffer(shop.RowId, paidIn, currencyRow.Name.ToString(), costs[0].CurrencyCost, (int)gets[0].ReceiveCount));
+                        offers.Add(new CurrencyOffer(shop.RowId, paidIn, currencyRow.Name.ToString(), costs[0].CurrencyCost, (int)gets[0].ReceiveCount)
+                        {
+                            Quests = [shop.Quest.RowId, entry.Quest.RowId],
+                            Achievement = entry.AchievementUnlock.RowId,
+                        });
                     }
                 }
 
@@ -220,13 +234,14 @@ internal sealed class ItemSources
         return currencyType switch
         {
             16 => Core.Shopping.ExchangeCurrencies.ScripShopCurrency(costId),
+            4 when costId == Core.Shopping.ExchangeCurrencies.AlliedSeal => costId,
             2 or 4 when tomestones.TryGetValue(costId, out var tomestone) => tomestone,
             _ => null,
         };
     }
 
     /// <summary>
-    /// Gets the exchanges that trade the item for Poetics or scrips (general shopping step 3), cheapest first. Only
+    /// Gets the exchanges that trade the item for a currency (general shopping step 3), cheapest first. Only
     /// exchanges whose merchant the game places on a map are returned with a vendor; see <see cref="CurrencyVendors"/>.
     /// </summary>
     public IReadOnlyList<CurrencyOffer> CurrencyOffers(uint itemId)
@@ -242,7 +257,7 @@ internal sealed class ItemSources
         return currencyOffers.TryGetValue(itemId, out var offers) ? [.. offers.OrderBy(o => o.Each).ThenBy(o => o.ShopId)] : [];
     }
 
-    /// <summary>Gets every item an exchange hands over for Poetics or scrips, for the Shopping tab's search.</summary>
+    /// <summary>Gets every item an exchange hands over for a currency the run may spend, for the Shopping tab's search.</summary>
     public IReadOnlyCollection<uint> CurrencyItemIds => currencyOffers.Keys;
 
     /// <summary>Gets the merchants that run an exchange, with the shop, for the shopping run.</summary>
@@ -257,9 +272,38 @@ internal sealed class ItemSources
         return EnsureVendors().TryGetValue(shopId, out var vendors) ? [.. vendors.Where(v => v.Territory != 0).Select(v => (v, shopId))] : [];
     }
 
-    /// <summary>Gets the cheapest exchange for the item in each currency a merchant on a map takes, cheapest first.</summary>
-    public IReadOnlyList<CurrencyOffer> ReachableCurrencyOffers(uint itemId) =>
-        [.. CurrencyOffers(itemId).Where(o => CurrencyVendors(o.ShopId).Count > 0).GroupBy(o => o.Currency).Select(g => g.First()).OrderBy(o => o.Each)];
+    /// <summary>
+    /// Gets the cheapest exchange for the item in each currency a merchant on a map takes from this character now. One the
+    /// character can pay for comes first, then the cheapest.
+    /// </summary>
+    public IReadOnlyList<CurrencyOffer> ReachableCurrencyOffers(uint itemId)
+    {
+        var offers = CurrencyOffers(itemId).Where(o => CurrencyVendors(o.ShopId).Count > 0 && ExchangeLock(o, itemId) is null && Serves(o))
+            .GroupBy(o => o.Currency).Select(g => g.First()).ToList();
+        return offers.Count < 2 ? offers : [.. offers.OrderBy(o => Windows.ShoppingWindow.CurrencyHeld(o.Currency) >= o.Each ? 0 : 1).ThenBy(o => o.Each)];
+    }
+
+    /// <summary>Gets the quest or achievement every exchange on a map needs before it hands the item over, or null when one does now or none is on a map.</summary>
+    public MerchantLock? ExchangeLockedBy(uint itemId)
+    {
+        var locks = CurrencyOffers(itemId).Where(o => CurrencyVendors(o.ShopId).Count > 0 && Serves(o)).Select(o => ExchangeLock(o, itemId)).ToList();
+        return locks.Contains(null) ? null : locks.FirstOrDefault();
+    }
+
+    // Whether the exchange is for this character's Grand Company, or for anyone.
+    private static bool Serves(CurrencyOffer offer) =>
+        Core.Shopping.ExchangeCurrencies.CompanyOf(offer.ShopId) is var company && (company == 0 || !Plugin.PlayerState.IsLoaded || Plugin.PlayerState.GrandCompany.RowId == company);
+
+    private static MerchantLock? ExchangeLock(CurrencyOffer offer, uint itemId)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return simulated.FirstOrDefault(m => m.ShopId == offer.ShopId)?.Lock;
+        }
+#endif
+        return LockOf(0, offer.Quests, offer.Achievement, itemId);
+    }
 
     /// <summary>Gets an item's recipe, or null when it isn't crafted.</summary>
     public CraftRecipe? Recipe(uint itemId) => recipes.GetValueOrDefault(itemId);
@@ -329,7 +373,14 @@ internal sealed class ItemSources
 
     // What this character still needs before the shop sells them the item. Nothing is locked while no character is
     // loaded, as the game doesn't know their quests then.
-    private MerchantLock? LockOn(uint shopId, uint itemId)
+    private MerchantLock? LockOn(uint shopId, uint itemId) =>
+        LockOf(
+            Plugin.DataManager.GetExcelSheet<GilShop>().GetRowOrDefault(shopId)?.Quest.RowId ?? 0,
+            gilItemQuests.GetValueOrDefault((shopId, itemId)) ?? [],
+            gilItemAchievements.GetValueOrDefault((shopId, itemId)),
+            itemId);
+
+    private static MerchantLock? LockOf(uint shopQuest, IReadOnlyList<uint> itemQuests, uint needed, uint itemId)
     {
         if (!Plugin.PlayerState.IsLoaded)
         {
@@ -337,11 +388,8 @@ internal sealed class ItemSources
         }
 
         var quests = Plugin.DataManager.GetExcelSheet<Quest>();
-        var missing = MerchantQuests.Missing(
-            Plugin.DataManager.GetExcelSheet<GilShop>().GetRowOrDefault(shopId)?.Quest.RowId ?? 0,
-            gilItemQuests.GetValueOrDefault((shopId, itemId)) ?? [],
-            id => quests.GetRowOrDefault(id) is not { } quest || Plugin.UnlockState.IsQuestCompleted(quest));
-        var achievement = gilItemAchievements.TryGetValue((shopId, itemId), out var needed) ? Plugin.DataManager.GetExcelSheet<Achievement>().GetRowOrDefault(needed) : null;
+        var missing = MerchantQuests.Missing(shopQuest, itemQuests, id => quests.GetRowOrDefault(id) is not { } quest || Plugin.UnlockState.IsQuestCompleted(quest));
+        var achievement = needed != 0 ? Plugin.DataManager.GetExcelSheet<Achievement>().GetRowOrDefault(needed) : null;
         return MerchantLock.Of(
             missing is { } row ? quests.GetRow(row).Name.ToString() : null,
             achievement?.Name.ToString(),
@@ -454,6 +502,9 @@ internal sealed class ItemSources
 
     // Topic menu names that lead to each shop, filled while vendors are built.
     private static readonly Dictionary<uint, HashSet<string>> TopicLabels = [];
+
+    // The line in a gemstone trader's menu that opens the shop: their shops have no name of their own.
+    private static readonly string[] GemstoneMenu = ["Trade gemstones", "gemstones"];
 
     // Exchanges the game shows inside an InclusionShop window (the Agora merchant, the scrip exchanges): the shop's
     // place in that window's category and subcategory lists, for each merchant (DalamudQA recheck of PR 25, 2026-12-18).
@@ -659,6 +710,8 @@ internal sealed class ItemSources
                         Resolve(data.RowId, npc.RowId, shopNpcs, 0);
                     }
                 }
+
+                ResolveGemstones(npc.RowId, shopNpcs);
             }
 
             var wanted = shopNpcs.Values.SelectMany(n => n).ToHashSet();
@@ -855,6 +908,19 @@ internal sealed class ItemSources
         return places;
     }
 
+    // Gemstone traders open their shop from a script that all of them share. The FateShop sheet has the shops by trader.
+    private static void ResolveGemstones(uint npc, Dictionary<uint, HashSet<uint>> shopNpcs)
+    {
+        IEnumerable<uint> shops = Core.Shopping.ExchangeCurrencies.GemstoneShopOf(npc) is { } known ? [known]
+            : Plugin.DataManager.GetExcelSheet<FateShop>().GetRowOrDefault(npc) is { } fate ? fate.SpecialShop.Select(s => s.RowId).Where(id => id != 0).Distinct()
+            : [];
+        foreach (var shop in shops)
+        {
+            TopicLabels[shop] = new HashSet<string>(GemstoneMenu, StringComparer.OrdinalIgnoreCase);
+            Resolve(shop, npc, shopNpcs, 1);
+        }
+    }
+
     private static void Resolve(uint handler, uint npc, Dictionary<uint, HashSet<uint>> shopNpcs, int depth, bool inInclusion = false)
     {
         if (depth > 3)
@@ -862,7 +928,7 @@ internal sealed class ItemSources
             return;
         }
 
-        // Inclusion shops (one NPC, several currency shops by category) and FATE shops lead to special shops too.
+        // Inclusion shops (one NPC, several currency shops by category) lead to special shops too.
         // Matched by row, not by handler kind, so a kind number we got wrong can't hide them.
         if (Plugin.DataManager.GetExcelSheet<InclusionShop>().GetRowOrDefault(handler) is { } inclusion)
         {
@@ -904,19 +970,6 @@ internal sealed class ItemSources
                         InclusionPages.TryAdd((line.SpecialShop.RowId, npc), (position, subcategory));
                         Resolve(line.SpecialShop.RowId, npc, shopNpcs, depth + 1, inInclusion: true);
                     }
-                }
-            }
-
-            return;
-        }
-
-        if (handler >> 16 != SpecialShopKind && Plugin.DataManager.GetExcelSheet<FateShop>().GetRowOrDefault(handler) is { } fate)
-        {
-            foreach (var shop in fate.SpecialShop)
-            {
-                if (shop.RowId != 0)
-                {
-                    Resolve(shop.RowId, npc, shopNpcs, depth + 1);
                 }
             }
 

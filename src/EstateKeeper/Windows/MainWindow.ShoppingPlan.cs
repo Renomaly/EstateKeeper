@@ -143,7 +143,10 @@ internal sealed partial class MainWindow
 
         var route = result.Plan;
         var (font, line) = small || plain ? (fonts.NoteStrong, Note) : (fonts.Strong, 21f);
-        pen.Write(font, left, y, line, ink, Priced(pen, font, CostOf(route, shown), null, room));
+
+        // A route that pays no gil names what it pays instead, as the total below does (DalamudQA recheck of PR 157).
+        var cost = CostOf(route, shown);
+        pen.Write(font, left, y, line, ink, cost == 0 && shown.Run.CurrencyCosts.Count > 0 ? pen.Fit(font, OtherCosts(shown.Run), room) : Priced(pen, font, cost, null, room));
         y += line;
         if (!plain)
         {
@@ -171,6 +174,10 @@ internal sealed partial class MainWindow
     // What a route costs with the merchants every route visits. What it moved to a merchant itself is in its own cost.
     private static long CostOf(RoutePlan route, ShoppingPlanner.View view) =>
         route.Cost + view.Run.Merchants.Total - (view.Route?.MerchantCost ?? 0);
+
+    // What a trip pays at the exchanges, which every route visits alike.
+    private static string OtherCosts(ShoppingRun.RunPlan plan) =>
+        string.Join(" and ", plan.CurrencyCosts.Select(c => $"{Figure(c.Value)} {c.Key}"));
 
     /// <summary>A dot for every world, with a ship where the route changes data centre. A long route's dots are smaller.</summary>
     private static void DrawBeads(Lettering pen, float x, float middle, float room, bool small, IReadOnlyList<RouteLeg> legs, Vector4 ink)
@@ -261,7 +268,9 @@ internal sealed partial class MainWindow
                 plugin.Planner.ClearRetry);
         }
 
-        if (plugin.Prices is { IsFetching: false, Status: { } prices } && view.PricesFrom is null)
+        // Only when the trip has something to buy on a market board (DalamudQA recheck of PR 157).
+        var listed = view.Run.Market.Count > 0 || view.Run.Unpriced.Count > 0 || view.Run.Unreachable.Count > 0;
+        if (listed && plugin.Prices is { IsFetching: false, Status: { } prices } && view.PricesFrom is null)
         {
             DrawNotice(prices, Theme.Attention);
         }
@@ -351,7 +360,7 @@ internal sealed partial class MainWindow
         var run = plugin.Shopping;
         var plan = (trip?.View ?? view).Run;
         var stops = trip?.Stops.Count(OnTrip) ?? 0;
-        var currencies = string.Join(" and ", plan.CurrencyCosts.Select(c => $"{Figure(c.Value)} {c.Key}"));
+        var currencies = OtherCosts(plan);
         var gil = plan.Total > 0 || currencies.Length == 0;
         var total = trip is null ? "…" : gil ? Figure(plan.Total) + Lettering.Coin : currencies;
         var count = $"{stops} stop{(stops == 1 ? string.Empty : "s")}";

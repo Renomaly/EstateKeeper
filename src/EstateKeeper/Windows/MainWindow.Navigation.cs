@@ -46,9 +46,16 @@ internal sealed partial class MainWindow
         }
         else if (target.HomeId is { } home)
         {
-            // Its visit timer and chores: what an alert about a home is for.
+            // Its visit timer: what an alert about a home is for.
             OpenHome(home);
             homeView = HomeView.Upkeep;
+        }
+
+        if (target.Focus == NavTarget.ChoresKey)
+        {
+            // They stand at the top of the page, so there's nothing to scroll to.
+            FoldChores(false);
+            focus = null;
         }
 
         if (target.Tab == MainTab.Plots)

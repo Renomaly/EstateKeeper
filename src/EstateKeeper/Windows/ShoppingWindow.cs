@@ -416,6 +416,61 @@ internal sealed partial class ShoppingWindow : FoldingWindow
     /// <summary>Gets "3 pieces" or "1 piece".</summary>
     private static string Pieces(int count) => $"{count:N0} piece{(count == 1 ? string.Empty : "s")}";
 
+    /// <summary>Names what is paid in gil and in other currencies. Gil is only left out when something else is paid instead.</summary>
+    /// <param name="gil">The gil.</param>
+    /// <param name="others">The other currencies and how much of each.</param>
+    internal static string Paid(long gil, IEnumerable<(string Currency, long Amount)> others)
+    {
+        List<string> parts = [.. others.Where(o => o.Amount > 0).Select(o => Sum(o.Amount, o.Currency))];
+        return string.Join(", ", gil > 0 || parts.Count == 0 ? parts.Prepend(Sum(gil)) : parts);
+    }
+
+    /// <summary>Says which currencies the player holds too little of for a trip, or null when there's enough or it isn't known.</summary>
+    /// <param name="needs">What the trip pays in each currency.</param>
+    /// <param name="held">Gets how much of a currency the player holds.</param>
+    internal static string? TooFew(IEnumerable<ShoppingRun.CurrencyNeed> needs, Func<uint, long?> held)
+    {
+        List<string> few = [.. needs.Select(n => (Need: n, Held: held(n.Currency))).Where(n => n.Held < n.Need.Cost).Select(n => $"{n.Held:N0} of the {Sum(n.Need.Cost, n.Need.Name)}")];
+        return few.Count == 0 ? null : $"You have {string.Join(" and ", few)} this trip needs. The run buys as many pieces as that pays for, and the rest stay on your list.";
+    }
+
+    /// <summary>Gets the pieces a run left that cost more than the player holds of their currency, one piece each.</summary>
+    /// <param name="record">The run.</param>
+    /// <param name="offer">Gets the exchange that sells an item and what the player holds of its currency, or null.</param>
+    /// <returns>The items, with their currency and what's held of it.</returns>
+    internal static Dictionary<uint, (string Currency, long Held)> OutOfReach(ShoppingRunRecord record, Func<uint, (string Currency, long Each, long? Held)?> offer)
+    {
+        Dictionary<uint, (string Currency, long Held)> items = [];
+        foreach (var (item, _, _) in record.Unresolved())
+        {
+            // Only what the run meant to buy at an exchange: the rest is paid in gil.
+            if (item != 0 && record.Lines.Where(l => l.ItemId == item).All(l => l.Currency is not null)
+                && offer(item) is { Held: { } held } found && held < found.Each)
+            {
+                items[item] = (found.Currency, held);
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>Says which currencies are too low for what a run left, or null when there's enough of each.</summary>
+    /// <param name="items">What <see cref="OutOfReach"/> found.</param>
+    /// <param name="all">Whether that is everything the run left.</param>
+    /// <param name="again">The button that goes on with the rest: "Retry" or "Continue".</param>
+    internal static string? WhyOutOfReach(IReadOnlyDictionary<uint, (string Currency, long Held)> items, bool all, string again)
+    {
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        var held = string.Join(" and ", items.Values.Distinct().Select(c => Sum(c.Held, c.Currency)));
+        return all
+            ? $"You have {held}, too few for one more piece. {again} comes back once you have enough."
+            : $"You have {held}, too few for some of these. {again} leaves those out.";
+    }
+
     /// <summary>Gets an amount with its coin, or with the name of the currency an exchange takes.</summary>
     private static string Sum(long amount, string? currency = null) => currency is null ? $"{amount:N0}{Lettering.Coin}" : $"{amount:N0} {currency}";
 

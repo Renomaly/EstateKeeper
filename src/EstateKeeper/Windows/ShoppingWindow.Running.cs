@@ -498,7 +498,7 @@ internal sealed partial class ShoppingWindow
         frame.Foot(
             [new WindowFrame.Button("close", "Close", () => IsOpen = false)],
             [],
-            new Lettering.Words(plugin.Fonts.Strong, Theme.Text, Sum(spent)),
+            new Lettering.Words(plugin.Fonts.Strong, Theme.Text, Paid(spent, done.Where(e => e.Currency != 0).GroupBy(e => e.CurrencyName ?? "currency").Select(g => (g.Key, g.Sum(e => e.Paid))))),
             new Lettering.Words(plugin.Fonts.Note, Theme.Muted, " spent"));
     }
 

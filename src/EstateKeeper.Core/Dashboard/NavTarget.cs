@@ -69,17 +69,23 @@ public enum MainTab
 /// <param name="HomeId">For a home's page or its garden, the home to open.</param>
 public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, Guid? HomeId = null)
 {
+    /// <summary>The focus key of the chores.</summary>
+    public const string ChoresKey = "chores";
+
     /// <summary>Gets a target that only opens a page.</summary>
     public static NavTarget Open(MainTab tab) => new(tab);
 
     /// <summary>Gets the target for a lottery entry that is still open or has something left to do, on This cycle.</summary>
     public static NavTarget Entry(Guid entryId) => new(MainTab.Overview, EntryKey(entryId));
 
-    /// <summary>Gets the target for a home that wants a look: its own page, with its last visit and its chores.</summary>
+    /// <summary>Gets the target for a home that wants a look: its own page, with its last visit.</summary>
     public static NavTarget Estate(Guid estateId) => new(MainTab.Decorate, EstateKey(estateId), HomeId: estateId);
 
     /// <summary>Gets the target for a home's garden, on its page.</summary>
     public static NavTarget GardenOf(Guid estateId) => new(MainTab.Garden, HomeId: estateId);
+
+    /// <summary>Gets the target for a chore that's due: the list of them on Homes, unfolded.</summary>
+    public static NavTarget Chores { get; } = new(MainTab.Estates, ChoresKey);
 
     /// <summary>Gets the target for a plot, on the Plots page, with its details open.</summary>
     public static NavTarget Plot(string world, ResidentialDistrict district, int ward, int plot) =>

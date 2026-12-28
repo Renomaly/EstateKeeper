@@ -84,6 +84,12 @@ internal sealed partial class MainWindow
 
         /// <summary>Gets where a piece's own parts start: its tick, its picture and its name.</summary>
         public (float Tick, float Picture, float Name) Piece => (Name, Name + 28, Name + 62);
+
+        /// <summary>Gets the most room an amount gets. A currency has a longer name than a coin, and gil can be written shorter.</summary>
+        public float MostFor(string? currency) => currency is null ? 112 : Narrow ? 150 : 200;
+
+        /// <summary>Gets where what stands before an amount ends: further left before a wide one.</summary>
+        public float Before(float amount) => Math.Min(PicturesEnd, GilEnd - amount - 12);
     }
 
     private readonly HashSet<string> openStops = new(StringComparer.OrdinalIgnoreCase);
@@ -315,6 +321,7 @@ internal sealed partial class MainWindow
 
         // The gil, or what the exchange takes.
         var pieces = stop.Pieces.Where(p => !LeftOutNow(p.ItemId)).ToList();
+        var before = shape.PicturesEnd;
         if (collects)
         {
             pen.Right(fonts.Body, shape.GilEnd, 0, shape.Height, Theme.Muted, "no gil");
@@ -322,21 +329,23 @@ internal sealed partial class MainWindow
         else
         {
             var paid = pieces.GroupBy(p => p.Currency).Select(g => (Currency: g.Key, Total: g.Sum(p => p.Total))).ToList();
-            var text = paid.Count == 1 ? Priced(pen, fonts.Strong, paid[0].Total, paid[0].Currency, 112) : string.Join(", ", paid.Select(p => $"{Figure(p.Total)} {p.Currency}"));
-            pen.Right(fonts.Strong, shape.GilEnd, 0, shape.Height, stop.Kind == StopKind.Exchange ? CurrencyBlue : Theme.Text, pen.Fit(fonts.Strong, text, shape.Narrow ? 96 : 200));
+            var text = paid.Count == 1 ? Priced(pen, fonts.Strong, paid[0].Total, paid[0].Currency, shape.MostFor(paid[0].Currency))
+                : pen.Fit(fonts.Strong, string.Join(", ", paid.Select(p => $"{Figure(p.Total)} {p.Currency}")), shape.MostFor(string.Empty));
+            pen.Right(fonts.Strong, shape.GilEnd, 0, shape.Height, stop.Kind == StopKind.Exchange ? CurrencyBlue : Theme.Text, text);
+            before = shape.Before(pen.Width(fonts.Strong, text));
         }
 
         // Up to three pictures of what it buys, until it's open and its pieces show. They give way to the name.
         const float Between = 5;
         var shown = open ? [] : pieces.DistinctBy(p => p.ItemId).Take(shape.Pictures).ToList();
         var name = pen.Width(fonts.Strong, stop.Name);
-        while (shown.Count > 0 && shape.Name + name + 12 > PicturesFrom(shown.Count, shape))
+        while (shown.Count > 0 && shape.Name + name + 12 > PicturesFrom(shown.Count, shape, before))
         {
             shown.RemoveAt(shown.Count - 1);
         }
 
-        var x = PicturesFrom(shown.Count, shape);
-        var end = shown.Count > 0 ? x - 12 : shape.PicturesEnd;
+        var x = PicturesFrom(shown.Count, shape, before);
+        var end = shown.Count > 0 ? x - 12 : before;
         foreach (var piece in shown)
         {
             var top = (shape.Height - shape.Picture) / 2;
@@ -383,7 +392,7 @@ internal sealed partial class MainWindow
         return open;
     }
 
-    private static float PicturesFrom(int count, in StopShape shape) => shape.PicturesEnd - (count * shape.Picture) - ((count - 1) * 5);
+    private static float PicturesFrom(int count, in StopShape shape, float end) => end - (count * shape.Picture) - ((count - 1) * 5);
 
     // The small arrow at the end of a row that opens: down, or up when it's open.
     private static void DrawFoldArrow(Lettering pen, float x, float y, bool open) =>
@@ -485,10 +494,10 @@ internal sealed partial class MainWindow
 
         // The amounts, from the right.
         var ink = piece.Currency is null ? Theme.Text : CurrencyBlue;
-        var total = Priced(pen, fonts.Strong, piece.Total, piece.Currency, 112);
+        var total = Priced(pen, fonts.Strong, piece.Total, piece.Currency, shape.MostFor(piece.Currency));
         var each = $"{(piece.Currency is null ? Priced(pen, fonts.Note, piece.Each, null, 88) : Figure(piece.Each))} each";
         var costAt = shape.GilEnd - pen.Width(fonts.Strong, total);
-        var eachAt = shape.PicturesEnd - pen.Width(fonts.Note, each);
+        var eachAt = shape.Before(shape.GilEnd - costAt) - pen.Width(fonts.Note, each);
         var showsEach = !shape.Narrow && piece.Quantity > 1;
         var end = (showsEach ? eachAt : costAt) - 12;
 

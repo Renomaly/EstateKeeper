@@ -393,7 +393,9 @@ internal sealed partial class MainWindow
 
         if (plugin.Sources.CurrencyOffers(item.ItemId).Count > 0)
         {
-            return item.Quality == ItemQuality.HqOnly ? ("Exchanges sell normal quality", null) : ("Get it by hand", "Its exchange isn't on a map, so the run can't find it.");
+            return item.Quality == ItemQuality.HqOnly ? ("Exchanges sell normal quality", null)
+                : plugin.Sources.ExchangeLockedBy(item.ItemId) is { } locked ? (locked.Short, $"An exchange has it, but only {locked.When}.{(locked.Hint is { } hint ? " " + hint : string.Empty)}")
+                : ("Get it by hand", "EstateKeeper found no exchange that trades it to this character now.");
         }
 
         return plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality == ItemQuality.HqOnly
@@ -402,7 +404,7 @@ internal sealed partial class MainWindow
             : ("Nobody sells it", "No market board, merchant or exchange that EstateKeeper knows does. You get it yourself.");
     }
 
-    /// <summary>The cheapest exchange for Poetics or scrips a merchant on a map runs for the item, or null.</summary>
+    /// <summary>The cheapest exchange a merchant on a map runs for the item, or null.</summary>
     private ItemSources.CurrencyOffer? ExchangeOffer(WishlistItem item) =>
         item.ItemId == 0 ? null : plugin.Sources.ReachableCurrencyOffers(item.ItemId).FirstOrDefault();
 
@@ -444,8 +446,8 @@ internal sealed partial class MainWindow
         plugin.Planner.Invalidate();
     }
 
-    // "Poetics" or "scrips": short enough for the Cost to finish column.
-    private static string TinyCurrency(ItemSources.CurrencyOffer offer) => offer.Short == "Poetics" ? "Poetics" : "scrips";
+    // One word, such as "scrips": short enough for the Cost to finish column.
+    private static string TinyCurrency(ItemSources.CurrencyOffer offer) => ExchangeCurrencies.Tiny(offer.Currency);
 
     /// <summary>What the list's exchanges cost in each currency, with what the player holds.</summary>
     private List<(ItemSources.CurrencyOffer Offer, long Cost, long? Held)> CurrencyTotals(IEnumerable<WishlistItem> items) =>

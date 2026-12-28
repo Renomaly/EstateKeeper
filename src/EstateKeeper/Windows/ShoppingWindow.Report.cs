@@ -22,6 +22,7 @@ internal sealed partial class ShoppingWindow
     {
         var missing = record.Unresolved();
         var missed = missing.Sum(m => m.Quantity);
+        var dear = missed > 0 ? plugin.OutOfReach(record) : [];
 
         // "Collect now" buys nothing: its report is about the retainers (Renomaly, 2026-12-15).
         var collected = record.Collected.Sum(c => c.Bought);
@@ -44,6 +45,11 @@ internal sealed partial class ShoppingWindow
             if (missed > 0)
             {
                 DrawMissed(record, missing, missed);
+                if (Features.AutomaticShopping && record.ContinuedAt is null
+                    && WhyOutOfReach(dear, missing.All(m => dear.ContainsKey(m.ItemId)), record.CutOff ? "Continue" : "Retry") is { } why)
+                {
+                    Say(Theme.Attention, why);
+                }
             }
 
             var full = whole == record.Id;
@@ -67,18 +73,22 @@ internal sealed partial class ShoppingWindow
                 DrawDetails(record, collectOnly);
             }
         });
-        DrawReportFoot(record, missing, missed);
+        DrawReportFoot(record, missing, missed, dear);
     }
 
     /// <summary>What "Continue" does with an interrupted run.</summary>
     internal const string ContinueTip = "Opens the review for what it didn't buy, with fresh prices.";
 
-    private void DrawReportFoot(ShoppingRunRecord record, IReadOnlyList<(uint ItemId, string Name, int Quantity)> missing, int missed)
+    private void DrawReportFoot(ShoppingRunRecord record, IReadOnlyList<(uint ItemId, string Name, int Quantity)> missing, int missed, Dictionary<uint, (string Currency, long Held)> dear)
     {
+        // What the player can't pay for one piece of stays out (DalamudQA on PR 157: Retry led to an empty review).
+        List<(uint ItemId, string Name, int Quantity)> payable = [.. missing.Where(m => !dear.ContainsKey(m.ItemId))];
+        var left = payable.Sum(m => m.Quantity);
+
         // A run of several lists can be picked up while any of them is left (restructure phase 5); it reopens on the first left.
         var reopen = ShoppingSources.Reopen(record, plugin.Store.Data.DecorProjects);
         var exists = reopen is not null;
-        var again = Features.AutomaticShopping && missed > 0 && exists && missing.Any(m => m.ItemId != 0);
+        var again = Features.AutomaticShopping && missed > 0 && exists && payable.Any(m => m.ItemId != 0);
         var close = new WindowFrame.Button("close", "Close", () => IsOpen = false);
         var back = new WindowFrame.Button("back", exists ? "Back to the plan" : "Open Shopping", () =>
         {
@@ -101,7 +111,7 @@ internal sealed partial class ShoppingWindow
 
         if (plugin.CanContinue(record))
         {
-            frame.Foot([back with { Icon = null }], [new WindowFrame.Button("continue", $"Continue, {missed:N0} left", () =>
+            frame.Foot([back with { Icon = null }], [new WindowFrame.Button("continue", $"Continue, {left:N0} left", () =>
             {
                 Viewing = null;
                 plugin.ContinueRun(record);
@@ -109,10 +119,10 @@ internal sealed partial class ShoppingWindow
         }
         else if (again && !record.CutOff)
         {
-            frame.Foot([back with { Icon = null }], [new WindowFrame.Button("retry", $"Retry, {missed:N0} left", () =>
+            frame.Foot([back with { Icon = null }], [new WindowFrame.Button("retry", $"Retry, {left:N0} left", () =>
             {
                 var open = plugin.ReopenRun(record);
-                plugin.Planner.Retry(open?.ProjectId, missing.Select(m => m.ItemId));
+                plugin.Planner.Retry(open?.ProjectId, payable.Select(m => m.ItemId));
                 Viewing = null;
                 plugin.ShowShoppingPlan();
             }, "Opens the review for just these pieces, with fresh prices.", FontAwesomeIcon.Redo, Main: true)]);
@@ -276,7 +286,7 @@ internal sealed partial class ShoppingWindow
 
         if (named)
         {
-            Group("Bought", $"{Pieces(record.Bought)}, {Sum(record.Spent)}");
+            Group("Bought", $"{Pieces(record.Bought)}, {Paid(record.Spent, CurrencySpent(record))}");
         }
         else
         {

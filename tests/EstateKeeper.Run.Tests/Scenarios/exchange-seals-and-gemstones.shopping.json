@@ -1,0 +1,87 @@
+{
+  "name": "exchange-seals-and-gemstones",
+  "description": "A gemstone trader, a hunt exchange and a society's trader in one run: each is paid in its own currency, no gil is spent, and the society's trader stops at what 40 Namazu Koban cover (one of two at 30).",
+  "currencies": {
+    "26807": 700,
+    "27": 500,
+    "22525": 40
+  },
+  "merchants": [
+    {
+      "name": "Gemstone Trader",
+      "npcId": 1037055,
+      "shopId": 1770470,
+      "currency": 26807,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "addon": "SelectIconString",
+          "entries": [
+            "Trade gemstones",
+            "Shared FATE",
+            "Cancel"
+          ],
+          "opens": "Trade gemstones"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 23000,
+          "price": 350
+        }
+      ]
+    },
+    {
+      "name": "Hunt Billmaster",
+      "npcId": 1001302,
+      "shopId": 1769811,
+      "currency": 27,
+      "x": -44.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "addon": "SelectIconString",
+          "entries": [
+            "Allied Seals (Other)",
+            "Cancel"
+          ],
+          "opens": "Allied Seals (Other)"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 41000,
+          "price": 50
+        }
+      ]
+    },
+    {
+      "name": "Gyosho",
+      "npcId": 1001303,
+      "shopId": 1769900,
+      "currency": 22525,
+      "x": -48.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "addon": "SelectIconString",
+          "entries": [
+            "Namazu Koban Exchange",
+            "Cancel"
+          ],
+          "opens": "Namazu Koban Exchange"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 23001,
+          "price": 30
+        }
+      ]
+    }
+  ]
+}
