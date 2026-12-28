@@ -987,7 +987,7 @@ internal static class WardHop
             return;
         }
 
-        var address = TravelAddress.For(world, district, ward, plot);
+        var place = new TravelPlace(world, district, ward, plot);
         Plugin.Log.Information($"{Tag} handing back to Lifestream: {why}");
         if (underWay)
         {
@@ -998,7 +998,7 @@ internal static class WardHop
         game?.StopWalking();
         try
         {
-            LifestreamTravel.Send(address);
+            LifestreamTravel.Send(place);
         }
         catch (Exception ex)
         {

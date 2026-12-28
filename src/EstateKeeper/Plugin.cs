@@ -144,6 +144,7 @@ public sealed class Plugin : IDisposable
 #endif
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
+        LifestreamTravel.OwnHouse = estates.OwnHouseAt;
         housework = new HouseworkWatcher(this);
         chores = new ChoreKeeper(this, housework);
         visitors = new VisitorAlerts(this);

@@ -1,4 +1,5 @@
 using Dalamud.Game.ClientState.Conditions;
+using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Travel;
 
@@ -14,6 +15,12 @@ internal static class LifestreamTravel
 
     /// <summary>Gets a value indicating whether Lifestream is installed and loaded.</summary>
     public static bool IsAvailable => Integrations.IsLoaded(InternalName);
+
+    /// <summary>
+    /// Gets or sets what tells which kind of house of the character's own stands at a place, or null for any other plot.
+    /// The plugin sets it.
+    /// </summary>
+    internal static Func<TravelPlace, EstateKind?>? OwnHouse { get; set; }
 
     // The place EstateKeeper last sent Lifestream to, and when (see IsTravellingTo).
     private static string? destination;
@@ -98,11 +105,14 @@ internal static class LifestreamTravel
 
         try
         {
-            var address = TravelAddress.For(world, district, ward, plot);
+            var place = new TravelPlace(world, district, ward, plot);
+            var address = place.Address;
 #if !QA_BUILD
-            // Inside the plot's district, change ward at the ferry skipper or stay in the ward, instead of Lifestream's
-            // trip back to the city aetheryte (Renomaly, 2026-12-20). WardHop hands back to Lifestream when it can't.
-            if (WardHop.TryStart(world, district, ward, plot))
+            // The character's own house is a teleport away, right to its plot, so only a trip inside its ward goes
+            // without. To any other plot, inside its district, change ward at the ferry skipper or stay in the ward,
+            // instead of Lifestream's trip back to the city aetheryte (Renomaly, 2026-12-20). WardHop hands back to
+            // Lifestream when it can't.
+            if ((OwnHouse?.Invoke(place) is null || EstateTracker.InWardOf(place)) && WardHop.TryStart(world, district, ward, plot))
             {
                 destination = address;
                 destinationSince = Environment.TickCount64;
@@ -110,7 +120,7 @@ internal static class LifestreamTravel
             }
 
 #endif
-            Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(address);
+            HandOver(place);
             destination = address;
             destinationSince = Environment.TickCount64;
             return true;
@@ -181,12 +191,42 @@ internal static class LifestreamTravel
         return true;
     }
 
-    /// <summary>Hands an address straight to Lifestream's /li travel (the ward hop's way back to Lifestream).</summary>
-    internal static void Send(string address)
+    /// <summary>Hands a plot straight to Lifestream (the ward hop's way back to Lifestream).</summary>
+    internal static void Send(TravelPlace place)
     {
         // The hop is over and Lifestream needs a moment before it's busy: the trip still counts as under way until then.
         destinationSince = Environment.TickCount64;
-        Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(address);
+        HandOver(place);
+    }
+
+    /// <summary>
+    /// Gives a trip to a plot to Lifestream. The character's own house goes by the estate teleport in the game's teleport
+    /// list, which lands right outside it (Renomaly, 2026-12-28). Lifestream takes an address through the city's aetheryte
+    /// and the ward list even then, because it doesn't look whose house it is.
+    /// </summary>
+    private static void HandOver(TravelPlace place)
+    {
+        // Already on the plot, the teleport would only cost gil.
+        var onPlot = EstateTracker.InWardOf(place) && EstateTracker.PlotOutside()?.Address.Plot == place.Plot;
+        if (!onPlot && OwnHouse?.Invoke(place) is { } kind)
+        {
+            try
+            {
+                // The names of Lifestream's own PropertyType and HouseEnterMode, which Dalamud turns into them. Without
+                // "None" it could walk in, when the player has set that up in Lifestream. From another world it goes
+                // home first.
+                var property = kind == EstateKind.FreeCompanyHouse ? "FC" : "Home";
+                Plugin.PluginInterface.GetIpcSubscriber<string, string, object>("Lifestream.EnqueuePropertyShortcut").InvokeAction(property, "None");
+                Plugin.Log.Information($"[travel] estate teleport to the character's own house ({property})");
+                return;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Warning(ex, "Lifestream.EnqueuePropertyShortcut failed; travelling by address");
+            }
+        }
+
+        Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(place.Address);
     }
 
     /// <summary>
