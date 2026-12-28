@@ -89,6 +89,9 @@ internal sealed unsafe class FurnishingWatcher
     private string? countedFrom;
     private string? yardCountedFrom;
 
+    // What the game's table held when it was last left alone, so the log says it once.
+    private (int Pieces, int Drawn)? filling;
+
     // Why the home the player is in was last left unread, so the log says it once and not every few seconds.
     private string? homeSkipped;
 
@@ -274,7 +277,7 @@ internal sealed unsafe class FurnishingWatcher
         }
 
         var key = YardStock.PlacedKey(yard.Id);
-        if (PlacedRead.ChooseYard(list, ReadPlot(yard, out var standing), standing, stocks.FirstOrDefault(s => s.Key == key)) is not var (read, sure))
+        if (PlacedRead.ChooseYard(list, WhenFilled(key, ReadPlot(yard, out var standing), standing), stocks.FirstOrDefault(s => s.Key == key)) is not var (read, sure))
         {
             return false;
         }
@@ -296,8 +299,7 @@ internal sealed unsafe class FurnishingWatcher
         bool sure;
         if (place == StockPlace.PlacedIndoors)
         {
-            var table = ReadRooms(out var standing);
-            if (PlacedRead.Choose(list, table, standing) is not { } chosen)
+            if (PlacedRead.Choose(list, WhenFilled(key, ReadRooms(out var standing), standing)) is not { } chosen)
             {
                 return false;
             }
@@ -424,6 +426,23 @@ internal sealed unsafe class FurnishingWatcher
         }
 
         return new FurnishingCount(items, dyed);
+    }
+
+    private FurnishingCount? WhenFilled(string key, FurnishingCount? table, int standing)
+    {
+        if (table is null || homeGate.Filled(key, table.Pieces, standing))
+        {
+            filling = null;
+            return table;
+        }
+
+        if (filling != (table.Pieces, standing))
+        {
+            filling = (table.Pieces, standing);
+            Plugin.Log.Debug($"Furnishings: the game's table isn't counted yet, it has {table.Pieces} pieces and {standing} are drawn.");
+        }
+
+        return null;
     }
 
     private static void NoteCountedFrom(ref string? last, string where, string? source, int pieces)

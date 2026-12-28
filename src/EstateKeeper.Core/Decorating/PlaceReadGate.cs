@@ -31,6 +31,7 @@ public sealed class PlaceReadGate
     private readonly Dictionary<string, DateTimeOffset> fewerSince = new(StringComparer.Ordinal);
     private readonly HashSet<string> shown = new(StringComparer.Ordinal);
     private readonly HashSet<string> believed = new(StringComparer.Ordinal);
+    private readonly HashSet<string> filled = new(StringComparer.Ordinal);
     private object? home;
     private DateTimeOffset enteredAt;
 
@@ -50,12 +51,32 @@ public sealed class PlaceReadGate
         fewerSince.Clear();
         shown.Clear();
         believed.Clear();
+        filled.Clear();
     }
 
     /// <summary>Gets whether the current home has been loaded long enough to read.</summary>
     /// <param name="now">The time.</param>
     /// <returns>True when it can be read.</returns>
     public bool Settled(DateTimeOffset now) => home is not null && now - enteredAt >= Settle;
+
+    /// <summary>
+    /// Gets whether the game's table of placed pieces has filled up, so that it can be counted. It hasn't while more pieces are
+    /// drawn than it holds. Once it has, that says nothing for the rest of the visit: a piece that was taken away may stay
+    /// among the drawn ones after it left the table. In game, the table was passed over after a removal (2026-12-28).
+    /// </summary>
+    /// <param name="key">The place's key.</param>
+    /// <param name="pieces">How many pieces the table holds.</param>
+    /// <param name="drawn">How many pieces are drawn.</param>
+    /// <returns>True when the table can be counted.</returns>
+    public bool Filled(string key, int pieces, int drawn)
+    {
+        if (pieces > 0 && pieces >= drawn)
+        {
+            filled.Add(key);
+        }
+
+        return pieces > 0 && filled.Contains(key);
+    }
 
     /// <summary>Decides whether a read of one of the game's furnishing lists may replace the remembered place.</summary>
     /// <param name="stocks">All remembered places.</param>
