@@ -59,6 +59,59 @@ public class RoutePlannerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AnOlderPriceNeverMakesATotalLowerThanFreshPricesDo()
+    {
+        // DalamudQA's Armoires: 86,422 now after a trip, or 23,622 at home as seen days ago.
+        var armoires = Need(1, 13, L("A2", 6, 80_000), L("A2", 7, 86_422)) with { OlderListings = [L("A1", 2, 23_622), L("A1", 11, 23_622)] };
+        var fresh = StrategyComparison.Compare([armoires with { OlderListings = [] }], Options());
+        var compared = StrategyComparison.Compare([armoires], Options(world: 100_000));
+
+        foreach (var strategy in new[] { RouteStrategy.Balanced, RouteStrategy.Fastest })
+        {
+            // It still saves the trip, at the price of the trip's dearest piece, and says what was seen.
+            var plan = compared.Of(strategy).Plan;
+            Assert.Equal(["A1"], plan.Stops.Select(s => s.World));
+            Assert.Equal((86_422 * 13) + (86_422 * 2 * 5 / 100) + (86_422 * 11 * 5 / 100), plan.Cost);
+            Assert.All(plan.Stops[0].Lines[0].Listings, l => Assert.Equal((86_422L, 23_622L), (l.Unit, l.SeenAt)));
+            Assert.True(plan.Cost >= fresh.Of(strategy).Plan.Cost);
+        }
+
+        Assert.Equal(["A2"], compared.Of(RouteStrategy.MaximumSavings).Plan.Stops.Select(s => s.World));
+        Assert.True(compared.Of(RouteStrategy.MaximumSavings).Plan.Cost <= compared.Of(RouteStrategy.Balanced).Plan.Cost);
+    }
+
+    [Fact]
+    public void OlderPricesNeverUndercutMaximumSavingsOnRandomLists()
+    {
+        var random = new Random(178);
+        string[] worlds = ["A1", "A2", "A3", "B1", "B2", "C1"];
+        for (var round = 0; round < 300; round++)
+        {
+            MarketListing Any() => L(worlds[random.Next(worlds.Length)], random.Next(1, 4), random.Next(10, 90_000));
+            var needs = Enumerable.Range(1, 3).Select(i => Need((uint)i, random.Next(1, 5), [.. Enumerable.Range(0, 6).Select(_ => Any())]) with
+            {
+                OlderListings = [.. Enumerable.Range(0, 4).Select(_ => Any())],
+            }).ToList();
+
+            var compared = StrategyComparison.Compare(needs, Options());
+            var least = compared.Of(RouteStrategy.MaximumSavings).Plan;
+            foreach (var plan in compared.Results.Select(r => r.Plan).Where(p => p.Covered == least.Covered))
+            {
+                // The tax is rounded down for each stack, so as many gil can be missing.
+                Assert.True(plan.Cost + plan.Stops.Sum(s => s.Lines.Sum(l => l.Listings.Count)) >= least.Cost, $"round {round}: {plan.Strategy} {plan.Cost} under {least.Cost}");
+            }
+        }
+    }
+
+    [Fact]
+    public void AnOlderPriceInOtherStacksStillSavesATrip()
+    {
+        // Three at 99 pay 14 tax as one stack and 12 as three, so the total at home is 2 gil lower.
+        var need = Need(1, 3, L("B1", 3, 99)) with { OlderListings = [L("A1", 1, 50), L("A1", 1, 50), L("A1", 1, 50)] };
+        Assert.Equal(["A1"], StrategyComparison.Compare([need], Options()).Of(RouteStrategy.Balanced).Plan.Stops.Select(s => s.World));
+    }
+
+    [Fact]
     public void AnOlderPriceIsNotUsedWhenItSavesNoTrip()
     {
         // At home already with a price that may be used: a cheaper old one there changes nothing.
