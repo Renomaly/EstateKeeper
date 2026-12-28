@@ -87,8 +87,7 @@ public sealed class PlacingRowsTests
         Assert.Equal(("1 of 1 piece is placed, as of yesterday.", Then), PlacingRows.PlacedWords(Pieces(placed: 1), home: true, "yesterday"));
         Assert.Equal(("Nothing is placed yet.", Then), PlacingRows.PlacedWords(Pieces(ready: 12), home: true, "today"));
         Assert.Equal(("Nothing is placed yet.", Then), PlacingRows.PlacedWords(Pieces(ready: 12), home: true, null));
-        Assert.Equal("Counted when you visit. For the yard, open its furnishing list.", PlacingRows.PlacedWords(Pieces(placed: 1), home: true, null, yard: true).Then);
-        Assert.Equal("Counted when you open the furnishing list there.", PlacingRows.PlacedWords(Pieces(placed: 1), home: true, null, indoors: false, yard: true).Then);
+        Assert.Equal("Counted when you visit. Some yard pieces need the furnishing list.", PlacingRows.PlacedWords(Pieces(placed: 1), home: true, null, yard: true).Then);
         Assert.Equal(("12 dyes are on pieces you own already, so you don't need them.", string.Empty), PlacingRows.PlacedWords(Pieces(dyed: 12), home: false, null));
         Assert.Equal("1 dye is on pieces you own already, so you don't need it.", PlacingRows.PlacedWords(Pieces(dyed: 1), home: false, null).Many);
     }

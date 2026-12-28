@@ -4,6 +4,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.LayoutEngine;
 using Lumina.Excel.Sheets;
+using Vector2 = System.Numerics.Vector2;
 
 namespace EstateKeeper;
 
@@ -81,8 +82,12 @@ internal sealed unsafe class FurnishingWatcher
     // The items of the game's rows for pieces inside a home, by HousingFurniture row.
     private Dictionary<uint, uint>? indoorItems;
 
-    // Where the pieces inside the home the player is in were last counted from, so the log says it once.
+    // The same for pieces in a yard, by HousingYardObject row.
+    private Dictionary<uint, uint>? yardItems;
+
+    // Where the pieces of the home the player is in were last counted from, so the log says it once: inside, and in the yard.
     private string? countedFrom;
+    private string? yardCountedFrom;
 
     // Why the home the player is in was last left unread, so the log says it once and not every few seconds.
     private string? homeSkipped;
@@ -203,9 +208,14 @@ internal sealed unsafe class FurnishingWatcher
         {
             var label = HouseLabel(yard);
             var yards = stocks.Concat(theirs).ToList();
-            changed |= RecordYard(inventory, here, yards, YardPlaced, YardStock.PlacedKey(yard.Id), StockPlace.PlacedOutdoors, $"{label}'s yard", yard.Id, now);
-            changed |= RecordYard(inventory, here, yards, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
+            changed |= RecordYard(inventory, here, yards, yard, $"{label}'s yard", now);
+            changed |= RecordYardStoreroom(inventory, here, yards, yard, now);
             changed |= RecordExterior(here, ReadExterior(), $"estate:{yard.Id}:exterior", $"{label} (exterior)", yard.Id, now);
+        }
+
+        if (yard is null)
+        {
+            yardCountedFrom = null;
         }
 
         if (home is not null && homeGate.Settled(now))
@@ -251,10 +261,37 @@ internal sealed unsafe class FurnishingWatcher
     private static string YardLabel(Estate house) =>
         house.Shared ? "the shared yard" : house.Kind == EstateKind.FreeCompanyHouse ? "your FC yard" : "your yard";
 
-    /// <summary>Records a yard, unless the game still holds the yard of another home the player goes to.</summary>
-    private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, List<FurnishingStock> yards, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now) =>
-        Read(inventory, types, inHome: true) is { } items && !YardStock.IsAnotherYard(yards, estateId, place, items.Items)
-            && RecordHome(inventory, stocks, types, key, place, label, estateId, now);
+    /// <summary>
+    /// Records what's placed in a yard, from the outdoor furnishing list when it's open and from the ward's table when it
+    /// isn't. The list doesn't count while the game still holds that of another home the player goes to.
+    /// </summary>
+    private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, List<FurnishingStock> yards, Estate yard, string label, DateTimeOffset now)
+    {
+        var list = Read(inventory, YardPlaced, inHome: true);
+        if (list is not null && YardStock.IsAnotherYard(yards, yard.Id, StockPlace.PlacedOutdoors, list.Items))
+        {
+            list = null;
+        }
+
+        if (PlacedRead.Choose(list, ReadPlot(yard, out var standing), standing) is not var (read, sure))
+        {
+            return false;
+        }
+
+        var key = YardStock.PlacedKey(yard.Id);
+        var fromList = ReferenceEquals(read, list);
+        NoteCountedFrom(ref yardCountedFrom, "in this yard", !sure ? null : fromList ? "the furnishing list" : "the plot", read.Pieces);
+        if (!fromList)
+        {
+            read = PlacedRead.WithUntold(read, stocks.FirstOrDefault(s => s.Key == key));
+        }
+
+        return Remember(stocks, read, sure, key, StockPlace.PlacedOutdoors, label, yard.Id, now);
+    }
+
+    private bool RecordYardStoreroom(InventoryManager* inventory, List<FurnishingStock> stocks, List<FurnishingStock> yards, Estate yard, DateTimeOffset now) =>
+        Read(inventory, YardStoreroom, inHome: true) is { } items && !YardStock.IsAnotherYard(yards, yard.Id, StockPlace.Storeroom, items.Items)
+            && RecordHome(inventory, stocks, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
 
     private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
     {
@@ -270,7 +307,7 @@ internal sealed unsafe class FurnishingWatcher
             }
 
             (read, sure) = chosen;
-            NoteCountedFrom(!sure ? null : ReferenceEquals(read, list) ? "the furnishing list" : "the rooms", read.Pieces);
+            NoteCountedFrom(ref countedFrom, "in this home", !sure ? null : ReferenceEquals(read, list) ? "the furnishing list" : "the rooms", read.Pieces);
             AddApplied(read.Items, stocks.FirstOrDefault(s => s.Key == key)?.Items);
         }
         else if (list is null)
@@ -282,6 +319,11 @@ internal sealed unsafe class FurnishingWatcher
             (read, sure) = (list, list.Pieces > 0);
         }
 
+        return Remember(stocks, read, sure, key, place, label, estateId, now);
+    }
+
+    private bool Remember(List<FurnishingStock> stocks, FurnishingCount read, bool sure, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
+    {
         if (!homeGate.AcceptList(stocks, key, read.Items, sure, now))
         {
             return false;
@@ -311,21 +353,68 @@ internal sealed unsafe class FurnishingWatcher
             .Where(r => r.Item.RowId != 0)
             .ToDictionary(r => r.RowId & 0xFFFF, r => r.Item.RowId);
         ref var manager = ref housing->IndoorTerritory->FurnitureManager;
+
+        // The last row is the piece the player is placing.
+        return Count(ref manager, HousingObjectType.Furniture, indoorItems, 0, manager.FurnitureMemory.Length - 1, out standing);
+    }
+
+    /// <summary>
+    /// Counts the pieces in a yard from the game's table of the ward's, which has a part for each plot. Null when the player
+    /// isn't on the plot, or its part can't be told.
+    /// </summary>
+    /// <param name="yard">The home whose yard the player is in.</param>
+    /// <param name="standing">How many of its pieces are drawn.</param>
+    private FurnishingCount? ReadPlot(Estate yard, out int standing)
+    {
+        standing = 0;
+        var housing = HousingManager.Instance();
+        if (housing == null || !housing->IsOutside() || housing->OutdoorTerritory == null
+            || YardBlocks.Of(yard.District, yard.Plot) is not var (start, length)
+            || PlotMap.PlaceOf(yard.District, yard.Plot) is not { } here
+            || PlotMap.PlaceOf(yard.District, YardSlots.Across(yard.Plot)) is not { } across)
+        {
+            return null;
+        }
+
+        yardItems ??= Plugin.DataManager.GetExcelSheet<HousingYardObject>()
+            .Where(r => r.Item.RowId != 0)
+            .ToDictionary(r => r.RowId & 0xFFFF, r => r.Item.RowId);
+        ref var manager = ref housing->OutdoorTerritory->FurnitureManager;
+        if (start + length >= manager.FurnitureMemory.Length)
+        {
+            return null;
+        }
+
+        var places = new List<Vector2>();
+        foreach (ref var row in manager.FurnitureMemory.Slice(start, length))
+        {
+            if (row.Id != 0)
+            {
+                places.Add(new Vector2(row.Position.X, row.Position.Z));
+            }
+        }
+
+        return YardSlots.StandOn(places, here, across) ? Count(ref manager, HousingObjectType.YardObject, yardItems, start, length, out standing) : null;
+    }
+
+    private FurnishingCount Count(ref HousingFurnitureManager manager, HousingObjectType kind, Dictionary<uint, uint> rows, int start, int length, out int standing)
+    {
+        standing = 0;
         foreach (var pointer in manager.ObjectManager.ObjectArray.Objects)
         {
             var piece = (HousingObject*)pointer.Value;
-            if (piece != null && piece->HousingObjectId.Type == HousingObjectType.Furniture && indoorItems.TryGetValue(piece->HousingObjectId.EntryId, out var drawn) && furnishingIds!.Contains(drawn))
+            if (piece != null && piece->HousingObjectId.Type == kind && piece->HousingFurnitureIndex >= start && piece->HousingFurnitureIndex < start + length
+                && rows.TryGetValue(piece->HousingObjectId.EntryId, out var drawn) && furnishingIds!.Contains(drawn))
             {
                 standing++;
             }
         }
 
-        // The last row is the piece the player is placing.
         var items = new Dictionary<uint, int>();
         var dyed = new Dictionary<ulong, int>();
-        foreach (ref var row in manager.FurnitureMemory[..^1])
+        foreach (ref var row in manager.FurnitureMemory.Slice(start, length))
         {
-            if (row.Id == 0 || !indoorItems.TryGetValue(row.Id & 0xFFFF, out var id) || !furnishingIds!.Contains(id))
+            if (row.Id == 0 || !rows.TryGetValue(row.Id & 0xFFFF, out var id) || !furnishingIds!.Contains(id))
             {
                 continue;
             }
@@ -341,15 +430,15 @@ internal sealed unsafe class FurnishingWatcher
         return new FurnishingCount(items, dyed);
     }
 
-    private void NoteCountedFrom(string? source, int pieces)
+    private static void NoteCountedFrom(ref string? last, string where, string? source, int pieces)
     {
-        if (source is null || source == countedFrom)
+        if (source is null || source == last)
         {
             return;
         }
 
-        Plugin.Log.Information($"Furnishings: counted {pieces} pieces in this home from {source}.");
-        countedFrom = source;
+        Plugin.Log.Information($"Furnishings: counted {pieces} pieces {where} from {source}.");
+        last = source;
     }
 
     private bool RecordExterior(List<FurnishingStock> stocks, Dictionary<uint, int>? items, string key, string label, Guid estateId, DateTimeOffset now)

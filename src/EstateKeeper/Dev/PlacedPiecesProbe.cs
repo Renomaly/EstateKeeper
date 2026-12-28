@@ -89,10 +89,9 @@ internal sealed unsafe class PlacedPiecesProbe(Plugin plugin)
             return $"Pieces in this ward: {Sizes(list, ward, objects)}. Stand on a plot to compare its yard.";
         }
 
-        var sizes = Enumerable.Range(1, Core.Housing.HousingInfo.PlotsPerWard).Select(plot => Windows.MainWindow.SizeOfPlot(spot.Address.District, plot)).ToList();
-        if (sizes.Contains(null) || YardSlots.BlockOf([.. sizes.Select(s => s!.Value)], spot.Address.Plot) is not { } block)
+        if (YardBlocks.Of(spot.Address.District, spot.Address.Plot) is not { } block)
         {
-            return $"Pieces in this ward: {Sizes(list, ward, objects)}. The game doesn't say how big the plots are.";
+            return $"Pieces in this ward: {Sizes(list, ward, objects)}. The plot's part of it isn't known yet, so try again.";
         }
 
         // Slots and places are given from this plot's own, so the log doesn't say which plot it is.
