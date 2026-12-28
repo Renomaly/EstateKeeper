@@ -214,6 +214,9 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public bool CanWalk => NavmeshWalker.IsAvailable;
 
     /// <inheritdoc/>
+    public string HowToWalk => NavmeshWalker.HowToWalk;
+
+    /// <inheritdoc/>
     public bool NavReady => NavmeshWalker.IsReady;
 
     /// <inheritdoc/>

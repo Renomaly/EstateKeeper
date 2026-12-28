@@ -115,6 +115,9 @@ internal interface IShoppingGame
     /// <summary>Gets a value indicating whether vnavmesh, which walks, is loaded.</summary>
     bool CanWalk { get; }
 
+    /// <summary>Gets what the player does to have EstateKeeper walk, for the start of a sentence.</summary>
+    string HowToWalk { get; }
+
     /// <summary>Gets a value indicating whether vnavmesh has this zone's mesh.</summary>
     bool NavReady { get; }
 

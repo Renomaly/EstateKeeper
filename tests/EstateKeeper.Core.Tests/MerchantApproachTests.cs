@@ -36,6 +36,30 @@ public class MerchantApproachTests
     }
 
     [Fact]
+    public void A_path_of_MappingTheRealms_that_ends_with_the_goal_once_reaches_it()
+    {
+        // The ward's entrance, a corner and the shard, 22 yalms in all (DalamudQA on PR 150, 2026-12-27).
+        Vector3 start = new(0f, 0f, 0f), corner = new(4f, 0f, 2f), shard = new(20f, 0f, 9f);
+
+        var path = MerchantApproach.WithGoalAdded([start, corner, shard], shard, onMesh: true);
+
+        Assert.Equal([start, corner, shard, shard], path);
+        Assert.True(MerchantApproach.Reaches(path, shard));
+        Assert.Equal(MerchantApproach.Length([start, corner, shard]), MerchantApproach.Length(path));
+        Assert.Equal(shard, MerchantApproach.ShortestWalk([(shard, path)])!.Value.Place);
+    }
+
+    [Fact]
+    public void A_path_of_MappingTheRealms_beside_the_goal_or_none_at_all_stays_as_it_is()
+    {
+        // No ground at the goal: the walk ends a floor below it.
+        Vector3 below = new(0f, -4f, 1f);
+
+        Assert.False(MerchantApproach.Reaches(MerchantApproach.WithGoalAdded([new(9f, -4f, 0f), below, Vector3.Zero], Vector3.Zero, onMesh: false), Vector3.Zero));
+        Assert.Empty(MerchantApproach.WithGoalAdded([], Vector3.Zero, onMesh: true));
+    }
+
+    [Fact]
     public void The_shard_with_the_shortest_walk_wins_over_a_nearer_one_with_no_way_or_a_longer_way()
     {
         Vector3 house = new(-724.6f, -24f, -635.3f), heart = new(-713.5f, -23f, -705.5f), southwest = new(-753f, -36f, -559.5f), below = new(-724.6f, -40f, -640f);

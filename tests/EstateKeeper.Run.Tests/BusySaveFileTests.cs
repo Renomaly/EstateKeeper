@@ -62,6 +62,37 @@ public sealed class BusySaveFileTests : IDisposable
         Assert.Equal("new", File.ReadAllText(FilePath));
     }
 
+    [Fact]
+    public void Closing_while_the_file_is_held_loses_nothing_even_when_it_is_still_held_at_the_next_start()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        JsonFileStore<EstateData> Store() => new(FilePath, keepUnknown: true, safetyCopy: Path.Combine(directory, "copy.json"), savedBy: "0.1.0.1");
+        Store().Save(new EstateData());
+        using (Hold())
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => Store().Save(Newer()));
+
+            var held = Store();
+            var result = held.Load();
+            Assert.True(result.FinishedLastSave);
+            Assert.Equal(DateTimeOffset.UnixEpoch, result.Value.LotteryAnchor);
+            Assert.Throws<UnauthorizedAccessException>(() => held.Save(result.Value));
+        }
+
+        var freed = Store().Load();
+        Assert.True(freed.FinishedLastSave);
+        Assert.Equal(DateTimeOffset.UnixEpoch, freed.Value.LotteryAnchor);
+        Assert.NotEmpty(Directory.GetFiles(directory, "*.unfinished-save-*"));
+
+        var normal = Store().Load();
+        Assert.False(normal.FinishedLastSave);
+        Assert.Equal(DateTimeOffset.UnixEpoch, normal.Value.LotteryAnchor);
+    }
+
     private static EstateData Newer() => new() { LotteryAnchor = DateTimeOffset.UnixEpoch };
 
     // Open for reading as the other program had it: others may read and write, but not replace or delete the file.

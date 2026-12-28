@@ -1,3 +1,4 @@
+using System.Numerics;
 using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Core.Decorating;
@@ -36,4 +37,20 @@ public static class YardSlots
         var first = (plot - 1) / PlotsPerHalf * PlotsPerHalf;
         return (sizes.Skip(first).Take(plot - 1 - first).Sum(LengthOf), LengthOf(sizes[plot - 1]));
     }
+
+    /// <summary>Gets the plot that has the same block when the table holds the other half of the ward.</summary>
+    /// <param name="plot">The plot, from 1.</param>
+    /// <returns>The plot across, from 1.</returns>
+    public static int Across(int plot) => plot > PlotsPerHalf ? plot - PlotsPerHalf : plot + PlotsPerHalf;
+
+    /// <summary>
+    /// Gets whether the pieces in a plot's block stand on it, and not on the one across: the table would have that one's
+    /// if it held the other half of the ward.
+    /// </summary>
+    /// <param name="pieces">Where the pieces in the block stand.</param>
+    /// <param name="plot">Where the plot is.</param>
+    /// <param name="across">Where the plot across is.</param>
+    /// <returns>True when every piece is nearer to the plot.</returns>
+    public static bool StandOn(IEnumerable<Vector2> pieces, Vector2 plot, Vector2 across) =>
+        pieces.All(p => Vector2.DistanceSquared(p, plot) < Vector2.DistanceSquared(p, across));
 }

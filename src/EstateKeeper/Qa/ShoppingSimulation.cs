@@ -178,6 +178,7 @@ internal static class ShoppingSimulation
     /// scenario's own listings, so the plan is built from the scenario rather than a fixture or the real market. The
     /// answers replaced are put back when the scenario unloads. Prices refresh on the planner's Refresh prices, which asks
     /// for every list's items at once, so any such request is answered; items the scenario doesn't name have no listings.
+    /// As on Universalis, only the cheapest come back, and a world or data centre can be asked for by itself.
     /// </summary>
     /// <param name="scenario">The scenario, or null to put the previous answers back.</param>
     public static void ScriptPrices(ShoppingScenario? scenario)
@@ -205,9 +206,12 @@ internal static class ShoppingSimulation
         var items = scenario.Worlds
             .SelectMany(w => w.Value.Listings.Select(l => (World: w.Key, Listing: l)))
             .ToLookup(x => x.Listing.ItemId);
-        object Market(uint itemId)
+        bool Within(string world, string scope) => scope.Equals(scenario.Region, StringComparison.OrdinalIgnoreCase)
+            || scope.Equals(world, StringComparison.OrdinalIgnoreCase)
+            || scope.Equals(scenario.Worlds[world].DataCentre is { Length: > 0 } dc ? dc : scenario.DataCentre, StringComparison.OrdinalIgnoreCase);
+        object Market(uint itemId, string scope, int limit)
         {
-            var listings = items[itemId].ToList();
+            var listings = items[itemId].Where(x => Within(x.World, scope)).OrderBy(x => x.Listing.UnitPrice).Take(limit).ToList();
             return new
             {
                 itemID = itemId,
@@ -228,20 +232,25 @@ internal static class ShoppingSimulation
             };
         }
 
-        string Url(IReadOnlyCollection<uint> ids) => "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath(scenario.Region, ids, PriceService.RegionListings);
+        static string Url(string scope, IReadOnlyCollection<uint> ids, int limit) => "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath(scope, ids, limit);
+        var parts = scenario.Worlds.Keys.Concat(scenario.Worlds.Values.Select(w => w.DataCentre)).Append(scenario.HomeWorld).Append(scenario.DataCentre)
+            .OfType<string>().Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var itemId in items.Select(g => g.Key))
         {
-            var url = Url([itemId]);
+            var url = Url(scenario.Region, [itemId], PriceService.RegionListings);
             ReplacedPrices[url] = SimulatedNetwork.Handler.Scripted("GET", url);
-            SimulatedNetwork.Handler.Script("GET", url, new SimulatedResponse(200, JsonSerializer.Serialize(Market(itemId))));
+            SimulatedNetwork.Handler.Script("GET", url, new SimulatedResponse(200, JsonSerializer.Serialize(Market(itemId, scenario.Region, PriceService.RegionListings))));
         }
 
         SimulatedNetwork.Handler.Fallback = url =>
         {
             var ids = url.Split('?')[0].Split('/')[^1].Split(',').Select(t => uint.TryParse(t, out var id) ? id : 0).ToList();
-            return ids.Count > 1 && url == Url(ids)
-                ? new SimulatedResponse(200, JsonSerializer.Serialize(new { items = ids.ToDictionary(id => id.ToString(CultureInfo.InvariantCulture), Market) }))
-                : null;
+            var (scope, limit) = ids.Count > 1 && url == Url(scenario.Region, ids, PriceService.RegionListings) ? (scenario.Region, PriceService.RegionListings)
+                : (parts.Find(p => url == Url(p, ids, PriceService.PartListings)), PriceService.PartListings);
+            return scope is null ? null
+                : new SimulatedResponse(200, JsonSerializer.Serialize(ids.Count == 1
+                    ? Market(ids[0], scope, limit)
+                    : new { items = ids.ToDictionary(id => id.ToString(CultureInfo.InvariantCulture), id => Market(id, scope, limit)) }));
         };
     }
 

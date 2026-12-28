@@ -40,8 +40,9 @@ public static class UniversalisMarket
     /// <param name="scope">The world, data centre or region asked for.</param>
     /// <param name="now">When it was fetched.</param>
     /// <param name="worldName">Maps a world id to its name, for upload times.</param>
+    /// <param name="asked">How many listings an item were asked for, to know when there can be more; 0 when not limited.</param>
     /// <returns>Each item's market.</returns>
-    public static IReadOnlyDictionary<uint, ItemMarket> ParseListings(string json, string scope, DateTimeOffset now, Func<uint, string?> worldName)
+    public static IReadOnlyDictionary<uint, ItemMarket> ParseListings(string json, string scope, DateTimeOffset now, Func<uint, string?> worldName, int asked = 0)
     {
         ArgumentNullException.ThrowIfNull(worldName);
         using var doc = JsonDocument.Parse(json);
@@ -51,13 +52,13 @@ public static class UniversalisMarket
         {
             foreach (var item in items.EnumerateObject())
             {
-                if (ReadMarket(item.Value, uint.TryParse(item.Name, out var id) ? id : null, scope, now, worldName) is { } market)
+                if (ReadMarket(item.Value, uint.TryParse(item.Name, out var id) ? id : null, scope, now, worldName, asked) is { } market)
                 {
                     result[market.ItemId] = market;
                 }
             }
         }
-        else if (ReadMarket(root, null, scope, now, worldName) is { } single)
+        else if (ReadMarket(root, null, scope, now, worldName, asked) is { } single)
         {
             result[single.ItemId] = single;
         }
@@ -142,7 +143,7 @@ public static class UniversalisMarket
         && g.TryGetProperty(level, out var e) && e.ValueKind == JsonValueKind.Object
         && e.TryGetProperty(field, out var v) && v.TryGetDouble(out var d) ? d : null;
 
-    private static ItemMarket? ReadMarket(JsonElement item, uint? id, string scope, DateTimeOffset now, Func<uint, string?> worldName)
+    private static ItemMarket? ReadMarket(JsonElement item, uint? id, string scope, DateTimeOffset now, Func<uint, string?> worldName, int asked)
     {
         if (id is null && item.TryGetProperty("itemID", out var idElement) && idElement.TryGetUInt32(out var parsed))
         {
@@ -199,6 +200,7 @@ public static class UniversalisMarket
             WorldUploads = uploads,
             LastUpload = last,
             FetchedAt = now,
+            Cut = asked > 0 && array.ValueKind == JsonValueKind.Array && array.GetArrayLength() >= asked,
         };
     }
 }

@@ -1,3 +1,4 @@
+using System.Numerics;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 
@@ -28,4 +29,22 @@ public class YardSlotsTests
     [InlineData(0)]
     [InlineData(61)]
     public void AnUnknownPlotHasNone(int plot) => Assert.Null(YardSlots.BlockOf(Sizes, plot));
+
+    [Fact]
+    public void ThePlotAcrossIsInTheOtherHalf()
+    {
+        Assert.Equal(31, YardSlots.Across(1));
+        Assert.Equal(30, YardSlots.Across(60));
+        Assert.Equal(YardSlots.BlockOf(Sizes, 12), YardSlots.BlockOf(Sizes, YardSlots.Across(12)));
+    }
+
+    [Fact]
+    public void PiecesOnThePlotAcrossArentThisPlots()
+    {
+        var plot = new Vector2(10, 10);
+        var across = new Vector2(-700, 300);
+        Assert.True(YardSlots.StandOn([new(0, 5), new(25, 20)], plot, across));
+        Assert.False(YardSlots.StandOn([new(-690, 310)], plot, across));
+        Assert.False(YardSlots.StandOn([new(0, 5), new(-690, 310)], plot, across));
+    }
 }

@@ -741,6 +741,41 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_home_world_behind_many_cheaper_listings_is_found_by_asking_for_it_and_bought_at()
+    {
+        static ItemMarket Ask(string scope, int limit)
+        {
+            var url = "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath(scope, [Camise], limit);
+            var answer = EstateKeeper.QA.SimulatedNetwork.Handler.Scripted("GET", url) ?? EstateKeeper.QA.SimulatedNetwork.Handler.Fallback?.Invoke(url);
+            return UniversalisMarket.ParseListings(answer!.Body, scope, DateTimeOffset.UtcNow, _ => null, limit)[Camise];
+        }
+
+        ShoppingSimulation.ReadFolder(Path.Combine(AppContext.BaseDirectory, "Scenarios"));
+        try
+        {
+            ShoppingSimulation.Use("home-behind-cheaper-worlds", running: false);
+            var region = Ask("North-America", PriceService.RegionListings);
+            Assert.True(region.Misses("Adamantoise"));
+            Assert.DoesNotContain(region.Listings, l => l.World == "Adamantoise");
+
+            var home = Ask("Adamantoise", PriceService.PartListings);
+            Assert.False(home.Cut);
+            var whole = region.With(home, w => w == "Adamantoise");
+            Assert.False(whole.Misses("Adamantoise"));
+            Assert.Equal(99, Assert.Single(whole.Listings, l => l.World == "Adamantoise").Unit);
+            Assert.Equal(70, Ask("Aether", PriceService.PartListings).Listings.Count(l => l.World == "Midgardsormr"));
+        }
+        finally
+        {
+            ShoppingSimulation.Use("off", running: false);
+        }
+
+        var t = Run("home-behind-cheaper-worlds");
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Equal(["3x 2997 at 99 on Adamantoise: Taken"], t.Buys);
+    }
+
+    [Fact]
     public void With_no_scenario_loaded_the_qa_run_is_off_and_touches_nothing()
     {
         Assert.Null(ShoppingSimulation.Game.Scenario);

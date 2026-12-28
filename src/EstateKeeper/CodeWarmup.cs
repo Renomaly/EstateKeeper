@@ -1,3 +1,4 @@
+using System.Reflection;
 using EstateKeeper.Core.Performance;
 
 namespace EstateKeeper;
@@ -23,23 +24,30 @@ internal sealed class CodeWarmup : IDisposable
     // (DalamudQA on PR 125).
     private static readonly int Helpers = Math.Clamp(Environment.ProcessorCount - 2, 0, 3);
 
+    // What compiled code is followed into. The table of the game's own windows is so large that naming it for the first time
+    // takes 20 ms.
+    private static readonly string[] Followed = ["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility.", "FFXIVClientStructs.FFXIV.Client.UI.Agent."];
+
     private readonly CancellationTokenSource stop = new();
     private readonly ManualResetEventSlim wanted = new();
     private readonly CodeWarmer warmer;
     private readonly Thread thread;
     private readonly List<Thread> helpers = [];
     private volatile bool ready;
+    private volatile bool visitsReady;
     private long? askedAt;
 
     public CodeWarmup()
     {
-        // The table of the game's own windows is so large that naming it for the first time takes 20 ms.
-        warmer = new CodeWarmer(["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility.", "FFXIVClientStructs.FFXIV.Client.UI.Agent."], stop.Token);
+        warmer = new CodeWarmer(Followed, stop.Token);
         thread = Start(Run, ThreadPriority.Lowest);
     }
 
     /// <summary>Gets a value indicating whether the code is compiled, or won't be.</summary>
     public bool Done => ready;
+
+    /// <summary>Gets a value indicating whether the code that looks at a home and its furnishings is compiled, or won't be.</summary>
+    public bool VisitsReady => visitsReady || ready;
 
     /// <summary>Asks whether a window that is open can be drawn now. Until it can, the code is compiled without waiting.</summary>
     public bool WindowsReady()
@@ -117,6 +125,14 @@ internal sealed class CodeWarmup : IDisposable
             using var watched = LoadWatch.Part("code warm-up");
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
+            // First what looks at a home: a short visit right after loading would be over before the rest is compiled, and its
+            // furnishings weren't counted (DalamudQA on PR 155).
+            var visits = new CodeWarmer(Followed, stop.Token);
+            visits.Prepare(ForVisits());
+            visitsReady = true;
+#if DEV_BUILD || QA_BUILD
+            Plugin.Log.Information($"[perf] code for homes and furnishings: {visits.Count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+#endif
             warmer.Prepare(Wanted());
 #if DEV_BUILD || QA_BUILD
             var verb = stop.IsCancellationRequested ? "stopped after" : "compiled";
@@ -133,6 +149,10 @@ internal sealed class CodeWarmup : IDisposable
             ready = true;
         }
     }
+
+    // The two that look at a home, with the types .NET makes for the queries in them.
+    private static IEnumerable<Type> ForVisits() =>
+        new[] { typeof(EstateTracker), typeof(FurnishingWatcher) }.SelectMany(t => t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Prepend(t));
 
     // The main window, its widgets and colours first: the first open draws them whichever page it opens on. Then the rest of
     // what the pages work with. The tools for the predictions' own tests aren't used in the game.

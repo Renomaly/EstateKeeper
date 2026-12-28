@@ -94,6 +94,12 @@ internal sealed class ShoppingScenario
     public SimulatedDistrict? District { get; set; }
 
     /// <summary>
+    /// Gets or sets whether nothing leads to the merchants and the walk is taken on all the same, as MappingTheRealm does: the path
+    /// is empty and the character never sets off.
+    /// </summary>
+    public bool NoWayToWalk { get; set; }
+
+    /// <summary>
     /// Gets or sets the city the merchants stand in instead of Limsa, in a zone only its aethernet leads to, or null.
     /// </summary>
     public SimulatedCity? City { get; set; }
@@ -159,6 +165,9 @@ internal sealed class ShoppingScenario
             {
                 throw new InvalidDataException($"{name}: every listing needs an itemId and a quantity");
             }
+
+            world.Listings = [.. world.Listings.SelectMany(l => Enumerable.Range(0, l.Copies)
+                .Select(_ => new SimulatedListing { ItemId = l.ItemId, Quantity = l.Quantity, UnitPrice = l.UnitPrice, Hq = l.Hq }))];
         }
 
         if (scenario.Lists.Any(l => l.Name.Length == 0 || l.Items.Count == 0 || l.Items.Any(i => i.Quantity <= 0 || i.Price == 0)))
@@ -244,6 +253,9 @@ internal sealed class SimulatedDistrict
 
     /// <summary>Gets or sets a value indicating whether Lifestream refuses a trip to the district's ward.</summary>
     public bool WardTripRefused { get; set; }
+
+    /// <summary>Gets or sets where a trip to the district's ward ends; null for beside the first shard.</summary>
+    public SimulatedPlace? WardEntrance { get; set; }
 
     /// <summary>Gets or sets the district's aethernet shards.</summary>
     public List<SimulatedShard> Shards { get; set; } = [];
@@ -500,6 +512,9 @@ internal sealed class SimulatedListing
 
     /// <summary>Gets or sets whether it's high quality.</summary>
     public bool Hq { get; set; }
+
+    /// <summary>Gets or sets how many listings like this one there are, for boards too full to write out.</summary>
+    public int Copies { get; set; } = 1;
 }
 
 /// <summary>How a trip to a world goes.</summary>

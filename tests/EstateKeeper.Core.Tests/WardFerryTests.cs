@@ -21,6 +21,15 @@ public class WardFerryTests
         bool sameWorld = true) =>
         new(sameWorld, here, ward, to, toWard, skipper, shard, dock);
 
+    [Theory]
+    [InlineData(27, 14, true)]
+    [InlineData(27, 15, false)]
+    [InlineData(26, 14, false)]
+    [InlineData(27, 0, false)]
+    [InlineData(27, -1, false)]
+    public void Only_on_the_plot_itself_is_there_nothing_for_Lifestream_to_do(int currentWard, int currentPlot, bool expected) =>
+        Assert.Equal(expected, WardFerry.IsOnPlot(27, 14, currentWard, currentPlot));
+
     [Fact]
     public void OtherWorldsAndDistrictsGoToLifestream()
     {

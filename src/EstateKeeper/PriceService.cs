@@ -16,6 +16,9 @@ internal sealed partial class PriceService : IDisposable
     // Enough listings that another world's cheapest usually shows up even when one world floods the top.
     /// <summary>How many listings per item a region lookup asks for.</summary>
     internal const int RegionListings = 60;
+
+    // Of a world or data centre asked for by itself: all that a world's market board shows.
+    internal const int PartListings = 100;
     private const int RegionBatch = 50;
     private static readonly TimeSpan MinGap = TimeSpan.FromMilliseconds(250);
 
@@ -119,7 +122,7 @@ internal sealed partial class PriceService : IDisposable
             try
             {
                 var json = await Get(UniversalisMarket.ListingsPath(scope, batch, RegionListings)).ConfigureAwait(false);
-                foreach (var (id, market) in UniversalisMarket.ParseListings(json, scope, DateTimeOffset.UtcNow, worldName))
+                foreach (var (id, market) in UniversalisMarket.ParseListings(json, scope, DateTimeOffset.UtcNow, worldName, RegionListings))
                 {
                     found[id] = market;
                 }
@@ -153,6 +156,7 @@ internal sealed partial class PriceService : IDisposable
         Failure = null;
         var names = WorldNames();
         var materials = MaterialsToPrice();
+        var parts = plugin.Planner.PartsToRead(ids);
         _ = Task.Run(async () =>
         {
             var found = new List<ItemMarket>();
@@ -162,7 +166,7 @@ internal sealed partial class PriceService : IDisposable
                 try
                 {
                     var json = await Get(UniversalisMarket.ListingsPath(region, batch, RegionListings)).ConfigureAwait(false);
-                    found.AddRange(UniversalisMarket.ParseListings(json, region, DateTimeOffset.UtcNow, id => names.GetValueOrDefault(id)).Values);
+                    found.AddRange(UniversalisMarket.ParseListings(json, region, DateTimeOffset.UtcNow, id => names.GetValueOrDefault(id), RegionListings).Values);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                 {
@@ -177,9 +181,16 @@ internal sealed partial class PriceService : IDisposable
                 }
             }
 
+            // The cheapest of a region can leave out the very worlds a list shops on, so those are asked for by themselves.
+            var cut = found.Where(m => m.Cut).Select(m => m.ItemId).ToHashSet();
+            var (closer, closerError) = error is null
+                ? await FetchParts([.. parts.Select(p => (p.Scope, p.Ids.Where(cut.Contains).ToList()))], names).ConfigureAwait(false)
+                : ([], null);
+            error ??= closerError;
             await Plugin.Framework.RunOnFrameworkThread(() =>
             {
                 Book.Add(found);
+                AddParts(region, closer);
                 var place = region.Replace('-', ' ');
                 var priced = 0;
                 foreach (var market in found)
@@ -199,6 +210,71 @@ internal sealed partial class PriceService : IDisposable
             }).ConfigureAwait(false);
             await RefreshMaterials(region, materials).ConfigureAwait(false);
         });
+    }
+
+    /// <summary>
+    /// Asks for worlds or data centres by themselves, for items whose cheapest listings in the region left them out, and
+    /// adds what they answer to the region's prices.
+    /// </summary>
+    /// <param name="region">The region whose prices are known.</param>
+    /// <param name="parts">What to ask for, a data centre before its worlds.</param>
+    public void ReadParts(string region, IReadOnlyList<(string Scope, List<uint> Ids)> parts)
+    {
+        if (IsFetching || parts.Count == 0)
+        {
+            return;
+        }
+
+        IsFetching = true;
+        Failure = null;
+        var names = WorldNames();
+        _ = Task.Run(async () =>
+        {
+            var (closer, error) = await FetchParts(parts, names).ConfigureAwait(false);
+            await Plugin.Framework.RunOnFrameworkThread(() =>
+            {
+                AddParts(region, closer);
+                IsFetching = false;
+                Failure = error;
+                Status = error ?? Status;
+                plugin.Planner.Invalidate();
+            }).ConfigureAwait(false);
+        });
+    }
+
+    private async Task<(List<ItemMarket> Found, string? Error)> FetchParts(IReadOnlyList<(string Scope, List<uint> Ids)> parts, Dictionary<uint, string> names)
+    {
+        var found = new List<ItemMarket>();
+        foreach (var (scope, ids) in parts)
+        {
+            foreach (var batch in ids.Chunk(RegionBatch))
+            {
+                try
+                {
+                    var json = await Get(UniversalisMarket.ListingsPath(scope, batch, PartListings)).ConfigureAwait(false);
+                    found.AddRange(UniversalisMarket.ParseListings(json, scope, DateTimeOffset.UtcNow, id => names.GetValueOrDefault(id), PartListings).Values);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                {
+                    return (found, $"Universalis could not be reached ({ex.GetType().Name})");
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.Warning(ex, "[prices] fetch failed");
+                    return (found, $"Prices couldn't be read ({ex.GetType().Name}). Try again; details are in /xllog.");
+                }
+            }
+        }
+
+        return (found, null);
+    }
+
+    private void AddParts(string region, List<ItemMarket> parts)
+    {
+        foreach (var part in parts)
+        {
+            Book.AddTo(region, part, world => (part.Scope.Equals(world, StringComparison.OrdinalIgnoreCase) && plugin.Worlds.IdOf(world) is not null) || part.Scope.Equals(plugin.Worlds.DataCenterOf(world), StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     /// <summary>
