@@ -86,7 +86,7 @@ public static class PlacingRows
             return ($"{Counted(placed, "dye")} {(placed == 1 ? "is" : "are")} on pieces you own already, so you don't need {(placed == 1 ? "it" : "them")}.", string.Empty);
         }
 
-        // See PlacedRead.WithUntold for the yard pieces a visit doesn't tell.
+        // See PlacedRead.ChooseYard for the yard pieces a visit doesn't tell.
         var then = yard ? "Counted when you visit. Some yard pieces need the furnishing list." : "Counted each time you visit.";
         return placed == 0 ? ("Nothing is placed yet.", then)
             : ($"{placed.ToString("N0", CultureInfo.InvariantCulture)} of {Counted(project.Required)} {(project.Required == 1 ? "is" : "are")} placed{(seen is null ? string.Empty : $", as of {seen}")}.", then);
