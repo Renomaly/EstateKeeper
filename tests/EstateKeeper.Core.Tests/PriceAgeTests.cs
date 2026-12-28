@@ -38,6 +38,22 @@ public class PriceAgeTests
     }
 
     [Fact]
+    public void OnlyPricesFromTheLastWeekMaySaveATrip()
+    {
+        var market = Market(("Adamantoise", 40, 30), ("Goblin", 30, 200), ("Balmung", 16, 2));
+
+        Assert.Equal(["Adamantoise"], PriceAge.Older(market, FreshnessRules.Default, Now).Select(l => l.World));
+        Assert.Empty(PriceAge.Older(market, PriceAge.With(FreshnessRules.Default, 168), Now));
+    }
+
+    [Fact]
+    public void OnePieceOfAStackCostsItsShareOfTheStacksTax()
+    {
+        Assert.Equal(104, new MarketListing("Adamantoise", 20, 99, false, 0, Now).Each);
+        Assert.Equal(103, new MarketListing("Adamantoise", 1, 99, false, 0, Now).Each);
+    }
+
+    [Fact]
     public void ALongerLimitUsesTheOldPrice()
     {
         var market = Market(("Leviathan", 60, 115), ("Balmung", 289, 16));

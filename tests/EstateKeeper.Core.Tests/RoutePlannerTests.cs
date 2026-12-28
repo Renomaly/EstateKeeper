@@ -38,6 +38,45 @@ public class RoutePlannerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AnOlderPriceAtHomeSavesATripThatIsNotWorthIt()
+    {
+        RouteNeed Cloves(long atHome, long away) => Need(1, 1, L("B1", 1, away)) with { OlderListings = [L("A1", 1, atHome)] };
+        string[] Worlds(RouteStrategy strategy, params RouteNeed[] needs) => [.. StrategyComparison.Compare(needs, Options()).Of(strategy).Plan.Stops.Select(s => s.World)];
+
+        // DalamudQA's trip: 16 gil after a data centre transfer, or 40 at home as seen over a day ago.
+        Assert.Equal(["A1"], Worlds(RouteStrategy.Balanced, Cloves(40, 16)));
+        Assert.Equal(["A1"], Worlds(RouteStrategy.Fastest, Cloves(40, 16)));
+        Assert.Equal(["B1"], Worlds(RouteStrategy.MaximumSavings, Cloves(40, 16)));
+
+        // A transfer that saves more than it has to, with the tax, is still worth it.
+        Assert.Equal(["A1"], Worlds(RouteStrategy.Balanced, Cloves(140_000, 50_000)));
+        Assert.Equal(["B1"], Worlds(RouteStrategy.Balanced, Cloves(150_000, 50_000)));
+
+        // A world on the same data centre, by its own amount.
+        RouteNeed Near(long atHome) => Need(1, 1, L("A2", 1, 10_000)) with { OlderListings = [L("A1", 1, atHome)] };
+        Assert.Equal(["A1"], Worlds(RouteStrategy.Balanced, Near(29_000)));
+        Assert.Equal(["A2"], Worlds(RouteStrategy.Balanced, Near(30_000)));
+    }
+
+    [Fact]
+    public void AnOlderPriceIsNotUsedWhenItSavesNoTrip()
+    {
+        // At home already with a price that may be used: a cheaper old one there changes nothing.
+        var atHome = Need(1, 1, L("A1", 1, 50)) with { OlderListings = [L("A2", 1, 5), L("A1", 1, 6)] };
+        Assert.Equal(52, StrategyComparison.Compare([atHome], Options()).Of(RouteStrategy.Balanced).Plan.Cost);
+
+        // Another piece needs the transfer anyway, so the fresh price there is used too.
+        var needs = new[] { Need(1, 1, L("B1", 1, 16)) with { OlderListings = [L("A1", 1, 10)] }, Need(2, 1, L("B1", 1, 100)) };
+        var plan = StrategyComparison.Compare(needs, Options()).Of(RouteStrategy.Balanced).Plan;
+        Assert.Equal(["B1"], plan.Stops.Select(s => s.World));
+        Assert.Equal(16 + 105, plan.Cost);
+
+        // Old listings that hold fewer pieces than needed don't leave any out.
+        var three = Need(1, 3, L("B1", 3, 16)) with { OlderListings = [L("A1", 2, 40)] };
+        Assert.Equal(3, StrategyComparison.Compare([three], Options()).Of(RouteStrategy.Balanced).Plan.Covered);
+    }
+
+    [Fact]
     public void BalancedTravelsWhenTheSavingReachesTheThreshold()
     {
         var needs = new[] { Need(1, 1, L("A1", 1, 100_000), L("A2", 1, 60_000)) };

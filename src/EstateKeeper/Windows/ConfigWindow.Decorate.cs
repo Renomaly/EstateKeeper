@@ -238,7 +238,7 @@ internal sealed partial class ConfigWindow
         var ages = Core.Decorating.PriceAge.Choices.Append(hours).Distinct().Order().ToList();
         var replan = PickRow(
             "Ignore market prices older than",
-            "Older prices are often sold or undercut. A run that finds one gone moves to the next cheapest world.",
+            "Older prices are often sold or undercut. A run that finds one gone moves to the next cheapest world. Prices up to 7 days old are still used when they save a trip that isn't worth it, except on lists with their own limit.",
             [.. ages.Select(age => age == 24 ? "24 hours (default)" : Core.Decorating.PriceAge.Label(age))],
             ages.IndexOf(hours),
             v =>

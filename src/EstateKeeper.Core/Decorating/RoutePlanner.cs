@@ -29,6 +29,12 @@ public sealed record RouteNeed(uint ItemId, string Name, int Quantity, IReadOnly
     /// a data centre transfer was planned to save 3 gil).
     /// </summary>
     public long? MerchantUnit { get; init; }
+
+    /// <summary>
+    /// Gets listings past the list's age limit that may still save a trip (<see cref="PriceAge.Older"/>). Only
+    /// <see cref="StrategyComparison.Compare"/> uses them, and only when they make a route travel less.
+    /// </summary>
+    public IReadOnlyList<MarketListing> OlderListings { get; init; } = [];
 }
 
 /// <summary>What a route may do. Reachability (attunement, Lifestream's answers, excluded worlds) arrives as data.</summary>
@@ -732,7 +738,8 @@ public sealed record StrategyComparison(IReadOnlyList<StrategyResult> Results, R
         ArgumentNullException.ThrowIfNull(needs);
         ArgumentNullException.ThrowIfNull(options);
         var home = RoutePlanner.PlanOn(needs, options.HomeWorld, options);
-        var plans = RoutePlanner.PlanAll(needs, [RouteStrategy.MaximumSavings, RouteStrategy.Balanced, RouteStrategy.Fastest], options);
+        var plans = RoutePlanner.PlanAll(needs, [RouteStrategy.MaximumSavings, RouteStrategy.Balanced, RouteStrategy.Fastest], options)
+            .Select(p => WithLessTravel(p, needs, options)).ToList();
         var most = plans.Max(p => p.Covered);
         var results = plans.Select(plan =>
         {
@@ -750,5 +757,33 @@ public sealed record StrategyComparison(IReadOnlyList<StrategyResult> Results, R
             return new StrategyResult(plan, counted > 0 ? saved : null, counted, most - plan.Covered);
         }).ToList();
         return new StrategyComparison(results, home, needs.Count(n => n.Quantity > 0));
+    }
+
+    // A trip isn't worth it only because nearer prices are a day old: a data centre transfer was recommended to pay 16 gil
+    // for what costs 40 at home (DalamudQA, 2026-12-28). So the pieces the route travels for may come from older listings
+    // when that saves a trip, unless the trip saves more than such a trip has to. Maximum Savings travels for any saving.
+    private static RoutePlan WithLessTravel(RoutePlan plan, IReadOnlyList<RouteNeed> needs, RouteOptions options)
+    {
+        if (plan.Strategy == RouteStrategy.MaximumSavings || plan.Trips == 0)
+        {
+            return plan;
+        }
+
+        var away = plan.Stops.Where(s => !s.World.Equals(options.CurrentWorld, StringComparison.OrdinalIgnoreCase)).SelectMany(s => s.Lines).Select(l => l.ItemId).ToHashSet();
+        if (!needs.Any(n => n.OlderListings.Count > 0 && away.Contains(n.ItemId)))
+        {
+            return plan;
+        }
+
+        var near = RoutePlanner.Plan([.. needs.Select(n => away.Contains(n.ItemId) ? n with { Listings = [.. n.Listings, .. n.OlderListings] } : n)], plan.Strategy, options);
+        var (transfers, trips) = (plan.Transfers - near.Transfers, plan.Trips - near.Trips);
+        if (near.Covered < plan.Covered || transfers < 0 || (transfers == 0 && trips <= 0))
+        {
+            return plan;
+        }
+
+        // The first world after a transfer counts as the transfer, as it does when a route is planned.
+        var worth = (transfers * options.TransferThreshold) + (Math.Max(0, trips - transfers) * options.WorldThreshold);
+        return near.Cost - plan.Cost <= worth ? near : plan;
     }
 }

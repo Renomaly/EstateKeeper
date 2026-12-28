@@ -201,7 +201,7 @@ internal sealed partial class MainWindow
             var pieces = Sorted(world.Items.Select(i =>
             {
                 var cost = lines?.FirstOrDefault(l => l.ItemId == i.Key)?.Cost ?? i.TotalWithTax;
-                return new StopPiece(i.ItemId, i.Key, i.Name, i.Quantity, i.Quantity > 0 ? cost / i.Quantity : 0, cost);
+                return new StopPiece(i.ItemId, i.Key, i.Name, i.Quantity, i.Quantity > 0 ? (long)Math.Round(cost / (double)i.Quantity) : 0, cost);
             }));
             var count = pieces.Sum(p => p.Quantity);
             stops.Add(new PlanStop(StopKind.World, $"world:{world.World}", world.World, pieces)
