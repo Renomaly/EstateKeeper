@@ -3631,6 +3631,12 @@ internal sealed partial class ShoppingRun
         /// <summary>Gets the run's estimate: merchants plus the plan's market lines with tax, the same figure as Cost to finish.</summary>
         public long Total => Merchants.Total + MarketCost;
 
+        /// <summary>Gets a value indicating whether it has something for a market board, or would with a price for it.</summary>
+        public bool NeedsBoard => Market.Count > 0 || Unpriced.Count > 0 || Unreachable.Count > 0;
+
+        /// <summary>Gets a value indicating whether all it buys is paid at exchanges, so that nothing about gil or prices matters to it.</summary>
+        public bool PaysNoGil => !NeedsBoard && Total == 0 && Merchants.Unreachable.Count == 0 && (Exchanges.Stops.Count > 0 || NotBuyable.Any(n => n.ShortOfCurrency));
+
         /// <summary>Gets the lines for Copy list.</summary>
         public IEnumerable<(string Where, string Item, int Quantity, long Price)> ExportLines() =>
             Merchants.Stops.SelectMany(s => s.Items.Select(i => (Where: s.Vendor.Vendor.Coords.Length > 0 ? $"{s.Vendor.Vendor.Label} ({s.Vendor.Vendor.Coords})" : s.Vendor.Vendor.Label, Item: i.Name, i.Quantity, Price: i.UnitPrice)))

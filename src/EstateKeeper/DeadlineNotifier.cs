@@ -250,18 +250,7 @@ internal sealed class DeadlineNotifier
 
         foreach (var chore in chores)
         {
-            var home = chore.HomeId is { } id ? store.Estates.Find(id) : null;
-            var target = NavTarget.Chores;
-            var main = new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false);
-            Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Chores", chore.Title, home is null ? "Due now." : $"Due now at {HomeText.Name(home, brief: false)}.", target)
-            {
-                Buttons = home is null ? [main] : WithTravel(plugin, main, Trip.For(home)),
-                Prop = AlertProp.Broom,
-
-                // One for all homes takes the card's own colours.
-                District = home?.District,
-                Display = home is null ? null : configuration.LookOf(home.Look).Display,
-            });
+            Show(ChoreToast(chore));
         }
 
         plugin.Toasts.Refresh();
@@ -273,6 +262,25 @@ internal sealed class DeadlineNotifier
         {
             store.Save();
         }
+    }
+
+    /// <summary>The card for a chore. It follows the chore, so it goes once that's done, as a garden's does (DalamudQA on PR 157).</summary>
+    private AlertToast ChoreToast(Chore chore)
+    {
+        var home = chore.HomeId is { } id ? store.Estates.Find(id) : null;
+        var target = NavTarget.Chores;
+        var main = new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false);
+        return new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Chores", chore.Title, home is null ? "Due now." : $"Due now at {HomeText.Name(home, brief: false)}.", target)
+        {
+            Buttons = home is null ? [main] : WithTravel(plugin, main, Trip.For(home)),
+            Prop = AlertProp.Broom,
+
+            // One for all homes takes the card's own colours.
+            District = home?.District,
+            Display = home is null ? null : configuration.LookOf(home.Look).Display,
+            Key = $"chore-{chore.Id}",
+            Again = () => ChoreTicks.StillDue(store.Chores, chore.Id, DateTimeOffset.UtcNow) is { } still ? ChoreToast(still) : null,
+        };
     }
 
     /// <summary>Gets every home with a garden, as it is now. A home the game stopped listing has none any more.</summary>

@@ -81,7 +81,8 @@ internal sealed partial class MainWindow
         var frame = new WindowFrame(page, Low: !big);
         using var shape = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, frame.ButtonPad);
 
-        // Currencies have long names: smaller where they don't fit before the main button, then cut, with all of it on pointing.
+        // Currencies have long names: smaller where they don't fit before the main button, then cut. What it says when
+        // pointed at names all of them.
         var most = width - gap - (buttons.Length > 0 ? WindowFrame.WidthOf(buttons[^1]) / scale : 0);
         if (pen.Width(figure, total.Amount) > most)
         {
@@ -112,7 +113,7 @@ internal sealed partial class MainWindow
             after = pen.Stand(figure, pen.Stand(fonts.Note, 0, foot, Theme.Muted, label) + (small ? 12 : 10), foot + 1, Theme.Text, amount);
         }
 
-        if ((amount == total.Amount ? total.Tip : string.Join('\n', new[] { total.Amount, total.Tip }.OfType<string>())) is { } tip && OnRow(pen.At(0, 4), pen.At(after, tall - 4)))
+        if (total.Tip is { } tip && OnRow(pen.At(0, 4), pen.At(after, tall - 4)))
         {
             Widgets.Tooltip(tip);
         }
@@ -216,7 +217,6 @@ internal sealed partial class MainWindow
         var gil = BuyRows.Total(buyRows);
         var own = sources.Where(s => !s.Source.FromDecorate).SelectMany(s => s.Items).ToList();
         var other = InCurrencies(own.Where(i => !LeftOutOf(DecorProjectOf(i), i.ItemId)));
-        var total = gil > 0 || other.Length == 0 ? Figure(gil) + Lettering.Coin : other;
         var saved = BuyRows.Saved(buyRows);
         var slots = InventoryCapacity.SlotsNeeded(buyRows
             .Where(r => r.Buys > 0 && !InventoryCapacity.IsCrystal(r.ItemId))
@@ -230,6 +230,9 @@ internal sealed partial class MainWindow
         var less = $"{Figure(saved)}{Lettering.Coin}";
         var both = gil > 0 && other.Length > 0;
         var (selected, remaining) = (BuyRows.Selected(buyRows), buyMissing.Buy);
+
+        // A small window has no room for words beside the total, so the currencies are in it, unless a second amount follows.
+        var total = gil == 0 && other.Length > 0 ? other : Figure(gil) + Lettering.Coin + (both && SmallPage && selected >= remaining ? $", {other}" : string.Empty);
         ((string First, string Second) Words, (string, string)? Brief) more = plugin.Prices.IsFetching ? (("Fetching prices", needs), null)
             : both ? (($"and {other}", without ?? needs), ($"and {other}", fewer))
             : saved > 0 && without is not null ? (($"{less} less than at home,", without), ($"{less} saved,", fewer))
@@ -237,6 +240,11 @@ internal sealed partial class MainWindow
             : selected > 0 ? ((without ?? needs, string.Empty), (fewer, string.Empty))
             : ((string.Empty, string.Empty), null);
         var tip = $"The cheapest price for each item, with the market's 5% tax{(without is null ? string.Empty : $", {without}")}. The plan weighs that against visiting fewer worlds.\n{needs}.\n{PricesText(view)}.";
+        if (other.Length > 0)
+        {
+            tip = $"{AllCosts(gil, other)}\n{tip}";
+        }
+
         if (saved > 0)
         {
             tip += $"\nItems that aren't for sale on {view.Home} don't count in what you save.";

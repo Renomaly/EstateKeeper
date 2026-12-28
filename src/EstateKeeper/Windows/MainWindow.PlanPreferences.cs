@@ -72,6 +72,14 @@ internal sealed partial class MainWindow
             }
         }
 
+        // A trip that pays no gil has nothing to do with prices or what's kept in the bags (DalamudQA recheck of PR 157).
+        // "More" still has the choices.
+        var gil = !view.Run.PaysNoGil;
+        if (!gil)
+        {
+            words = words with { Tolerance = null, Keep = null };
+        }
+
         var x = at.X;
         Next(words.Scope);
         ChooseScope(project, view, words.Scope, places);
@@ -104,14 +112,14 @@ internal sealed partial class MainWindow
 
         // How old the prices are, at the right.
         const string refresh = "Refresh";
-        var age = PricesAge(view);
+        var age = gil ? PricesAge(view) : string.Empty;
         var fetching = plugin.Prices.IsFetching;
-        var link = fetching || view.Region.Length == 0 ? 0 : Widgets.LinkWidth(refresh);
+        var link = !gil || fetching || view.Region.Length == 0 ? 0 : Widgets.LinkWidth(refresh);
         var told = Widgets.NoteWidth(age);
         var room = at.X + width - x;
         var both = told + (link > 0 ? (12 * scale) + link : 0) <= room;
         planChoicesInMenu = (words.Tolerance is null, words.Keep is null, !both);
-        if (both)
+        if (both && gil)
         {
             var pen = new Lettering(ImGui.GetWindowDrawList(), at);
             var end = (width - (link > 0 ? link + (12 * scale) : 0)) / scale;

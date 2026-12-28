@@ -189,6 +189,16 @@ public static class ChoreTicks
         return [.. chores.Where(c => c.Remind && c.IsDue(now) && (GameDay.Counts(WorkOf(c)) ? GameDay.After(since) <= now : c.LastDoneAt is not null && c.DueAt(now) > since))];
     }
 
+    /// <summary>Gets a chore the player was reminded of while it's still to do, or null once it's done or taken off the list.</summary>
+    /// <param name="chores">The chores.</param>
+    /// <param name="id">The chore's id.</param>
+    /// <param name="now">The time.</param>
+    public static Chore? StillDue(IReadOnlyList<Chore> chores, Guid id, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(chores);
+        return chores.FirstOrDefault(c => c.Id == id && c.IsDue(now));
+    }
+
     /// <summary>
     /// Takes the chores that earlier releases kept with each home into the one list (Renomaly, 2026-12-27: "the Chores list
     /// shouldn't be locked to a home"). One that ticks itself is for every home, and so is one that several homes had. Another
