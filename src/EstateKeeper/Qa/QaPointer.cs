@@ -22,6 +22,7 @@ internal sealed unsafe class QaPointer
     private Vector2 from;
     private Vector2 to;
     private bool hit;
+    private bool shut;
     private Vector2 at;
     private Vector2? lastAt;
     private bool present;
@@ -107,10 +108,10 @@ internal sealed unsafe class QaPointer
             return;
         }
 
-        if (down && !wasDown)
+        if (down && !wasDown && ImGui.GetCurrentContext().OpenPopupStack.Size == 0)
         {
-            // As ImGui does for a real click: popups over the window clicked in close, and the window comes forward.
-            ImGuiP.ClosePopupsOverWindow(over, false);
+            // The window clicked in comes forward. That closes popups too, so while one is open it waits until the
+            // windows have drawn (ClickPastPopups): until then the popup has to keep the click from what's behind it.
             ImGuiP.FocusWindow(over);
         }
     }
@@ -135,6 +136,7 @@ internal sealed unsafe class QaPointer
         if (down && !wasDown)
         {
             hit = active;
+            shut = ClickPastPopups();
         }
 
         switch (now.Op)
@@ -149,7 +151,9 @@ internal sealed unsafe class QaPointer
                 Stop(commands, now, moved ? "done" : "refused", moved ? null : "nothing there scrolls any further that way");
                 break;
             case "click" or "drag" when !down && wasDown:
-                Stop(commands, now, hit ? "done" : "refused", hit ? null : "nothing there takes a click");
+                Stop(commands, now, hit ? "done" : "refused", hit ? null
+                    : shut ? "a popup was open, so the click only closed it"
+                    : "nothing there takes a click");
                 break;
         }
 
@@ -208,11 +212,35 @@ internal sealed unsafe class QaPointer
         commands.TakePointer(next);
         acting = next;
         step = 0;
-        hit = false;
+        hit = shut = false;
         from = spot;
         to = spot + new Vector2(next.Dx ?? 0, next.Dy ?? 0);
         present = true;
         down = wasDown = false;
+    }
+
+    // What ImGui does at the end of a frame with a real click that no control took (UpdateMouseMovingWindowEndFrame):
+    // the window clicked in comes forward, and the popups over it close. Returns whether any did.
+    private static bool ClickPastPopups()
+    {
+        var context = ImGui.GetCurrentContext().Handle;
+        var over = context->HoveredWindow;
+        var open = context->OpenPopupStack.Size;
+        if (open == 0 || over == null || context->ActiveId != 0 || context->HoveredId != 0
+            || (context->NavWindow != null && context->NavWindow->Appearing != 0))
+        {
+            return false;
+        }
+
+        // A popup that closed itself in this frame no longer counts as over its parents, so they would close too.
+        var root = over->RootWindow;
+        if ((root->Flags & ImGuiWindowFlags.Popup) != 0 && !ImGuiP.IsPopupOpen(root->PopupId, ImGuiPopupFlags.AnyPopupLevel))
+        {
+            return false;
+        }
+
+        ImGuiP.FocusWindow(over);
+        return context->OpenPopupStack.Size < open;
     }
 
     private void Stop(QaCommands commands, QaCommand command, string status, string? reason)
