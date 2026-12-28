@@ -289,7 +289,10 @@ internal sealed partial class MainWindow
 
     // ── Prices ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>How old the plan's prices are, in a few words.</summary>
+    /// <summary>
+    /// When the plan's prices were fetched, in a few words. It isn't how old they are: a world's listings can be days old on
+    /// Universalis when they were fetched just now, which its stop says (DalamudQA on PR 171).
+    /// </summary>
     private string PricesAge(ShoppingPlanner.View view)
     {
         if (plugin.Prices.IsFetching)
@@ -303,7 +306,7 @@ internal sealed partial class MainWindow
         }
 
         var age = DateTimeOffset.UtcNow - from;
-        return age.TotalMinutes < 1.5 ? "Fresh prices" : $"Prices {Ago(age).Replace(" ago", string.Empty, StringComparison.Ordinal)} old";
+        return $"Prices checked {(age.TotalMinutes < 1.5 ? "just now" : Ago(age))}";
     }
 
     private string PricesTip => plugin.Prices.Live.Connected
@@ -440,7 +443,7 @@ internal sealed partial class MainWindow
         var hours = (int)Math.Round(prefs.MaxPriceAgeHours);
         List<int> ages = [.. PriceAge.Choices.Append(hours).Append((int)Math.Round(defaults.MaxPriceAgeHours)).Distinct().Order()];
         List("##run-price-age", "Ignore market prices older than", set?.MaxPriceAgeHours is not null, [.. ages.Select(a => PriceAge.Label(a))], ages.IndexOf(hours),
-            "Older prices are often sold or undercut. A run that finds one gone moves to the next cheapest world.",
+            "Older prices are often sold or undercut. A run that finds one gone moves to the next cheapest world. Until this list has its own limit, prices up to 7 days old are used when they save a trip that isn't worth it.",
             v => ChangeRun(project, (o, d) => o.MaxPriceAgeHours = ages[v] == (int)Math.Round(d.MaxPriceAgeHours) ? null : ages[v]));
         Switch("##run-retrieval", "Count pieces to retrieve as owned", set?.CountRetrieval is not null, prefs.CountRetrieval,
             "Pieces in retainers and storerooms. Off buys them again.",

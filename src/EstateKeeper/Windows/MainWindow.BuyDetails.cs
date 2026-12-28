@@ -250,21 +250,21 @@ internal sealed partial class MainWindow
         {
             var listings = view.Region.Length > 0 && plugin.Prices.Book.Market(row.ItemId, view.Region) is { } book ? book.Listings.Where(l => quality.Accepts(l.Hq)).ToList() : [];
             var worlds = listings.GroupBy(l => l.World, StringComparer.OrdinalIgnoreCase)
-                .Select(g => (World: g.Key, Unit: g.Min(l => l.Unit), Pieces: g.Sum(l => l.Quantity)))
-                .OrderBy(w => w.Unit).Take(WorldsShown).ToList();
-            foreach (var (world, unit, pieces) in worlds)
+                .Select(g => (World: g.Key, Each: g.Min(l => l.Each), Pieces: g.Sum(l => l.Quantity)))
+                .OrderBy(w => w.Each).Take(WorldsShown).ToList();
+            foreach (var (world, one, pieces) in worlds)
             {
                 // White where the trip buys it, quiet where it doesn't.
                 var buys = row.Parts.Any(p => p.Place == BuyPlace.Market && p.Where.Equals(world, StringComparison.OrdinalIgnoreCase));
                 var home = world.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? ", home" : string.Empty;
-                y = part.Fact(y, $"{world}{home}, {Figure(pieces)} for sale", Figure(MarketRun.WithTax(unit)) + Lettering.Coin, buys ? Theme.Text : Theme.Muted);
+                y = part.Fact(y, $"{world}{home}, {Figure(pieces)} for sale", Figure(one) + Lettering.Coin, buys ? Theme.Text : Theme.Muted);
             }
 
             if (worlds.Count == 0)
             {
                 y = part.Note(y + 2, $"{plugin.Prices.NoListings(row.ItemId)}.");
             }
-            else if (row is { Currency: null, Each: { } each, Place: BuyPlace.Market } && each > MarketRun.WithTax(worlds[0].Unit))
+            else if (row is { Currency: null, Each: { } each, Place: BuyPlace.Market } && each > worlds[0].Each)
             {
                 y = part.Note(y + 2, "The trip pays more for some: the cheaper ones are bigger stacks than you need, too old, too few, or on worlds it skips.");
             }

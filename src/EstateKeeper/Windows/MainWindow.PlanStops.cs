@@ -207,7 +207,7 @@ internal sealed partial class MainWindow
             var pieces = Sorted(world.Items.Select(i =>
             {
                 var cost = lines?.FirstOrDefault(l => l.ItemId == i.Key)?.Cost ?? i.TotalWithTax;
-                return new StopPiece(i.ItemId, i.Key, i.Name, i.Quantity, i.Quantity > 0 ? cost / i.Quantity : 0, cost);
+                return new StopPiece(i.ItemId, i.Key, i.Name, i.Quantity, i.Quantity > 0 ? (long)Math.Round(cost / (double)i.Quantity) : 0, cost);
             }));
             var count = pieces.Sum(p => p.Quantity);
             stops.Add(new PlanStop(StopKind.World, $"world:{world.World}", world.World, pieces)
@@ -368,9 +368,9 @@ internal sealed partial class MainWindow
         }
 
         var old = stop.Kind == StopKind.World && pieces.Exists(p => view.OldPrices.ContainsKey((stop.Name, p.ItemId)));
-        if (old && note is not null && after + pen.Width(fonts.Note, "old prices") <= end)
+        if (old && note is not null && new[] { "prices seen over a day ago", "seen over a day ago" }.FirstOrDefault(t => after + pen.Width(fonts.Note, t) <= end) is { } seen)
         {
-            after = pen.Write(fonts.Note, after, 0, shape.Height, Theme.Muted, "old prices") + 8;
+            after = pen.Write(fonts.Note, after, 0, shape.Height, Theme.Muted, seen) + 8;
         }
 
         if (fits != stop.Name || (note != stop.Note && stop.Note.Length > 0))
