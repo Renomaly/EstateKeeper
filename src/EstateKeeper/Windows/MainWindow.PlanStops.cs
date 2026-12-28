@@ -657,7 +657,13 @@ internal sealed partial class MainWindow
         var now = DateTimeOffset.UtcNow;
         if (view.OldPrices.TryGetValue((stop.Name, piece.ItemId), out var seen))
         {
+            // One that saves a trip counts at what the trip would have paid (StrategyComparison.Compare).
+            var line = view.Route?.Stops.FirstOrDefault(s => s.World.Equals(stop.Name, StringComparison.OrdinalIgnoreCase))?.Lines.FirstOrDefault(l => l.ItemId == piece.Need);
             notes.Add(($"price seen {PriceAge.Ago(seen, now)}", Theme.Muted));
+            if (line?.Listings.Min(l => l.SeenAt) is { } less)
+            {
+                under.Add(($"Seen here for {Figure(MarketRun.WithTax(less))}{Lettering.Coin}, but that may be gone, so it counts at the price elsewhere", Theme.Muted));
+            }
         }
 
         if (view.SkippedOld.TryGetValue(piece.ItemId, out var cheaper) && !cheaper.World.Equals(stop.Name, StringComparison.OrdinalIgnoreCase))

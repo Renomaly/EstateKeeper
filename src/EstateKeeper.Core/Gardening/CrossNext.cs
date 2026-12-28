@@ -576,8 +576,14 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         fork.Ways = [.. ways.Select(w => w.Option)];
         return stops || fork.Best is not (null or CrossOnward.Same) ? fork : null;
 
-        // How many of the missing seeds a strategy buys.
-        int BoughtBy(CrossStrategy other) => DatesOf(other, 0)?.Growths.Where(g => g.Crop == gives).Sum(g => g.Seeds) - asking.Offers(Crops.Find(gives)!.Seed).Owned is > 0 and var count ? count : 0;
+        // How many of the missing seeds a strategy buys. Where those in the bags would do on average, luck can still need a few more.
+        int BoughtBy(CrossStrategy other)
+        {
+            var had = asking.Offers(Crops.Find(gives)!.Seed).Owned;
+            var last = gives == own.Aim.Target && !own.Aim.Crops ? other.BuysLast : 0;
+            return DatesOf(other, 0)?.Growths.Where(g => g.Crop == gives).Sum(g => g.Seeds) - had + last is > 0 and var count ? count
+                : (int)Math.Round(OutlookOf(other).Dates(search.StandOf(other), CrossOutlook.Tries, t => Math.Max(0, t.Seeds.GetValueOrDefault(gives) - had))?.Spend ?? 0);
+        }
 
         // What another strategy changes.
         CrossOnward KindOf(CrossStrategy other)

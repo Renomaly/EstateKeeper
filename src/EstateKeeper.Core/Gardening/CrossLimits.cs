@@ -108,6 +108,13 @@ public sealed class CrossLimits
     /// <param name="gil">What it has to cover.</param>
     public static long Covering(long gil) => Up(gil, 2);
 
+    /// <summary>
+    /// Gets the limit once the player has agreed to more gil: a figure one can think in, with at least a fiftieth to spare. What
+    /// a plan is likely to cost is never the same twice, and with the limit on the gil it asked again for 12 (DalamudQA on PR 168).
+    /// </summary>
+    /// <param name="gil">What the player agreed to.</param>
+    public static long Agreed(long gil) => Up(gil * 1.02, 2);
+
     /// <summary>Gets what a new plan may do until the player says something else: a third more gil, and a week more.</summary>
     /// <param name="plan">The plan as the player starts it.</param>
     /// <param name="gil">The gil it may take, when the player said so.</param>
@@ -164,7 +171,7 @@ public sealed class CrossLimits
         }
     }
 
-    /// <summary>The player agrees to the change that waits. Only what it goes beyond is raised, and gil no further than it needs. A later date gets as many days to spare as a new plan, or every crop that's a day late would be asked about again.</summary>
+    /// <summary>The player agrees to the change that waits. Only what it goes beyond is raised, and gil not much further than it needs (<see cref="Agreed"/>). A later date gets as many days to spare as a new plan, or every crop that's a day late would be asked about again.</summary>
     /// <param name="use">The plan.</param>
     /// <param name="slower">Whether they'd rather have it slower and in its own gardens.</param>
     /// <param name="behind">How much later than expected it goes on, because it has waited for the answer.</param>
@@ -179,7 +186,7 @@ public sealed class CrossLimits
         use.Asks = null;
     }
 
-    /// <summary>Raises what a plan may do as far as a change needs it, and no further.</summary>
+    /// <summary>Raises what a plan may do as far as a change needs it, and not much further.</summary>
     /// <param name="use">The plan.</param>
     /// <param name="change">The change the player agreed to.</param>
     /// <param name="behind">How much later than expected it goes on.</param>
@@ -187,7 +194,8 @@ public sealed class CrossLimits
     {
         if (use.Limits is { } limits)
         {
-            (limits.Gil, limits.Each) = (Math.Max(limits.Gil, change.Gil), Math.Max(limits.Each, change.Dearest));
+            limits.Gil = change.Gil > limits.Gil ? Agreed(change.Gil) : limits.Gil;
+            limits.Each = change.Dearest > limits.Each ? Agreed(change.Dearest) : limits.Each;
             limits.Homes = [.. limits.Homes.Union(change.Homes)];
             limits.DoneBy = change.DoneBy + behind > limits.DoneBy ? change.DoneBy + behind + Later : limits.DoneBy;
         }

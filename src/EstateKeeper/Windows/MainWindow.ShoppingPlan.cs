@@ -267,6 +267,10 @@ internal sealed partial class MainWindow
         return string.Join('\n', lines);
     }
 
+    /// <summary>Says how much of a currency is missing for a trip that can still buy a part, in the list and in its plan.</summary>
+    internal static string ShortBy(long held, long cost, string currency) =>
+        $"You're {Figure(cost - held)} {currency} short. The trip buys what your {Figure(held)} cover and reports the rest.";
+
     /// <summary>What the player should know before the stops: what the plan is for, and what stands in its way.</summary>
     private void DrawPlanNotices(ShoppingPlanner.View view)
     {
@@ -282,6 +286,15 @@ internal sealed partial class MainWindow
                 Theme.Muted,
                 "Plan the whole list instead",
                 plugin.Planner.ClearRetry);
+        }
+
+        // The list says it too, but the plan is where the trip starts (DalamudQA on PR 182). A run spends as it goes.
+        foreach (var need in run.Running ? [] : view.Run.CurrencyNeeds)
+        {
+            if (ShoppingWindow.CurrencyHeld(need.Currency) is { } held && held < need.Cost)
+            {
+                DrawNotice(ShortBy(held, need.Cost, need.Name), Theme.Attention);
+            }
         }
 
         // Only when the trip has something to buy on a market board (DalamudQA recheck of PR 157).

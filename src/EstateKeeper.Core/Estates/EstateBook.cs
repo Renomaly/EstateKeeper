@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Core.Estates;
 
@@ -100,6 +101,25 @@ public sealed class EstateBook
     /// <summary>Gets the homes a character owns, lives in with their company or has shared with them.</summary>
     public IReadOnlyList<Estate> HomesOf(ulong characterId) =>
         characterId == 0 ? [] : [.. estates.Concat(shared).Where(e => (!e.Shared && e.OwnerCharacterId == characterId) || e.Members.Contains(characterId))];
+
+    /// <summary>
+    /// Gets the character's own house at a place, theirs or their Free Company's, or null. A house someone shares with them
+    /// and one of the player's other characters' isn't: this character's teleport list has no such entry for those.
+    /// </summary>
+    public Estate? OwnHouseAt(TravelPlace place, ulong characterId)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        return estates.Find(e => e.VisitCounts(characterId) && e.District == place.District && e.Ward == place.Ward && e.Plot == place.Plot
+            && string.Equals(e.World, place.World, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Gets whether the house at a place is one someone shares with the character.</summary>
+    public bool IsSharedAt(TravelPlace place, ulong characterId)
+    {
+        ArgumentNullException.ThrowIfNull(place);
+        return shared.Exists(e => e.Members.Contains(characterId) && e.District == place.District && e.Ward == place.Ward && e.Plot == place.Plot
+            && string.Equals(e.World, place.World, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Gets a character's apartment in a ward, or null.</summary>
     public Estate? ApartmentIn(string world, ResidentialDistrict district, int ward, ulong characterId) =>

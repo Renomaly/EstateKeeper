@@ -77,6 +77,10 @@ public sealed class LotteryHistory
         ArgumentNullException.ThrowIfNull(clock);
         var report = new RecordReport();
         var touched = new HashSet<PlotCycleKey>();
+
+        // A world's download brings some hundred plots, and the history has thousands of counts: sorted once, not searched
+        // for every plot.
+        var kept = Data.Observations.GroupBy(o => (o.Ward, o.Plot)).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var plot in plots)
         {
             var reason = ObservationCheck.Check(plot, clock, downloadedAt, dataCenterOf?.Invoke(plot.World), out var observation);
@@ -87,7 +91,7 @@ public sealed class LotteryHistory
             }
 
             report.Accepted.Add(observation!);
-            switch (Add(observation!))
+            switch (Add(observation!, kept))
             {
                 case AddResult.Added: report.Added++; touched.Add(observation!.Key); break;
                 case AddResult.Flagged: report.Flagged++; touched.Add(observation!.Key); break;
@@ -197,14 +201,14 @@ public sealed class LotteryHistory
     {
         ArgumentNullException.ThrowIfNull(prediction);
         var key = prediction.Key;
-        if (Data.Predictions.Any(p => p.Key == key && p.ModelVersion == prediction.ModelVersion
+        if (Data.Predictions.Any(p => p.IsFor(key) && p.ModelVersion == prediction.ModelVersion
             && (prediction.Checkpoint is { } c ? p.Checkpoint == c : p.Stage == prediction.Stage)))
         {
             return false;
         }
 
         Data.Predictions.Add(prediction);
-        var outcome = Data.Outcomes.FirstOrDefault(o => o.Key == key);
+        var outcome = Data.Outcomes.FirstOrDefault(o => o.IsFor(key));
         if (outcome is not null)
         {
             outcome.EstimatedEntries = prediction.Likely;
@@ -308,10 +312,15 @@ public sealed class LotteryHistory
         // A period that turned out to start later (the schedule moved) keeps the counts seen before its new start.
         && o.ObservedAt >= o.CycleStart - LongestMove;
 
-    private AddResult Add(LotteryObservation observation)
+    private AddResult Add(LotteryObservation observation, Dictionary<(int Ward, int Plot), List<LotteryObservation>> kept)
     {
         var key = observation.Key;
-        var same = Data.Observations.Where(o => o.Key == key).ToList();
+        if (!kept.TryGetValue((observation.Ward, observation.Plot), out var here))
+        {
+            kept[(observation.Ward, observation.Plot)] = here = [];
+        }
+
+        var same = here.Where(o => o.IsFor(key)).ToList();
 
         // The same download (or the same sighting downloaded again after a restart).
         var exact = same.Where(o => o.Phase == observation.Phase && (o.ObservedAt - observation.ObservedAt).Duration() < TimeSpan.FromSeconds(1)).ToList();
@@ -325,7 +334,7 @@ public sealed class LotteryHistory
             // Two counts for one sighting: neither can be trusted.
             exact.ForEach(o => o.Issue = ObservationIssue.Conflict);
             observation.Issue = ObservationIssue.Conflict;
-            Data.Observations.Add(observation);
+            Keep();
             return AddResult.Flagged;
         }
 
@@ -348,7 +357,7 @@ public sealed class LotteryHistory
             }
 
             observation.Issue = ObservationIssue.Decrease;
-            Data.Observations.Add(observation);
+            Keep();
             return AddResult.Flagged;
         }
 
@@ -358,8 +367,14 @@ public sealed class LotteryHistory
             later.Issue = ObservationIssue.Decrease;
         }
 
-        Data.Observations.Add(observation);
+        Keep();
         return AddResult.Added;
+
+        void Keep()
+        {
+            Data.Observations.Add(observation);
+            here.Add(observation);
+        }
 
         bool Repeats(LotteryObservation? last) =>
             last is not null && last.Entries == observation.Entries && observation.ObservedAt - last.ObservedAt < RepeatAfter;
@@ -383,7 +398,7 @@ public sealed class LotteryHistory
         {
             var cycle = clock.CycleFrom(group.Key.CycleStart);
             var derived = Derive(group.ToList(), cycle, now);
-            var existing = Data.Outcomes.FirstOrDefault(o => o.Key == group.Key);
+            var existing = Data.Outcomes.FirstOrDefault(o => o.IsFor(group.Key));
             if (existing is not null)
             {
                 // A confirmed outcome stays confirmed even after its observations expire, but not when one speaks against it.
@@ -396,7 +411,7 @@ public sealed class LotteryHistory
                 Data.Outcomes.Remove(existing);
             }
 
-            derived.EstimatedEntries ??= Data.Predictions.Where(p => p.Key == group.Key).MaxBy(p => p.MadeAt)?.Likely;
+            derived.EstimatedEntries ??= Data.Predictions.Where(p => p.IsFor(group.Key)).MaxBy(p => p.MadeAt)?.Likely;
             Data.Outcomes.Add(derived);
         }
     }

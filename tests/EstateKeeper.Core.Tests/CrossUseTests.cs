@@ -581,9 +581,35 @@ public partial class CrossUseTests
         Assert.Contains(" 48,000 gil, ready ", CrossPage.About(use, use.Fork.Ways[0], Names, i => $"{i}", clock), StringComparison.Ordinal);
 
         // What's over the limit is never made smaller than it is.
-        Assert.Contains("16,000 over the limit.", CrossPage.About(use, use.Fork.Ways[0], Names, i => $"{i}", clock), StringComparison.Ordinal);
+        Assert.EndsWith("16,000 over the limit. That raises it to 130,000.", CrossPage.About(use, use.Fork.Ways[0], Names, i => $"{i}", clock), StringComparison.Ordinal);
         Assert.Contains(" 500 over the limit.", CrossPage.About(use, use.Fork.Ways[1], Names, i => $"{i}", clock), StringComparison.Ordinal);
         Assert.Equal("Every way goes over the limit, so none is recommended. The smallest step is 500 gil more. Spent so far: 77,000 of 109,000 gil. These are the costs from here on.", CrossPage.Foot(use));
+    }
+
+    [Fact]
+    public void WhoeverAgreesToMoreGilIsNotAskedForAFewMore()
+    {
+        // DalamudQA on PR 168: right after 103,299 gil were allowed, it asked for 12 more. What a plan is likely to cost is never the same twice.
+        var use = Begin();
+        use.Limits = new() { Gil = 360_000, Each = 30_000, Homes = use.Limits!.Homes, DoneBy = use.Limits.DoneBy };
+        CrossAsked Change(long gil, long each) => new() { Gil = gil, Dearest = each, Homes = [.. use.Limits.Homes], Early = now, DoneBy = use.Limits.DoneBy };
+        Assert.False(CrossLimits.Try(use, Change(463_299, 34_500)));
+
+        // It says how far the limits go up, and that's what they are afterwards.
+        var rows = CrossPage.Asks(use, HomeOf, Names, i => $"{i}", new(now, Zone));
+        Assert.Contains(rows, r => r is { Title: "Spend up to 480,000 gil", About: "Likely 463,000. Limit now: 360,000", Tone: Tone.Attention });
+        Assert.Contains(rows, r => r is { Title: "Buy seeds or soil for up to 36,000 gil each", About: "Limit now: 30,000", Tone: Tone.Attention });
+        CrossLimits.Allow(use);
+        Assert.Equal((480_000, 36_000), (use.Limits.Gil, use.Limits.Each));
+        Assert.True(CrossLimits.Try(use, Change(463_311, 34_512)));
+
+        // Much more is asked again, and what's within the limits raises neither.
+        Assert.False(CrossLimits.Try(use, Change(500_000, 100)));
+        CrossLimits.Allow(use);
+        Assert.Equal((510_000, 36_000), (use.Limits.Gil, use.Limits.Each));
+
+        // There's always a fiftieth to spare, however close the next round figure is.
+        Assert.All(Enumerable.Range(1, 4_000).Select(n => n * 1_249L), gil => Assert.InRange(CrossLimits.Agreed(gil), gil * 1.02, gil * 1.13));
     }
 
     [Fact]

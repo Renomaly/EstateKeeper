@@ -74,4 +74,10 @@ public enum AlertProp
 
     /// <summary>A chest that is too full to close: saving doesn't work.</summary>
     FullChest,
+
+    /// <summary>A flower that opens: a bed is ready to harvest.</summary>
+    FlowerOpens,
+
+    /// <summary>A drooping flower that gets its water and stands up: the garden needs water.</summary>
+    Watering,
 }

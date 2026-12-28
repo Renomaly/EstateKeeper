@@ -145,6 +145,8 @@ public sealed class Plugin : IDisposable
 #endif
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
+        LifestreamTravel.OwnHouse = estates.OwnHouseAt;
+        LifestreamTravel.IsShared = estates.IsSharedAt;
         housework = new HouseworkWatcher(this);
         chores = new ChoreKeeper(this, housework);
         visitors = new VisitorAlerts(this);
@@ -229,6 +231,7 @@ public sealed class Plugin : IDisposable
         WardHop.Init(travelGame, territory => Sources.HousingShards(territory));
         TripStopper.Init(travelGame);
         LifestreamTravel.Bell = new BellTrip(travelGame);
+        LifestreamTravel.SharedHouse = new SharedHouseTrip(travelGame, travelGame.TeleportToShared, () => travelGame.Leaving);
 #endif
         everyFrame = EveryFrame();
         Framework.Update += OnFrameworkUpdate;
@@ -840,6 +843,7 @@ public sealed class Plugin : IDisposable
         Safely(() => Gathering.LeaveOff());
 #if !QA_BUILD
         Safely(() => LifestreamTravel.Bell?.Stop());
+        Safely(() => LifestreamTravel.SharedHouse?.Stop());
         Safely(WardHop.Shutdown);
 #endif
         Safely(() => Framework.Update -= OnFrameworkUpdate);
@@ -908,11 +912,14 @@ public sealed class Plugin : IDisposable
         Theme.Settings = null!;
         Theme.Fonts = null!;
         Landscape.Paintings = null!;
+        LifestreamTravel.OwnHouse = null;
+        LifestreamTravel.IsShared = null;
 #if QA_BUILD
         Qa.QaStage.Fonts = () => [];
         Qa.ShoppingSimulation.Game.Bought -= QaBought;
 #else
         LifestreamTravel.Bell = null;
+        LifestreamTravel.SharedHouse = null;
         TripStopper.Shutdown();
 #endif
     }
@@ -1931,6 +1938,7 @@ public sealed class Plugin : IDisposable
         {
             WardHop.Tick();
             LifestreamTravel.Bell?.Tick();
+            LifestreamTravel.SharedHouse?.Tick();
             TripStopper.Tick();
         }),
 #endif
@@ -1972,7 +1980,7 @@ public sealed class Plugin : IDisposable
         })),
         new("price drops", 8, WhenLoggedIn(now => priceDrops.Tick(now, notifier.SummaryPending, notifier.Present))),
         new("quiet hours", 9, WhenLoggedIn(quiet.Tick)),
-        new("live plots", 1, now => live.Tick(now, mainWindow.IsOpen)),
+        new("live plots", 1, OnceCompiled(now => live.Tick(now, mainWindow.IsOpen))),
         new("estates", 4, OnceCompiled(estates.Tick)),
         new("housework", 4, WhenLoggedIn(housework.Tick)),
         new("visitors", 5, WhenLoggedIn(now =>
@@ -2006,11 +2014,12 @@ public sealed class Plugin : IDisposable
         }
     };
 
-    // For the two that look at a home: their code is compiled first in the background, and not on the game's own thread (25 to
-    // 110 ms for each of them after loading, in DalamudQA's log of 28 December).
+    // For the two that look at a home, and live plots: their code is compiled first in the background, and not on the game's
+    // own thread (25 to 110 ms for each of the two after loading, and 96 to 459 ms for the first download of a world, in
+    // DalamudQA's log of 28 December).
     private Action<DateTimeOffset> OnceCompiled(Action<DateTimeOffset> tick) => now =>
     {
-        if (codeWarmup.VisitsReady || CodeReady)
+        if (codeWarmup.FirstReady || CodeReady)
         {
             tick(now);
         }
