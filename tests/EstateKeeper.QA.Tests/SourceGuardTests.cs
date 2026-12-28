@@ -217,7 +217,7 @@ public class SourceGuardTests
         // shopping run's seam to the game, DalamudQA Phase 3c), which only the shopping run drives, and every run file
         // that asks it to act checks Features.Shopping first. LifestreamTravel.cs names Lifestream's own
         // "ExecuteCommand" IPC; it is covered by the integration tests above.
-        const string raw = @"->\s*FireCallback|->\s*InteractWithObject|Telepo\.Instance|ExecuteCommand\b|UseAction|ProcessChatBox|SendChat|RaptureShellModule|SendPurchaseRequestPacket|MoveItemSlot|Hotbar\.CancelCast";
+        const string raw = @"->\s*FireCallback|->\s*InteractWithObject|Telepo\.Instance|ExecuteCommand\b|UseAction|ProcessChatBox|SendChat|RaptureShellModule|SendPurchaseRequestPacket|MoveItemSlot|MoveToEntry|Hotbar\.CancelCast";
         var release = ReleaseSources();
         Assert.Equal(new[] { "Shopping/GameShopping.cs" }, FilesMatching(release, raw).Where(f => f != "LifestreamTravel.cs"));
 
@@ -230,7 +230,8 @@ public class SourceGuardTests
         Assert.Empty(FilesMatching(QaSources(), @"\bGameShopping\b"));
 
         // Every run file that asks the game to act checks the opt-in.
-        var acts = FilesMatching(QaSources(), @"game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|WalkStraight|WalkAlong|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(").ToList();
+        // The way out of a yard acts for whoever sets it off, so setting it off counts as acting.
+        var acts = FilesMatching(QaSources(), @"yard\.Begin\(|game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|WalkStraight|WalkAlong|MoveToFrontGate|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(").Where(f => f != "WayOutOfYard.cs").ToList();
         Assert.NotEmpty(acts);
         Assert.All(acts, f => Assert.StartsWith("ShoppingRun", f, StringComparison.Ordinal));
         foreach (var f in acts)

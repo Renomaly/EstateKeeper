@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Live;
 using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
 using System.Runtime.CompilerServices;
@@ -226,6 +227,9 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public bool NavMoving => NavmeshWalker.IsMoving;
 
     /// <inheritdoc/>
+    public bool NavSearching => NavmeshWalker.IsSearching;
+
+    /// <inheritdoc/>
     public bool WalkTo(Vector3 target, float range) => NavmeshWalker.MoveCloseTo(target, range);
 
     /// <inheritdoc/>
@@ -249,6 +253,26 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
             var plot = housing->GetCurrentPlot() + 1;
             return plot is < 1 or > HousingInfo.PlotsPerWard ? null : LifestreamTravel.PlotEntrance(Territory, plot);
         }
+    }
+
+    /// <inheritdoc/>
+    public Vector2? PlotMiddle
+    {
+        get
+        {
+            var housing = HousingManager.Instance();
+            return housing != null && housing->IsOutside() && PaissaMapping.DistrictWithId((int)Territory) is { } district
+                ? PlotMap.PlaceOf(district, housing->GetCurrentPlot() + 1) : null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool MoveToFrontGate()
+    {
+        // The game's own menu offers it in any yard, and refuses it on a mount (DalamudQA, 2026-12-28).
+        var moved = PlotGate is not null && HousingManager.Instance()->MoveToEntry();
+        Plugin.Log.Information($"Move to Front Gate: {(moved ? "asked for" : "refused by the game")}{(Mounted ? ", mounted" : string.Empty)}");
+        return moved;
     }
 
     /// <inheritdoc/>

@@ -1,5 +1,6 @@
 using System.Numerics;
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper;
 
@@ -49,16 +50,26 @@ internal static class NavmeshWalker
     /// <summary>Gets how far the navmesh for this zone has loaded, from 0 to 1, or null when unknown.</summary>
     public static float? BuildProgress => Call<float?>(() => Plugin.PluginInterface.GetIpcSubscriber<float>("vnavmesh.Nav.BuildProgress").InvokeFunc(), null);
 
+    // Every walk goes through here, so vnavmesh does what it was last told and nothing else.
+    private static readonly WalkOrders orders = new(new Calls());
+
     /// <summary>Gets a value indicating whether vnavmesh is walking or still working out a path.</summary>
-    public static bool IsMoving => Call(
-        () => Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning").InvokeFunc()
-            || Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.SimpleMove.PathfindInProgress").InvokeFunc(),
-        false);
+    public static bool IsMoving => IsAvailable && orders.Moving;
+
+    /// <summary>Gets a value indicating whether vnavmesh is still working out a path, so the character stands still.</summary>
+    public static bool IsSearching => IsAvailable && orders.Searching;
+
+    /// <summary>Keeps vnavmesh to what it was last told. Called every frame.</summary>
+    public static void Tick()
+    {
+        if (orders.Watching && IsAvailable)
+        {
+            orders.Tick();
+        }
+    }
 
     /// <summary>Asks vnavmesh to walk to within <paramref name="range"/> of a point. Returns false if it refused.</summary>
-    public static bool MoveCloseTo(Vector3 target, float range) => Call(
-        () => Plugin.PluginInterface.GetIpcSubscriber<Vector3, bool, float, bool>("vnavmesh.SimpleMove.PathfindAndMoveCloseTo").InvokeFunc(target, false, range),
-        false);
+    public static bool MoveCloseTo(Vector3 target, float range) => IsAvailable && orders.MoveCloseTo(target, range);
 
     /// <summary>
     /// Asks vnavmesh to go in a straight line to a point, without looking for a path. Returns false if it can't.
@@ -68,13 +79,7 @@ internal static class NavmeshWalker
     public static bool MoveStraight(Vector3 target) => KnowsYards ? MoveCloseTo(target, 0.5f) : MoveAlong([target]);
 
     /// <summary>Asks vnavmesh to go from point to point in straight lines. Returns false if it can't.</summary>
-    public static bool MoveAlong(List<Vector3> points) => Call(
-        () =>
-        {
-            Plugin.PluginInterface.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo").InvokeAction(points, false);
-            return true;
-        },
-        false);
+    public static bool MoveAlong(List<Vector3> points) => IsAvailable && orders.MoveAlong(points);
 
     /// <summary>Asks vnavmesh for the path between two points in this zone without walking it, or null when it can't be asked.</summary>
     public static Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => Call<Task<List<Vector3>>?>(
@@ -122,18 +127,9 @@ internal static class NavmeshWalker
     /// <summary>Stops any walk in progress.</summary>
     public static void Stop()
     {
-        if (!IsAvailable)
+        if (IsAvailable)
         {
-            return;
-        }
-
-        try
-        {
-            Plugin.PluginInterface.GetIpcSubscriber<object>("vnavmesh.Path.Stop").InvokeAction();
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.Debug(ex, "vnavmesh Path.Stop failed");
+            orders.Stop();
         }
     }
 
@@ -153,5 +149,32 @@ internal static class NavmeshWalker
             Plugin.Log.Debug(ex, "vnavmesh IPC failed");
             return fallback;
         }
+    }
+
+    private sealed class Calls : IWalkCalls
+    {
+        public bool Searching => Call(() => Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.SimpleMove.PathfindInProgress").InvokeFunc(), false);
+
+        public bool Running => Call(() => Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning").InvokeFunc(), false);
+
+        public bool MoveCloseTo(Vector3 target, float range) => Call(
+            () => Plugin.PluginInterface.GetIpcSubscriber<Vector3, bool, float, bool>("vnavmesh.SimpleMove.PathfindAndMoveCloseTo").InvokeFunc(target, false, range),
+            false);
+
+        public bool MoveAlong(List<Vector3> points) => Call(
+            () =>
+            {
+                Plugin.PluginInterface.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo").InvokeAction(points, false);
+                return true;
+            },
+            false);
+
+        public void Stop() => Call(
+            () =>
+            {
+                Plugin.PluginInterface.GetIpcSubscriber<object>("vnavmesh.Path.Stop").InvokeAction();
+                return true;
+            },
+            false);
     }
 }

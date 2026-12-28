@@ -1894,6 +1894,8 @@ public sealed class Plugin : IDisposable
     /// </summary>
     private Core.Performance.FrameParts EveryFrame() => new(
     [
+        new("walking", 0, _ => NavmeshWalker.Tick()),
+
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
         new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null || Store.Data.OtherRuns is not null ? Shopping : null))?.Tick()),
 #if !QA_BUILD

@@ -1,0 +1,77 @@
+{
+  "name": "market-from-yard",
+  "description": "Starts in a plot's yard with the ward's own market board down the road: the run leaves by the gate, then walks to it.",
+  "district": {
+    "territory": 341,
+    "start": {
+      "x": -727.0,
+      "y": -23.7,
+      "z": -632.9,
+      "floor": "yard"
+    },
+    "shards": [
+      {
+        "row": 1966113,
+        "name": "Goblet Exchange",
+        "x": 7.0,
+        "y": -8.0,
+        "z": -128.0,
+        "floor": "main"
+      },
+      {
+        "row": 1966121,
+        "name": "Goblet Exchange Subdivision",
+        "x": -576.0,
+        "y": -8.0,
+        "z": -711.0,
+        "floor": "subdivision lower"
+      },
+      {
+        "row": 1966124,
+        "name": "The Brimming Heart Subdivision",
+        "x": -713.5,
+        "y": -23.0,
+        "z": -705.5,
+        "floor": "subdivision middle"
+      },
+      {
+        "row": 1966125,
+        "name": "Goblet Southwest Subdivision",
+        "x": -740.0,
+        "y": -36.0,
+        "z": -590.0,
+        "floor": "subdivision low"
+      }
+    ],
+    "gate": {
+      "x": -729.7,
+      "y": -24.0,
+      "z": -644.3,
+      "floor": "subdivision middle"
+    },
+    "board": {
+      "x": -719.0,
+      "y": -23.5,
+      "z": -690.0,
+      "floor": "subdivision middle"
+    }
+  },
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 1,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 100,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

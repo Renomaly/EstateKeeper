@@ -184,8 +184,8 @@ public sealed class ShoppingRunTests
         run.Start(Plan(0, 0) with { Market = [] }, cap: 10, goHome: false, collect: collect);
         RunToEnd(run, game, ticks: 60);
 
-        Assert.Equal(reachable, game.Actions.Contains("walk"));
-        Assert.Equal(!reachable, game.Actions.Any(a => a.StartsWith("teleport", StringComparison.Ordinal)));
+        // The character here never moves, so the walk to a bell it can reach gets stuck in the end.
+        Assert.Equal(reachable ? "walk" : "teleport 8", game.Actions.First(a => a == "walk" || a.StartsWith("teleport", StringComparison.Ordinal)));
     }
 
     [Fact]

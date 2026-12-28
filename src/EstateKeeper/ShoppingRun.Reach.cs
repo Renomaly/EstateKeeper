@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper;
 
@@ -15,7 +16,7 @@ internal sealed partial class ShoppingRun
     private const int MostShardHops = 4;
 
     // How close to a plot's gate counts as standing at it.
-    private const float GateRange = 1.5f;
+    private const float GateRange = YardExit.GateRange;
 
     // The last question asked of vnavmesh, and its answer once it came.
     private (Vector3 From, Vector3 Goal, long AskedAt, Task<List<Vector3>> Path)? reachAsked;
@@ -102,8 +103,11 @@ internal sealed partial class ShoppingRun
     private bool noWayToAnyShard;
 
     // Getting onto the road from ground vnavmesh's mesh doesn't cover: first the plot's gate, then a trip by Lifestream.
-    private bool gateTried;
-    private Vector3? gateWalk;
+    private readonly WayOutOfYard yard;
+    private bool yardLooked;
+
+    // Whether the way to the ward's own market board leads on from here, so it isn't asked again on the way.
+    private bool boardInReach;
     private bool wardTripTried;
     private bool wardTripOn;
     private bool wardTripBusySeen;
@@ -184,8 +188,8 @@ internal sealed partial class ShoppingRun
 
     private void ForgetWayOut()
     {
-        gateTried = false;
-        gateWalk = null;
+        yard.Forget();
+        (yardLooked, boardInReach) = (false, false);
         wardTripTried = false;
         wardTripOn = false;
         wardTripBusySeen = false;
@@ -195,8 +199,7 @@ internal sealed partial class ShoppingRun
     /// <summary>
     /// Gets the character onto ground vnavmesh knows when it can't walk to any shard from here. Its mesh leaves out the
     /// yards of plots, so every path from a yard ends at once: the run stood in the yard asking again and again
-    /// (Renomaly's log, 2026-12-22). Goes straight to the plot's gate, then looks for a shard
-    /// again. When that doesn't help (at some plots of the Goblet's subdivision the road by the gate is cut off on the
+    /// (Renomaly's log, 2026-12-22). Leaves by the plot's gate if that wasn't tried yet, then looks for a shard again. When that doesn't help (at some plots of the Goblet's subdivision the road by the gate is cut off on the
     /// mesh too), Lifestream takes the trip once, as when the run starts in another place. After that the run stops.
     /// </summary>
     private void FindWayOut(Vector3 me, ItemSources.Vendor vendor)
@@ -206,19 +209,9 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (!gateTried)
+        if (LeavingYard(me))
         {
-            gateTried = true;
-            if (game.PlotGate is { } gate && Vector3.Distance(me, gate) is > GateRange and < 80f && game.WalkStraight(gate))
-            {
-                Plugin.Log.Information($"{Tag} in a yard: going straight to the plot's gate at {gate} ({Vector3.Distance(me, gate):0.0} yalms)");
-                Status = "Leaving the yard";
-                gateWalk = gate;
-                stepStarted = game.Now;
-                walkBest = float.MaxValue;
-                walkBestAt = game.Now;
-                return;
-            }
+            return;
         }
 
         // The same trip would end right here again, for another teleport fee (DalamudQA on PR 150, 2026-12-27: Retry).
@@ -250,28 +243,99 @@ internal sealed partial class ShoppingRun
         Stop($"couldn't find a way to walk to {vendor.Name} from here. Go to an aethernet shard, then start the run again.");
     }
 
+    // Sets off from a yard to its gate, once, as plot travel does. False when the character isn't in one, or that was tried
+    // before.
+    private bool LeavingYard(Vector3 me)
+    {
+        if (!game.CanWalk || PaissaMapping.DistrictWithId((int)game.Territory) is null || !yard.Needed(me))
+        {
+            return false;
+        }
+
+        if (Refused(AutomatedAction.Walk))
+        {
+            return true;
+        }
+
+        if (!yard.Begin(me))
+        {
+            return false;
+        }
+
+        Status = "Leaving the yard";
+        stepStarted = game.Now;
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the character out of a yard before it walks to the ward's own market board, as on the way to a merchant: a run
+    /// started in the back garden pushed at the fence and stopped (DalamudQA's real run, 2026-12-28). When it can't get
+    /// out, it teleports to the market board in Limsa Lominsa. True while on the way out.
+    /// </summary>
+    private bool LeavingYardForBoard(Vector3 me, Vector3 board)
+    {
+        if (yard.UnderWay)
+        {
+            WayOutUnderWay(me);
+            if (!yard.UnderWay)
+            {
+                boardInReach = yard.AtGate;
+                Status = "Walking to the market board";
+            }
+
+            return true;
+        }
+
+        if (boardInReach || !game.CanWalk || !game.NavReady || PaissaMapping.DistrictWithId((int)game.Territory) is null
+            || game.PlotGate is not { } gate || Vector3.Distance(me, gate) <= GateRange)
+        {
+            return false;
+        }
+
+        // Waits for the teleport to Limsa, once that was sent.
+        if (Busy || limsaSentAt != 0)
+        {
+            return Busy || TeleportToLimsa();
+        }
+
+        if (LeavingYard(me))
+        {
+            return true;
+        }
+
+        switch (CanReach(me, board))
+        {
+            case WayThere.Waiting:
+                return true;
+            case WayThere.No:
+                break;
+            default:
+                boardInReach = true;
+                return false;
+        }
+
+        if (!TeleportToLimsa())
+        {
+            return false;
+        }
+
+        Plugin.Log.Information($"{Tag} no way out of the yard to the market board: to the one in Limsa Lominsa");
+        game.Print("There's no way from this yard to the market board here, so the run goes to the one in Limsa Lominsa.", "EstateKeeper");
+        Status = "Going to Limsa Lominsa for the market board";
+        stepStarted = game.Now;
+        return true;
+    }
+
     /// <summary>Follows the way out that is under way. Returns true while it lasts.</summary>
     private bool WayOutUnderWay(Vector3 me)
     {
-        if (gateWalk is { } gate)
+        if (yard.UnderWay)
         {
-            var left = Vector3.Distance(me, gate);
-            if (left < walkBest - 1f)
+            if (!yard.Tick(me))
             {
-                walkBest = left;
-                walkBestAt = game.Now;
+                LookForShardAgain();
             }
 
-            var there = left <= GateRange;
-            if (!there && game.Now - walkBestAt < 4_000)
-            {
-                return true;
-            }
-
-            Plugin.Log.Information($"{Tag} {(there ? "at the plot's gate" : $"stuck {left:0.0} yalms from the plot's gate")}");
-            StopWalking();
-            gateWalk = null;
-            LookForShardAgain();
             return true;
         }
 
@@ -333,8 +397,7 @@ internal sealed partial class ShoppingRun
         shardToWalkTo = null;
         loggedAetheryte = false;
         stepStarted = game.Now;
-        walkBest = float.MaxValue;
-        walkBestAt = game.Now;
+        watch.Begin(game.Now);
         walkStuck = 0;
         return true;
     }
@@ -356,13 +419,13 @@ internal sealed partial class ShoppingRun
             mountAt = game.Now;
             var called = game.MountUp();
             Plugin.Log.Information($"{Tag} mount for {distance:0} yalms: {called}");
-            walkBestAt = game.Now;
+            watch.Wait(game.Now);
             return called;
         }
 
         if (mountTried && !game.Mounted && game.Now - mountAt < 2_500)
         {
-            walkBestAt = game.Now;
+            watch.Wait(game.Now);
             return true;
         }
 
@@ -457,8 +520,7 @@ internal sealed partial class ShoppingRun
         Plugin.Log.Information($"{Tag} no way to walk to the summoning bell at {bell.Position}; looking for another");
         StopWalking();
         unreachableBells.Add(bell.Position);
-        walkBest = float.MaxValue;
-        walkBestAt = game.Now;
+        watch.Begin(game.Now);
         walkStuck = 0;
         return true;
     }
