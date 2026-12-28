@@ -67,6 +67,14 @@ public readonly record struct PlotCycleKey(string World, ResidentialDistrict Dis
     [JsonIgnore]
     public PlotCycleKey Normalised => this with { World = World.Trim().ToUpperInvariant(), CycleStart = CycleStart.ToUniversalTime() };
 
+    /// <summary>
+    /// Asks whether this normalised key is that of a plot and period. Making a key makes a new world name, so among thousands
+    /// of records that's only done for the few with the same numbers.
+    /// </summary>
+    internal bool Matches(string world, ResidentialDistrict district, int ward, int plot, DateTimeOffset cycleStart) =>
+        Plot == plot && Ward == ward && District == district && CycleStart == cycleStart
+        && this == new PlotCycleKey(world, district, ward, plot, cycleStart).Normalised;
+
     /// <summary>Gets the key as text. The text a record writes by itself would include <see cref="Normalised"/>, a key again, without end.</summary>
     /// <returns>The plot and period.</returns>
     public override string ToString() => $"{World} {District} W{Ward} P{Plot} {CycleStart.ToUniversalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)}";
@@ -141,4 +149,7 @@ public sealed class LotteryObservation
     /// <summary>Gets the plot and period it belongs to.</summary>
     [JsonIgnore]
     public PlotCycleKey Key => new PlotCycleKey(World, District, Ward, Plot, CycleStart).Normalised;
+
+    /// <summary>Asks whether <see cref="Key"/> is this one, without making a key for each record.</summary>
+    internal bool IsFor(PlotCycleKey key) => key.Matches(World, District, Ward, Plot, CycleStart);
 }
