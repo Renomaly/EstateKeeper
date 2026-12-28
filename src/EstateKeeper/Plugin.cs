@@ -52,6 +52,7 @@ public sealed class Plugin : IDisposable
     private readonly HousingCapture capture = new();
 #if DEV_BUILD
     private Dev.GardenRecording? garden;
+    private Dev.WalkCheck? walkCheck;
 #endif
     private readonly PlacardWatcher placards;
     private readonly HouseworkWatcher housework;
@@ -1140,6 +1141,10 @@ public sealed class Plugin : IDisposable
         {
             ChatGui.Print((garden ??= new Dev.GardenRecording(capture)).Toggle(), "EstateKeeper Dev");
         }
+        else if (arg.Equals(Dev.WalkCheck.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print((walkCheck ??= new Dev.WalkCheck()).Toggle(), "EstateKeeper Dev");
+        }
 #endif
         else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
         {
@@ -1895,6 +1900,9 @@ public sealed class Plugin : IDisposable
     private Core.Performance.FrameParts EveryFrame() => new(
     [
         new("walking", 0, _ => NavmeshWalker.Tick()),
+#if DEV_BUILD
+        new("walk check", 0, _ => walkCheck?.Tick()),
+#endif
 
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
         new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null || Store.Data.OtherRuns is not null ? Shopping : null))?.Tick()),
