@@ -672,6 +672,9 @@ internal sealed class ShoppingPlanner
                 .Where(l => quality is not { } wanted || Core.Shopping.ItemQualities.Accepts(wanted, l.Hq))
                 .Where(l => FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), time)))
                 .ToList();
+
+            // A list with an age limit of its own keeps to it.
+            var older = OverridesOf(project)?.MaxPriceAgeHours is null ? PriceAge.Older(market, rules, time) : [];
             var homeFresh = rules.Of(market.UploadOf(home), time) is PriceFreshness.Fresh or PriceFreshness.Warning;
 
             // What was left out for its age though cheaper, and what is used though over a day old, for the stops' rows.
@@ -680,7 +683,7 @@ internal sealed class ShoppingPlanner
                 skippedOld[group.Key] = left;
             }
 
-            foreach (var world in usable.Select(l => l.World).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var world in usable.Concat(older).Select(l => l.World).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (market.UploadOf(world) is { } seen && time - seen > PriceAge.Marked)
                 {
@@ -707,12 +710,12 @@ internal sealed class ShoppingPlanner
                 qualities[hqKey] = Core.Shopping.ItemQuality.HqOnly;
                 if (nqPieces > 0)
                 {
-                    needs.Add(new RouteNeed(group.Key, both ? $"{name} (NQ)" : name, nqPieces, [.. all.Where(l => !l.Hq)], homeFresh) { MerchantUnit = merchantUnit });
+                    needs.Add(new RouteNeed(group.Key, both ? $"{name} (NQ)" : name, nqPieces, [.. all.Where(l => !l.Hq)], homeFresh) { MerchantUnit = merchantUnit, OlderListings = [.. older.Where(l => !l.Hq)] });
                 }
 
                 if (hqPieces > 0)
                 {
-                    needs.Add(new RouteNeed(hqKey, $"{name} (HQ)", hqPieces, [.. all.Where(l => l.Hq)], homeFresh));
+                    needs.Add(new RouteNeed(hqKey, $"{name} (HQ)", hqPieces, [.. all.Where(l => l.Hq)], homeFresh) { OlderListings = [.. older.Where(l => l.Hq)] });
                 }
 
                 // Each quality falls back to the next cheapest world that lists that quality.
@@ -729,7 +732,11 @@ internal sealed class ShoppingPlanner
 
             // An HQ only item says so in the plan and the report, as a split one does (DalamudQA recheck on PR 39).
             var plain = ItemSources.Name(group.Key);
-            needs.Add(new RouteNeed(group.Key, quality == Core.Shopping.ItemQuality.HqOnly ? $"{plain} (HQ)" : plain, quantity, usable, homeFresh) { MerchantUnit = merchantUnit });
+            needs.Add(new RouteNeed(group.Key, quality == Core.Shopping.ItemQuality.HqOnly ? $"{plain} (HQ)" : plain, quantity, usable, homeFresh)
+            {
+                MerchantUnit = merchantUnit,
+                OlderListings = [.. older.Where(l => quality is not { } wanted || Core.Shopping.ItemQualities.Accepts(wanted, l.Hq))],
+            });
         }
 
         // Items bought in both qualities share out by quality; the rest as before.
@@ -1010,7 +1017,8 @@ internal sealed class ShoppingPlanner
             hash.Add(need.HomeReliable);
             hash.Add(need.MerchantUnit);
             hash.Add(need.Listings.Count);
-            foreach (var listing in need.Listings)
+            hash.Add(need.OlderListings.Count);
+            foreach (var listing in need.Listings.Concat(need.OlderListings))
             {
                 listings += listing.Cost + (listing.Quantity * 31L) + listing.World.Length;
             }

@@ -67,6 +67,8 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool NavMoving { get; set; }
 
+    public bool NavSearching => false;
+
     public bool RetainersReady => false;
 
     public void Say(string text) => ChatLine?.Invoke(text);
@@ -152,6 +154,10 @@ internal sealed class FakeGame : IShoppingGame
     public bool WalkAlong(List<Vector3> points) => false;
 
     public Vector3? PlotGate => null;
+
+    public Vector2? PlotMiddle => null;
+
+    public bool MoveToFrontGate() => false;
 
     public string HowToWalk => "Install vnavmesh or MappingTheRealm";
 

@@ -18,6 +18,9 @@ public static class PriceAge
     /// <summary>The age past which a price that is used is marked on its row.</summary>
     public static readonly TimeSpan Marked = TimeSpan.FromHours(24);
 
+    /// <summary>The age past which a price isn't even used to save a trip.</summary>
+    public static readonly TimeSpan Oldest = TimeSpan.FromDays(7);
+
     /// <summary>Gets the limits offered, in hours.</summary>
     public static IReadOnlyList<int> Choices { get; } = [6, 12, 24, 72, 168];
 
@@ -60,6 +63,18 @@ public static class PriceAge
         ArgumentNullException.ThrowIfNull(rules);
         var limit = TimeSpan.FromHours(Math.Clamp(hours, 0.1, 24 * 365));
         return new FreshnessRules(rules.Warn < limit ? rules.Warn : limit, rules.Stale < limit ? rules.Stale : limit, limit);
+    }
+
+    /// <summary>Gets the listings past the age limit that a plan may still use to save a trip (<see cref="Oldest"/>).</summary>
+    /// <param name="market">What Universalis returned for the item.</param>
+    /// <param name="rules">The rules the list is planned with.</param>
+    /// <param name="now">The time now.</param>
+    /// <returns>The listings.</returns>
+    public static IReadOnlyList<MarketListing> Older(ItemMarket market, FreshnessRules rules, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(market);
+        ArgumentNullException.ThrowIfNull(rules);
+        return [.. market.Listings.Where(l => market.UploadOf(l.World) is { } seen && rules.Of(seen, now) == PriceFreshness.Historical && now - seen <= Oldest)];
     }
 
     /// <summary>

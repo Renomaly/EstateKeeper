@@ -68,8 +68,28 @@ internal sealed partial class MainWindow
             if (Wide(ways[i]) <= width)
             {
                 words = ways[i];
+
+                // Shorter words for the same choices leave room for when the prices were checked.
+                var beside = (12 * scale) + Widgets.NoteWidth(PricesAge(view)[^1]) + (12 * scale) + Widgets.LinkWidth("Refresh");
+                for (var j = i; j < ways.Length && (ways[j].Tolerance is null, ways[j].Keep is null) == (words.Tolerance is null, words.Keep is null); j++)
+                {
+                    if (Wide(ways[j]) + beside <= width)
+                    {
+                        words = ways[j];
+                        break;
+                    }
+                }
+
                 break;
             }
+        }
+
+        // A trip that pays no gil has nothing to do with prices or what's kept in the bags (DalamudQA recheck of PR 157).
+        // "More" still has the choices.
+        var gil = !view.Run.PaysNoGil;
+        if (!gil)
+        {
+            words = words with { Tolerance = null, Keep = null };
         }
 
         var x = at.X;
@@ -102,16 +122,18 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("When an extra world is worth it, extra pieces, what counts as owned and worlds to skip, for these trips only.");
         }
 
-        // How old the prices are, at the right.
+        // When the prices were checked, at the right, in as many words as there's room for. "Prices checked 5 minutes ago" is
+        // longer than "Prices checked just now", so it was gone after a minute (DalamudQA on PR 178).
         const string refresh = "Refresh";
-        var age = PricesAge(view);
+        var ages = gil ? PricesAge(view) : [string.Empty];
         var fetching = plugin.Prices.IsFetching;
-        var link = fetching || view.Region.Length == 0 ? 0 : Widgets.LinkWidth(refresh);
-        var told = Widgets.NoteWidth(age);
+        var link = !gil || fetching || view.Region.Length == 0 ? 0 : Widgets.LinkWidth(refresh);
         var room = at.X + width - x;
-        var both = told + (link > 0 ? (12 * scale) + link : 0) <= room;
+        var age = ages.FirstOrDefault(Fits) ?? ages[0];
+        var told = Widgets.NoteWidth(age);
+        var both = Fits(age);
         planChoicesInMenu = (words.Tolerance is null, words.Keep is null, !both);
-        if (both)
+        if (both && gil)
         {
             var pen = new Lettering(ImGui.GetWindowDrawList(), at);
             var end = (width - (link > 0 ? link + (12 * scale) : 0)) / scale;
@@ -125,10 +147,11 @@ internal sealed partial class MainWindow
             DrawRefreshLink(view, refresh, both ? null : age);
         }
 
-        planChoicesInMenu.Prices &= link == 0 || link > room;
         ImGui.SetCursorScreenPos(new Vector2(x, at.Y));
         DrawRunPreferences(project, name, view);
         ImGui.SetCursorScreenPos(at + new Vector2(0, line + ((above + below) * scale)));
+
+        bool Fits(string t) => Widgets.NoteWidth(t) + (link > 0 ? (12 * scale) + link : 0) <= room;
 
         float Wide(ChoiceWords w) => new[] { w.Scope, w.Tolerance, w.Keep, w.More }.OfType<string>().Sum(t => Widgets.PlainComboWidth(t) + gap) - gap;
 
@@ -289,21 +312,31 @@ internal sealed partial class MainWindow
 
     // ── Prices ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>How old the plan's prices are, in a few words.</summary>
-    private string PricesAge(ShoppingPlanner.View view)
+    /// <summary>
+    /// When the plan's prices were fetched, in a few words. It isn't how old they are: a world's listings can be days old on
+    /// Universalis when they were fetched just now, which its stop says (DalamudQA on PR 171).
+    /// The longest words come first.
+    /// </summary>
+    private string[] PricesAge(ShoppingPlanner.View view)
     {
         if (plugin.Prices.IsFetching)
         {
-            return "Fetching prices";
+            return ["Fetching prices", "Fetching"];
         }
 
         if (view.PricesFrom is not { } from)
         {
-            return view.Region.Length > 0 ? "No prices yet" : "Log in for prices";
+            return [view.Region.Length > 0 ? "No prices yet" : "Log in for prices"];
         }
 
         var age = DateTimeOffset.UtcNow - from;
-        return age.TotalMinutes < 1.5 ? "Fresh prices" : $"Prices {Ago(age).Replace(" ago", string.Empty, StringComparison.Ordinal)} old";
+        if (age.TotalMinutes < 1.5)
+        {
+            return ["Prices checked just now", "Checked just now", "Just now"];
+        }
+
+        var brief = age.TotalMinutes < 90 ? $"{age.TotalMinutes:0} min ago" : age.TotalHours < 36 ? $"{age.TotalHours:0} h ago" : $"{age.TotalDays:0} d ago";
+        return [$"Prices checked {Ago(age)}", $"Checked {Ago(age)}", $"Checked {brief}", brief];
     }
 
     private string PricesTip => plugin.Prices.Live.Connected
@@ -440,8 +473,8 @@ internal sealed partial class MainWindow
         var hours = (int)Math.Round(prefs.MaxPriceAgeHours);
         List<int> ages = [.. PriceAge.Choices.Append(hours).Append((int)Math.Round(defaults.MaxPriceAgeHours)).Distinct().Order()];
         List("##run-price-age", "Ignore market prices older than", set?.MaxPriceAgeHours is not null, [.. ages.Select(a => PriceAge.Label(a))], ages.IndexOf(hours),
-            "Older prices are often sold or undercut. A run that finds one gone moves to the next cheapest world.",
-            v => ChangeRun(project, (o, d) => o.MaxPriceAgeHours = ages[v] == (int)Math.Round(d.MaxPriceAgeHours) ? null : ages[v]));
+            "Older prices are often sold or undercut. A run that finds one gone moves to the next cheapest world. Until you pick a limit for this list, prices up to 7 days old are used when they save a trip that isn't worth it.",
+            v => ChangeRun(project, (o, _) => o.MaxPriceAgeHours = ages[v]), own: set?.MaxPriceAgeHours is not null);
         Switch("##run-retrieval", "Count pieces to retrieve as owned", set?.CountRetrieval is not null, prefs.CountRetrieval,
             "Pieces in retainers and storerooms. Off buys them again.",
             (o, d, v) => o.CountRetrieval = v == d.CountRetrieval ? null : v);
@@ -473,7 +506,7 @@ internal sealed partial class MainWindow
 
         if (planChoicesInMenu.Prices)
         {
-            Row(PricesAge(view), PricesTip, false, new Vector2(Widgets.LinkWidth("Refresh"), ImGui.GetTextLineHeight()), () => DrawRefreshLink(view, "Refresh"));
+            Row(PricesAge(view)[0], PricesTip, false, new Vector2(Widgets.LinkWidth("Refresh"), ImGui.GetTextLineHeight()), () => DrawRefreshLink(view, "Refresh"));
         }
 
         ImGuiHelpers.ScaledDummy(8f);
@@ -522,13 +555,14 @@ internal sealed partial class MainWindow
                 }
             });
 
-        void List(string id, string label, bool changed, IReadOnlyList<string> choices, int chosen, string help, Action<int> apply) =>
+        // A choice that means more than the default it equals (own is false until it's made) can be picked as it stands.
+        void List(string id, string label, bool changed, IReadOnlyList<string> choices, int chosen, string help, Action<int> apply, bool own = true) =>
             Row(label, help, changed, new Vector2(Widgets.PlainComboWidth(choices[chosen]), frame), () =>
             {
                 using var list = Widgets.PlainCombo(id, choices[chosen]);
                 for (var i = 0; list && i < choices.Count; i++)
                 {
-                    if (ImGui.Selectable(choices[i], i == chosen) && i != chosen)
+                    if (ImGui.Selectable(choices[i], i == chosen) && (i != chosen || !own))
                     {
                         apply(i);
                     }

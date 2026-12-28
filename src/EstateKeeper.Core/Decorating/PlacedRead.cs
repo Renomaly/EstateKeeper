@@ -42,24 +42,27 @@ public static class PlacedRead
     }
 
     /// <summary>
-    /// Adds the kinds that a yard's table has none of, as they were remembered. The game leaves some pieces out of it, such
-    /// as the Moogle Letter Box and the Chocobo Stable (DalamudQA, 2026-12-27), and nothing in the game's data says which.
-    /// So a kind that's missing altogether is only forgotten once the furnishing list says so.
+    /// Chooses what to believe about a yard. The table goes first: the game keeps the list after it's closed, for as long as
+    /// the player stays in the ward, so by then it can miss what someone else changed (DalamudQA, 2026-12-27). The table has
+    /// no such gap, but leaves some pieces out, such as the Moogle Letter Box and the Chocobo Stable, and nothing in the
+    /// game's data says which. So a kind it has none of comes from the list, or stays as remembered until the list is opened.
     /// </summary>
-    /// <param name="table">What the yard's table holds.</param>
-    /// <param name="remembered">What is remembered there, or null for nothing.</param>
-    /// <returns>What to count.</returns>
-    public static FurnishingCount WithUntold(FurnishingCount table, FurnishingStock? remembered)
+    /// <param name="list">What the outdoor furnishing list holds, or null when the game hasn't loaded it.</param>
+    /// <param name="table">What the plot's part of the table holds, or null when it can't be read.</param>
+    /// <param name="standing">How many of the plot's pieces are drawn.</param>
+    /// <param name="remembered">What is remembered in the yard, or null for nothing.</param>
+    /// <returns>As for <see cref="Choose"/>.</returns>
+    public static (FurnishingCount Count, bool Sure)? ChooseYard(FurnishingCount? list, FurnishingCount? table, int standing, FurnishingStock? remembered)
     {
-        ArgumentNullException.ThrowIfNull(table);
-        if (remembered is null)
+        if (Choose(null, table, standing) is not { } told)
         {
-            return table;
+            return Choose(list, null, 0);
         }
 
-        var untold = remembered.Items.Where(kv => kv.Value > 0 && !table.Items.ContainsKey(kv.Key)).ToDictionary();
-        return new FurnishingCount(
-            table.Items.Concat(untold).ToDictionary(),
-            table.Dyed.Concat((remembered.Dyed ?? []).Where(kv => untold.ContainsKey((uint)(kv.Key >> 32)))).ToDictionary());
+        var (items, dyed) = list is { Pieces: > 0 } ? (list.Items, list.Dyed) : (remembered?.Items ?? [], remembered?.Dyed ?? []);
+        var untold = items.Where(kv => kv.Value > 0 && !told.Count.Items.ContainsKey(kv.Key)).ToDictionary();
+        return (new FurnishingCount(
+            told.Count.Items.Concat(untold).ToDictionary(),
+            told.Count.Dyed.Concat(dyed.Where(kv => untold.ContainsKey((uint)(kv.Key >> 32)))).ToDictionary()), true);
     }
 }

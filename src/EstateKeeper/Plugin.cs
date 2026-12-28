@@ -897,7 +897,27 @@ public sealed class Plugin : IDisposable
             }
         });
         Safely(Store.Dispose);
+        Safely(LetGo);
+    }
+
+    // Dalamud keeps every version of a plugin it has loaded in memory until the game closes, because saving a plugin's
+    // settings has .NET remember their type for good. What a static field still holds then stays as well: all the plugin's
+    // data, about 30 MB with every reload or update (DalamudQA's log of 28 December). So none may lead to this plugin.
+    private void LetGo()
+    {
         Features.Settings = null;
+        FoldingWindow.Settings = ([], () => { });
+        ThemedWindow.Ready = () => true;
+        Theme.Settings = null!;
+        Theme.Fonts = null!;
+        Landscape.Paintings = null!;
+#if QA_BUILD
+        Qa.QaStage.Fonts = () => [];
+        Qa.ShoppingSimulation.Game.Bought -= QaBought;
+#else
+        LifestreamTravel.Bell = null;
+        TripStopper.Shutdown();
+#endif
     }
 
     private static void Safely(Action dispose)
@@ -1898,6 +1918,8 @@ public sealed class Plugin : IDisposable
     /// </summary>
     private Core.Performance.FrameParts EveryFrame() => new(
     [
+        new("walking", 0, _ => NavmeshWalker.Tick()),
+
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
         new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null || Store.Data.OtherRuns is not null ? Shopping : null))?.Tick()),
 #if !QA_BUILD
@@ -1947,7 +1969,7 @@ public sealed class Plugin : IDisposable
         })),
         new("price drops", 8, WhenLoggedIn(now => priceDrops.Tick(now, notifier.SummaryPending, notifier.Present))),
         new("quiet hours", 9, WhenLoggedIn(quiet.Tick)),
-        new("live plots", 1, now => live.Tick(now, mainWindow.IsOpen)),
+        new("live plots", 1, OnceCompiled(now => live.Tick(now, mainWindow.IsOpen))),
         new("estates", 4, OnceCompiled(estates.Tick)),
         new("housework", 4, WhenLoggedIn(housework.Tick)),
         new("visitors", 5, WhenLoggedIn(now =>
@@ -1981,11 +2003,12 @@ public sealed class Plugin : IDisposable
         }
     };
 
-    // For the two that look at a home: their code is compiled first in the background, and not on the game's own thread (25 to
-    // 110 ms for each of them after loading, in DalamudQA's log of 28 December).
+    // For the two that look at a home, and live plots: their code is compiled first in the background, and not on the game's
+    // own thread (25 to 110 ms for each of the two after loading, and 96 to 459 ms for the first download of a world, in
+    // DalamudQA's log of 28 December).
     private Action<DateTimeOffset> OnceCompiled(Action<DateTimeOffset> tick) => now =>
     {
-        if (codeWarmup.VisitsReady || CodeReady)
+        if (codeWarmup.FirstReady || CodeReady)
         {
             tick(now);
         }

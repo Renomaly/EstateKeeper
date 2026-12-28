@@ -41,7 +41,7 @@ public sealed class BellTripTests
 
         // The walk goes on without another word until the character stands there.
         game.Position = new Vector3(10, 0, 0);
-        Run(5_000);
+        Run(1_000);
         game.Position = new Vector3(17.5f, 0, 0);
         Run(500);
 
@@ -75,7 +75,7 @@ public sealed class BellTripTests
 
         Arrive(Limsa);
         AddBell(40);
-        Run(6_000);
+        Run(5_000);
 
         Assert.Equal(["teleport 8", "walk"], game.Actions);
         Assert.Single(game.Chat);
@@ -132,7 +132,7 @@ public sealed class BellTripTests
         game.MoreObjects.Clear();
         AddBell(30);
         Arrive(Limsa);
-        Run(6_000);
+        Run(5_000);
 
         Assert.Equal(["world Adamantoise", "walk"], game.Actions);
         Assert.Single(game.Chat);

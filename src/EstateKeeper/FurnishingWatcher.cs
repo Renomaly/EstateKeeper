@@ -262,8 +262,8 @@ internal sealed unsafe class FurnishingWatcher
         house.Shared ? "the shared yard" : house.Kind == EstateKind.FreeCompanyHouse ? "your FC yard" : "your yard";
 
     /// <summary>
-    /// Records what's placed in a yard, from the outdoor furnishing list when it's open and from the ward's table when it
-    /// isn't. The list doesn't count while the game still holds that of another home the player goes to.
+    /// Records what's placed in a yard, from the ward's table, and from the outdoor furnishing list for what the table leaves
+    /// out. The list doesn't count while the game still holds that of another home the player goes to.
     /// </summary>
     private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, List<FurnishingStock> yards, Estate yard, string label, DateTimeOffset now)
     {
@@ -273,18 +273,14 @@ internal sealed unsafe class FurnishingWatcher
             list = null;
         }
 
-        if (PlacedRead.Choose(list, ReadPlot(yard, out var standing), standing) is not var (read, sure))
+        var key = YardStock.PlacedKey(yard.Id);
+        if (PlacedRead.ChooseYard(list, ReadPlot(yard, out var standing), standing, stocks.FirstOrDefault(s => s.Key == key)) is not var (read, sure))
         {
             return false;
         }
 
-        var key = YardStock.PlacedKey(yard.Id);
-        var fromList = ReferenceEquals(read, list);
-        NoteCountedFrom(ref yardCountedFrom, "in this yard", !sure ? null : fromList ? "the furnishing list" : "the plot", read.Pieces);
-        if (!fromList)
-        {
-            read = PlacedRead.WithUntold(read, stocks.FirstOrDefault(s => s.Key == key));
-        }
+        var listed = list is { Pieces: > 0 };
+        NoteCountedFrom(ref yardCountedFrom, "in this yard", !sure ? null : ReferenceEquals(read, list) ? "the furnishing list" : listed ? "the plot and the furnishing list" : "the plot and what was remembered", read.Pieces);
 
         return Remember(stocks, read, sure, key, StockPlace.PlacedOutdoors, label, yard.Id, now);
     }

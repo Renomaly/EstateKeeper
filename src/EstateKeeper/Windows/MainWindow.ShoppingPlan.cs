@@ -144,9 +144,17 @@ internal sealed partial class MainWindow
         var route = result.Plan;
         var (font, line) = small || plain ? (fonts.NoteStrong, Note) : (fonts.Strong, 21f);
 
-        // A route that pays no gil names what it pays instead, as the total below does (DalamudQA recheck of PR 157).
+        // What it pays at exchanges stands beside the gil, or alone when it pays none (DalamudQA rechecks of PR 157).
         var cost = CostOf(route, shown);
-        pen.Write(font, left, y, line, ink, cost == 0 && shown.Run.CurrencyCosts.Count > 0 ? pen.Fit(font, OtherCosts(shown.Run), room) : Priced(pen, font, cost, null, room));
+        var others = OtherCosts(shown.Run);
+        var figure = Priced(pen, font, cost, null, room);
+        var tiny = string.Join(", ", shown.Run.CurrencyNeeds.Select(n => $"{Figure(n.Cost)} {Core.Shopping.ExchangeCurrencies.Tiny(n.Currency)}"));
+        var names = string.Join(", ", shown.Run.CurrencyNeeds.Select(n => Core.Shopping.ExchangeCurrencies.Tiny(n.Currency)).Distinct());
+        var brief = Core.Housing.Gil.Short(cost) + Lettering.Coin;
+        string[] costs = others.Length == 0 ? [figure]
+            : cost == 0 ? [others, tiny]
+            : [$"{figure}, {others}", $"{figure}, {tiny}", $"{brief}, {tiny}", $"{figure} + {names}", $"{brief} + {names}", figure];
+        pen.Write(font, left, y, line, ink, pen.Fit(font, costs, room));
         y += line;
         if (!plain)
         {
@@ -174,6 +182,9 @@ internal sealed partial class MainWindow
     // What a route costs with the merchants every route visits. What it moved to a merchant itself is in its own cost.
     private static long CostOf(RoutePlan route, ShoppingPlanner.View view) =>
         route.Cost + view.Run.Merchants.Total - (view.Route?.MerchantCost ?? 0);
+
+    // "Costs 311 gil and 600 Allied Seals.", for a tooltip.
+    private static string AllCosts(long gil, string others) => gil > 0 ? $"Costs {Figure(gil)} gil and {others}." : $"Costs {others}, and no gil.";
 
     // What a trip pays at the exchanges, which every route visits alike.
     private static string OtherCosts(ShoppingRun.RunPlan plan) =>
@@ -231,6 +242,11 @@ internal sealed partial class MainWindow
             return lines[0];
         }
 
+        if (OtherCosts(shown.Run) is { Length: > 0 } others)
+        {
+            lines.Add(AllCosts(CostOf(all.Of(way).Plan, shown), others));
+        }
+
         if (way != RouteStrategy.MaximumSavings)
         {
             lines.Add(StrategyTradeoff.Describe(all.Of(way), all.Of(way == RouteStrategy.Balanced ? RouteStrategy.MaximumSavings : RouteStrategy.Balanced)));
@@ -251,6 +267,10 @@ internal sealed partial class MainWindow
         return string.Join('\n', lines);
     }
 
+    /// <summary>Says how much of a currency is missing for a trip that can still buy a part, in the list and in its plan.</summary>
+    internal static string ShortBy(long held, long cost, string currency) =>
+        $"You're {Figure(cost - held)} {currency} short. The trip buys what your {Figure(held)} cover and reports the rest.";
+
     /// <summary>What the player should know before the stops: what the plan is for, and what stands in its way.</summary>
     private void DrawPlanNotices(ShoppingPlanner.View view)
     {
@@ -268,9 +288,17 @@ internal sealed partial class MainWindow
                 plugin.Planner.ClearRetry);
         }
 
+        // The list says it too, but the plan is where the trip starts (DalamudQA on PR 182). A run spends as it goes.
+        foreach (var need in run.Running ? [] : view.Run.CurrencyNeeds)
+        {
+            if (ShoppingWindow.CurrencyHeld(need.Currency) is { } held && held < need.Cost)
+            {
+                DrawNotice(ShortBy(held, need.Cost, need.Name), Theme.Attention);
+            }
+        }
+
         // Only when the trip has something to buy on a market board (DalamudQA recheck of PR 157).
-        var listed = view.Run.Market.Count > 0 || view.Run.Unpriced.Count > 0 || view.Run.Unreachable.Count > 0;
-        if (listed && plugin.Prices is { IsFetching: false, Status: { } prices } && view.PricesFrom is null)
+        if (view.Run.NeedsBoard && plugin.Prices is { IsFetching: false, Status: { } prices } && view.PricesFrom is null)
         {
             DrawNotice(prices, Theme.Attention);
         }
@@ -362,7 +390,9 @@ internal sealed partial class MainWindow
         var stops = trip?.Stops.Count(OnTrip) ?? 0;
         var currencies = OtherCosts(plan);
         var gil = plan.Total > 0 || currencies.Length == 0;
-        var total = trip is null ? "…" : gil ? Figure(plan.Total) + Lettering.Coin : currencies;
+
+        // A small window has no room for words beside the total, so the currencies are in it.
+        var total = trip is null ? "…" : !gil ? currencies : Figure(plan.Total) + Lettering.Coin + (SmallPage && currencies.Length > 0 ? $", {currencies}" : string.Empty);
         var count = $"{stops} stop{(stops == 1 ? string.Empty : "s")}";
         var both = gil && currencies.Length > 0;
         var made = $"{(both ? $"and {currencies}, " : gil ? "With tax, " : string.Empty)}{count}.";
@@ -400,7 +430,12 @@ internal sealed partial class MainWindow
     {
         var view = trip.View;
         var plan = view.Run;
-        List<string> lines = [$"{Figure(view.Pieces)} piece{(view.Pieces == 1 ? string.Empty : "s")} of {Figure(view.Items)} item{(view.Items == 1 ? string.Empty : "s")}, with the market's 5% tax."];
+        List<string> lines = [$"{Figure(view.Pieces)} piece{(view.Pieces == 1 ? string.Empty : "s")} of {Figure(view.Items)} item{(view.Items == 1 ? string.Empty : "s")}{(plan.PaysNoGil ? string.Empty : ", with the market's 5% tax")}."];
+        if (OtherCosts(plan) is { Length: > 0 } others)
+        {
+            lines.Add(AllCosts(plan.Total, others));
+        }
+
         var cheapest = Core.Shopping.BuyRows.Total(buyRows);
         var more = plan.Total - cheapest;
         if (cheapest > 0 && more != 0 && plan.Market.Count > 0)
@@ -416,7 +451,11 @@ internal sealed partial class MainWindow
             lines.Add($"{Figure(extra)} more than you need, because they're sold in bigger stacks.");
         }
 
-        lines.Add($"{PricesText(view)}.");
+        if (!plan.PaysNoGil)
+        {
+            lines.Add($"{PricesText(view)}.");
+        }
+
         return string.Join('\n', lines);
     }
 }

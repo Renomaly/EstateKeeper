@@ -17,6 +17,12 @@ public sealed record MarketListing(string World, int Quantity, long Unit, bool H
     public long Cost => (Unit * Quantity) + (Tax > 0 ? Tax : TaxOn(Unit * Quantity));
 
     /// <summary>
+    /// Gets what one costs, tax included, to the nearest gil as a row shows it. The tax is on the whole stack, so 20 at 99
+    /// come to 104 each and not 103 (DalamudQA, 2026-12-28).
+    /// </summary>
+    public long Each => (long)Math.Round(Cost / (double)Math.Max(1, Quantity));
+
+    /// <summary>
     /// Gets the buyer's tax on a purchase: 5%, rounded down, as the game does (Renomaly's shopcheck 2026-12-14:
     /// 3 at 9 gil paid 1 tax, 1 at 3,198 paid 159).
     /// </summary>

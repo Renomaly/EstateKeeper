@@ -222,6 +222,21 @@ public class ChoreTicksTests
     }
 
     [Fact]
+    public void AReminderLastsUntilItsChoreIsDoneOrDeleted()
+    {
+        // DalamudQA on PR 157: the card of a chore that had ticked itself stayed on the screen.
+        var chore = Daily("Dust");
+        chore.LastDoneAt = Now.AddDays(-2);
+        Assert.Same(chore, ChoreTicks.StillDue([chore], chore.Id, Now));
+        Assert.Null(ChoreTicks.StillDue([], chore.Id, Now));
+
+        ChoreTicks.Tick(chore, Now);
+        Assert.Null(ChoreTicks.StillDue([chore], chore.Id, Now));
+        ChoreTicks.Untick(chore);
+        Assert.Same(chore, ChoreTicks.StillDue([chore], chore.Id, Now));
+    }
+
+    [Fact]
     public void ACharactersHomesAreTheirOwnTheirCompanysAndSharedOnes()
     {
         var own = new Estate { Kind = EstateKind.Apartment, OwnerCharacterId = 1, World = "Adamantoise", Ward = 3, Room = 7 };

@@ -239,6 +239,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     }
 
     /// <inheritdoc/>
+    public bool NavSearching => false;
+
+    /// <inheritdoc/>
     public bool RetainersReady => false;
 
     private string World { get; set; } = string.Empty;
@@ -660,6 +663,30 @@ internal sealed class SimulatedShopping : IShoppingGame
     public Vector3? PlotGate => Scenario?.District is { Gate: { } gate } district && Vector3.Distance(Where(), district.Start.At) < 20f ? gate.At : null;
 
     /// <inheritdoc/>
+    public Vector2? PlotMiddle => PlotGate is not null && Scenario?.District?.Middle is { } middle ? new(middle.X, middle.Z) : null;
+
+    /// <inheritdoc/>
+    public bool MoveToFrontGate()
+    {
+        Update();
+        if (Scenario?.District is not { Gate: { } gate } district || PlotGate is null)
+        {
+            return false;
+        }
+
+        var moves = district.MoveToGate && !Mounted;
+        Act("front gate", moves ? "moved" : "refused");
+        if (!moves)
+        {
+            return false;
+        }
+
+        walk = null;
+        (Standing, floor) = (gate.At, gate.Floor);
+        return true;
+    }
+
+    /// <inheritdoc/>
     public bool WalkStraight(Vector3 target)
     {
         Update();
@@ -670,7 +697,7 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         Act("walk straight", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0}");
         blocked = district.GateBlocked;
-        walk = (Now, [Standing, blocked ? Vector3.Lerp(Standing, target, 0.3f) : target], 0.1f);
+        walk = (Now, UpToAnything([Standing, blocked ? Vector3.Lerp(Standing, target, 0.3f) : target]), 0.1f);
         if (!blocked && Vector3.Distance(gate.At, target) < 1f)
         {
             floor = gate.Floor;
@@ -735,6 +762,7 @@ internal sealed class SimulatedShopping : IShoppingGame
             [
                 .. district.Shards.Select((s, i) => new WorldObject(ShardHandleBase + i, s.At, s.Row, ObjectKind.Aetheryte, "Aethernet shard")),
                 .. Scenario.Merchants.SelectMany((m, i) => m.AllSpots.Select(p => new WorldObject(MerchantHandleBase + i, p, m.NpcId, ObjectKind.EventNpc, m.Name))),
+                .. district.Board is { } own ? [new WorldObject(BoardHandle, own.At, 0, ObjectKind.EventObj, "Market Board")] : Array.Empty<WorldObject>(),
             ];
             return [.. all.Where(o => Vector3.Distance(o.Position, me) <= 100f)];
         }
@@ -793,9 +821,11 @@ internal sealed class SimulatedShopping : IShoppingGame
             return "1";
         }
 
-        var near = Vector3.Distance(Where(), BoardPosition) <= 4f;
+        Vector3? board = CurrentTerritory == Limsa ? BoardPosition
+            : Scenario?.District is { Board: { } own } ward && CurrentTerritory == ward.Territory ? own.At : null;
+        var near = board is { } at && Vector3.Distance(Where(), at) <= 4f;
         Act("interact", $"{(handle == BoardHandle ? "market board" : handle.ToString("X"))}{(near ? string.Empty : " (too far)")}");
-        if (handle == BoardHandle && near && CurrentTerritory == Limsa)
+        if (handle == BoardHandle && near)
         {
             open.Add("ItemSearch");
             return "1";
@@ -1118,7 +1148,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     private string DataCentreOf(string world) =>
         Scenario?.Worlds.GetValueOrDefault(world)?.DataCentre is { Length: > 0 } dc ? dc : Scenario?.DataCentre ?? string.Empty;
 
-    private List<SimulatedListing>? BoardHere() => CurrentTerritory == Limsa ? boards.GetValueOrDefault(World) : null;
+    private List<SimulatedListing>? BoardHere() => CurrentTerritory == Limsa || (Scenario?.District is { Board: not null } ward && CurrentTerritory == ward.Territory) ? boards.GetValueOrDefault(World) : null;
 
     private void Take(SimulatedListing listing)
     {
@@ -1154,7 +1184,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     // Only a housing district has floors: the one a place is on is the nearest shard's or merchant's.
     private bool SameFloor(Vector3 place) =>
         Scenario?.District is not { } district || CurrentTerritory != district.Territory
-        || district.Shards.Concat<SimulatedPlace>(Scenario.Merchants.SelectMany(m => m.Places)).MinBy(p => Vector3.Distance(p.At, place))?.Floor is { } on && (on == floor || on.Length == 0);
+        || district.Shards.Concat<SimulatedPlace>(Scenario.Merchants.SelectMany(m => m.Places)).Concat(district.Board is { } board ? [board] : []).MinBy(p => Vector3.Distance(p.At, place))?.Floor is { } on && (on == floor || on.Length == 0);
 
     private Vector3 Where()
     {

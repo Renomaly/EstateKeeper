@@ -54,22 +54,59 @@ public class PlacedReadTests
         Assert.True(gate.AcceptList(stocks, Key, fewer.Items, sure, t.AddMinutes(6).AddSeconds(5)));
     }
 
+    private const uint LetterBox = 6475, Lamp = 5, Bench = 6;
+
+    private static readonly FurnishingStock Remembered = new()
+    {
+        Key = "yard",
+        Items = new() { [LetterBox] = 1, [Lamp] = 3, [Bench] = 2 },
+        Dyed = new() { [FurnishingInventory.DyedKey(LetterBox, 7)] = 1, [FurnishingInventory.DyedKey(Lamp, 7)] = 3 },
+    };
+
     [Fact]
     public void AYardKeepsTheKindsItsTableLeavesOut()
     {
-        const uint LetterBox = 6475, Lamp = 5, Bench = 6;
-        var remembered = new FurnishingStock
-        {
-            Key = "yard",
-            Items = new() { [LetterBox] = 1, [Lamp] = 3, [Bench] = 2 },
-            Dyed = new() { [FurnishingInventory.DyedKey(LetterBox, 7)] = 1, [FurnishingInventory.DyedKey(Lamp, 7)] = 3 },
-        };
         var table = new FurnishingCount(new() { [Lamp] = 2, [Bench] = 4 }, new() { [FurnishingInventory.DyedKey(Lamp, 9)] = 1 });
 
-        var read = PlacedRead.WithUntold(table, remembered);
+        foreach (var closed in new[] { Count(), null })
+        {
+            var (read, sure) = PlacedRead.ChooseYard(closed, table, 6, Remembered)!.Value;
 
-        Assert.Equal(new() { [LetterBox] = 1, [Lamp] = 2, [Bench] = 4 }, read.Items);
-        Assert.Equal(new() { [FurnishingInventory.DyedKey(LetterBox, 7)] = 1, [FurnishingInventory.DyedKey(Lamp, 9)] = 1 }, read.Dyed);
-        Assert.Same(table, PlacedRead.WithUntold(table, null));
+            Assert.True(sure);
+            Assert.Equal(new() { [LetterBox] = 1, [Lamp] = 2, [Bench] = 4 }, read.Items);
+            Assert.Equal(new() { [FurnishingInventory.DyedKey(LetterBox, 7)] = 1, [FurnishingInventory.DyedKey(Lamp, 9)] = 1 }, read.Dyed);
+        }
+
+        Assert.Equal(table.Items, PlacedRead.ChooseYard(null, table, 6, null)!.Value.Count.Items);
+    }
+
+    [Fact]
+    public void AYardsTableGoesBeforeAListThatWasClosed()
+    {
+        // The list still says 3 lamps, and someone else took one away since.
+        var list = Count((LetterBox, 1), (Lamp, 3), (Bench, 2));
+        var (read, sure) = PlacedRead.ChooseYard(list, Count((Lamp, 2), (Bench, 2)), 4, Remembered)!.Value;
+
+        Assert.True(sure);
+        Assert.Equal(new() { [LetterBox] = 1, [Lamp] = 2, [Bench] = 2 }, read.Items);
+    }
+
+    [Fact]
+    public void AYardsListSaysWhenAKindTheTableLeavesOutIsGone()
+    {
+        var (read, _) = PlacedRead.ChooseYard(Count((Lamp, 3), (Bench, 2)), Count((Lamp, 3), (Bench, 2)), 5, Remembered)!.Value;
+
+        Assert.Equal(new() { [Lamp] = 3, [Bench] = 2 }, read.Items);
+    }
+
+    [Fact]
+    public void AYardWithoutAUsableTableGoesByItsList()
+    {
+        var list = Count((Lamp, 3));
+        var empty = Count();
+        Assert.Equal((list, true), PlacedRead.ChooseYard(list, null, 0, Remembered));
+        Assert.Equal((list, true), PlacedRead.ChooseYard(list, Count((Lamp, 1)), 3, Remembered));
+        Assert.Equal((empty, false), PlacedRead.ChooseYard(empty, Count(), 0, Remembered));
+        Assert.Null(PlacedRead.ChooseYard(null, Count((Lamp, 1)), 3, Remembered));
     }
 }

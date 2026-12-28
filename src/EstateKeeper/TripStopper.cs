@@ -22,6 +22,9 @@ internal static class TripStopper
     /// <summary>Gives it the game. Called once by the plugin.</summary>
     public static void Init(Shopping.GameShopping gameSeam) => game = gameSeam;
 
+    /// <summary>Lets go of the game. Called when the plugin unloads.</summary>
+    public static void Shutdown() => (game, stop) = (null, null);
+
     /// <summary>Starts seeing to a trip that was just stopped.</summary>
     public static void Begin()
     {
