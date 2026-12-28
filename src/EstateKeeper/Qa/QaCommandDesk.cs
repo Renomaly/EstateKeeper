@@ -110,7 +110,7 @@ internal static class QaCommandDesk
             case "lottery" or "placard" or "garden" or "world":
                 return (0, commands.Background ? pretend is null ? "not in this build" : pretend(request) : "background mode is off");
 
-            case "click" or "hover" or "drag" or "scroll" or "leave":
+            case "click" or "rightclick" or "hover" or "drag" or "scroll" or "leave":
                 return commands.QueuePointer(new QaCommand(0, request.Op, request.Id ?? string.Empty, request.Text, false, 0)
                 {
                     Window = request.Window, Nth = request.Nth, X = request.X, Y = request.Y, Dx = request.Dx, Dy = request.Dy,

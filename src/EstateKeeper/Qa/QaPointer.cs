@@ -16,6 +16,7 @@ internal sealed unsafe class QaPointer
     // Frames of rest over the spot before pressing, so whatever reacts to the pointer has settled.
     private const int Approach = 2;
     private const int DragFrames = 8;
+    private const string OnlyClosed = "a popup was open, so the click only closed it";
 
     private QaCommand? acting;
     private int step;
@@ -28,6 +29,10 @@ internal sealed unsafe class QaPointer
     private bool present;
     private bool down;
     private bool wasDown;
+    private bool right;
+    private bool rightBefore;
+    private bool menuOpened;
+    private int menusBefore;
     private uint hovered;
     private float hoveredTimer;
     private Kept? kept;
@@ -60,7 +65,7 @@ internal sealed unsafe class QaPointer
         }
 
         acting = null;
-        present = down = wasDown = false;
+        present = down = wasDown = right = rightBefore = false;
         hovered = 0;
     }
 
@@ -84,6 +89,10 @@ internal sealed unsafe class QaPointer
                     at = from;
                     down = step == Approach + 1;
                     break;
+                case "rightclick":
+                    at = from;
+                    right = step == Approach + 1;
+                    break;
                 case "drag":
                     var moved = Math.Clamp(step - Approach - 1, 0, DragFrames);
                     at = Vector2.Lerp(from, to, moved / (float)DragFrames);
@@ -100,6 +109,7 @@ internal sealed unsafe class QaPointer
             return;
         }
 
+        menusBefore = OpenedNow();
         Show();
         var over = ImGui.GetCurrentContext().HoveredWindow.Handle;
         if (acting is { } ongoing && step <= Approach + 1 && (over == null || !mine.Contains((nint)over)))
@@ -139,8 +149,28 @@ internal sealed unsafe class QaPointer
             shut = ClickPastPopups();
         }
 
+        if (now.Op == "rightclick" && step > Approach)
+        {
+            // A menu opens as the button goes down or as it comes up, whichever its code waits for. It may take the place
+            // of one that was open, so it's the new ones that count.
+            menuOpened |= OpenedNow() > menusBefore;
+            if (right && !rightBefore && context.ActiveId == 0 && context.HoveredId == 0
+                && (context.NavWindow.Handle == null || !context.NavWindow.Appearing))
+            {
+                // As ImGui does for a real one beside every control: menus over the window close, and it stays where it is.
+                var open = context.OpenPopupStack.Size;
+                ImGuiP.ClosePopupsOverWindow(context.HoveredWindow, true);
+                shut = context.OpenPopupStack.Size < open;
+            }
+        }
+
         switch (now.Op)
         {
+            case "rightclick" when !right && rightBefore:
+                Stop(commands, now, menuOpened ? "done" : "refused", menuOpened ? null
+                    : shut ? OnlyClosed
+                    : "nothing there opens a menu");
+                break;
             case "hover" when step > Approach:
                 // It stays there, so what it brings up can be read or captured, until the next command.
                 acting = null;
@@ -152,12 +182,13 @@ internal sealed unsafe class QaPointer
                 break;
             case "click" or "drag" when !down && wasDown:
                 Stop(commands, now, hit ? "done" : "refused", hit ? null
-                    : shut ? "a popup was open, so the click only closed it"
+                    : shut ? OnlyClosed
                     : "nothing there takes a click");
                 break;
         }
 
         wasDown = down;
+        rightBefore = right;
     }
 
     /// <summary>Gives ImGui the real mouse back.</summary>
@@ -216,7 +247,20 @@ internal sealed unsafe class QaPointer
         from = spot;
         to = spot + new Vector2(next.Dx ?? 0, next.Dy ?? 0);
         present = true;
-        down = wasDown = false;
+        down = wasDown = right = rightBefore = menuOpened = false;
+    }
+
+    // How many popups were opened in this frame.
+    private static int OpenedNow()
+    {
+        var context = ImGui.GetCurrentContext().Handle;
+        var opened = 0;
+        for (var i = 0; i < context->OpenPopupStack.Size; i++)
+        {
+            opened += context->OpenPopupStack.Data[i].OpenFrameCount == context->FrameCount ? 1 : 0;
+        }
+
+        return opened;
     }
 
     // What ImGui does at the end of a frame with a real click that no control took (UpdateMouseMovingWindowEndFrame):
@@ -246,7 +290,7 @@ internal sealed unsafe class QaPointer
     private void Stop(QaCommands commands, QaCommand command, string status, string? reason)
     {
         acting = null;
-        present = down = wasDown = false;
+        present = down = wasDown = right = rightBefore = false;
         hovered = 0;
         commands.FinishPointer(command, status, reason);
     }
@@ -355,6 +399,15 @@ internal sealed unsafe class QaPointer
         io->MouseClickedTime_0 = context->Time;
         io->MouseDownDuration_0 = down ? wasDown ? (step - Approach) * io->DeltaTime : 0 : -1;
         io->MouseDownDurationPrev_0 = wasDown ? Math.Max(0, (step - Approach - 1) * io->DeltaTime) : -1;
+        io->MouseDown_1 = right;
+        io->MouseClicked_1 = right && !rightBefore;
+        io->MouseReleased_1 = !right && rightBefore;
+        io->MouseDownOwned_1 = right;
+        io->MouseDownOwnedUnlessPopupClose_1 = right;
+        io->MouseClickedCount_1 = (ushort)(right && !rightBefore ? 1 : 0);
+        io->MouseClickedPos_1 = from;
+        io->MouseDownDuration_1 = right ? 0 : -1;
+        io->MouseDownDurationPrev_1 = rightBefore ? 0 : -1;
         io->MouseDragMaxDistanceSqr_0 = down ? Vector2.DistanceSquared(from, at) : 0;
 
         // The windows are held inside the game's own window, so that is where the pointer is.
@@ -409,6 +462,12 @@ internal sealed unsafe class QaPointer
         target->MouseDown_1 = source->MouseDown_1;
         target->MouseClicked_1 = source->MouseClicked_1;
         target->MouseReleased_1 = source->MouseReleased_1;
+        target->MouseDownOwned_1 = source->MouseDownOwned_1;
+        target->MouseDownOwnedUnlessPopupClose_1 = source->MouseDownOwnedUnlessPopupClose_1;
+        target->MouseClickedCount_1 = source->MouseClickedCount_1;
+        target->MouseClickedPos_1 = source->MouseClickedPos_1;
+        target->MouseDownDuration_1 = source->MouseDownDuration_1;
+        target->MouseDownDurationPrev_1 = source->MouseDownDurationPrev_1;
     }
 
     // Like the wheel: the nearest window around the pointer that can still move that way.

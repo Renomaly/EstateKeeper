@@ -17,6 +17,12 @@ public sealed class DrawnFactAttribute : FactAttribute
     }
 }
 
+/// <summary>The same, for a test that runs with several values.</summary>
+public sealed class DrawnTheoryAttribute : TheoryAttribute
+{
+    public DrawnTheoryAttribute() => Skip = new DrawnFactAttribute().Skip;
+}
+
 /// <summary>Reading windows, the test pointer and the test scale, against real ImGui windows without the game.</summary>
 [Collection("ImGui")]
 public sealed unsafe class QaStageTests : IDisposable
@@ -321,6 +327,128 @@ public sealed unsafe class QaStageTests : IDisposable
 
         Assert.Equal(1, pressed);
         Assert.DoesNotContain(Read().Text, t => t.T == "Remove");
+    }
+
+    [DrawnTheory]
+    [InlineData("item", false)]
+    [InlineData("item", true)]
+    [InlineData("row", false)]
+    [InlineData("row", true)]
+    [InlineData("nothing", false)]
+    [InlineData("nothing", true)]
+    public void A_right_click_does_what_a_real_one_does(string where, bool real)
+    {
+        var spot = Vector2.Zero;
+        var shows = false;
+        draw = () => InWindow("Right", () =>
+        {
+            if (where == "item")
+            {
+                pressed += ImGui.Button("Maple Lumber") ? 1 : 0;
+            }
+            else
+            {
+                ImGui.TextUnformatted("Maple Lumber");
+            }
+
+            var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            spot = (min + max) / 2;
+            if (where == "row" && ImGui.IsMouseHoveringRect(min, max) && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+            {
+                ImGui.OpenPopup("menu");
+            }
+
+            shows = where == "item" ? ImGui.BeginPopupContextItem("menu") : ImGui.BeginPopup("menu");
+            if (shows)
+            {
+                ImGui.TextUnformatted("Move to");
+                ImGui.EndPopup();
+            }
+        });
+        Frame(3);
+
+        if (real)
+        {
+            realMouse = spot;
+            Frame(3);
+            ImGui.GetIO().AddMouseButtonEvent(1, true);
+            Frame(2);
+            ImGui.GetIO().AddMouseButtonEvent(1, false);
+            Frame(3);
+        }
+        else
+        {
+            Says(where == "nothing" ? "nothing there opens a menu" : "done", Point(On("rightclick", "Maple Lumber")));
+            Frame(3);
+            Assert.False(ImGui.GetIO().Handle->MouseDown_1);
+        }
+
+        Assert.Equal(where != "nothing", shows);
+        Assert.Equal(0, pressed);
+    }
+
+    [DrawnTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_right_click_while_a_menu_is_open_swaps_it_or_closes_it(bool real)
+    {
+        var row = 0;
+        var shown = 0;
+        var spots = new Vector2[3];
+        draw = () => InWindow("Rows", () =>
+        {
+            shown = 0;
+            for (var i = 1; i <= 2; i++)
+            {
+                ImGui.TextUnformatted($"Row {i}");
+                var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+                spots[i] = (min + max) / 2;
+                if (ImGui.IsMouseHoveringRect(min, max) && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+                {
+                    row = i;
+                    ImGui.OpenPopup("menu");
+                }
+            }
+
+            ImGui.TextUnformatted("Plain");
+            spots[0] = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
+            ImGui.SetNextWindowPos(new Vector2(600, 100));
+            if (ImGui.BeginPopup("menu"))
+            {
+                shown = row;
+                ImGui.TextUnformatted("Move to");
+                ImGui.EndPopup();
+            }
+        });
+        Frame(3);
+
+        void Right(int at, string says)
+        {
+            if (real)
+            {
+                realMouse = spots[at];
+                Frame(3);
+                ImGui.GetIO().AddMouseButtonEvent(1, true);
+                Frame(2);
+                ImGui.GetIO().AddMouseButtonEvent(1, false);
+                Frame(2);
+            }
+            else
+            {
+                Says(says, Point(On("rightclick", at == 0 ? "Plain" : $"Row {at}")));
+            }
+
+            Frame(3);
+        }
+
+        Right(1, "done");
+        Assert.Equal(1, shown);
+        Right(2, "done");
+        Assert.Equal(2, shown);
+        Right(0, "only closed it");
+        Assert.Equal(0, shown);
+        Right(0, "nothing there opens a menu");
+        Assert.Equal(0, shown);
     }
 
     [DrawnFact]
