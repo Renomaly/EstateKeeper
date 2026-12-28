@@ -118,6 +118,32 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void From_a_yard_the_run_leaves_by_the_gate_before_it_walks_to_the_wards_market_board()
+    {
+        // DalamudQA's real run, 2026-12-28: "Got stuck on the way to the market board, 59 yalms away".
+        var t = Run("market-from-yard");
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Single(t.Sim.Actions, a => a.What == "walk straight");
+        Assert.StartsWith("to -719.0,", t.Sim.Actions.First(a => a.What == "walk").Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "teleport");
+    }
+
+    [Fact]
+    public void From_a_yard_with_no_way_out_the_run_takes_the_market_board_in_Limsa()
+    {
+        var t = Run("market-from-fenced-yard");
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Single(t.Sim.Actions, a => a.What == "walk straight");
+        Assert.Single(t.Sim.Actions, a => a.What == "teleport");
+        Assert.Single(t.Sim.Chat, c => c.Contains("Limsa Lominsa", StringComparison.Ordinal));
+        Assert.True(t.Sim.Actions[^1].AtMs < 90_000, $"took {t.Sim.Actions[^1].AtMs} ms");
+    }
+
+    [Fact]
     public void A_world_found_too_dear_is_not_planned_again_on_a_redo()
     {
         var t = Run("redo-after-too-dear");

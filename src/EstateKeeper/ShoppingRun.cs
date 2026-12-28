@@ -2713,6 +2713,7 @@ internal sealed partial class ShoppingRun
         boardAsked = false;
         limsaSentAt = 0;
         limsaTries = 0;
+        ForgetWayOut();
         travel.Reset();
         travel.Sent();
         travelFrom = CurrentWorld();
@@ -3040,6 +3041,11 @@ internal sealed partial class ShoppingRun
                 SkipWorld($"no market board near where you arrived on {stop.World}.");
             }
 
+            return;
+        }
+
+        if (LeavingYardForBoard(me, board.Position))
+        {
             return;
         }
 

@@ -103,6 +103,9 @@ internal sealed partial class ShoppingRun
 
     // Getting onto the road from ground vnavmesh's mesh doesn't cover: first the plot's gate, then a trip by Lifestream.
     private bool gateTried;
+
+    // Whether the way to the ward's own market board leads on from here, so it isn't asked again on the way.
+    private bool boardInReach;
     private Vector3? gateWalk;
     private bool wardTripTried;
     private bool wardTripOn;
@@ -184,7 +187,7 @@ internal sealed partial class ShoppingRun
 
     private void ForgetWayOut()
     {
-        gateTried = false;
+        (gateTried, boardInReach) = (false, false);
         gateWalk = null;
         wardTripTried = false;
         wardTripOn = false;
@@ -206,19 +209,9 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (!gateTried)
+        if (WalkToGate(me))
         {
-            gateTried = true;
-            if (game.PlotGate is { } gate && Vector3.Distance(me, gate) is > GateRange and < 80f && game.WalkStraight(gate))
-            {
-                Plugin.Log.Information($"{Tag} in a yard: going straight to the plot's gate at {gate} ({Vector3.Distance(me, gate):0.0} yalms)");
-                Status = "Leaving the yard";
-                gateWalk = gate;
-                stepStarted = game.Now;
-                walkBest = float.MaxValue;
-                walkBestAt = game.Now;
-                return;
-            }
+            return;
         }
 
         // The same trip would end right here again, for another teleport fee (DalamudQA on PR 150, 2026-12-27: Retry).
@@ -248,6 +241,88 @@ internal sealed partial class ShoppingRun
         }
 
         Stop($"couldn't find a way to walk to {vendor.Name} from here. Go to an aethernet shard, then start the run again.");
+    }
+
+    // Sets off straight to the plot's gate, once. False when it was tried before or the character isn't in a yard.
+    private bool WalkToGate(Vector3 me)
+    {
+        if (gateTried)
+        {
+            return false;
+        }
+
+        gateTried = true;
+        if (game.PlotGate is not { } gate || Vector3.Distance(me, gate) is not (> GateRange and < 80f) || !game.WalkStraight(gate))
+        {
+            return false;
+        }
+
+        Plugin.Log.Information($"{Tag} in a yard: going straight to the plot's gate at {gate} ({Vector3.Distance(me, gate):0.0} yalms)");
+        Status = "Leaving the yard";
+        gateWalk = gate;
+        stepStarted = game.Now;
+        walkBest = float.MaxValue;
+        walkBestAt = game.Now;
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the character out of a yard before it walks to the ward's own market board, as on the way to a merchant: a run
+    /// started in the back garden pushed at the fence and stopped (DalamudQA's real run, 2026-12-28). When it can't get
+    /// out, it teleports to the market board in Limsa Lominsa. True while on the way out.
+    /// </summary>
+    private bool LeavingYardForBoard(Vector3 me, Vector3 board)
+    {
+        if (gateWalk is { } way)
+        {
+            WayOutUnderWay(me);
+            if (gateWalk is null)
+            {
+                boardInReach = Vector3.Distance(me, way) <= GateRange;
+                Status = "Walking to the market board";
+            }
+
+            return true;
+        }
+
+        if (boardInReach || !game.CanWalk || !game.NavReady || PaissaMapping.DistrictWithId((int)game.Territory) is null
+            || game.PlotGate is not { } gate || Vector3.Distance(me, gate) <= GateRange)
+        {
+            return false;
+        }
+
+        // Waits for the teleport to Limsa, once that was sent.
+        if (Busy || limsaSentAt != 0)
+        {
+            return Busy || TeleportToLimsa();
+        }
+
+        switch (CanReach(me, board))
+        {
+            case WayThere.Waiting:
+                return true;
+            case WayThere.No:
+                break;
+            default:
+                boardInReach = true;
+                return false;
+        }
+
+        if (WalkToGate(me))
+        {
+            return true;
+        }
+
+        if (!TeleportToLimsa())
+        {
+            return false;
+        }
+
+        Plugin.Log.Information($"{Tag} no way out of the yard to the market board: to the one in Limsa Lominsa");
+        game.Print("There's no way from this yard to the market board here, so the run goes to the one in Limsa Lominsa.", "EstateKeeper");
+        Status = "Going to Limsa Lominsa for the market board";
+        stepStarted = game.Now;
+        return true;
     }
 
     /// <summary>Follows the way out that is under way. Returns true while it lasts.</summary>

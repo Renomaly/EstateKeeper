@@ -254,6 +254,9 @@ internal sealed class SimulatedDistrict
     /// <summary>Gets or sets a value indicating whether Lifestream refuses a trip to the district's ward.</summary>
     public bool WardTripRefused { get; set; }
 
+    /// <summary>Gets or sets where the ward's own market board stands; null for none.</summary>
+    public SimulatedPlace? Board { get; set; }
+
     /// <summary>Gets or sets where a trip to the district's ward ends; null for beside the first shard.</summary>
     public SimulatedPlace? WardEntrance { get; set; }
 
