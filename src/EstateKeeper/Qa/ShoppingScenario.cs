@@ -251,6 +251,12 @@ internal sealed class SimulatedDistrict
     /// <summary>Gets or sets the middle of that plot, where its house stands; null when it isn't known.</summary>
     public SimulatedPlace? Middle { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the game puts the character at the gate when asked (Move to Front Gate).
+    /// Never on a mount.
+    /// </summary>
+    public bool MoveToGate { get; set; }
+
     /// <summary>Gets or sets a value indicating whether a fence stops the way straight from the start to the gate.</summary>
     public bool GateBlocked { get; set; }
 

@@ -103,11 +103,11 @@ internal sealed partial class ShoppingRun
     private bool noWayToAnyShard;
 
     // Getting onto the road from ground vnavmesh's mesh doesn't cover: first the plot's gate, then a trip by Lifestream.
-    private bool gateTried;
+    private readonly WayOutOfYard yard;
+    private bool yardLooked;
 
     // Whether the way to the ward's own market board leads on from here, so it isn't asked again on the way.
     private bool boardInReach;
-    private YardExit? gateWalk;
     private bool wardTripTried;
     private bool wardTripOn;
     private bool wardTripBusySeen;
@@ -188,8 +188,8 @@ internal sealed partial class ShoppingRun
 
     private void ForgetWayOut()
     {
-        (gateTried, boardInReach) = (false, false);
-        gateWalk = null;
+        yard.Forget();
+        (yardLooked, boardInReach) = (false, false);
         wardTripTried = false;
         wardTripOn = false;
         wardTripBusySeen = false;
@@ -199,8 +199,7 @@ internal sealed partial class ShoppingRun
     /// <summary>
     /// Gets the character onto ground vnavmesh knows when it can't walk to any shard from here. Its mesh leaves out the
     /// yards of plots, so every path from a yard ends at once: the run stood in the yard asking again and again
-    /// (Renomaly's log, 2026-12-22). Goes straight to the plot's gate, then looks for a shard
-    /// again. When that doesn't help (at some plots of the Goblet's subdivision the road by the gate is cut off on the
+    /// (Renomaly's log, 2026-12-22). Leaves by the plot's gate if that wasn't tried yet, then looks for a shard again. When that doesn't help (at some plots of the Goblet's subdivision the road by the gate is cut off on the
     /// mesh too), Lifestream takes the trip once, as when the run starts in another place. After that the run stops.
     /// </summary>
     private void FindWayOut(Vector3 me, ItemSources.Vendor vendor)
@@ -210,7 +209,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (WalkToGate(me))
+        if (LeavingYard(me))
         {
             return;
         }
@@ -244,25 +243,28 @@ internal sealed partial class ShoppingRun
         Stop($"couldn't find a way to walk to {vendor.Name} from here. Go to an aethernet shard, then start the run again.");
     }
 
-    // Begins the way out to the plot's gate, once: straight to it, else round what's in the way, as plot travel does (a run
-    // from the back garden tried one straight line and paid for a teleport: DalamudQA, 2026-12-28). False when it was tried before or the character isn't in a yard.
-    private bool WalkToGate(Vector3 me)
+    // Sets off from a yard to its gate, once, as plot travel does. False when the character isn't in one, or that was tried
+    // before.
+    private bool LeavingYard(Vector3 me)
     {
-        if (gateTried)
+        if (!game.CanWalk || PaissaMapping.DistrictWithId((int)game.Territory) is null || !yard.Needed(me))
         {
             return false;
         }
 
-        gateTried = true;
-        if (game.PlotGate is not { } gate || Vector3.Distance(me, gate) is not (> GateRange and < 80f))
+        if (Refused(AutomatedAction.Walk))
+        {
+            return true;
+        }
+
+        if (!yard.Begin(me))
         {
             return false;
         }
 
         Status = "Leaving the yard";
-        gateWalk = new YardExit(gate, game.PlotMiddle);
         stepStarted = game.Now;
-        return WayOutUnderWay(me);
+        return true;
     }
 
     /// <summary>
@@ -272,12 +274,12 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool LeavingYardForBoard(Vector3 me, Vector3 board)
     {
-        if (gateWalk is { } leaving)
+        if (yard.UnderWay)
         {
             WayOutUnderWay(me);
-            if (gateWalk is null)
+            if (!yard.UnderWay)
             {
-                boardInReach = leaving.AtGate;
+                boardInReach = yard.AtGate;
                 Status = "Walking to the market board";
             }
 
@@ -296,6 +298,11 @@ internal sealed partial class ShoppingRun
             return Busy || TeleportToLimsa();
         }
 
+        if (LeavingYard(me))
+        {
+            return true;
+        }
+
         switch (CanReach(me, board))
         {
             case WayThere.Waiting:
@@ -305,11 +312,6 @@ internal sealed partial class ShoppingRun
             default:
                 boardInReach = true;
                 return false;
-        }
-
-        if (WalkToGate(me))
-        {
-            return true;
         }
 
         if (!TeleportToLimsa())
@@ -327,29 +329,13 @@ internal sealed partial class ShoppingRun
     /// <summary>Follows the way out that is under way. Returns true while it lasts.</summary>
     private bool WayOutUnderWay(Vector3 me)
     {
-        if (gateWalk is { } exit)
+        if (yard.UnderWay)
         {
-            if (exit.Move(me, game.Now) is { } next)
+            if (!yard.Tick(me))
             {
-                Plugin.Log.Information($"{Tag} in a yard, at {me}: {(next == exit.Gate ? "straight to its gate" : "to its gate")} by {next}");
-                StopWalking();
-                if (!game.WalkStraight(next))
-                {
-                    gateWalk = null;
-                    LookForShardAgain();
-                    return true;
-                }
+                LookForShardAgain();
             }
 
-            if (!exit.Over)
-            {
-                return true;
-            }
-
-            Plugin.Log.Information($"{Tag} {(exit.AtGate ? "at the plot's gate" : $"no way out: stuck {Vector3.Distance(me, exit.Gate):0.0} yalms from the plot's gate")}");
-            StopWalking();
-            gateWalk = null;
-            LookForShardAgain();
             return true;
         }
 
@@ -411,8 +397,7 @@ internal sealed partial class ShoppingRun
         shardToWalkTo = null;
         loggedAetheryte = false;
         stepStarted = game.Now;
-        walkBest = float.MaxValue;
-        walkBestAt = game.Now;
+        watch.Begin(game.Now);
         walkStuck = 0;
         return true;
     }
@@ -434,13 +419,13 @@ internal sealed partial class ShoppingRun
             mountAt = game.Now;
             var called = game.MountUp();
             Plugin.Log.Information($"{Tag} mount for {distance:0} yalms: {called}");
-            walkBestAt = game.Now;
+            watch.Wait(game.Now);
             return called;
         }
 
         if (mountTried && !game.Mounted && game.Now - mountAt < 2_500)
         {
-            walkBestAt = game.Now;
+            watch.Wait(game.Now);
             return true;
         }
 
@@ -535,8 +520,7 @@ internal sealed partial class ShoppingRun
         Plugin.Log.Information($"{Tag} no way to walk to the summoning bell at {bell.Position}; looking for another");
         StopWalking();
         unreachableBells.Add(bell.Position);
-        walkBest = float.MaxValue;
-        walkBestAt = game.Now;
+        watch.Begin(game.Now);
         walkStuck = 0;
         return true;
     }

@@ -239,6 +239,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     }
 
     /// <inheritdoc/>
+    public bool NavSearching => false;
+
+    /// <inheritdoc/>
     public bool RetainersReady => false;
 
     private string World { get; set; } = string.Empty;
@@ -661,6 +664,27 @@ internal sealed class SimulatedShopping : IShoppingGame
 
     /// <inheritdoc/>
     public Vector2? PlotMiddle => PlotGate is not null && Scenario?.District?.Middle is { } middle ? new(middle.X, middle.Z) : null;
+
+    /// <inheritdoc/>
+    public bool MoveToFrontGate()
+    {
+        Update();
+        if (Scenario?.District is not { Gate: { } gate } district || PlotGate is null)
+        {
+            return false;
+        }
+
+        var moves = district.MoveToGate && !Mounted;
+        Act("front gate", moves ? "moved" : "refused");
+        if (!moves)
+        {
+            return false;
+        }
+
+        walk = null;
+        (Standing, floor) = (gate.At, gate.Floor);
+        return true;
+    }
 
     /// <inheritdoc/>
     public bool WalkStraight(Vector3 target)

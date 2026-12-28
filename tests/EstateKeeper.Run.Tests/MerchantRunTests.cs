@@ -311,6 +311,18 @@ public sealed class MerchantRunTests
     }
 
     [Fact]
+    public void From_the_characters_own_yard_the_game_moves_the_run_to_the_gate()
+    {
+        // Renomaly, 2026-12-28: running into fences and the house is what everyone on the street sees.
+        var t = Run("merchant-goblet-front-gate", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Single(t.Sim.Actions, a => a.What == "front gate");
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "walk straight" or "walk along" or "ward" or "teleport");
+    }
+
+    [Fact]
     public void From_the_back_garden_the_run_goes_round_the_house_instead_of_paying_for_a_teleport()
     {
         // DalamudQA's Fish Meal run, 2026-12-28: one straight line to the gate, then 70 gil.
@@ -318,7 +330,7 @@ public sealed class MerchantRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
-        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 4, 6);
+        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 3, 5);
         Assert.DoesNotContain(t.Sim.Actions, a => a.What is "ward" or "teleport");
     }
 
@@ -329,7 +341,7 @@ public sealed class MerchantRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
-        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 2, 8);
+        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 2, 4);
         Assert.Single(t.Sim.Actions, a => a.What == "ward");
         Assert.True(t.Elapsed < 90_000, $"took {t.Elapsed} ms");
     }

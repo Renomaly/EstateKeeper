@@ -39,9 +39,7 @@ internal static class WardHop
     private static bool sent;
     private static bool busySeen;
     private static int stuck;
-    private static float walkBest;
-    private static long walkBestAt;
-    private static Vector3 walkedFrom;
+    private static readonly WalkWatch watch = new();
     private static bool mountTried;
     private static long mountAt;
     private static long closeMenusUntil;
@@ -54,8 +52,7 @@ internal static class WardHop
     private static bool wayKnown;
 
     // Out of a plot's yard, once a trip.
-    private static bool yardChecked;
-    private static YardExit? yard;
+    private static WayOutOfYard? yard;
 
     // Shards with no way to a plot. They stay known until the game closes, so the next trip takes the right one at once.
     private static readonly Dictionary<(uint Territory, int Plot), HashSet<uint>> deadEnds = [];
@@ -116,6 +113,7 @@ internal static class WardHop
     public static void Init(Shopping.GameShopping gameSeam, Func<uint, IReadOnlyList<HousingShardSpot>> shards)
     {
         game = gameSeam;
+        yard = new WayOutOfYard(gameSeam, Tag);
         shardsOf = shards;
     }
 
@@ -176,7 +174,7 @@ internal static class WardHop
         territory = game.Territory;
         settledFrom = 0;
         underWay = false;
-        (yardChecked, yard) = (false, null);
+        yard?.Forget();
         (otherShards, shardOutOfReach) = (0, false);
         ForgetStarts();
         switch (route)
@@ -552,7 +550,7 @@ internal static class WardHop
         // Right after a load vnavmesh can still hold the previous mesh (shopping run, 2026-12-14): wait 4 seconds.
         if (now - settledFrom < 4_000 || !game.NavReady)
         {
-            walkBestAt = now;
+            watch.Wait(now);
             return null;
         }
 
@@ -562,15 +560,16 @@ internal static class WardHop
             return left;
         }
 
-        if (LeavingYard(me, now))
+        // vnavmesh's mesh has holes for yards. With MappingTheRealm, which knows them, the paths lead out if there's a way.
+        if (yard!.UnderWay ? yard.Tick(me) : yard.Begin(me, walk: !NavmeshWalker.KnowsYards))
         {
-            walkBestAt = now;
+            watch.Wait(now);
             return left;
         }
 
         if (!wayKnown)
         {
-            walkBestAt = now;
+            watch.Wait(now);
             if (HasWay(me, target, what, now) is not { } found)
             {
                 return left;
@@ -585,18 +584,9 @@ internal static class WardHop
             wayKnown = true;
         }
 
-        // The way there can lead away from it first, round a terrace: covering ground counts as getting on too. Pushing
-        // at a fence doesn't.
-        if (left < walkBest - 1f || Vector3.Distance(me, walkedFrom) > 5f)
-        {
-            walkBest = Math.Min(walkBest, left);
-            walkBestAt = now;
-            walkedFrom = me;
-        }
-
         if (round.Looking)
         {
-            walkBestAt = now;
+            watch.Wait(now);
             if (round.Tick(now) == false && (round.GaveUp || ++stuck >= 2))
             {
                 GiveUpWalking(me, what);
@@ -617,16 +607,16 @@ internal static class WardHop
 
         if (mountTried && !game.Mounted && now - mountAt < 2_500)
         {
-            walkBestAt = now;
+            watch.Wait(now);
             return left;
         }
 
         // vnavmesh pushes on against what's in the way, or ends its path at once and is asked again every half second
         // without the player moving (PR 72 QA: a fence corner beside a shard). Its own path would lead there again.
-        if (walkStarted && now - walkBestAt > 3_000)
+        if (walkStarted && watch.Stuck(me, left, now, game.NavSearching))
         {
             game.StopWalking();
-            walkBestAt = now;
+            watch.Wait(now);
             Plugin.Log.Information($"{Tag} stuck at {me} on the way to {what}, {left:0.0} yalms from it ({step})");
             if (!round.Look(me, target, now))
             {
@@ -651,50 +641,6 @@ internal static class WardHop
         }
 
         return left;
-    }
-
-    /// <summary>
-    /// Takes the character out of a plot's yard by its gate. Yards are holes in vnavmesh's mesh, so every path from one
-    /// ends at once (as the shopping run found, 2026-12-22). True while it's on its way.
-    /// </summary>
-    private static unsafe bool LeavingYard(Vector3 me, long now)
-    {
-        if (!yardChecked)
-        {
-            yardChecked = true;
-            if (!NavmeshWalker.KnowsYards && game!.PlotGate is { } gate && Vector3.Distance(me, gate) is > YardExit.GateRange and < 80f)
-            {
-                var housing = HousingManager.Instance();
-                yard = new YardExit(gate, housing == null ? null : PlotMap.PlaceOf(district, housing->GetCurrentPlot() + 1));
-            }
-        }
-
-        if (yard is not { } exit)
-        {
-            return false;
-        }
-
-        var left = Vector3.Distance(me, exit.Gate);
-        if (exit.Move(me, now) is { } next)
-        {
-            Plugin.Log.Information($"{Tag} in a yard, {left:0.0} yalms from its gate at {exit.Gate}: {(next == exit.Gate ? "straight to it" : $"in front of it first, by {next}")}");
-            game!.StopWalking();
-            if (!game.WalkStraight(next))
-            {
-                yard = null;
-                return false;
-            }
-        }
-
-        if (!exit.Over)
-        {
-            return true;
-        }
-
-        Plugin.Log.Information($"{Tag} {(exit.AtGate ? "at the gate" : $"stuck {left:0.0} yalms from the gate")}");
-        game!.StopWalking();
-        yard = null;
-        return false;
     }
 
     /// <summary>
@@ -726,7 +672,7 @@ internal static class WardHop
             return true;
         }
 
-        Plugin.Log.Information($"{Tag} no way to {what} from {me}: {(MerchantApproach.End(path, target) is { } end ? $"the path stops at {end}, {Vector3.Distance(end, target):0.0} yalms from it" : "vnavmesh gives no path")}");
+        Plugin.Log.Information($"{Tag} no way to {what} from {me}: {(MerchantApproach.End(path, target) is { } end ? $"the path stops at {end}, {Vector3.Distance(end, target):0.0} yalms from it" : $"{NavmeshWalker.Provider ?? "nothing"} gives no path")}");
         return false;
     }
 
@@ -1020,8 +966,7 @@ internal static class WardHop
         stepAt = game!.Now;
         sent = false;
         stuck = 0;
-        walkBest = float.MaxValue;
-        walkBestAt = stepAt;
+        watch.Begin(stepAt);
         round.Forget();
         (way, wayKnown) = (null, false);
         lastPoke = 0;

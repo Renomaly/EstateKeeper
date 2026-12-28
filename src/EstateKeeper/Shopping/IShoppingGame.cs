@@ -127,6 +127,9 @@ internal interface IShoppingGame
     /// <summary>Gets a value indicating whether vnavmesh is walking.</summary>
     bool NavMoving { get; }
 
+    /// <summary>Gets a value indicating whether it is still working out a path, so the character stands still.</summary>
+    bool NavSearching { get; }
+
     /// <summary>Asks vnavmesh to walk to within a range of a point; false when it can't start a path.</summary>
     bool WalkTo(System.Numerics.Vector3 target, float range);
 
@@ -147,6 +150,12 @@ internal interface IShoppingGame
 
     /// <summary>Gets the middle of that plot on the ground plane (x, z), or null when it isn't known.</summary>
     System.Numerics.Vector2? PlotMiddle { get; }
+
+    /// <summary>
+    /// Has the game put the character at the gate of the plot they stand on, as Move to Front Gate in its Housing menu does.
+    /// False when the game refuses, such as on a mount.
+    /// </summary>
+    bool MoveToFrontGate();
 
     /// <summary>Gets a value indicating whether the player is on a mount.</summary>
     bool Mounted { get; }

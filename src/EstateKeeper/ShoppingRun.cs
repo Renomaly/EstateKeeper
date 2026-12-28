@@ -2,6 +2,7 @@ using System.Numerics;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Travel;
 using EstateKeeper.Shopping;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
@@ -70,12 +71,10 @@ internal sealed partial class ShoppingRun
     private int walksNotBegun;
     private uint lastTerritory;
     private long settledFrom;
-    private float walkBest = float.MaxValue;
-    private long walkBestAt;
+    private readonly WalkWatch watch = new();
     private int walkStuck;
     private const string LoadingMap = "Loading this zone's map for walking";
     private readonly WayRoundSearch round;
-    private Vector3 walkedFrom;
     private List<MarketStop> market = [];
     private Dictionary<uint, IReadOnlyList<WorldPrice>> alternatives = [];
     private readonly Dictionary<uint, HashSet<string>> tried = [];
@@ -118,6 +117,7 @@ internal sealed partial class ShoppingRun
         this.game = game;
         this.host = host;
         this.gate = gate;
+        yard = new WayOutOfYard(game, Tag);
         round = new WayRoundSearch(game.FindPath, WalkAlong, MerchantApproach.Reaches);
         game.ChatLine += OnChatLine;
         aetherytes = game.Aetherytes();
@@ -1369,8 +1369,7 @@ internal sealed partial class ShoppingRun
         if (next != step)
         {
             noNpcSince = null;
-            walkBest = float.MaxValue;
-            walkBestAt = game.Now;
+            watch.Begin(game.Now);
             walkStuck = 0;
             walkAsked = null;
             round.Forget();
@@ -1808,6 +1807,16 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // Only as it sets off: the way to a shard can cross the edge of somebody's plot.
+        if (!housingShardSent && !yardLooked)
+        {
+            yardLooked = true;
+            if (LeavingYard(me))
+            {
+                return;
+            }
+        }
+
         if (housingShardSent)
         {
             // Lifestream accepts the hop at once but may take a few seconds to start it (Renomaly's log, 2026-12-14:
@@ -2063,7 +2072,7 @@ internal sealed partial class ShoppingRun
         {
             // An aethernet hop inside the zone has a loading screen too, but the zone stays (PR 36 QA).
             Status = hoppedInTown ? "Arriving at the shard" : "Waiting for the zone to load";
-            walkBestAt = game.Now;
+            watch.Wait(game.Now);
             return;
         }
 
@@ -2086,19 +2095,9 @@ internal sealed partial class ShoppingRun
 
         var distance = game.Position is { } me ? Vector3.Distance(me, target) : float.MaxValue;
         var now = game.Now;
-        // The way there can lead away from it first, round a terrace: covering ground counts as getting on too
-        // (Renomaly's run, 2026-12-22: "stuck" three times while walking along). Pushing at a fence doesn't.
-        var covered = game.Position is { } at && Vector3.Distance(at, walkedFrom) > 8f;
-        if (distance < walkBest - 1f || covered)
-        {
-            walkBest = Math.Min(walkBest, distance);
-            walkBestAt = now;
-            walkedFrom = game.Position ?? walkedFrom;
-        }
-
         if (round.Looking)
         {
-            walkBestAt = now;
+            watch.Wait(now);
             if (round.Tick(now) == false)
             {
                 NoWayRound(what, distance);
@@ -2109,13 +2108,12 @@ internal sealed partial class ShoppingRun
 
         if (game.NavMoving)
         {
-            // No closer for 8 seconds while vnavmesh says it's moving: stuck on something its mesh doesn't know. Asked
-            // again it answers with the same path, so look for a way round it, as plot travel does (Renomaly,
-            // 2026-12-25). On a way round there's no path left to work out, so standing still shows sooner.
-            if (now - walkBestAt > (round.Walking ? 4_000 : 8_000))
+            // Not getting on while vnavmesh says it's moving: stuck on something its mesh doesn't know. Asked again it
+            // answers with the same path, so look for a way round it, as plot travel does (Renomaly, 2026-12-25).
+            if (game.Position is { } at && watch.Stuck(at, distance, now, game.NavSearching))
             {
                 StopWalking();
-                walkBestAt = now;
+                watch.Wait(now);
                 walkAsked = null;
                 Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, at {game.Position}");
                 if (game.Position is not { } here || !round.Look(here, target, now))
@@ -2143,6 +2141,7 @@ internal sealed partial class ShoppingRun
         {
             walkStarted = true;
             walkRefusals = 0;
+            watch.Wait(now);
             walkAsked = game.Position is { } from ? (from, target, now) : null;
             return;
         }

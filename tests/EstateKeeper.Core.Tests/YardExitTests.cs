@@ -30,10 +30,8 @@ public class YardExitTests
     {
         Assert.Equal((true, 3), Walk(new(Gate, Middle), new(x, 0, z), Yard()));
 
-        // Without the middle of the plot it can try the road side of the fence first.
-        var (atGate, lines) = Walk(new(Gate, null), new(x, 0, z), Yard());
-        Assert.True(atGate);
-        Assert.InRange(lines, 3, 5);
+        // Without the middle of the plot it can try the road side of the fence first, and then it's given up.
+        Assert.InRange(Walk(new(Gate, null), new(x, 0, z), Yard()).Lines, 3, 4);
     }
 
     [Theory]
@@ -57,11 +55,11 @@ public class YardExitTests
     }
 
     [Fact]
-    public void A_middle_that_is_wrong_only_costs_a_try()
+    public void With_a_middle_that_is_wrong_it_still_ends_soon()
     {
         foreach (var wrong in new Vector2[] { new(0, 12), new(2, 1), new(300, 40), new(-20, 0) })
         {
-            Assert.True(Walk(new(Gate, wrong), new(8, 0, -0.6f), Yard()).AtGate);
+            Assert.InRange(Walk(new(Gate, wrong), new(8, 0, -0.6f), Yard()).Lines, 3, 5);
         }
     }
 
@@ -75,6 +73,42 @@ public class YardExitTests
         Assert.True(exit.Over);
         Assert.Null(exit.Move(Gate, 60_000));
         Assert.False(exit.AtGate);
+    }
+
+    [Theory]
+    [InlineData(0, -22)]
+    [InlineData(3, -20)]
+    [InlineData(-4, -22.5f)]
+    public void Right_behind_the_house_it_does_not_try_straight_on_first(float x, float z) =>
+        Assert.NotEqual(Gate, new YardExit(Gate, Middle).Move(new(x, 0, z), 0));
+
+    [Fact]
+    public void Where_nothing_gives_it_stops_within_four_seconds()
+    {
+        // Everyone on the street sees it (Renomaly, 2026-12-28): it used to try for some 20 seconds.
+        var exit = new YardExit(Gate, Middle);
+        var now = 0L;
+        for (; !exit.Over; now += 33)
+        {
+            exit.Move(new(2, 0, -21), now);
+        }
+
+        Assert.False(exit.AtGate);
+        Assert.InRange(now, 1_000, 4_000);
+    }
+
+    [Fact]
+    public void Looking_for_a_path_does_not_count_as_stuck()
+    {
+        var exit = new YardExit(Gate, Middle);
+        Vector3 me = new(2, 0, -5);
+        exit.Move(me, 0);
+        for (var now = 33L; now < 10_000; now += 33)
+        {
+            exit.Wait(now);
+        }
+
+        Assert.Null(exit.Move(me, 10_000));
     }
 
     [Fact]

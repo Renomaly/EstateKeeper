@@ -1,6 +1,7 @@
 #if !QA_BUILD
 using System.Numerics;
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Travel;
 using EstateKeeper.Shopping;
 
 namespace EstateKeeper;
@@ -41,9 +42,7 @@ internal sealed class BellTrip(IShoppingGame game)
     private Task<List<Vector3>>? path;
     private long pathAskedAt;
     private bool pathKnown;
-    private float nearest;
-    private Vector3 nearestFrom;
-    private long nearestAt;
+    private readonly WalkWatch watch = new();
     private long walkedAt;
     private int walks;
     private readonly WayRoundSearch round = new(game.FindPath, game.WalkAlong, MerchantApproach.Reaches);
@@ -275,13 +274,13 @@ internal sealed class BellTrip(IShoppingGame game)
         // Right after a load vnavmesh can still answer with the last zone's mesh (shopping run, 2026-12-14).
         if (now - settledFrom < 4_000 || !game.NavReady)
         {
-            nearestAt = now;
+            watch.Wait(now);
             return;
         }
 
         if (!pathKnown)
         {
-            nearestAt = now;
+            watch.Wait(now);
             switch (HasWay(me, bell, now))
             {
                 case null:
@@ -296,15 +295,9 @@ internal sealed class BellTrip(IShoppingGame game)
             }
         }
 
-        // The way there can lead away from it first, so covering ground counts as getting on too.
-        if (left < nearest - 1f || Vector3.Distance(me, nearestFrom) > 8f)
-        {
-            (nearest, nearestFrom, nearestAt) = (Math.Min(nearest, left), me, now);
-        }
-
         if (round.Looking)
         {
-            nearestAt = now;
+            watch.Wait(now);
             if (round.Tick(now) == false && round.GaveUp)
             {
                 LeaveOut(bell, $"no way round, {left:0.0} yalms from it");
@@ -313,7 +306,7 @@ internal sealed class BellTrip(IShoppingGame game)
             return;
         }
 
-        if (game.NavMoving ? now - nearestAt <= (round.Walking ? 4_000 : 8_000) : now - walkedAt < 1_000)
+        if (game.NavMoving ? !watch.Stuck(me, left, now, game.NavSearching) : now - walkedAt < 1_000)
         {
             return;
         }
@@ -335,7 +328,8 @@ internal sealed class BellTrip(IShoppingGame game)
             return;
         }
 
-        (walkedAt, nearestAt) = (now, now);
+        walkedAt = now;
+        watch.Wait(now);
         game.WalkTo(bell, 2.5f);
     }
 
@@ -374,7 +368,8 @@ internal sealed class BellTrip(IShoppingGame game)
     private void ForgetWalk()
     {
         (target, path, pathKnown) = (null, null, false);
-        (nearest, nearestAt, walkedAt, walks) = (float.MaxValue, game.Now, 0, 0);
+        (walkedAt, walks) = (0, 0);
+        watch.Begin(game.Now);
         round.Forget();
     }
 
