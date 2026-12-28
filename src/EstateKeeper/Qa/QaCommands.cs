@@ -26,7 +26,7 @@ internal enum CommandAnswer
 
 /// <summary>One accepted command.</summary>
 /// <param name="Seq">Its number, for telling its outcome from an earlier one's.</param>
-/// <param name="Op">"press", "text" or "show", or for the test pointer "click", "hover", "drag", "scroll" or "leave".</param>
+/// <param name="Op">"press", "text" or "show", or for the test pointer "click", "rightclick", "hover", "drag", "scroll" or "leave".</param>
 /// <param name="Id">The widget's stable ID.</param>
 /// <param name="Text">The text to put in a field, or the words the pointer goes to.</param>
 /// <param name="Submit">Whether Enter follows the text.</param>
@@ -68,7 +68,7 @@ internal sealed class QaCommands(Func<long> clock)
     public const long MaxAgeMs = 3_000;
 
     private readonly object gate = new();
-    private static readonly string[] PointerOps = ["click", "hover", "drag", "scroll", "leave"];
+    private static readonly string[] PointerOps = ["click", "rightclick", "hover", "drag", "scroll", "leave"];
     private QaCommand? waiting;
     private QaCommand? pointing;
     private int frames;

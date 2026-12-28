@@ -17,14 +17,22 @@ public sealed class DrawnFactAttribute : FactAttribute
     }
 }
 
+/// <summary>The same, for a test that runs with several values.</summary>
+public sealed class DrawnTheoryAttribute : TheoryAttribute
+{
+    public DrawnTheoryAttribute() => Skip = new DrawnFactAttribute().Skip;
+}
+
 /// <summary>Reading windows, the test pointer and the test scale, against real ImGui windows without the game.</summary>
 [Collection("ImGui")]
 public sealed unsafe class QaStageTests : IDisposable
 {
+    private static readonly Vector2 Away = new(1200, 700);
     private readonly ImGuiContextPtr context;
     private readonly QaCommands commands = new(() => Environment.TickCount64);
     private Action draw = () => { };
     private int pressed;
+    private Vector2 realMouse = Away;
 
     public QaStageTests()
     {
@@ -55,7 +63,7 @@ public sealed unsafe class QaStageTests : IDisposable
         for (var i = 0; i < times; i++)
         {
             commands.BeginFrame();
-            ImGui.GetIO().AddMousePosEvent(1200, 700); // the real mouse, elsewhere
+            ImGui.GetIO().AddMousePosEvent(realMouse.X, realMouse.Y); // elsewhere, unless a test moves it
             ImGui.NewFrame();
             before?.Invoke();
             QaStage.Begin(commands);
@@ -93,6 +101,20 @@ public sealed unsafe class QaStageTests : IDisposable
         }
 
         return commands.Outcome.ToString()!;
+    }
+
+    // The same click with the real mouse, to compare the test pointer with.
+    private void ClickForReal(string words)
+    {
+        var text = Assert.Single(Read().Text, t => t.T == words);
+        realMouse = new Vector2(text.X + (text.W / 2), text.Y + (text.H / 2));
+        Frame(3);
+        ImGui.GetIO().AddMouseButtonEvent(0, true);
+        Frame(2);
+        ImGui.GetIO().AddMouseButtonEvent(0, false);
+        Frame(2);
+        realMouse = Away;
+        Frame(2);
     }
 
     private static void Says(string part, string outcome) => Assert.True(outcome.Contains(part, StringComparison.Ordinal), outcome);
@@ -305,6 +327,237 @@ public sealed unsafe class QaStageTests : IDisposable
 
         Assert.Equal(1, pressed);
         Assert.DoesNotContain(Read().Text, t => t.T == "Remove");
+    }
+
+    [DrawnTheory]
+    [InlineData("item", false)]
+    [InlineData("item", true)]
+    [InlineData("row", false)]
+    [InlineData("row", true)]
+    [InlineData("nothing", false)]
+    [InlineData("nothing", true)]
+    public void A_right_click_does_what_a_real_one_does(string where, bool real)
+    {
+        var spot = Vector2.Zero;
+        var shows = false;
+        draw = () => InWindow("Right", () =>
+        {
+            if (where == "item")
+            {
+                pressed += ImGui.Button("Maple Lumber") ? 1 : 0;
+            }
+            else
+            {
+                ImGui.TextUnformatted("Maple Lumber");
+            }
+
+            var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            spot = (min + max) / 2;
+            if (where == "row" && ImGui.IsMouseHoveringRect(min, max) && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+            {
+                ImGui.OpenPopup("menu");
+            }
+
+            shows = where == "item" ? ImGui.BeginPopupContextItem("menu") : ImGui.BeginPopup("menu");
+            if (shows)
+            {
+                ImGui.TextUnformatted("Move to");
+                ImGui.EndPopup();
+            }
+        });
+        Frame(3);
+
+        if (real)
+        {
+            realMouse = spot;
+            Frame(3);
+            ImGui.GetIO().AddMouseButtonEvent(1, true);
+            Frame(2);
+            ImGui.GetIO().AddMouseButtonEvent(1, false);
+            Frame(3);
+        }
+        else
+        {
+            Says(where == "nothing" ? "nothing there opens a menu" : "done", Point(On("rightclick", "Maple Lumber")));
+            Frame(3);
+            Assert.False(ImGui.GetIO().Handle->MouseDown_1);
+        }
+
+        Assert.Equal(where != "nothing", shows);
+        Assert.Equal(0, pressed);
+    }
+
+    [DrawnTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_right_click_while_a_menu_is_open_swaps_it_or_closes_it(bool real)
+    {
+        var row = 0;
+        var shown = 0;
+        var spots = new Vector2[3];
+        draw = () => InWindow("Rows", () =>
+        {
+            shown = 0;
+            for (var i = 1; i <= 2; i++)
+            {
+                ImGui.TextUnformatted($"Row {i}");
+                var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+                spots[i] = (min + max) / 2;
+                if (ImGui.IsMouseHoveringRect(min, max) && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+                {
+                    row = i;
+                    ImGui.OpenPopup("menu");
+                }
+            }
+
+            ImGui.TextUnformatted("Plain");
+            spots[0] = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
+            ImGui.SetNextWindowPos(new Vector2(600, 100));
+            if (ImGui.BeginPopup("menu"))
+            {
+                shown = row;
+                ImGui.TextUnformatted("Move to");
+                ImGui.EndPopup();
+            }
+        });
+        Frame(3);
+
+        void Right(int at, string says)
+        {
+            if (real)
+            {
+                realMouse = spots[at];
+                Frame(3);
+                ImGui.GetIO().AddMouseButtonEvent(1, true);
+                Frame(2);
+                ImGui.GetIO().AddMouseButtonEvent(1, false);
+                Frame(2);
+            }
+            else
+            {
+                Says(says, Point(On("rightclick", at == 0 ? "Plain" : $"Row {at}")));
+            }
+
+            Frame(3);
+        }
+
+        Right(1, "done");
+        Assert.Equal(1, shown);
+        Right(2, "done");
+        Assert.Equal(2, shown);
+        Right(0, "only closed it");
+        Assert.Equal(0, shown);
+        Right(0, "nothing there opens a menu");
+        Assert.Equal(0, shown);
+    }
+
+    [DrawnFact]
+    public void A_click_behind_an_open_menu_only_closes_the_menu()
+    {
+        var show = false;
+        draw = () => InWindow("Menus", () =>
+        {
+            pressed += ImGui.Button("Behind") ? 1 : 0;
+            if (show)
+            {
+                ImGui.OpenPopup("menu");
+                show = false;
+            }
+
+            ImGui.SetNextWindowPos(new Vector2(600, 100));
+            if (ImGui.BeginPopup("menu"))
+            {
+                ImGui.Selectable("Remove");
+                ImGui.EndPopup();
+            }
+        });
+
+        foreach (var real in new[] { true, false })
+        {
+            pressed = 0;
+            show = true;
+            Frame(3);
+            Assert.Contains(Read().Text, t => t.T == "Remove");
+
+            if (real)
+            {
+                ClickForReal("Behind");
+            }
+            else
+            {
+                Says("only closed it", Point(On("click", "Behind")));
+            }
+
+            Assert.Equal(0, pressed);
+            Assert.DoesNotContain(Read().Text, t => t.T == "Remove");
+
+            // With the menu gone the same click gets there.
+            if (real)
+            {
+                ClickForReal("Behind");
+            }
+            else
+            {
+                Says("done", Point(On("click", "Behind")));
+            }
+
+            Assert.Equal(1, pressed);
+        }
+    }
+
+    [DrawnFact]
+    public void A_click_in_a_menu_behind_another_closes_only_the_one_in_front()
+    {
+        var show = false;
+        draw = () => InWindow("Menus", () =>
+        {
+            if (show)
+            {
+                ImGui.OpenPopup("first");
+            }
+
+            ImGui.SetNextWindowPos(new Vector2(600, 100));
+            if (ImGui.BeginPopup("first"))
+            {
+                pressed += ImGui.Selectable("In the first") ? 1 : 0;
+                if (show)
+                {
+                    ImGui.OpenPopup("second");
+                }
+
+                ImGui.SetNextWindowPos(new Vector2(600, 300));
+                if (ImGui.BeginPopup("second"))
+                {
+                    ImGui.Selectable("In the second");
+                    ImGui.EndPopup();
+                }
+
+                ImGui.EndPopup();
+            }
+
+            show = false;
+        });
+
+        foreach (var real in new[] { true, false })
+        {
+            show = true;
+            Frame(3);
+            Assert.Contains(Read().Text, t => t.T == "In the second");
+
+            if (real)
+            {
+                ClickForReal("In the first");
+            }
+            else
+            {
+                Says("only closed it", Point(On("click", "In the first")));
+            }
+
+            Assert.Equal(0, pressed);
+            var page = Read();
+            Assert.DoesNotContain(page.Text, t => t.T == "In the second");
+            Assert.Contains(page.Text, t => t.T == "In the first");
+        }
     }
 
     [DrawnFact]
