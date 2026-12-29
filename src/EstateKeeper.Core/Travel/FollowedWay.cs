@@ -22,15 +22,20 @@ public sealed class FollowedWay(ISolids solids, Vector3 from, IReadOnlyList<Vect
 
     private int next;
 
+    /// <summary>Gets the corners it hasn't got to yet, as of the last look.</summary>
+    public IReadOnlyList<Vector3> Left => [.. way.Skip(next)];
+
     /// <summary>Looks at the next few yalms.</summary>
     /// <param name="me">Where the character is.</param>
+    /// <param name="ahead">How far to look, in yalms.</param>
+    /// <param name="least">The room to each side that is enough; null when nothing may be touched.</param>
     /// <returns>Whether they are still free.</returns>
-    public LookAhead.Sight Look(Vector3 me)
+    public LookAhead.Sight Look(Vector3 me, float ahead = Ahead, float? least = null)
     {
         // It's on the leg nearest to it. At a corner that is the later one.
         var last = Math.Min(way.Count - 1, next + MostTurns);
         next = Enumerable.Range(next, last - next + 1).OrderBy(i => MathF.Round(Beside(me, i == 0 ? from : way[i - 1], way[i]), 1)).ThenByDescending(i => i).First();
-        return Flat(me - from) < SettingOff ? LookAhead.Sight.Clear : LookAhead.Look(solids, LookAhead.Strides(me, [.. way.Skip(next)]), Ahead).Seen;
+        return Flat(me - from) < SettingOff ? LookAhead.Sight.Clear : LookAhead.Look(solids, LookAhead.Strides(me, Left), ahead, least).Seen;
     }
 
     // How far a place is from a leg, on the ground plane.
