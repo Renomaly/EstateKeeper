@@ -115,6 +115,23 @@ public class CaretakerOutfitTests
         Assert.Equal(plain.Bubble(1).At.Y - 50, tall.Bubble(1).At.Y);
     }
 
+    // Without a menu, that's how it goes back to the window (Renomaly, 2026-12-29: "Remove the right click on caretaker").
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.5f)]
+    public void Put_down_beside_the_window_it_stays_with_the_window_again(float scale)
+    {
+        var (window, screen) = ((new Vector2(200, 100), new Vector2(900, 700)), (Vector2.Zero, new Vector2(2560, 1440)));
+        var home = CaretakerPlace.Find(null, window, screen, scale, 0).Feet;
+        Assert.True(CaretakerPlace.IsHome(home, window, screen, scale));
+        Assert.True(CaretakerPlace.IsHome(home + (new Vector2(40, -40) * scale), window, screen, scale));
+        Assert.False(CaretakerPlace.IsHome(home + (new Vector2(100, 0) * scale), window, screen, scale));
+
+        // The window was moved since, or it's closed.
+        Assert.False(CaretakerPlace.IsHome(home, (new Vector2(600, 100), new Vector2(900, 700)), screen, scale));
+        Assert.False(CaretakerPlace.IsHome(home, null, screen, scale));
+    }
+
     [Fact]
     public void Its_eggs_stay_where_they_are_while_it_dances()
     {

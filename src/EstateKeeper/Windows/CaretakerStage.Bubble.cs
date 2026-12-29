@@ -19,6 +19,9 @@ internal sealed partial class CaretakerStage
     private const float Room = CaretakerPlace.BubbleWide - (2 * PadX);
     private const float SpeechLine = 27, AskedLine = 20, PlainRow = 37, FullRow = 50, ButtonTall = 38, ChipTall = 28, NoteLine = 19;
 
+    // The field for questions: how tall it is, how far it stays away from the bubble's edges, and what's over it.
+    private const float FieldTall = 38, FieldEdge = 14, FieldOver = 12;
+
     private CaretakerReply? reply;
     private string asked = string.Empty;
 
@@ -66,6 +69,10 @@ internal sealed partial class CaretakerStage
         if (reply is null)
         {
             Say(plugin.Answers.Greeting());
+            if (!Unseen)
+            {
+                Met();
+            }
         }
     }
 
@@ -176,6 +183,7 @@ internal sealed partial class CaretakerStage
     {
         var shown = phase == Phase.Here && reply is not null ? Theme.Moving ? Springy((popped + 0.02f) / 0.3f) : 1
             : phase == Phase.Back && reply is not null ? 1 - (since / 0.2f) : 0;
+        typing = false;
         if (shown <= 0.02f || reply is not { } now || carried || flight is not null)
         {
             bubbleTall = carried ? bubbleTall : 0;
@@ -190,17 +198,12 @@ internal sealed partial class CaretakerStage
         var lines = Break(measure, now.Says);
         var head = (asked.Length > 0 ? AskedLine + 5 : 0) + (looking is null ? lines.Count * SpeechLine : 32);
         var foot = MoreTall(measure, now);
-        var tall = MathF.Round(PadY + head + (foot * more) + PadY + 2);
+        const float Field = FieldOver + FieldTall + FieldEdge - PadY;
+        var asks = rolled * rolled * (3 - (2 * rolled));
+        var tall = MathF.Round(PadY + head + (foot * more) + (Field * asks) + PadY + 2);
         var wide = CaretakerPlace.BubbleWide;
-        bubbleTall = (PadY + head + foot + PadY) * Scale;
-
-        var (corner, side) = place.Bubble(Scale);
-        if (Unseen)
-        {
-            // Right over the field, as nobody stands in between.
-            var (left, right) = place.Field(Scale);
-            (corner, side) = (new Vector2(place.Mirrored ? right.X : left.X, left.Y - (12 * Scale)), new Vector2(place.Mirrored ? 1 : 0, 1));
-        }
+        bubbleTall = (PadY + head + foot + (Field * asks) + PadY) * Scale;
+        var (corner, side) = Unseen ? place.Alone(Scale) : place.Bubble(Scale);
 
         var size = new Vector2(wide, tall) * Scale;
         var from = Vector2.Round(corner - (size * side));
@@ -243,6 +246,14 @@ internal sealed partial class CaretakerStage
                 }
             }
 
+            if (asks > 0)
+            {
+                using var fade = ImRaii.PushStyle(ImGuiStyleVar.Alpha, asks);
+                draw.PushClipRect(from, from + size, true);
+                DrawQuestion(draw, from + new Vector2(FieldEdge * Scale, size.Y - ((FieldTall + FieldEdge) * asks * Scale)), new Vector2(wide - (2 * FieldEdge), FieldTall) * Scale, asks >= 1 && phase == Phase.Here);
+                draw.PopClipRect();
+            }
+
             if (shown != 1)
             {
                 Swell(draw, first, corner, shown);
@@ -260,14 +271,17 @@ internal sealed partial class CaretakerStage
         var (fill, edge) = (ImGui.GetColorU32(Theme.Surface), ImGui.GetColorU32(Theme.Border));
         var thick = 1.5f * Scale;
         DrawShadow(draw, from, to, round, 0.9f);
+
+        // It goes a little over its own size as it pops up.
+        draw.PushClipRectFullScreen();
         draw.AddRectFilled(from, to, fill, round);
         draw.AddRect(from, to, edge, round, ImDrawFlags.None, thick);
         if (Unseen)
         {
+            draw.PopClipRect();
             return;
         }
 
-        draw.PushClipRectFullScreen();
         Vector2 a, b, tip, bendA, bendB;
         if (place.BubbleBeside)
         {
@@ -562,7 +576,7 @@ internal sealed partial class CaretakerStage
         }
         else
         {
-            pen.Icon(row.Icon, PadX + 9, y + (row.Whole ? 16 : tall / 2), 13, Theme.Muted);
+            pen.Icon(row.Icon, PadX + 9, y + (row.Whole ? 16 : tall / 2), 13, row.Ink is { } ink ? Theme.Of(ink) : Theme.Muted);
         }
 
         var end = PadX + Room;

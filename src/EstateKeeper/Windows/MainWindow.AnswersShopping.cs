@@ -70,7 +70,7 @@ internal sealed partial class MainWindow
     // which are only a guess.
     private (IReadOnlyList<MarketCatalog.MarketItem> Items, bool Sure) ItemsLike(string words)
     {
-        foreach (var name in (ReadOnlySpan<string>)[words, Plural().Replace(words, "$1"), Plurals().Replace(words, "$1")])
+        foreach (var name in (ReadOnlySpan<string>)[words, Owners().Replace(words, "'s"), Plural().Replace(words, "$1"), Plurals().Replace(words, "$1")])
         {
             if (plugin.Market.FindByName(name) is { } exact)
             {
@@ -90,6 +90,15 @@ internal sealed partial class MainWindow
         return alike.Count > 0 && alike[0].Score >= 0.9 ? ([alike[0].Item], true) : ([.. alike.Take(AnswerLines).Select(n => n.Item)], false);
     }
 
+    // Asks for an item's name. What the player writes next is that name, unless there's nothing like it: then it's another question.
+    private CaretakerReply Which(string says, Func<string, CaretakerReply> then) => new(says)
+    {
+        Unsure = true,
+        Looks = false,
+        Hint = "Its name",
+        Hears = words => words.Trim() is { Length: > 2 } name && plugin.CatalogsReady && ItemsLike(name) is (_, true) ? then(name) : null,
+    };
+
     private CaretakerReply NoSuchItem(string name, IReadOnlyList<MarketCatalog.MarketItem> near, Func<string, string> question) =>
         new($"I don't know anything called \"{Speech.Plain(name)}\". {(near.Count == 0 ? "Is it spelled like in the game?" : near.Count == 1 ? "Did you mean this?" : "Did you mean one of these?")}")
         {
@@ -103,12 +112,16 @@ internal sealed partial class MainWindow
     [GeneratedRegex(@"(?<=\w{3})e?s\b", RegexOptions.IgnoreCase)]
     private static partial Regex Plurals();
 
+    // "Queens Rest" is the Queen's.
+    [GeneratedRegex(@"(?<=\w{2})s(?= \w)", RegexOptions.IgnoreCase)]
+    private static partial Regex Owners();
+
     private CaretakerReply PriceAnswer(Asked asked)
     {
         var name = asked.Rest.Trim();
         if (name.Length == 0)
         {
-            return new("The price of what? Tell me its name, such as \"Glade Mansion Wall\".") { Unsure = true, Looks = false };
+            return Which("The price of what? Tell me its name, such as \"Glade Mansion Wall\".", n => PriceAnswer(asked with { Rest = n }));
         }
 
         if (!plugin.CatalogsReady)
@@ -215,7 +228,7 @@ internal sealed partial class MainWindow
         if (owned.Count == 1 || (owned.Count > 1 && owned[0].Name.Equals(known[0].Name, StringComparison.Ordinal) && known.Count == 1))
         {
             var row = owned[0];
-            return new($"Yes, you have {Speech.Name(ItemSources.Some(row.ItemId, row.Name, row.Count))}: {GoalWords.Listed([.. row.Places.Take(AnswerLines).Select(p => Speech.Plain(PlaceOf(p.Location)))])}.{(row.Reserved > 0 ? $" {HeaderWords.Capital(HeaderWords.Spelled(row.Reserved))} of them {(row.Reserved == 1 ? "is" : "are")} kept for a project." : string.Empty)}{(row.Unsure > 0 ? " I haven't seen all of them lately, though." : string.Empty)}")
+            return new($"You have {Speech.Name(ItemSources.Some(row.ItemId, row.Name, row.Count))}: {GoalWords.Listed([.. row.Places.Take(AnswerLines).Select(p => Speech.Plain(PlaceOf(p.Location)))])}.{(row.Reserved > 0 ? $" {HeaderWords.Capital(HeaderWords.Spelled(row.Reserved))} of them {(row.Reserved == 1 ? "is" : "are")} kept for a project." : string.Empty)}{(row.Unsure > 0 ? " I haven't seen all of them lately, though." : string.Empty)}")
             {
                 Glad = true,
                 Opens = Show,

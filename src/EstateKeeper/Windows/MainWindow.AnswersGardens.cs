@@ -14,7 +14,7 @@ internal sealed partial class MainWindow
     // An answer has no more lines than this, and the page shows the rest.
     private const int AnswerLines = 4;
 
-    /// <summary>One crop at one home.</summary>
+    /// <summary>One crop at one home: the beds that were clicked, or the ones that nobody has clicked yet.</summary>
     private sealed record CropGroup(HomeGarden Garden, Crop Crop, IReadOnlyList<BedSpot> Beds)
     {
         public Estate Home => Garden.Home;
@@ -61,8 +61,8 @@ internal sealed partial class MainWindow
     /// </summary>
     /// <param name="asked">The question.</param>
     /// <param name="answer">The answer about what's known.</param>
-    /// <param name="knows">Whether there's something to answer although nothing grows, such as which beds are empty.</param>
-    private CaretakerReply WithUnseen(Asked asked, Func<CaretakerReply> answer, bool knows = false)
+    /// <param name="free">Whether it's about the empty beds, so there's something to answer although nothing grows.</param>
+    private CaretakerReply WithUnseen(Asked asked, Func<CaretakerReply> answer, bool free = false)
     {
         var gardens = Unseen(asked);
         if (gardens.Count == 0)
@@ -72,13 +72,13 @@ internal sealed partial class MainWindow
 
         var count = gardens.Sum(h => h.Beds.Count);
         var beds = Speech.Name(SpelledCount(count, "bed"), [.. gardens.SelectMany(h => BedKeys(h.Home, h.Beds))]);
-        if (!knows && asked.Crops.Count == 0 && Growing(asked).Count == 0)
+        if (free ? GardensOf(asked).Sum(h => h.Page.Spots.Count) == count : asked.Crops.Count == 0 && Growing(asked).Count == 0)
         {
             var where = gardens.Count == 1 ? $" at {Speech.Name(HomeName(gardens[0].Home), HomeKey(gardens[0].Home.Id))}" : $" in {HeaderWords.Spelled(gardens.Count)} gardens";
             return new($"I can't tell yet. Nobody has looked at {beds}{where}. Click {(count == 1 ? "it" : "each of them")} in the game once, and I'll know what grows there.")
             {
                 Opens = () => ShowBeds(gardens.Select(h => h.Home)),
-                Chips = [Ask("Which beds are empty?"), Ask("What should I grow?")],
+                Chips = [.. free ? Array.Empty<CaretakerButton>() : [Ask("Which beds are empty?")], Ask("What should I grow?")],
             };
         }
 
@@ -86,10 +86,11 @@ internal sealed partial class MainWindow
         return reply with { Says = reply.Says.Before(Speech.Of($"I can't tell about {beds} yet, as nobody has looked at {(count == 1 ? "it" : "them")}.")) };
     }
 
+    private IEnumerable<HomeGarden> GardensOf(Asked asked) => GardensNow().Homes.Where(h => asked.Homes.Count == 0 || asked.Homes.Contains(h.Home.Id));
+
     // The beds that may hold anything, home by home.
     private List<(Estate Home, List<BedSpot> Beds)> Unseen(Asked asked) =>
-        [.. GardensNow().Homes.Where(h => asked.Homes.Count == 0 || asked.Homes.Contains(h.Home.Id))
-            .Select(h => (h.Home, Beds: h.Page.Spots.Where(s => s.Reading.State == BedState.Unknown && s.Bed.Growing is null).ToList())).Where(h => h.Beds.Count > 0)];
+        [.. GardensOf(asked).Select(h => (h.Home, Beds: h.Page.Spots.Where(s => s.Reading.State == BedState.Unknown && s.Bed.Growing is null).ToList())).Where(h => h.Beds.Count > 0)];
 
     /// <summary>Shows Today, with the gardens open that are spoken of.</summary>
     private void ShowBeds(IEnumerable<Estate> homes)
@@ -103,13 +104,13 @@ internal sealed partial class MainWindow
         ShowPage(MainTab.Gardens);
     }
 
-    // What grows, crop by crop and home by home. What's ready comes first, and then what will be next.
+    // What grows, crop by crop and home by home. What's ready comes first, and then what will be next. The beds that nobody has
+    // clicked are a group of their own at the end: "two beans in 3 days" says nothing about the two next to them.
     private List<CropGroup> Growing(Asked asked, Func<Crop, bool>? only = null) =>
     [
-        .. GardensNow().Homes.Where(h => asked.Homes.Count == 0 || asked.Homes.Contains(h.Home.Id))
-            .SelectMany(h => h.Page.Spots.Where(s => s.Bed.Growing is { } crop && (only is null || only(crop)) && s.Reading.State is not (BedState.Empty or BedState.Dead))
-                .GroupBy(s => s.Bed.Growing!).Select(g => new CropGroup(h, g.Key, [.. g])))
-            .OrderByDescending(g => g.Ripe.Count > 0).ThenBy(g => g.Next?.At ?? DateTimeOffset.MaxValue),
+        .. GardensOf(asked).SelectMany(h => h.Page.Spots.Where(s => s.Bed.Growing is { } crop && (only is null || only(crop)) && s.Reading.State is not (BedState.Empty or BedState.Dead))
+                .GroupBy(s => (Crop: s.Bed.Growing!, Clicked: s.Reading.State != BedState.Unknown)).Select(g => new CropGroup(h, g.Key.Crop, [.. g])))
+            .OrderByDescending(g => g.Ripe.Count > 0).ThenBy(g => g.Unclicked.Count > 0).ThenBy(g => g.Next?.At ?? DateTimeOffset.MaxValue),
     ];
 
     // "Onions" can be more than one crop. The one that grows is meant, then the one in a plan.
@@ -122,10 +123,15 @@ internal sealed partial class MainWindow
     // What grows in a garden shows by itself, but how it's doing only once it's clicked.
     private static string ClickedFirst(List<CropGroup> groups)
     {
-        List<BedSpot> beds = [.. groups.SelectMany(g => g.Unclicked)];
-        var keys = groups.SelectMany(g => BedKeys(g.Home, g.Unclicked)).ToArray();
-        return $"Click {Speech.Name(beds.Count == 1 ? "one crop" : SpelledCount(beds.Count, "crop"), keys)} in the game once, and I'll know how {(beds.Count == 1 ? "it's" : "they're")} doing.";
+        var count = groups.Sum(g => g.Unclicked.Count);
+        return $"I can't tell yet. Click {UnclickedWords(groups)} in the game once, and I'll know how {(count == 1 ? "it's" : "they're")} doing.";
     }
+
+    // The same after an answer about the others, or nothing when all of them were clicked.
+    private static string ButUnclicked(List<CropGroup> groups) => groups.Sum(g => g.Unclicked.Count) is var count and > 0
+        ? $" I can't tell about {UnclickedWords(groups)} yet, as nobody has clicked {(count == 1 ? "it" : "them")}." : string.Empty;
+
+    private static string UnclickedWords(List<CropGroup> groups) => Speech.Name(SpelledCount(groups.Sum(g => g.Unclicked.Count), "crop"), [.. groups.SelectMany(g => BedKeys(g.Home, g.Unclicked))]);
 
     // A row has little room, so a flower is only named there: "Red Tulips", and not "One bouquet of Red Tulips".
     private string NameOfSome(CropGroup group) => group is { Beds.Count: 1, Crop.PotOnly: true } ? plugin.Crops.Name(group.Crop) : HeaderWords.Capital(Some(group.Crop, group.Beds.Count));
@@ -169,10 +175,10 @@ internal sealed partial class MainWindow
         // "What's ready next?" and "What will be ready tomorrow?" aren't about what can be harvested already.
         var ripe = groups.Where(g => g.Ripe.Count > 0).ToList();
         var later = asked.Text.Contains("next", StringComparison.OrdinalIgnoreCase) ? int.MaxValue : asked.Text.Contains("tomorrow", StringComparison.OrdinalIgnoreCase) ? 1 : asked.Text.Contains("week", StringComparison.OrdinalIgnoreCase) ? 7 : 0;
-        return later > 0 || ripe.Count == 0 ? ReadyLater(asked, crop, groups, ripe, later) : ReadyNow(ripe, crop is null);
+        return later > 0 || ripe.Count == 0 ? ReadyLater(asked, crop, groups, ripe, later) : ReadyNow(ripe, crop is null, ButUnclicked(groups));
     }
 
-    private CaretakerReply ReadyNow(List<CropGroup> ripe, bool any)
+    private CaretakerReply ReadyNow(List<CropGroup> ripe, bool any, string but)
     {
         // Home by home, and the one with the most first.
         var homes = ripe.GroupBy(g => g.Home).OrderByDescending(h => h.Sum(g => g.Ripe.Count)).ToList();
@@ -184,7 +190,7 @@ internal sealed partial class MainWindow
             : homes.Count <= 2 && ripe.Count <= 3
             ? $"{GoalWords.Listed([.. homes.Select(h => $"{Which(h)} {At(h.Key)}")])} {(count == 1 ? "is" : "are")} ready to harvest."
             : $"{Speech.Name(SpelledCount(count, "crop"), [.. ripe.SelectMany(g => BedKeys(g.Home, g.Ripe))])} are ready to harvest{(homes.Count == 1 ? $" {At(homes[0].Key)}" : $", in {HeaderWords.Spelled(homes.Count)} gardens")}.";
-        return new(FirstCapital(words))
+        return new(FirstCapital(words) + but)
         {
             Glad = true,
             Opens = () => ShowBeds(homes.Select(h => h.Key)),
@@ -203,7 +209,7 @@ internal sealed partial class MainWindow
         if (all.Count == 0)
         {
             var where = asked.Homes.Count == 1 && plugin.Store.Estates.Find(asked.Homes[0]) is { } home ? $" at {Speech.Name(HomeName(home), HomeKey(home.Id))}" : string.Empty;
-            return new((groups.Exists(g => g.Unclicked.Count > 0) ? $"I can't tell yet. {ClickedFirst(groups)}" : groups.Count > ripe.Count ? "I don't know when those were planted, so I can't say. I'll see it once they're ripe." : $"Nothing {(ripe.Count > 0 ? "else " : string.Empty)}{(Unseen(asked).Count > 0 ? "that I know of " : string.Empty)}is growing{where} at the moment.") + already)
+            return new((groups.Exists(g => g.Unclicked.Count > 0) ? ClickedFirst(groups) : groups.Count > ripe.Count ? "I don't know when those were planted, so I can't say. I'll see it once they're ripe." : $"Nothing {(ripe.Count > 0 ? "else " : string.Empty)}{(Unseen(asked).Count > 0 ? "that I know of " : string.Empty)}is growing{where} at the moment.") + already)
             {
                 Opens = () => ShowPage(MainTab.Gardens),
                 Chips = ripe.Count > 0 ? [Ask("What's ready to harvest?")] : [Ask("What should I grow?"), Ask("Which beds are empty?")],
@@ -223,7 +229,7 @@ internal sealed partial class MainWindow
             : crop is null ? $"{(ripe.Count == 0 && within == 0 ? "Nothing yet. " : string.Empty)}Next {Are(first.Count)} {Bold(next, Some(next.Crop, first.Count), first)} {their}, {time}."
             : last is not null ? $"The first of your {Bold(next, names.Kind(next.Crop))} {their} {(names.Several(next.Crop) ? "are" : "is")} ready {time}, and the last {(next.Beds.Count == 2 ? "one" : "of them")} {last}."
             : $"Your {Bold(next, next.Beds.Count == 1 ? names.Single(next.Crop) : names.Many(next.Crop))} {their} {(next.Beds.Count == 1 ? "is" : "are")} ready {time}.";
-        return new(FirstCapital(words) + (within > 0 ? already : string.Empty))
+        return new(FirstCapital(words) + (within > 0 ? already : string.Empty) + ButUnclicked(groups))
         {
             Opens = () => ShowBeds(soon.Count > 0 ? soon.Select(g => g.Home) : [next.Home]),
             Rows = soon.Count < 2 ? [] : [.. soon.Take(AnswerLines).Select(g => RowOf(g with { Beds = [.. g.Beds.Except(g.Ripe)] }))],
@@ -300,7 +306,7 @@ internal sealed partial class MainWindow
                 : Speech.Name(SpelledCount(count, "crop"), [.. due.SelectMany(d => BedKeys(d.Group.Home, d.Beds))]);
             var where = due.Count == 1 ? $" at {Speech.Name(HomeName(homes[0].Key))}" : homes.Count > 2 ? $" in {HeaderWords.Spelled(homes.Count)} gardens" : string.Empty;
             var words = $"{what}{where} {(count == 1 ? "needs" : "need")} water{by}.";
-            return new(FirstCapital(words) + (dying.Count > 0 ? $" {HeaderWords.Capital(dying.Count == count ? count == 1 ? "it's" : "they're" : $"{HeaderWords.Spelled(dying.Count)} of them {(dying.Count == 1 ? "is" : "are")}")} already wilting." : string.Empty))
+            return new(FirstCapital(words) + (dying.Count > 0 ? $" {HeaderWords.Capital(dying.Count == count ? count == 1 ? "it's" : "they're" : $"{HeaderWords.Spelled(dying.Count)} of them {(dying.Count == 1 ? "is" : "are")}")} already wilting." : string.Empty) + ButUnclicked(groups))
             {
                 Opens = () => ShowBeds(homes.Select(h => h.Key)),
                 Rows = due.Count == 1 ? [] : [.. due.Take(AnswerLines).Select(d => WaterRow(d.Group with { Beds = d.Beds }))],
@@ -313,7 +319,7 @@ internal sealed partial class MainWindow
         var unclicked = groups.Exists(g => g.Unclicked.Count > 0);
         if (next.Count == 0)
         {
-            return new(unclicked ? $"I can't tell yet. {ClickedFirst(groups)}" : groups.Count > 0 ? Unseen(asked).Count > 0 ? "Nothing that I know of needs water any more." : "Nothing needs water any more. What grows there will ripen without it." : "Nothing is growing there, so nothing needs water.")
+            return new(unclicked ? ClickedFirst(groups) : groups.Count > 0 ? Unseen(asked).Count > 0 ? "Nothing that I know of needs water any more." : "Nothing needs water any more. What grows there will ripen without it." : "Nothing is growing there, so nothing needs water.")
             {
                 Opens = () => ShowPage(MainTab.Gardens),
                 Chips = [Ask("What's ready to harvest?"), Ask("What should I grow?")],
@@ -322,7 +328,7 @@ internal sealed partial class MainWindow
 
         var soon = next[0];
         var often = crop?.WiltHours is { } hours ? $" They want it every {hours} hours." : string.Empty;
-        return new($"{(crop is null ? "Nothing needs water now. Next" : "Not now. Next")} {(soon.Beds.Count == 1 ? "is" : "are")} {Bold(soon, Some(soon.Crop, soon.Beds.Count))} at {Speech.Name(HomeName(soon.Home))}, {soon.Page.Clock.SpokenBy(soon.Page.Clock.Due(soon.Water!.Value))}.{often}{(unclicked ? $" {ClickedFirst(groups)}" : string.Empty)}")
+        return new($"{(crop is not null ? "Not now" : unclicked ? "Nothing that I know of needs water now" : "Nothing needs water now")}. Next {(soon.Beds.Count == 1 ? "is" : "are")} {Bold(soon, Some(soon.Crop, soon.Beds.Count))} at {Speech.Name(HomeName(soon.Home))}, {soon.Page.Clock.SpokenBy(soon.Page.Clock.Due(soon.Water!.Value))}.{often}{ButUnclicked(groups)}")
         {
             Opens = () => ShowBeds([soon.Home]),
             Rows = next.Count == 1 ? [] : [.. next.Take(AnswerLines).Select(WaterRow)],
@@ -373,17 +379,17 @@ internal sealed partial class MainWindow
         {
             var when = only.Ripe.Count > 0 ? only.Ripe.Count == only.Beds.Count ? "ready to harvest" : $"growing, and {HeaderWords.Spelled(only.Ripe.Count)} {(only.Ripe.Count == 1 ? "is" : "are")} ready"
                 : only.Next is { } next ? $"growing, ready {(next.ByThen ? only.Page.Clock.SpokenBy(next.At) : only.Page.Clock.Spoken(next.At))}" : "growing";
-            return new(FirstCapital($"{Bold(only, Some(only.Crop, only.Beds.Count))} at {Speech.Name(HomeName(only.Home))}, in {only.Page.Where(only.Beds)}, {(only.Beds.Count == 1 ? "is" : "are")} {when}."))
+            return new(FirstCapital($"{Bold(only, Some(only.Crop, only.Beds.Count))} at {Speech.Name(HomeName(only.Home))}, in {only.Page.Where(only.Beds)}, {(only.Beds.Count == 1 ? "is" : "are")} {when}.") + ButUnclicked(groups))
             {
                 Opens = () => ShowBeds([only.Home]),
                 Main = only.Ripe.Count > 0 ? SeeTo([only.Home]) : null,
-                Chips = only.Ripe.Count > 0 ? [] : [RemindOf(only), Ask("When do they need water?", $"when do my {plugin.Crops.Names.Kind(only.Crop)} need water")],
+                Chips = only.Ripe.Count > 0 || only.Unclicked.Count > 0 ? [] : [RemindOf(only), Ask("When do they need water?", $"when do my {plugin.Crops.Names.Kind(only.Crop)} need water")],
             };
         }
 
         var homes = groups.Select(g => g.Home).Distinct().ToList();
         var count = groups.Sum(g => g.Beds.Count);
-        return new($"{Speech.Name(HeaderWords.Capital(crop is null ? SpelledCount(count, "crop") : Some(crop, count)), [.. groups.SelectMany(g => BedKeys(g.Home, g.Beds))])} {(count == 1 ? "is" : "are")} growing{(homes.Count == 1 ? $" at {Speech.Name(HomeName(homes[0]))}" : $" in {HeaderWords.Spelled(homes.Count)} gardens")}{(groups.Sum(g => g.Ripe.Count) is var ready and > 0 ? $", and {HeaderWords.Spelled(ready)} of them {(ready == 1 ? "is" : "are")} ready to harvest" : groups[0].Next is { } first ? $". The first will be ready {groups[0].Page.Clock.Spoken(first.At)}" : string.Empty)}.")
+        return new($"{Speech.Name(HeaderWords.Capital(crop is null ? SpelledCount(count, "crop") : Some(crop, count)), [.. groups.SelectMany(g => BedKeys(g.Home, g.Beds))])} {(count == 1 ? "is" : "are")} growing{(homes.Count == 1 ? $" at {Speech.Name(HomeName(homes[0]))}" : $" in {HeaderWords.Spelled(homes.Count)} gardens")}{(groups.Sum(g => g.Ripe.Count) is var ready and > 0 ? $", and {HeaderWords.Spelled(ready)} of them {(ready == 1 ? "is" : "are")} ready to harvest" : groups[0].Next is { } first ? $". The first will be ready {groups[0].Page.Clock.Spoken(first.At)}" : string.Empty)}.{ButUnclicked(groups)}")
         {
             Opens = () => ShowBeds(homes),
             Rows = [.. groups.Take(AnswerLines).Select(RowOf)],
@@ -400,7 +406,7 @@ internal sealed partial class MainWindow
         var reserved = kept > 0 ? $" {HeaderWords.Capital(SpelledCount(kept, "empty bed"))} {(kept == 1 ? "is" : "are")} reserved for {(plugin.CrossPlans.All.Count == 1 ? "your plan" : "your plans")}." : string.Empty;
         if (free.Count == 0)
         {
-            return new($"No, every bed is taken.{reserved}") { Opens = () => ShowPage(MainTab.Gardens), Chips = [Ask("What's ready to harvest?")] };
+            return new($"{(Unseen(asked).Count > 0 ? "None that I know of" : "No, every bed is taken")}.{reserved}") { Opens = () => ShowPage(MainTab.Gardens), Chips = [Ask("What's ready to harvest?")] };
         }
 
         string Count(List<BedSpot> beds) => beds.TrueForAll(b => b.Pot) ? SpelledCount(beds.Count, "flowerpot") : beds.TrueForAll(b => !b.Pot) ? SpelledCount(beds.Count, "empty bed") : $"{SpelledCount(beds.Count(b => !b.Pot), "empty bed")} and {SpelledCount(beds.Count(b => b.Pot), "flowerpot")}";

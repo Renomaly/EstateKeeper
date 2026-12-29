@@ -114,7 +114,8 @@ public class SourceGuardTests
     public void Statuses_get_their_words_and_colours_from_one_place()
     {
         var sources = ReleaseSources();
-        Assert.Equal(["Windows/ConfigWindow.Help.cs", "Windows/Theme.cs"], FilesMatching(sources, @"\bMeanings\."));
+        // The legend in Settings and Caretaker's "What do the colours mean?" read the meanings out. Nobody else needs them.
+        Assert.Equal(["Windows/ConfigWindow.Help.cs", "Windows/MainWindow.AnswersHelp.cs", "Windows/Theme.cs"], FilesMatching(sources, @"\bMeanings\."));
 
         // The words of a status belong to its definition in EstateKeeper.Core. A window only draws them.
         string[] words =

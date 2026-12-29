@@ -19,6 +19,9 @@ public sealed class Plugin : IDisposable
     private const string CommandName = "/estate";
 #endif
 
+    /// <summary>Gets what the player types to open EstateKeeper.</summary>
+    internal static string Command => CommandName;
+
     private volatile bool backtestRunning;
 
     private readonly WindowSystem windowSystem = new("EstateKeeper");

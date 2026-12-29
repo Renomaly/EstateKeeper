@@ -33,7 +33,7 @@ internal sealed partial class CaretakerStage
     {
         get
         {
-            if (!Brings)
+            if (!Brings && !(meets && phase == Phase.Here))
             {
                 return null;
             }

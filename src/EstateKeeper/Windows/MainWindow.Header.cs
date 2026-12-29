@@ -784,6 +784,11 @@ internal sealed partial class MainWindow
         if (Lantern.Any)
         {
             Lantern.Spot(FaceKey, pen.At(start + shape.Pad, top), pen.At(start + shape.Pad + shape.Cell, top + shape.Tall));
+            for (var i = 1; i < buttons.Count; i++)
+            {
+                var left = start + shape.Pad + (i * shape.Cell);
+                LightAct(buttons[i].Id, pen.At(left, top), pen.At(left + shape.Cell, top + shape.Tall));
+            }
         }
 
         switch (clicked?.Id)

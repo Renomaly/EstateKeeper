@@ -20,7 +20,7 @@ public sealed partial class QuestionReader
             var inner = q;
             var topic = TopicOf(AskWords.Of(doubt.Groups["about"].Value, nameWords), ref inner);
             q = inner with { About = topic };
-            return topic is not (AskTopic.Unknown or AskTopic.Foreign or AskTopic.Hello or AskTopic.WhoAreYou or AskTopic.WhatCanYouDo or AskTopic.Setting or AskTopic.Why);
+            return topic is not (AskTopic.Unknown or AskTopic.Foreign or AskTopic.Hello or AskTopic.WhoAreYou or AskTopic.WhatCanYouDo or AskTopic.Chat or AskTopic.Setting or AskTopic.Why);
         }
 
         if (!w.Says(@"^(\w+ ){0,4}(why|how come)\b") || Reason(w, q) is not { } about)
@@ -48,7 +48,7 @@ public sealed partial class QuestionReader
             return AskTopic.Remind;
         }
 
-        if (w.Says(@"\b(not|not able to|unable to) (\w+ )?(travel|teleport|tp|take me|bring me|go there|go home)\b|\btravel(ling)? (is )?(not|blocked|off|grey|gr[ae]yed)\b"))
+        if (w.Says(@"\b(not|not able to|unable to) (\w+ )?(travel|teleport|tp|take me|bring me|go there|go home)\b|\btravel(ling)?( buttons?)? (is |are )?(not|blocked|off|grey|gr[ae]yed|disabled)\b"))
         {
             return AskTopic.Travel;
         }

@@ -12,15 +12,25 @@ public sealed partial class QuestionReader
         var crop = q.Crops.Count > 0;
         var home = q.Homes.Count > 0;
 
+        if (Job(w, ref q))
+        {
+            return AskTopic.SwitchJob;
+        }
+
         if (Talk(w, q) is { } talk)
         {
             return talk;
         }
 
         // A reminder for a time can be about anything, a raid or dinner too.
-        if (Timed(w, ref q))
+        if (Timed(w, asks, ref q))
         {
             return AskTopic.Remind;
+        }
+
+        if (Help(w, ref q) is { } help)
+        {
+            return help;
         }
 
         if (!crop && !home && Strange(w))
@@ -143,6 +153,11 @@ public sealed partial class QuestionReader
 
     private static AskTopic? Talk(AskWords w, Asked q)
     {
+        if (q.Projects.Count == 0 && Chatter.Of(w) is { } chat)
+        {
+            return chat.Topic;
+        }
+
         var few = w.All.Count <= 6;
         if (w.Says(@"\bwho (are|is) (you|caretaker)\b|\bwhat are you\b|\bwhat is your name\b|\bare you (real|a bot|an ai|human|a robot|alive|chatgpt)\b|\btell me about (yourself|you)\b|\bwho made you\b"))
         {
@@ -181,16 +196,27 @@ public sealed partial class QuestionReader
         return null;
     }
 
-    /// <summary>Whether it asks to be reminded at a time: "remind me in 2 hours", "set a reminder for 9pm".</summary>
-    private static bool Timed(AskWords w, ref Asked q)
+    /// <summary>
+    /// Whether it asks to be reminded at a time: "remind me in 2 hours", "set a reminder for 9pm". A time alone does too, "every
+    /// day at 9am", and so does one with something to do: "at 9pm check the placard".
+    /// </summary>
+    private static bool Timed(AskWords w, bool asks, ref Asked q)
     {
-        if (!Reminds().IsMatch(w.Text) || AskedTime.Find(w.Text) is not { Time: { } time, Words: var words })
+        if (AskedTime.Find(w.Text) is not { Time: { } time, Words: var words })
         {
             return false;
         }
 
         // What's left without the time is what it's about, as the player wrote it.
-        q = q with { About = AskTopic.Unknown, When = time, Rest = RemindNoise().Replace(w.Without(q.Text, words), " ").Trim() };
+        var left = RemindNoise().Replace(w.Without(q.Text, words), " ").Trim();
+        if (!Reminds().IsMatch(w.Text)
+            && !(!left.Any(char.IsLetterOrDigit) && (time.Clock is not null || time.In is not null || time.Again))
+            && !(!asks && time.Clock is not null && (time.Again || words[0].From == 0)))
+        {
+            return false;
+        }
+
+        q = q with { About = AskTopic.Unknown, When = time, Rest = left };
         return true;
     }
 
@@ -613,7 +639,7 @@ public sealed partial class QuestionReader
         : w.Says(@"\b(saving|savings|goals?)( page| tab| plan)?$") ? "plan"
         : w.Says(@"\b(all|every|browse) (furnishings?|furniture)\b") ? "browse"
         : w.Says(@"\b(everything i own|what i own|owned)\b") ? "owned"
-        : w.Says(@"\bpast (trips|runs)\b") ? "past trips"
+        : w.Says(@"\b(past|earlier|previous|old) (trips?|runs?)\b") ? "past trips"
         : w.Says(@"\b(shopping|shoppinglist)( page| tab| list)?$") ? "shopping"
         : w.Says(@"\b(plots|house hunt|hunt)( page| tab)$") ? "plots"
         : w.Says(@"\bhouse hunt\b") ? "house hunt"

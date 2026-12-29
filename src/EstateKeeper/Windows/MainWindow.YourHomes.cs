@@ -103,6 +103,7 @@ internal sealed partial class MainWindow
             right -= Widgets.LinkWidth(words) / ImGuiHelpers.GlobalScale;
             ImGui.SetCursorScreenPos(pen.At(right, y + ((line - 21) / 2)));
             var clicked = Widgets.LinkText(words);
+            LightAct(mark);
 #if TEST_COMMANDS
             Qa.TestHook.Press($"homes.{mark}", ref clicked);
 #endif
@@ -701,6 +702,11 @@ internal sealed partial class MainWindow
             var (x, top) = (i % across * (wide + gap), y + (i / across * (tall + gap)));
             var (min, max) = (pen.At(x, top), pen.At(x + wide, top + tall));
             var clicked = OpensPage($"tile-{tile.Name}", tile.Name, min, max, 14 * scale, out var hovered);
+            if (tile.Icon == FontAwesomeIcon.DraftingCompass)
+            {
+                LightAct("import-layout", min, max);
+            }
+
             draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? Theme.Surface2 : Theme.Surface), 14 * scale);
             pen.Icon(tile.Icon, x + middle, top + (tall / 2), small ? 17 : 21, Theme.Pale);
             var end = x + wide - 14;

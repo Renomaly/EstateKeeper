@@ -288,13 +288,127 @@ can i make the window bigger | Setting
 stop sending me chat messages | Setting
 turn off automatic gardening | Setting
 where are the notification settings | Setting
+# --- Renomaly's questions of 29 December, with other ways to ask them
+How much gil do I have across all my characters? | Goal | purse=yes
+how much gil do i have in total | Goal | purse=yes
+how much money do i have on all my alts | Goal | purse=yes
+How much gil is tied up in the lottery? | GilInLottery
+how much of my gil is in the lottery | GilInLottery
+how much gil do I have locked in bids | GilInLottery
+how much money is in deposits | GilInLottery
+What would relocating cost me? | MovingCost
+how much does it cost to move house | MovingCost
+what does moving to a medium plot cost | MovingCost | size=Medium
+how expensive is moving | MovingCost
+What can I grow with the seeds I already have? | SeedsHeld
+which seeds do i have | SeedsHeld
+what can i plant with the seeds in my bags | SeedsHeld
+Can I grow this in an apartment? | InApartment
+can i grow onions in my apartment | InApartment | crop=50
+do figs grow indoors | InApartment | crop=65
+What's the cheapest way to grow this? | CheapestGrow
+what is the cheapest way to grow thavnairian onions | CheapestGrow | crop=50
+how do I grow glazenuts cheaply | CheapestGrow | crop=42
+Where did I put my Queens Rest? | Owned | rest=Queens Rest
+where did i put my Queen's Rest | Owned | rest=Queen's Rest
+where did I leave the Glade Mansion Wall | Owned | rest=Glade Mansion Wall
+What furniture do I own? | Owned | nothing=yes
+show me my furniture | Owned | nothing=yes
+Which retainer has my furniture? | WithRetainers | nothing=yes
+which retainer has my Glade Mansion Wall | WithRetainers | rest=Glade Mansion Wall
+what do my retainers have | WithRetainers | nothing=yes
+who of my retainers has the paper partitions | WithRetainers | rest=paper partitions
+What's the cheapest place to buy this? | Price | this=yes nothing=yes
+where is the cheapest place to buy a Glade Mansion Wall | Price | rest=Glade Mansion Wall
+where can i buy this | Price | this=yes nothing=yes
+Is it worth changing data centres? | DataCentres
+is it worth changing data centers | DataCentres
+is it cheaper on other data centres | DataCentres
+should i visit another data centre | DataCentres
+Can I buy this from an NPC? | FromMerchant | this=yes nothing=yes
+does an npc sell paper partitions | FromMerchant | rest=paper partitions
+can i buy a Glade Mansion Wall from a merchant | FromMerchant | rest=Glade Mansion Wall
+which merchant sells Glade Mansion Walls | FromMerchant | rest=Glade Mansion Walls
+What happened during my last shopping run? | LastRun
+how did my last shopping trip go | LastRun
+how did shopping go | LastRun
+What chores do I have left? | ChoresLeft
+which chores are due | ChoresLeft
+show me my chores | ChoresLeft
+Which chores can you track automatically? | ChoresTracked
+which chores tick themselves | ChoresTracked
+Take me to Rins house | Travel
+take me to Rin's house | Travel
+Why is this plot orange? | Colours | rest=orange
+what does green mean | Colours | rest=green
+what do the colours mean | Colours | nothing=yes
+why is that number grey | Colours | rest=grey
+What does this symbol mean? | Symbols
+what do these icons mean | Symbols
+How do I import a housing layout? | HowTo | guide=layout
+import a layout | HowTo | guide=layout
+how can i load a makeplace design | HowTo | guide=layout
+How do I set up automatic shopping? | HowTo | guide=shopping
+how do i start a shopping run | HowTo | guide=shopping
+how do i create a project | HowTo | guide=project
+how do I make a shopping list | HowTo | guide=list
+how do I add a friend's house | HowTo | guide=friend
+how do i set a goal | HowTo | guide=goal
+how do i add a chore | HowTo | guide=chore
+how do i watch a plot | HowTo | guide=watch
+how do i open the mini window | HowTo | guide=mini
+how do i start a growing plan | HowTo | guide=plan
+how do i add my house | HowTo | guide=home
+how do i record my bid | HowTo | guide=entry
+Why can't I travel? | Why | about=Travel
+why cant i teleport | Why | about=Travel
+why is the travel button greyed out | Why | about=Travel
+How do I change your appearance? | Appearance
+can i change your outfit | Appearance
+which outfits do you have | Appearance
+smn | SwitchJob | job=27
+WHM | SwitchJob | job=24
+whm please | SwitchJob | job=24
+switch to white mage | SwitchJob | job=24
+Switch to my White Mage. | SwitchJob | job=24
+change my job to summoner | SwitchJob | job=27
+can you switch me to sumoner | SwitchJob | job=27
+go blm | SwitchJob | job=25
+I want to be a Dark Knight | SwitchJob | job=32
+play paladin | SwitchJob | job=19
+put me on astro | SwitchJob | job=33
+monk | SwitchJob | job=20
+picto | SwitchJob | job=42
+min | SwitchJob | job=16
+switch jobs | SwitchJob | job=none
+change class | SwitchJob | job=none
+which jobs can i switch to | SwitchJob | job=none
+bigger | Resize | rest=larger
+smaller please | Resize | rest=smaller
+make yourself bigger | Resize | rest=larger
+can you be a bit smaller | Resize | rest=smaller
+can i make you bigger | Resize | rest=larger
+you're too big | Resize | rest=smaller
+you are a bit small | Resize | rest=larger
+normal size | Resize | rest=usual
+go back to your usual size | Resize | rest=usual
+be as big as you can | Resize | rest=largest
+make yourself 130% | Resize | rest=130
+how do i resize you | Resize | rest=how
+can i resize you | Resize | rest=how
+# ... and what isn't meant by those
+how much is a small plot | Plots
+show me bigger plots | Plots
+why are my plants orange | GardenHow
+what can you do for me | WhatCanYouDo
+how much gil do i need for a medium house | Goal
 # --- Around it
 Hello | Hello
 hey caretaker | Hello
 good morning | Hello
 Thanks! | Thanks
 thank you so much | Thanks
-you're so cute | Thanks
+you're so cute | Chat
 bye | Goodbye
 Who are you? | WhoAreYou
 are you a bot? | WhoAreYou
@@ -308,7 +422,7 @@ What's the weather like in Limsa? | Foreign
 how do I beat the Navel | Foreign
 what's for dinner | Foreign
 which job should i level | Foreign
-tell me a joke | Foreign
+tell me a joke | Chat
 how do i get the fat cat mount | Foreign
 where is the gold saucer | Foreign
 # --- More of them, as they come to mind
@@ -412,8 +526,8 @@ can you buy things for me | Unknown
 hiya! | Hello
 cool, thanks | Thanks
 nice one | Thanks
-good job | Thanks
-love you caretaker | Thanks
+good job | Chat
+love you caretaker | Chat
 see you later | Goodbye
 what's your name | WhoAreYou
 what else can you do | WhatCanYouDo
@@ -510,3 +624,75 @@ what's the weather in Kugane | Foreign
 add 5 maple lumber to my shopping list | AddToList | count=5 rest=maple lumber
 can estatekeeper feed my chocobo | Unknown
 does the plugin work on a steam deck | Unknown
+# --- Small talk (Renomaly, 2026-12-29: "Caretaker cant answer "What's your name?"")
+What's your name? | WhoAreYou
+whats ur name | WhoAreYou
+hey caretaker, can you tell me your name please? | WhoAreYou
+what should I call you? | WhoAreYou
+what is your name? | WhoAreYou
+who r u | WhoAreYou
+tell me about yourself | WhoAreYou
+who made you? | WhoAreYou
+how old are you? | WhoAreYou
+where do you live? | WhoAreYou
+are you a boy or a girl? | WhoAreYou
+are you human? | WhoAreYou
+How are you? | Chat
+how are you doing today, caretaker? | Chat
+hi, how's it going? | Chat
+what's up? | Chat
+I'm fine, thanks. And you? | Chat
+i'm sad | Chat
+I had a bad day | Chat
+i'm so tired | Chat
+i'm bored | Chat
+do you ever sleep? | Chat
+what's your favourite colour? | Chat
+what's your favorite district? | Chat
+do you like your job? | Chat
+what are you doing? | Chat
+another joke please | Chat
+make me laugh | Chat
+can you dance for me? | Chat
+sing me a song | Chat
+do you speak German? | Chat
+what time is it? | Chat
+nice to meet you | Chat
+are we friends? | Chat
+will you marry me? | Chat
+sorry! | Chat
+you're useless | Chat
+I hate you | Chat
+that didn't help me at all | Chat
+happy new year! | Chat
+Merry Christmas, Caretaker! | Chat
+it's my birthday today | Chat
+lol | Chat
+hahaha | Chat
+ok | Chat
+never mind | Chat
+no thanks | Chat
+good night, caretaker | Goodbye
+go away | Goodbye
+i have to go | Goodbye
+Are you working hard? | Chat
+Will I win the lottery? | Chat
+Why am I so poor? | Chat
+Do you like my house? | Chat
+Can I pet you? | Chat
+Are you judging my spending? | Chat
+Where did all my gil go? | Chat
+I'm broke. | Chat
+I lost again. | Chat
+I love you. | Chat
+Show me my past trips | Open
+every day at 9am | Remind
+Every day at 9am. | Remind
+at 9pm | Remind
+in 2 hours | Remind
+Every day at 9am water the garden | Remind
+at 9pm check the placard | Remind
+water my plants every day at 9 pm | Remind
+# ... and what only sounds like it
+what's the name of my house | Homes
+what's a good plot | Plots

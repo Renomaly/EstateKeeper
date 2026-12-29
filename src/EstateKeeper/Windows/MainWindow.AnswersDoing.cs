@@ -49,6 +49,12 @@ internal sealed partial class MainWindow
                 : new("Which plot do you mean? Open one, or tell me its address, such as \"Goblet, ward 5, plot 30\".") { Unsure = true, Looks = false };
         }
 
+        // A friend's house from the Address Book, or that of another character of the player's.
+        if (FriendAsked(asked) is { } friend)
+        {
+            return friend;
+        }
+
         // Home is where the character being played lives, or the only home there is.
         List<Estate> all = [.. estates.All, .. estates.Shared];
         bool Says(string words) => Regex.IsMatch(asked.Text, $@"\b({words})\b", RegexOptions.IgnoreCase);
@@ -73,6 +79,35 @@ internal sealed partial class MainWindow
             Looks = false,
             Rows = [.. (own.Count > 0 ? own : all).Take(AnswerLines).Select(h => new CaretakerRow(HomeText.Name(h), FontAwesomeIcon.Home) { Note = HomeText.ShortAddress(h), Run = () => plugin.Caretaker.Ask($"take me to {HomeText.Name(h)}") })],
         };
+
+        CaretakerReply? FriendAsked(Asked asked)
+        {
+            CaretakerReply ToHouse(DirectoryHouse house) => Going(new TravelPlace(house.World, house.District, house.Ward, house.Plot), house.Name, null, Speech.Name(house.Name));
+            var found = AddressWords.Find(asked.Text, SavedHouses);
+            if (found is [var one])
+            {
+                return ToHouse(one);
+            }
+
+            if (found.Count > 1)
+            {
+                return new("I know more than one by that name. Which one?")
+                {
+                    Looks = false,
+                    Rows = [.. found.Take(AnswerLines).Select(h => new CaretakerRow(h.Name, FontAwesomeIcon.AddressBook) { Note = $"{HousingInfo.ShortAddress(h.District, h.Ward, h.Plot)}, {h.World}", Run = () => plugin.Caretaker.Tell(ToHouse(h)) })],
+                };
+            }
+
+            if (AddressWords.Whose(asked.Text) is not { } who)
+            {
+                return null;
+            }
+
+            var own = plugin.Store.Characters.All.FirstOrDefault(c => c.Name.Split(' ').Contains(who, StringComparer.OrdinalIgnoreCase));
+            return own is null
+                ? new($"I haven't got {Speech.Plain(who)} in your *Address Book* yet. Right-click them in the game's Friend List, choose *Add house to Address Book*, and I'll know the way.") { Unsure = true, Opens = () => ShowPage(MainTab.AddressBook) }
+                : estates.All.Where(h => h.OwnerCharacterId == own.ContentId).ToList() is [var theirs, ..] ? To(theirs) : null;
+        }
 
         CaretakerReply To(Estate home) => Trip.For(home) is { } trip ? Going(trip.Place, HomeText.Name(home), null, Home(home)) : new($"I don't know where {Home(home)} is.") { Unsure = true };
 

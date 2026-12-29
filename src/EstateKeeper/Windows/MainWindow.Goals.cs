@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetCursorScreenPos(pen.At(x + width, y + 13.2f) - new Vector2(Widgets.LinkWidth(NewGoal), ImGui.GetTextLineHeight() / 2));
             create = Widgets.LinkText(NewGoal);
+            LightAct("new-goal");
         }
 
         y += 26.4f + (SmallWindow ? 7 : 10);
@@ -61,6 +62,7 @@ internal sealed partial class MainWindow
             using var shape = new Widgets.Buttons(tall: 36);
             ImGui.SetCursorScreenPos(pen.At(x, y));
             create = Widgets.PrimaryButton(NewGoal);
+            LightAct("new-goal");
             y += 36 + 18;
         }
 

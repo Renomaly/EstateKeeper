@@ -118,7 +118,7 @@ internal sealed partial class CaretakerStage
         }
 
         var draw = ImGui.GetForegroundDrawList();
-        var unit = CaretakerPlace.Unit * Scale;
+        var unit = CaretakerPlace.Unit * Own;
         for (var shower = 0; shower < showers.Length; shower++)
         {
             if (speaking < JoySparks.Starts[shower])

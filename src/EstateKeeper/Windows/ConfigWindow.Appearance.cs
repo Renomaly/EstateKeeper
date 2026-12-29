@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Look.Caretaker;
 
 namespace EstateKeeper.Windows;
 
@@ -104,10 +105,11 @@ internal sealed partial class ConfigWindow
 
         changed |= SwitchRow(
             "Question field",
-            "The field under Caretaker where you write your question. Off, Caretaker stands there without it. A click on Caretaker does the same.",
+            "The field in Caretaker's bubble where you write your question. Off, Caretaker only stands there. A click on Caretaker does the same.",
             !Config.CaretakerQuiet,
             v => Config.CaretakerQuiet = !v,
             note: "or click Caretaker");
+        changed |= PercentRow("Size", "How large Caretaker is. The mouse wheel over Caretaker does the same, and so does asking for \"bigger\" or \"smaller\".", Config.CaretakerSize, CaretakerPlace.Smallest, CaretakerPlace.Largest, v => Config.CaretakerSize = v);
         changed |= SwitchRow(
             "Bring reminders in person",
             $"When something is due, Caretaker comes out and tells you, in place of the pop-up. It goes back by itself.\n\nIt also comes when you win a plot{(Features.Gardening ? ", when you don't, and at your first harvest" : " and when you don't")}.\n\nQuiet hours count as always. In a duty or a fight you get the pop-up.",
@@ -159,23 +161,26 @@ internal sealed partial class ConfigWindow
     }
 
     /// <summary>How solid a window is, from 20% on. Returns true when the player changes it.</summary>
-    private bool SolidRow(string name, string help, float value, Action<float> set)
+    private bool SolidRow(string name, string help, float value, Action<float> set) =>
+        PercentRow(name, help, (int)Math.Round(Math.Clamp(value, 0.2f, 1f) * 100), 20, 100, v => set(v / 100f));
+
+    /// <summary>A share that's pulled along a slider. Returns true when the player changes it.</summary>
+    private bool PercentRow(string name, string help, int percent, int least, int most, Action<int> set)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var slider = (room == Room.Wide ? 170 : 150) * scale;
-        var solid = (int)Math.Round(Math.Clamp(value, 0.2f, 1f) * 100);
-        var most = ImGui.CalcTextSize("100%").X;
-        BeginRow(name, help, null, new Vector2(slider + (12 * scale) + most, ImGui.GetFrameHeight()));
+        var room100 = ImGui.CalcTextSize("100%").X;
+        BeginRow(name, help, null, new Vector2(slider + (12 * scale) + room100, ImGui.GetFrameHeight()));
         ImGui.SetNextItemWidth(slider);
-        var changed = Widgets.Slider($"##{name}", ref solid, 20, 100);
+        var changed = Widgets.Slider($"##{name}", ref percent, least, most);
         if (changed)
         {
-            set(solid / 100f);
+            set(percent);
         }
 
-        var amount = $"{solid}%";
+        var amount = $"{percent}%";
         NextInRow(12, ImGui.GetFrameHeight(), ImGui.GetTextLineHeight());
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + most - ImGui.CalcTextSize(amount).X);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room100 - ImGui.CalcTextSize(amount).X);
         ImGui.TextColored(Theme.Text, amount);
         EndRow();
         return changed;

@@ -22,6 +22,14 @@ public class QuestionReaderTests
         [new(Frostlantern, ["Frostlantern", "private house"]), new(Amberdome, ["Amberdome", "fc house"])])
     {
         Settings = ["quiet", "hours", "window", "position", "sound", "toast", "transparency", "summary"],
+        Jobs =
+        [
+            .. new (int Id, string Name, string Short)[]
+            {
+                (1, "Gladiator", "GLA"), (8, "Carpenter", "CRP"), (16, "Miner", "MIN"), (18, "Fisher", "FSH"), (19, "Paladin", "PLD"), (20, "Monk", "MNK"), (21, "Warrior", "WAR"), (23, "Bard", "BRD"), (24, "White Mage", "WHM"), (25, "Black Mage", "BLM"),
+                (26, "Arcanist", "ACN"), (27, "Summoner", "SMN"), (28, "Scholar", "SCH"), (32, "Dark Knight", "DRK"), (33, "Astrologian", "AST"), (34, "Samurai", "SAM"), (38, "Dancer", "DNC"), (40, "Sage", "SGE"), (42, "Pictomancer", "PCT"),
+            }.Select(j => new AskJob(j.Id, j.Name, j.Short)),
+        ],
     };
 
     internal static readonly QuestionReader Reader = new(Names);
@@ -87,6 +95,39 @@ public class QuestionReaderTests
 
         // Asked once more, it's still about the same.
         Assert.Equal(about, Reader.Read("why?", why).About);
+    }
+
+    /// <summary>"This" and "it" are the furnishing or the crop that was spoken of.</summary>
+    [Theory]
+    [InlineData("Can I buy this from an NPC?", "How much is a Glade Mansion Wall?", AskTopic.FromMerchant, "Glade Mansion Wall")]
+    [InlineData("What's the cheapest place to buy this?", "Where did I put my Queens Rest?", AskTopic.Price, "Queens Rest")]
+    [InlineData("How much is it?", "Which retainer has my Glade Mansion Wall?", AskTopic.Price, "Glade Mansion Wall")]
+    [InlineData("What are they worth?", "Where did I put my paper partitions?", AskTopic.Price, "paper partitions")]
+    [InlineData("Is it worth changing data centres?", "How much is a Glade Mansion Wall?", AskTopic.DataCentres, "Glade Mansion Wall")]
+    [InlineData("Can I buy a paper partition from an NPC?", "How much is a Glade Mansion Wall?", AskTopic.FromMerchant, "paper partition")]
+    public void This_is_the_furnishing_spoken_of_before(string text, string before, AskTopic topic, string name)
+    {
+        var read = Reader.Read(text, Reader.Read(before));
+        Assert.Equal((topic, name), (read.Topic, read.Rest));
+    }
+
+    /// <summary>"Can I grow this in an apartment?" is about the crop before.</summary>
+    [Theory]
+    [InlineData("Can I grow this in an apartment?", AskTopic.InApartment)]
+    [InlineData("What's the cheapest way to grow this?", AskTopic.CheapestGrow)]
+    public void This_is_the_crop_spoken_of_before(string text, AskTopic topic)
+    {
+        var read = Reader.Read(text, Reader.Read("Tell me about Thavnairian Onions"));
+        Assert.Equal((topic, 50), (read.Topic, Assert.Single(read.Crops)));
+    }
+
+    /// <summary>Without the game's jobs there's nothing to switch to.</summary>
+    [Fact]
+    public void Three_letters_are_only_a_job_when_the_game_has_it()
+    {
+        var reader = new QuestionReader(new AskNames([], []));
+        Assert.NotEqual(AskTopic.SwitchJob, reader.Read("smn").Topic);
+        Assert.NotEqual(AskTopic.SwitchJob, Reader.Read("smm").Topic);
     }
 
     /// <summary>"What if I craft it?" is about what was asked before, and "And twice a day?" goes on supposing.</summary>
@@ -179,6 +220,32 @@ public class QuestionReaderTests
         Assert.Empty(wrong);
     }
 
+    /// <summary>A number isn't a time, and a question with a time in it stays one.</summary>
+    [Theory]
+    [InlineData("at 5 million")]
+    [InlineData("10")]
+    [InlineData("9 medium plots")]
+    [InlineData("under 4 million")]
+    [InlineData("w5 p9")]
+    [InlineData("tomorrow")]
+    [InlineData("tonight")]
+    [InlineData("every day")]
+    [InlineData("does it need water every day at 9am?")]
+    [InlineData("what closes at 9pm")]
+    public void Not_every_time_asks_for_a_reminder(string text) => Assert.NotEqual(AskTopic.Remind, Reader.Read(text).Topic);
+
+    /// <summary>What's left without the time is what it's about.</summary>
+    [Theory]
+    [InlineData("Every day at 9am", "", true)]
+    [InlineData("every day at 9am, water the garden!", "water the garden!", true)]
+    [InlineData("water my plants every day at 9 pm", "water my plants", true)]
+    [InlineData("At 9pm check the placard", "check the placard", false)]
+    public void A_time_says_when_without_remind_me(string text, string about, bool again)
+    {
+        var read = Reader.Read(text);
+        Assert.Equal((AskTopic.Remind, about, again), (read.Topic, read.Rest.Trim(' ', ',', '.'), read.When?.Again));
+    }
+
     /// <summary>Whatever is typed, it's read without a fault.</summary>
     [Fact]
     public void Anything_can_be_typed()
@@ -224,6 +291,10 @@ public class QuestionReaderTests
                 "ward" => read.Ward?.ToString(CultureInfo.InvariantCulture),
                 "plot" => read.PlotNumber?.ToString(CultureInfo.InvariantCulture),
                 "guide" => read.Guide,
+                "job" => read.Job?.ToString(CultureInfo.InvariantCulture) ?? "none",
+                "purse" => read.Purse ? value : "no",
+                "this" => read.This ? value : "no",
+                "nothing" => read.Rest.Length == 0 ? value : read.Rest,
                 "part" => read.Lottery.ToString(),
                 "about" => read.About.ToString(),
                 "if" => read.If?.Kind.ToString(),

@@ -42,7 +42,7 @@ internal sealed partial class MainWindow
         AskTopic.Away => new($"I keep in mind how everything was when you leave, and compare it once you're back.{(plugin.Away is { } away ? $" You left {ClockNow(now).Past(away.From)}." : string.Empty)}"),
         AskTopic.Remind or AskTopic.Setting => WhySilent(now),
         AskTopic.Travel => TravelBlocked() is { } blocked ? new(Sentence(blocked)) : new("Nothing is in the way now! Where shall we go?") { Glad = true, Looks = false, Chips = [Ask("Take me home")] },
-        AskTopic.Unknown when asked.GoesOn => new("I only say what I've seen, or what follows from it. That one I just know!") { Looks = false },
+        AskTopic.Unknown or AskTopic.Chat or AskTopic.WhoAreYou when asked.GoesOn => new("I only say what I've seen, or what follows from it. That one I just know!") { Looks = false },
         AskTopic.Unknown => new("Why what? Ask me about something first, and then \"Why?\". I'll tell you what I go by.")
         {
             Looks = false,
@@ -161,7 +161,7 @@ internal sealed partial class MainWindow
 
         if (chosen.Count == 0 && groups.Exists(g => g.Unclicked.Count > 0))
         {
-            return new($"I see what grows in your beds when you're near them, but the game only tells how a crop is doing when it's clicked. {ClickedFirst(groups)}") { Opens = () => ShowPage(MainTab.Gardens), Chips = [Ask("What's growing?")] };
+            return new($"I see what grows in your beds when you're near them, but the game only tells how a crop is doing when it's clicked. Click {UnclickedWords(groups)} once, and I'll know more.") { Opens = () => ShowPage(MainTab.Gardens), Chips = [Ask("What's growing?")] };
         }
 
         if (chosen.Count == 0)

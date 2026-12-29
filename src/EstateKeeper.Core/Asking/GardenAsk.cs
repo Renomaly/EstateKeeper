@@ -16,11 +16,13 @@ public static class GardenAsk
         // "Remind me in two hours to water" needs only a clock.
         AskTopic.Remind => asked.When is null && (OfGardens(asked.About) || asked.Crops.Count > 0),
         AskTopic.WhatIf => asked.If is { Kind: SupposedKind.Fertilise or SupposedKind.NoWater or SupposedKind.BuyInstead },
+        AskTopic.HowTo => asked.Guide == HelpGuide.Plan,
         AskTopic.Open => asked.Rest is "gardens" or "plans" or "research" or "guide",
         AskTopic.Setting => asked.Text.Contains("garden", StringComparison.OrdinalIgnoreCase),
         var topic => OfGardens(topic) || Faq.Literally(asked.Text, Faq.Gardening(names)) is not null,
     };
 
     private static bool OfGardens(AskTopic topic) => topic is AskTopic.Ready or AskTopic.Water or AskTopic.Growing or AskTopic.FreeBeds or AskTopic.Harvested or AskTopic.Plans
-        or AskTopic.Supplies or AskTopic.CrossWith or AskTopic.HowToGet or AskTopic.AboutCrop or AskTopic.WorthGrowing or AskTopic.GardenHow or AskTopic.Grow;
+        or AskTopic.Supplies or AskTopic.CrossWith or AskTopic.HowToGet or AskTopic.AboutCrop or AskTopic.WorthGrowing or AskTopic.GardenHow or AskTopic.Grow
+        or AskTopic.SeedsHeld or AskTopic.InApartment or AskTopic.CheapestGrow;
 }

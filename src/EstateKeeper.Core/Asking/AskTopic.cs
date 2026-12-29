@@ -24,6 +24,9 @@ public enum AskTopic
     /// <summary>"What can you do?"</summary>
     WhatCanYouDo,
 
+    /// <summary>"How are you?", "Tell me a joke": other small talk (<see cref="Chatter"/>).</summary>
+    Chat,
+
     /// <summary>"Show me around."</summary>
     Tour,
 
@@ -140,6 +143,57 @@ public enum AskTopic
 
     /// <summary>"Put 10 Grade 3 Thanalan Topsoil on my list."</summary>
     AddToList,
+
+    /// <summary>Caretaker is to be larger or smaller.</summary>
+    Resize,
+
+    /// <summary>The player wants to play another job: "smn", or "switch to White Mage".</summary>
+    SwitchJob,
+
+    /// <summary>How much gil lies in the lottery.</summary>
+    GilInLottery,
+
+    /// <summary>What it costs to move to another plot.</summary>
+    MovingCost,
+
+    /// <summary>What grows from the seeds the player has.</summary>
+    SeedsHeld,
+
+    /// <summary>Whether a crop grows without a house.</summary>
+    InApartment,
+
+    /// <summary>How to come by a crop for the least gil.</summary>
+    CheapestGrow,
+
+    /// <summary>Which retainer keeps the player's furnishings, or one of them.</summary>
+    WithRetainers,
+
+    /// <summary>Whether shopping on other data centres pays.</summary>
+    DataCentres,
+
+    /// <summary>Whether a merchant sells something.</summary>
+    FromMerchant,
+
+    /// <summary>How the last shopping run went.</summary>
+    LastRun,
+
+    /// <summary>Which chores are still to do.</summary>
+    ChoresLeft,
+
+    /// <summary>Which chores tick themselves.</summary>
+    ChoresTracked,
+
+    /// <summary>What a colour means, on a plot or anywhere.</summary>
+    Colours,
+
+    /// <summary>What a symbol means.</summary>
+    Symbols,
+
+    /// <summary>How to change what Caretaker looks like.</summary>
+    Appearance,
+
+    /// <summary>How something is done in EstateKeeper, step by step. <see cref="Asked.Guide"/> says what.</summary>
+    HowTo,
 }
 
 /// <summary>Which part of how the lottery works.</summary>

@@ -27,6 +27,7 @@
   <ItemGroup>
     <!-- What Caretaker has to understand (see QuestionReaderTests). -->
     <EmbeddedResource Include="Questions.txt" LogicalName="Questions.txt" />
+    <EmbeddedResource Include="CaretakerSays.txt" LogicalName="CaretakerSays.txt" />
   </ItemGroup>
 
 </Project>

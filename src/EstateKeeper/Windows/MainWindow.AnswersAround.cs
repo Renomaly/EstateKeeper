@@ -1,7 +1,9 @@
+using System.Globalization;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using EstateKeeper.Core.Asking;
 using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Look.Caretaker;
 
 namespace EstateKeeper.Windows;
 
@@ -11,7 +13,7 @@ internal sealed partial class MainWindow
     // The ones about gardens, for a build that has them.
     private static readonly string[] AboutGardens =
     [
-        "What's ready to harvest?", "What needs water?", "What is growing in my gardens?", "Which beds are empty?", "What have I harvested?", "How is my plan going?", "What do I still need for my plan?", "What should I grow?", "When do my crops wilt?", "Remind me to water my garden",
+        "What's ready to harvest?", "What needs water?", "What is growing in my gardens?", "Which beds are empty?", "What can I grow with the seeds I already have?", "Can I grow this in an apartment?", "What's the cheapest way to grow this?", "How do I start a growing plan?", "What have I harvested?", "How is my plan going?", "What do I still need for my plan?", "What should I grow?", "When do my crops wilt?", "Remind me to water my garden",
     ];
 
     // Questions it does have an answer for, to suggest one that's near.
@@ -21,6 +23,9 @@ internal sealed partial class MainWindow
         "Which plot has the best odds?", "What's the cheapest plot?", "Show me plots with fewer than 3 entries", "When does the lottery end?", "Did I win?", "What are my chances?", "What am I watching?",
         "When will my house be demolished?", "What homes do I have?", "How are my projects going?", "What do I still need to buy?", "How much gil do I have?", "How close am I to my goal?",
         "What should I do now?", "What changed while I was away?", "Open the settings", "Remind me when entries close",
+        "How much gil is tied up in the lottery?", "What would relocating cost me?", "Which retainer has my furniture?", "Is it worth changing data centres?", "What happened during my last shopping run?",
+        "What chores do I have left?", "Which chores can you track automatically?", "What do the colours mean?", "What does this symbol mean?", "Which jobs can I switch to?", "How do I resize you?", "How do I change your appearance?",
+        "How do I import a housing layout?", "How do I set up automatic shopping?", "How do I make a project?", "How do I make a shopping list?", "How do I add a friend's house?", "How do I set a goal?", "How do I watch a plot?", "How do I open the mini window?",
     ];
 
     private static readonly TimeSpan JustBack = TimeSpan.FromMinutes(20);
@@ -41,7 +46,8 @@ internal sealed partial class MainWindow
             "When does the lottery end?",
             "Show me around",
         ];
-        return new(back is not null ? "Welcome back! What would you like to know?" : "Hello! What would you like to know?") { Looks = false, Rows = [.. all.Take(3).Select(Suggestion)] };
+        var hello = back is not null ? "Welcome back!" : plugin.Configuration is { Caretaker: true, CaretakerMet: false } ? "Good day! I'm *Caretaker*. Drag me anywhere you like, or drop me onto something, and I'll explain it." : "Hello!";
+        return new($"{hello} What would you like to know?") { Looks = false, Rows = [.. all.Take(3).Select(Suggestion)] };
     }
 
     private CaretakerRow Suggestion(string question) => new(question, FontAwesomeIcon.Question) { Run = () => plugin.Caretaker.Ask(question) };
@@ -50,15 +56,43 @@ internal sealed partial class MainWindow
     {
         AskTopic.Hello => Greeting() with { Glad = true },
         AskTopic.Thanks => new("You're welcome! Is there anything else?") { Looks = false, Glad = true, Chips = [Ask("What should I do now?")] },
-        AskTopic.Goodbye => new($"Goodbye! Click {FaceWords} in the header when you need me.") { Looks = false, Main = new("Close", FontAwesomeIcon.SignOutAlt, plugin.Caretaker.Leave, "bye") },
-        AskTopic.WhatCanYouDo => new($"Ask me about {(Features.Gardening ? "your gardens, plots" : "plots")}, homes and shopping, in your own words. I can remind you of things too, watch a plot, or write something on your list.")
+        AskTopic.Goodbye => new($"Goodbye! Click {FaceWords} in the header when you need me. I'll keep the lantern lit.") { Looks = false, Main = CloseButton },
+        AskTopic.WhatCanYouDo => new($"Ask me about your {(Features.Gardening ? "gardens, " : string.Empty)}plots, homes and shopping, or how something is done. I remind you, watch plots, write your lists and switch your job. Drop me on anything, and I'll explain it.")
         {
             Looks = false,
-            Rows = [Suggestion("What should I do now?"), Suggestion("Show me plots with fewer than 3 entries"), Suggestion("Remind me when entries close")],
+            Rows = [Suggestion("What should I do now?"), Suggestion("How do I import a layout?"), Suggestion("Which jobs can I switch to?")],
             Chips = [Ask("Show me around")],
+            Note = "A click on me hides this bubble. The mouse wheel makes me larger or smaller.",
         },
         _ => null,
     };
+
+    // How often it has said each line, so a second joke is another one.
+    private readonly Dictionary<ChatLine, int> chats = [];
+
+    private CaretakerReply? Chat(Asked asked)
+    {
+        if (Chatter.Of(asked.Text) is not { } line || (line.Garden && !Features.Gardening))
+        {
+            return null;
+        }
+
+        var before = chats.GetValueOrDefault(line);
+        chats[line] = before + 1;
+        var now = DateTimeOffset.UtcNow;
+        var says = (line.Snowless is { } bare && plugin.Caretaker.Wears != CaretakerSeason.Starlight ? bare : line.Says[before % line.Says.Length]).Replace(Chatter.Time, ClockNow(now).Time(now), StringComparison.Ordinal).Replace(Chatter.ServerTime, now.ToString("HH:mm", CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        return new(says)
+        {
+            Looks = false,
+            Glad = line.Mood == ChatMood.Glad,
+            Mood = line.Mood switch { ChatMood.Dance => CaretakerAct.Dance, ChatMood.Comfort => CaretakerAct.Comfort, _ => null },
+            Rows = line.Topic == AskTopic.Hello ? Greeting().Rows : [],
+            Main = line.Topic == AskTopic.Goodbye ? CloseButton : null,
+            Chips = [.. line.Then.Select(t => t.Split('|') is [var words, var question] ? Ask(words, question) : Ask(t))],
+        };
+    }
+
+    private CaretakerButton CloseButton => new("Close", FontAwesomeIcon.SignOutAlt, plugin.Caretaker.Leave, "bye");
 
     private CaretakerReply? OpenAnswer(Asked asked)
     {

@@ -38,6 +38,19 @@ internal sealed partial class MainWindow
         [MainPlace.Gardening] = "shows what grows in your gardens, plans your crops, and explains how it all works.",
     };
 
+    // The questions of the set-up, for a newcomer who drops it on one.
+    private static readonly Dictionary<string, string> SetupAbout = new()
+    {
+        ["looking"] = "Tick this, and I'll remind you before the lottery closes and when the results are in. *House Hunt* shows what's for sale, with your odds.",
+        ["house"] = "A house you never visit is demolished after 45 days. Tick this, and I'll warn you well before that.",
+        ["company"] = "Your company keeps its house as long as somebody visits. Tick this, and I'll count the visits of all your characters.",
+        ["move"] = "You have a home, and there's a better plot? Tick this, and I'll work out what moving costs you, with the refund.",
+        ["decorating"] = "Plan a room with or without a house. I'll read a layout from Re:MakePlace, and tell you what's still missing and what it costs.",
+        ["visitors"] = "A doorbell for your home. It rings when somebody comes in while you're there.",
+        ["visitorNames"] = "I'll tell you who's at the door. Only you see it.",
+        ["opens"] = "That's the page you see first when you open EstateKeeper. *Where I left off* goes back to the last one.",
+    };
+
     /// <summary>Explains the thing that Caretaker was dropped on.</summary>
     /// <param name="tip">What its tooltip says, or null without one.</param>
     /// <param name="key">What the page calls it, or null.</param>
@@ -65,6 +78,8 @@ internal sealed partial class MainWindow
         var now = DateTimeOffset.UtcNow;
         switch (kind)
         {
+            case "setup" when SetupAbout.TryGetValue(id, out var about):
+                return new(about);
             case "tab" when Enum.TryParse<MainTab>(id, out var tab) && PagesAbout.TryGetValue(tab, out var about):
                 return new($"*{PagesShown().Where(p => p.Page == tab).Select(p => p.Name).FirstOrDefault() ?? "This page"}* {about}")
                 {
@@ -89,6 +104,8 @@ internal sealed partial class MainWindow
                 return AnswerTo(new Asked(AskTopic.Goal, "how much gil do I have") { Purse = true });
             case "hunt":
                 return EntriesAnswer(now);
+            case "act" when ActGuides.TryGetValue(id, out var guide):
+                return StepAnswer(guide);
             default:
                 return null;
         }

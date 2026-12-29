@@ -36,6 +36,9 @@ internal sealed record CaretakerRow(string Title, FontAwesomeIcon Icon)
     /// <summary>Gets what the value's colour says.</summary>
     public Tone Tone { get; init; }
 
+    /// <summary>Gets what the icon's colour says, or null for a quiet one.</summary>
+    public Tone? Ink { get; init; }
+
     /// <summary>Gets what a click does, or null for a line that's only read.</summary>
     public Action? Run { get; init; }
 

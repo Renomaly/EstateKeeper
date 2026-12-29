@@ -34,7 +34,7 @@ public sealed partial class QuestionReader
         homes = [.. names.Homes.Select(h => (h, h.Names.Select(n => AskWords.Of(n)).Where(n => n.Length > 0).ToArray()))];
         projects = [.. names.Projects.Select(p => (p, AskWords.Of(p.Name))).Where(p => p.Item2.Length > 0)];
         settingWords = [.. names.Settings.Where(w => w.Length > 3 && !AskWords.Knows(w))];
-        nameWords = [.. crops.SelectMany(c => c.Words).Where(w => w.Length > 3), .. homes.SelectMany(h => h.Names).SelectMany(n => n).Where(w => w.Length > 3), .. projects.SelectMany(p => p.Words).Where(w => w.Length > 3 && !AskWords.Knows(w))];
+        nameWords = [.. crops.SelectMany(c => c.Words).Where(w => w.Length > 3), .. homes.SelectMany(h => h.Names).SelectMany(n => n).Where(w => w.Length > 3), .. projects.SelectMany(p => p.Words).Where(w => w.Length > 3 && !AskWords.Knows(w)), .. LongJobNames(names.Jobs)];
     }
 
     /// <summary>Gets what questions can be about.</summary>
@@ -57,6 +57,7 @@ public sealed partial class QuestionReader
             return WhyOf(question, before);
         }
 
+        question = This(question, before);
         return before is null ? question : SupposesFrom(words, question, before) ?? GoesOnFrom(words, question, before) ?? question;
     }
 
@@ -110,7 +111,7 @@ public sealed partial class QuestionReader
             Sizes = [.. new[] { (PlotSize.Small, "small"), (PlotSize.Medium, "medium"), (PlotSize.Large, "large") }.Where(s => words.Has(s.Item2)).Select(s => s.Item1)],
             Company = words.Has("company") ? true : words.Has("personal") ? false : null,
             Next = words.Says(@"\bnext (one|lottery|cycle|round|time|entry|period|draw|month|week)\b|\bupcoming\b|\bcoming up\b"),
-            Purse = words.Says(@"\b(gil|money)\b.*\b(do|have|has) (i|we|my \w+)\b( (have|got|own|left|saved))?$|\bhow (rich|wealthy) am i\b|\bmy (gil|money|savings)\b"),
+            Purse = words.Says(@"\b(gil|money)\b.*\b(do|have|has) (i|we|my \w+)\b( (have|got|own|left|saved))?( (in total|altogether|in all|all together|everywhere|(on|across|over|between|with|spread over) (all|all of|every one of|every|each of)? ?(my |of my )?(\w+ )?(characters?|alts?|retainers?)( together| combined)?))*$|\bhow (rich|wealthy) am i\b|\bmy (gil|money|savings)\b"),
             ByDistrict = words.Says(@"\b(which|what|where) (is |has )?(the )?(district|area|neighbou?rhood)s?\b"),
             HowMany = words.Says(@"\bhow many\b|\bnumber of\b|\bcount\b"),
             Best = words.Has("best") || words.Says(@"\b(highest|biggest|greatest|most likely|easiest)\b|\b(which|what|where)\b.*\b(should|shall) i\b.*\b(bid|enter|go for|pick|choose)\b"),
@@ -233,7 +234,7 @@ public sealed partial class QuestionReader
 
         // The same about another crop or another home.
         var named = question.Crops.Count > 0 || question.Homes.Count > 0;
-        if (named && bare && before.Topic is not (AskTopic.Unknown or AskTopic.Foreign or AskTopic.Hello or AskTopic.Thanks or AskTopic.Plots or AskTopic.Setting))
+        if (named && bare && before.Topic is not (AskTopic.Unknown or AskTopic.Foreign or AskTopic.Hello or AskTopic.Thanks or AskTopic.Chat or AskTopic.WhoAreYou or AskTopic.Plots or AskTopic.Setting))
         {
             return before with
             {

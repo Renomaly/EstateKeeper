@@ -59,6 +59,7 @@ internal sealed partial class MainWindow
             Other = last ? null : new("That's enough", FontAwesomeIcon.Times, () => plugin.Caretaker.Tell(Greeting()), "tour.stop"),
             Chips = last ? [Ask("What should I do now?")] : [],
             Note = last ? null : $"{at + 1} of {steps.Count}",
+            Hears = words => Onward().IsMatch(words) && !last ? TourAnswer(at + 1) : Backward().IsMatch(words) && at > 0 ? TourAnswer(at - 1) : null,
         };
     }
 

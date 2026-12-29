@@ -26,6 +26,10 @@ public class GardenAskTests
     [InlineData("open the guide")]
     [InlineData("show me the research page")]
     [InlineData("disable the garden button")]
+    [InlineData("What can I grow with the seeds I already have?")]
+    [InlineData("Can I grow this in an apartment?")]
+    [InlineData("What's the cheapest way to grow this?")]
+    [InlineData("How do I start a growing plan?")]
     public void AQuestionAboutGardensIsOne(string question) => Assert.True(Is(question));
 
     [Theory]
@@ -44,6 +48,12 @@ public class GardenAskTests
     [InlineData("open the settings")]
     [InlineData("hello")]
     [InlineData("what's the weather like")]
+    [InlineData("How much gil is tied up in the lottery?")]
+    [InlineData("What chores do I have left?")]
+    [InlineData("How do I import a housing layout?")]
+    [InlineData("Why is this plot orange?")]
+    [InlineData("whm")]
+    [InlineData("bigger")]
     public void AnotherQuestionIsNot(string question) => Assert.False(Is(question));
 
     [Fact]

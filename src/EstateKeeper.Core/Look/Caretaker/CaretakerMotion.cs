@@ -20,6 +20,9 @@ public enum CaretakerAct
     /// <summary>The player carries it.</summary>
     Carried,
 
+    /// <summary>The player has put it down: it lands with a small bounce and straightens itself.</summary>
+    Settle,
+
     /// <summary>The player writes, and it listens.</summary>
     Listen,
 
@@ -82,6 +85,12 @@ public sealed class CaretakerMotion
 
     /// <summary>How long the bounce of a landing takes, in seconds.</summary>
     public const float LandSeconds = 0.42f;
+
+    /// <summary>How long it takes to land where the player put it, and to straighten itself, in seconds.</summary>
+    public const float SettleSeconds = 1.55f;
+
+    // When the small bounce of that begins and ends.
+    private const float BounceFrom = 0.13f, BounceTo = 0.41f;
 
     private const float Step = 1 / 60f;
     private const float Beat = 0.4f;
@@ -193,7 +202,8 @@ public sealed class CaretakerMotion
         CaretakerAct.Land when since < 0.17f => Landing,
         CaretakerAct.Land when since < 0.34f => Rest with { Stretch = 1.05f },
         CaretakerAct.Land => Rest with { Stretch = 0.98f },
-        CaretakerAct.Carried => Hanging with { Tilt = Math.Clamp(cue.Speed * 1.6f, -14, 14), Spin = Math.Clamp(cue.Speed * 2.5f, -30, 30) - 6 },
+        CaretakerAct.Settle => Straighten(),
+        CaretakerAct.Carried => Hanging with { Say = cue.Say, Tilt = Math.Clamp(cue.Speed * 1.6f, -14, 14), Spin = Math.Clamp(cue.Speed * 2.5f, -30, 30) - 6 },
         CaretakerAct.Listen => Listening,
         CaretakerAct.Think => Search(cue.PageOnRight),
         CaretakerAct.Talk => ((int)(since / 0.67f) % 2 == 0 ? Talking : TalkingOn) with { Say = cue.Say },
@@ -235,6 +245,18 @@ public sealed class CaretakerMotion
 
     private static CaretakerPose Tipped => Tipping with { Hat = 1, Nod = 11, Happy = true };
 
+    // Down, a small bounce, down again a little, then it sets its roof straight, stands up tall, and is itself again.
+    private CaretakerPose Straighten() => since switch
+    {
+        < BounceFrom => Landing,
+        < BounceTo => Rest with { HandL = new(-3.1f, -0.9f, 2.6f), ElbowL = new(-2.7f, -0.5f, 2.1f), HandR = new(3.5f, -1.4f, 3.5f), ElbowR = new(2.65f, -0.6f, 2.5f), Stretch = 1.05f, Tilt = 7, Open = 0.8f },
+        < BounceTo + 0.12f => Landing with { Stretch = 0.93f, Tilt = 9 },
+        < 0.8f => Tipping with { Tilt = 8, Smile = 0.2f, Light = 1, Nod = 3 },
+        < 1.05f => Tipping with { Tilt = -6, Smile = 0.4f, Light = 1, Nod = 5 },
+        < 1.35f => Rest with { Stretch = 1.05f, Nod = -5, Smile = 1.2f },
+        _ => Rest,
+    };
+
     // The hand goes up to the edge, lifts it with a bow, and puts it back.
     private CaretakerPose Tip() => since switch
     {
@@ -250,6 +272,11 @@ public sealed class CaretakerMotion
         if (act == CaretakerAct.Delight && since < TwirlSeconds)
         {
             return Around(pose, since / TwirlSeconds, 1.1f);
+        }
+
+        if (act == CaretakerAct.Settle && since is > BounceFrom and < BounceTo)
+        {
+            return pose with { Up = MathF.Sin((since - BounceFrom) / (BounceTo - BounceFrom) * MathF.PI) * 0.55f };
         }
 
         if (act != CaretakerAct.Dance || since >= DanceSeconds)

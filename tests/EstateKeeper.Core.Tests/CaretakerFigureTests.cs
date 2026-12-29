@@ -220,6 +220,31 @@ public class CaretakerFigureTests
         Assert.True(motion.Pose.Happy);
     }
 
+    /// <summary>Put down, it lands with a small bounce and straightens itself (Renomaly, 2026-12-29).</summary>
+    [Fact]
+    public void It_lands_with_a_small_bounce_and_straightens_itself()
+    {
+        CaretakerMotion motion = new();
+        for (var i = 0; i < 30; i++)
+        {
+            motion.Move(new CaretakerCue(CaretakerAct.Carried), 1 / 60f);
+        }
+
+        var (most, lands) = (0f, 0);
+        for (var i = 0; i < 180; i++)
+        {
+            var before = motion.Pose.Up;
+            motion.Move(new CaretakerCue(CaretakerAct.Settle), 1 / 60f);
+            most = Math.Max(most, motion.Pose.Up);
+            lands += before > 0.02f && motion.Pose.Up <= 0.02f ? 1 : 0;
+        }
+
+        Assert.InRange(most, 0.3f, 0.7f);
+        Assert.Equal(0, motion.Pose.Up, 0.01f);
+        Assert.True(lands >= 1);
+        Assert.InRange(motion.Pose.Tilt, -3, 3);
+    }
+
     private static int Highest(ReadOnlySpan<ushort> triangles)
     {
         var most = 0;

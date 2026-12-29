@@ -19,6 +19,11 @@ internal sealed partial class MainWindow
     /// <param name="asked">The question.</param>
     internal CaretakerReply? AnswerTo(Asked asked)
     {
+        if (asked.Topic is AskTopic.Chat or AskTopic.WhoAreYou or AskTopic.Goodbye or AskTopic.Hello && Chat(asked) is { } chat)
+        {
+            return chat;
+        }
+
         if (!Features.Gardening && GardenAsk.Is(asked, plugin.Crops.Names))
         {
             return new("I don't know my way around gardens yet. Ask me about plots, homes or shopping.") { Unsure = true, Rows = [Suggestion("What can you do?"), Suggestion("What should I do now?")] };
@@ -42,7 +47,7 @@ internal sealed partial class MainWindow
             AskTopic.Ready => GardenAnswer(() => WithUnseen(asked, () => ReadyAnswer(asked))),
             AskTopic.Water => GardenAnswer(() => WithUnseen(asked, () => WaterAnswer(asked))),
             AskTopic.Growing => GardenAnswer(() => WithUnseen(asked, () => GrowingAnswer(asked))),
-            AskTopic.FreeBeds => GardenAnswer(() => WithUnseen(asked, () => FreeBedsAnswer(asked), knows: true)),
+            AskTopic.FreeBeds => GardenAnswer(() => WithUnseen(asked, () => FreeBedsAnswer(asked), free: true)),
             AskTopic.Harvested => HarvestedAnswer(asked),
             AskTopic.Plans => PlansAnswer(asked),
             AskTopic.Supplies => SuppliesAnswer(),
@@ -77,9 +82,28 @@ internal sealed partial class MainWindow
             AskTopic.Tour => TourAnswer(),
             AskTopic.Bug => BugAnswer(asked.Text),
             AskTopic.Open => OpenAnswer(asked),
+            AskTopic.Resize => SizeAnswer(asked.Rest),
+            AskTopic.SwitchJob => JobAnswer(asked),
+            AskTopic.GilInLottery => DepositsAnswer(now),
+            AskTopic.MovingCost => MovingAnswer(asked),
+            AskTopic.SeedsHeld => SeedsAnswer(),
+            AskTopic.InApartment => InApartmentAnswer(asked),
+            AskTopic.CheapestGrow => CheapestGrowAnswer(asked),
+            AskTopic.WithRetainers => WithRetainersAnswer(asked),
+            AskTopic.DataCentres => DataCentresAnswer(asked),
+            AskTopic.FromMerchant => MerchantAnswer(asked),
+            AskTopic.LastRun => LastRunAnswer(now),
+            AskTopic.ChoresLeft => ChoresLeftAnswer(now),
+            AskTopic.ChoresTracked => ChoresTrackedAnswer(),
+            AskTopic.Colours => ColoursAnswer(asked, now),
+            AskTopic.Symbols => SymbolsAnswer(),
+            AskTopic.Appearance => AppearanceAnswer(),
+            AskTopic.HowTo => StepsAnswer(asked),
             AskTopic.Hello or AskTopic.Thanks or AskTopic.Goodbye or AskTopic.WhatCanYouDo => SmallTalk(asked),
             AskTopic.LotteryHow => FaqReply(Faq.Of(asked.Text, Faq.Lottery) ?? Faq.Lottery.First(l => l.Part == asked.Lottery)),
-            AskTopic.Unknown or AskTopic.Foreign or AskTopic.WhoAreYou => Faq.Of(asked.Text, Faq.EstateKeeper) is { } own ? FaqReply(own) : null,
+            AskTopic.Unknown or AskTopic.Foreign or AskTopic.WhoAreYou when Faq.Of(asked.Text, Faq.EstateKeeper) is { } own => FaqReply(own),
+            AskTopic.WhoAreYou => new(Chatter.Who) { Looks = false, Glad = true, Chips = [Ask("What can you do?")] },
+            AskTopic.Chat => NoAnswer(asked with { Topic = AskTopic.Foreign }),
             _ => null,
         };
     }

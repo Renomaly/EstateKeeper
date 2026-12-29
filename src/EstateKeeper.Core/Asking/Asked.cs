@@ -93,6 +93,9 @@ public sealed record Asked(AskTopic Topic, string Text)
 
     /// <summary>Gets a value indicating whether it says "this plot" or "it", for what's open or what was spoken of last.</summary>
     public bool This { get; init; }
+
+    /// <summary>Gets the job to switch to, as the game numbers them, or null.</summary>
+    public int? Job { get; init; }
 }
 
 /// <summary>A crop's name, so a question can be about it.</summary>
@@ -111,6 +114,12 @@ public sealed record AskHome(Guid Id, IReadOnlyList<string> Names);
 /// <param name="Name">Its name.</param>
 public sealed record AskProject(Guid Id, string Name);
 
+/// <summary>A job or class of the game.</summary>
+/// <param name="Id">The game's number for it.</param>
+/// <param name="Name">What the game calls it, such as "White Mage".</param>
+/// <param name="Short">Its three letters, such as "WHM".</param>
+public sealed record AskJob(int Id, string Name, string Short);
+
 /// <summary>The names a question can be about.</summary>
 /// <param name="Crops">All crops.</param>
 /// <param name="Homes">The player's homes.</param>
@@ -118,6 +127,9 @@ public sealed record AskNames(IReadOnlyList<AskCrop> Crops, IReadOnlyList<AskHom
 {
     /// <summary>Gets the player's furnishing projects and shopping lists.</summary>
     public IReadOnlyList<AskProject> Projects { get; init; } = [];
+
+    /// <summary>Gets the game's jobs and classes, those that fight, craft and gather.</summary>
+    public IReadOnlyList<AskJob> Jobs { get; init; } = [];
 
     /// <summary>Gets the words that the settings are found by.</summary>
     public IReadOnlyCollection<string> Settings { get; init; } = [];

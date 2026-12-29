@@ -385,7 +385,7 @@ internal sealed partial class MainWindow
         var groups = Growing(asked, named is null ? null : c => c == named).Select(g => (Group: g, Beds: g.Beds.Where(b => b.Reading.DiesAt is not null).OrderBy(b => b.Reading.DiesAt).ToList())).Where(g => g.Beds.Count > 0).OrderBy(g => g.Beds[0].Reading.DiesAt).ToList();
         if (groups.Count == 0 && Growing(asked, named is null ? null : c => c == named) is var all && all.Exists(g => g.Unclicked.Count > 0))
         {
-            return new($"I can't tell yet. {ClickedFirst(all)}") { Opens = () => ShowPage(MainTab.Gardens) };
+            return new(ClickedFirst(all)) { Opens = () => ShowPage(MainTab.Gardens) };
         }
 
         if (groups.Count == 0)

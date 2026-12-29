@@ -609,6 +609,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether Caretaker answers questions, called by its face in the window's header.</summary>
     public bool Caretaker { get; set; } = true;
 
+    /// <summary>Gets or sets how large Caretaker is, in percent of how it comes.</summary>
+    public int CaretakerSize { get; set; } = 100;
+
+    /// <summary>Gets or sets a value indicating whether Caretaker has told the player who it is, and that it can be carried around.</summary>
+    public bool CaretakerMet { get; set; }
+
     /// <summary>Gets or sets a value indicating whether Caretaker stands there without its field for questions, until it's clicked.</summary>
     public bool CaretakerQuiet { get; set; }
 
