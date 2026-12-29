@@ -12,28 +12,24 @@ public class PlacedReadTests
     public void AnOpenListIsBelievedFirst()
     {
         var list = Count((5, 3));
-        Assert.Equal((list, true), PlacedRead.Choose(list, Count((5, 4)), 4));
+        Assert.Equal((list, true), PlacedRead.Choose(list, Count((5, 4))));
     }
 
     [Fact]
     public void WithoutTheListTheRoomsAreCounted()
     {
         var table = Count((5, 200), (6, 97));
-        Assert.Equal((table, true), PlacedRead.Choose(Count(), table, 297));
-        Assert.Equal((table, true), PlacedRead.Choose(null, table, 297));
-
-        // The game may draw fewer than there are.
-        Assert.Equal((table, true), PlacedRead.Choose(null, table, 250));
+        Assert.Equal((table, true), PlacedRead.Choose(Count(), table));
+        Assert.Equal((table, true), PlacedRead.Choose(null, table));
     }
 
     [Fact]
-    public void ATableThatIsStillFillingSaysNothing()
+    public void NothingToGoBySaysNothing()
     {
         var empty = Count();
-        Assert.Equal((empty, false), PlacedRead.Choose(empty, Count((5, 40)), 297));
-        Assert.Equal((empty, false), PlacedRead.Choose(empty, Count(), 0));
-        Assert.Null(PlacedRead.Choose(null, Count((5, 40)), 297));
-        Assert.Null(PlacedRead.Choose(null, null, 0));
+        Assert.Equal((empty, false), PlacedRead.Choose(empty, null));
+        Assert.Equal((empty, false), PlacedRead.Choose(empty, Count()));
+        Assert.Null(PlacedRead.Choose(null, null));
     }
 
     [Fact]
@@ -45,11 +41,11 @@ public class PlacedReadTests
         gate.At(Guid.NewGuid(), Now);
         var t = Now + PlaceReadGate.Settle;
 
-        var (nothing, unsure) = PlacedRead.Choose(Count(), Count(), 0)!.Value;
+        var (nothing, unsure) = PlacedRead.Choose(Count(), Count())!.Value;
         Assert.False(gate.AcceptList(stocks, Key, nothing.Items, unsure, t));
         Assert.False(gate.AcceptList(stocks, Key, nothing.Items, unsure, t.AddMinutes(5)));
 
-        var (fewer, sure) = PlacedRead.Choose(Count(), Count((5, 3)), 3)!.Value;
+        var (fewer, sure) = PlacedRead.Choose(Count(), Count((5, 3)))!.Value;
         Assert.False(gate.AcceptList(stocks, Key, fewer.Items, sure, t.AddMinutes(6)));
         Assert.True(gate.AcceptList(stocks, Key, fewer.Items, sure, t.AddMinutes(6).AddSeconds(5)));
     }
@@ -70,14 +66,14 @@ public class PlacedReadTests
 
         foreach (var closed in new[] { Count(), null })
         {
-            var (read, sure) = PlacedRead.ChooseYard(closed, table, 6, Remembered)!.Value;
+            var (read, sure) = PlacedRead.ChooseYard(closed, table, Remembered)!.Value;
 
             Assert.True(sure);
             Assert.Equal(new() { [LetterBox] = 1, [Lamp] = 2, [Bench] = 4 }, read.Items);
             Assert.Equal(new() { [FurnishingInventory.DyedKey(LetterBox, 7)] = 1, [FurnishingInventory.DyedKey(Lamp, 9)] = 1 }, read.Dyed);
         }
 
-        Assert.Equal(table.Items, PlacedRead.ChooseYard(null, table, 6, null)!.Value.Count.Items);
+        Assert.Equal(table.Items, PlacedRead.ChooseYard(null, table, null)!.Value.Count.Items);
     }
 
     [Fact]
@@ -85,7 +81,7 @@ public class PlacedReadTests
     {
         // The list still says 3 lamps, and someone else took one away since.
         var list = Count((LetterBox, 1), (Lamp, 3), (Bench, 2));
-        var (read, sure) = PlacedRead.ChooseYard(list, Count((Lamp, 2), (Bench, 2)), 4, Remembered)!.Value;
+        var (read, sure) = PlacedRead.ChooseYard(list, Count((Lamp, 2), (Bench, 2)), Remembered)!.Value;
 
         Assert.True(sure);
         Assert.Equal(new() { [LetterBox] = 1, [Lamp] = 2, [Bench] = 2 }, read.Items);
@@ -94,7 +90,7 @@ public class PlacedReadTests
     [Fact]
     public void AYardsListSaysWhenAKindTheTableLeavesOutIsGone()
     {
-        var (read, _) = PlacedRead.ChooseYard(Count((Lamp, 3), (Bench, 2)), Count((Lamp, 3), (Bench, 2)), 5, Remembered)!.Value;
+        var (read, _) = PlacedRead.ChooseYard(Count((Lamp, 3), (Bench, 2)), Count((Lamp, 3), (Bench, 2)), Remembered)!.Value;
 
         Assert.Equal(new() { [Lamp] = 3, [Bench] = 2 }, read.Items);
     }
@@ -104,9 +100,33 @@ public class PlacedReadTests
     {
         var list = Count((Lamp, 3));
         var empty = Count();
-        Assert.Equal((list, true), PlacedRead.ChooseYard(list, null, 0, Remembered));
-        Assert.Equal((list, true), PlacedRead.ChooseYard(list, Count((Lamp, 1)), 3, Remembered));
-        Assert.Equal((empty, false), PlacedRead.ChooseYard(empty, Count(), 0, Remembered));
-        Assert.Null(PlacedRead.ChooseYard(null, Count((Lamp, 1)), 3, Remembered));
+        Assert.Equal((list, true), PlacedRead.ChooseYard(list, null, Remembered));
+        Assert.Equal((empty, false), PlacedRead.ChooseYard(empty, Count(), Remembered));
+        Assert.Null(PlacedRead.ChooseYard(null, null, Remembered));
+    }
+
+    [Fact]
+    public void ATableThatFilledUpIsCountedForTheRestOfTheVisit()
+    {
+        var gate = new PlaceReadGate();
+        gate.At("home", Now);
+
+        Assert.False(gate.Filled("yard", 0, 0));
+        Assert.False(gate.Filled("yard", 40, 297));
+        Assert.True(gate.Filled("yard", 297, 297));
+
+        // Taken away, and still among the drawn ones.
+        Assert.True(gate.Filled("yard", 296, 297));
+        Assert.False(gate.Filled("yard", 0, 297));
+        Assert.False(gate.Filled("rooms", 40, 297));
+
+        gate.At("elsewhere", Now);
+        Assert.False(gate.Filled("yard", 296, 297));
+    }
+
+    [Fact]
+    public void TheGameMayDrawFewerPiecesThanThereAre()
+    {
+        Assert.True(new PlaceReadGate().Filled("rooms", 297, 250));
     }
 }

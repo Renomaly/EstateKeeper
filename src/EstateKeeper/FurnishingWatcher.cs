@@ -89,6 +89,12 @@ internal sealed unsafe class FurnishingWatcher
     private string? countedFrom;
     private string? yardCountedFrom;
 
+    // Whether the pieces in the plot's part of the game's table stood on it when last read, so the log says it once.
+    private bool standsHere = true;
+
+    // What the game's table held when it was last left alone, so the log says it once.
+    private (int Pieces, int Drawn)? filling;
+
     // Why the home the player is in was last left unread, so the log says it once and not every few seconds.
     private string? homeSkipped;
 
@@ -274,7 +280,7 @@ internal sealed unsafe class FurnishingWatcher
         }
 
         var key = YardStock.PlacedKey(yard.Id);
-        if (PlacedRead.ChooseYard(list, ReadPlot(yard, out var standing), standing, stocks.FirstOrDefault(s => s.Key == key)) is not var (read, sure))
+        if (PlacedRead.ChooseYard(list, WhenFilled(key, ReadPlot(yard, out var standing), standing), stocks.FirstOrDefault(s => s.Key == key)) is not var (read, sure))
         {
             return false;
         }
@@ -296,8 +302,7 @@ internal sealed unsafe class FurnishingWatcher
         bool sure;
         if (place == StockPlace.PlacedIndoors)
         {
-            var table = ReadRooms(out var standing);
-            if (PlacedRead.Choose(list, table, standing) is not { } chosen)
+            if (PlacedRead.Choose(list, WhenFilled(key, ReadRooms(out var standing), standing)) is not { } chosen)
             {
                 return false;
             }
@@ -384,13 +389,22 @@ internal sealed unsafe class FurnishingWatcher
         var places = new List<Vector2>();
         foreach (ref var row in manager.FurnitureMemory.Slice(start, length))
         {
-            if (row.Id != 0)
+            // Only pieces the count knows. After a removal the whole table was passed over in game (DalamudQA, 2026-12-28), most
+            // likely because the slot it left isn't 0 again and has no place, which looked like a piece on another plot.
+            if (row.Id != 0 && yardItems.ContainsKey(row.Id & 0xFFFF))
             {
                 places.Add(new Vector2(row.Position.X, row.Position.Z));
             }
         }
 
-        return YardSlots.StandOn(places, here, across) ? Count(ref manager, HousingObjectType.YardObject, yardItems, start, length, out standing) : null;
+        var ours = YardSlots.StandOn(places, here, across);
+        if (ours != standsHere)
+        {
+            standsHere = ours;
+            Plugin.Log.Debug($"Furnishings: the pieces in this plot's part of the table {(ours ? "stand on it" : "don't all stand on it, so they aren't counted")}.");
+        }
+
+        return ours ? Count(ref manager, HousingObjectType.YardObject, yardItems, start, length, out standing) : null;
     }
 
     private FurnishingCount Count(ref HousingFurnitureManager manager, HousingObjectType kind, Dictionary<uint, uint> rows, int start, int length, out int standing)
@@ -424,6 +438,23 @@ internal sealed unsafe class FurnishingWatcher
         }
 
         return new FurnishingCount(items, dyed);
+    }
+
+    private FurnishingCount? WhenFilled(string key, FurnishingCount? table, int standing)
+    {
+        if (table is null || homeGate.Filled(key, table.Pieces, standing))
+        {
+            filling = null;
+            return table;
+        }
+
+        if (filling != (table.Pieces, standing))
+        {
+            filling = (table.Pieces, standing);
+            Plugin.Log.Debug($"Furnishings: the game's table isn't counted yet, it has {table.Pieces} pieces and {standing} are drawn.");
+        }
+
+        return null;
     }
 
     private static void NoteCountedFrom(ref string? last, string where, string? source, int pieces)

@@ -97,6 +97,15 @@ internal sealed unsafe class PlacedPiecesProbe(Plugin plugin)
         // Slots and places are given from this plot's own, so the log doesn't say which plot it is.
         var near = ward.Where(p => p.Slot >= block.Start && p.Slot < block.Start + block.Length).Select(p => p with { Slot = p.Slot - block.Start }).ToList();
         Say($"this plot's block has {block.Length} slots: {near.Count} pieces in it, at {Runs(near)}. The list has slots {Runs(list)}.");
+        for (var i = 0; i < block.Length && block.Start + i < manager->FurnitureMemory.Length; i++)
+        {
+            ref var entry = ref manager->FurnitureMemory[block.Start + i];
+            if (entry.Id != 0 && !items.ContainsKey(YardRows | (entry.Id & 0xFFFF)))
+            {
+                Say($"slot {i} holds no known piece: id 0x{entry.Id:X}, {(entry.Position.X == 0 && entry.Position.Z == 0 ? "no place" : "has a place")}.");
+            }
+        }
+
         if (list.Count > 0)
         {
             Differences("block", list, near);
