@@ -154,6 +154,70 @@ class Shots:
             return im.width, im.height, seen_through, small
 
 
+# ---------------------------------------------------------------- Caretaker
+
+class Caretaker:
+    """His part of the site, from docs-src/caretaker/: one half is the same for every plugin, the other is this plugin's own."""
+
+    def __init__(self, shows: set[str]):
+        folder = SRC / "caretaker"
+        self.shared = json.loads((folder / "shared.json").read_text(encoding="utf-8"))
+        own = json.loads((folder / "talks.json").read_text(encoding="utf-8"))
+        self.kinds = [k for k in own if k.get("needs", "caretaker") in shows]
+
+    @staticmethod
+    def _marked(words: str) -> str:
+        return re.sub(r"\*(.+?)\*", r"<b>\1</b>", html.escape(words, quote=False))
+
+    def _say(self, talk: dict, key: str, shown: bool) -> str:
+        """What he says to one question. An explanation in steps is one bubble for each step."""
+        steps = talk.get("steps") or [talk["a"]]
+        out = []
+        for i, words in enumerate(steps):
+            after = ""
+            if rows := talk.get("rows"):
+                after = '<ul class="ct-rows">' + "".join(f"<li><b>{html.escape(a)}</b>{f'<span>{html.escape(b)}</span>' if b else ''}<i>{html.escape(c)}</i></li>" for a, b, c in rows) + "</ul>"
+            if button := talk.get("button"):
+                after += f'<span class="fake">{html.escape(button)}</span>'
+            if len(steps) > 1:
+                to, name = (i + 1, "Next") if i + 1 < len(steps) else (0, "Start again")
+                after += f'<button type="button" class="btn next sm" data-say="{key}-{to}">{name}</button><p class="step">Step {i + 1} of {len(steps)}</p>'
+            end = f' data-end="{talk["end"]}"' if "end" in talk else ""
+            out.append(f'<div class="ct-say" id="{key}-{i}"{end}{"" if shown and i == 0 else " hidden"}><p class="asked">{html.escape(talk["q"])}</p>'
+                       f'<p class="ct-words">{self._marked(words)}</p>{f"""<div class="ct-after">{after}</div>""" if after else ""}</div>')
+        return "".join(out)
+
+    def talks(self, front: bool) -> str:
+        """Him, his bubble, and the questions to pick from: a few on the front page, all of them on his own."""
+        kinds = [{"name": "", "talks": [t for k in self.kinds for t in k["talks"] if t.get("front")]}] if front else [*self.kinds, {"name": "Small talk", "talks": self.shared["chat"]}]
+        says, asks, tabs = "", "", ""
+        for k, kind in enumerate(kinds):
+            buttons = ""
+            for t, talk in enumerate(kind["talks"]):
+                key, first = f"say-{k}-{t}", k == t == 0
+                says += self._say(talk, key, first)
+                buttons += f'<button type="button" data-say="{key}-0" aria-pressed="{str(first).lower()}">{html.escape(talk["q"])}</button>'
+            asks += f'<div class="ct-asks" id="ask-{k}"{"" if k == 0 else " hidden"}>{buttons}</div>'
+            tabs += f'<button type="button" data-kind="ask-{k}" aria-pressed="{str(k == 0).lower()}">{kind["name"]}</button>'
+        return (f'<div class="ct{" ct-front" if front else ""}"><div class="ct-him" data-first="arrive"><img src="{BASE}img/caretaker/rest.webp" alt="Caretaker: a small wooden house with a blue roof, a friendly face, a green scarf and a lit lantern" width="760" height="760"></div>'
+                f'<div class="ct-talk">{"" if front else f"""<div class="ct-kinds" role="group" aria-label="What to ask about">{tabs}</div>"""}{asks}<div class="ct-bubble" aria-live="polite">{says}</div></div></div>')
+
+    def tokens(self) -> dict[str, str]:
+        art = f"{BASE}img/caretaker/"
+        return {
+            "caretaker_talks": self.talks(front=False),
+            "caretaker_front": self.talks(front=True),
+            "caretaker_talents": "".join(f"<div><h3>{html.escape(name, quote=False)}</h3><p>{html.escape(what, quote=False)}</p></div>" for name, what in self.shared["talents"]),
+            "caretaker_outfits": '<ul class="ct-wardrobe">' + "".join(f'<li><img src="{art}outfit-{file}.webp" alt="" width="440" height="488" loading="lazy">{html.escape(name, quote=False)}</li>' for file, name in self.shared["outfits"]) + "</ul>",
+            "caretaker_size": f'<div class="ct-size"><div class="him"><img src="{art}rest.webp" alt="" width="760" height="760"></div><label><output>A perfect fit, if I may say so.</output><span class="vh">His size</span><input type="range" min="60" max="160" value="100" step="5"></label></div>',
+        }
+
+
+def leave_out(body: str, shows: set[str]) -> str:
+    """Keeps {{if:x}}…{{end:x}} only where x is shown."""
+    return re.sub(r"\{\{if:(\w+)\}\}(.*?)\{\{end:\1\}\}\n?", lambda m: m.group(2) if m.group(1) in shows else "", body, flags=re.S)
+
+
 # ---------------------------------------------------------------- pages
 
 class Page:
@@ -320,7 +384,10 @@ def changelog_html(releases: list[dict]) -> str:
     return "".join(out)
 
 
-def build(out: Path, preview: bool) -> None:
+def build(out: Path, preview: bool, extra: set[str]) -> None:
+    shows = extra | {name for name, on in json.loads((SRC / "caretaker/site.json").read_text(encoding="utf-8")).items() if on}
+    if "caretaker" in shows and "Caretaker" not in dict(NAV):
+        NAV.insert(1, ("Caretaker", "caretaker/"))
     releases = read_changelog()
     latest = releases[0]
     version = read_stable_version()
@@ -345,6 +412,8 @@ def build(out: Path, preview: bool) -> None:
         "faq_all": "".join(f"<details id=\"{re.sub('[^a-z0-9]+', '-', q.lower()).strip('-')}\"><summary>{html.escape(q)}</summary><p>{a}</p></details>" for q, a in faq),
         "faq_home": "".join(f"<details{' open' if i == 0 else ''}><summary>{html.escape(q)}</summary><p>{a}</p></details>" for i, (q, a) in enumerate(faq) if i in (0, 1, 2, 3, 5)),
     }
+    if "caretaker" in shows:
+        tokens |= Caretaker(shows).tokens()
     sky = "\n".join(line for line in (SRC / "sky.js").read_text(encoding="utf-8").splitlines() if not line.startswith("//"))
     for name, value in zip(("OPENED", "ENTRIES", "RESULTS"), read_lottery()):
         sky = sky.replace(name, str(value))
@@ -355,10 +424,16 @@ def build(out: Path, preview: bool) -> None:
     shutil.copytree(SRC / "assets", out)
     shutil.copy(out / SHARE_SOURCE, out / SHARE_IMAGE)  # the plain name stays too, for links shared before
     (out / "img").mkdir(exist_ok=True)
+    if "caretaker" in shows:
+        shutil.copytree(SRC / "caretaker/art", out / "img/caretaker")
+        for file, onto in (("caretaker.css", "site.css"), ("caretaker.js", "site.js")):
+            with (out / onto).open("a", encoding="utf-8") as f:
+                f.write("\n" + (SRC / "caretaker" / file).read_text(encoding="utf-8"))
     (out / ".nojekyll").write_text("")
     shots = Shots(out, preview)
 
     pages = sorted((Page(p) for p in (SRC / "pages").rglob("*.html")), key=lambda p: p.url)
+    pages = [p for p in pages if p.meta.get("needs") is None or p.meta["needs"] in shows]
     guides = sorted((p for p in pages if p.url.startswith("guides/") and p.url != "guides/"), key=lambda p: p.meta["order"])
     groups: dict[str, str] = {}
     for g in guides:
@@ -367,7 +442,7 @@ def build(out: Path, preview: bool) -> None:
 
     urls = []
     for page in pages:
-        body = page.body
+        body = leave_out(page.body, shows)
         while "{{copy}}" in body:
             body = body.replace("{{copy}}", install_copy.replace("{n}", str(next(counter))), 1)
         if "heading" in page.meta:
@@ -396,5 +471,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="_site", type=Path)
     ap.add_argument("--preview", action="store_true", help="show boxes where screenshots are missing")
+    ap.add_argument("--with", dest="extra", default="", help="parts to show before their release, such as caretaker,gardening")
     a = ap.parse_args()
-    build(a.out.resolve(), a.preview)
+    build(a.out.resolve(), a.preview, set(filter(None, a.extra.split(","))))
