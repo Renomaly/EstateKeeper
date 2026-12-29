@@ -59,8 +59,22 @@ public sealed class PlanLists
             return false;
         }
 
-        // Should one of them be there all the same, the one that's there counts.
+        // Should one of them be there all the same, the one that's there counts. A testing build from before lists were put
+        // aside knows nothing of the ones that wait here: it writes its plans new ones, and a plan has only one list.
         var there = data.DecorProjects.Select(p => p.Id).ToHashSet();
+        foreach (var list in aside.Lists)
+        {
+            if (data.DecorProjects.Find(p => p.PlanId == list.PlanId && p.Id != list.Id) is { } newer)
+            {
+                there.Add(list.Id);
+                foreach (var run in data.ShoppingHistory.Concat(aside.Runs))
+                {
+                    run.ProjectId = run.ProjectId == list.Id ? newer.Id : run.ProjectId;
+                    run.Projects.FindAll(p => p.ProjectId == list.Id).ForEach(p => p.ProjectId = newer.Id);
+                }
+            }
+        }
+
         data.DecorProjects.AddRange(aside.Lists.Where(l => !there.Contains(l.Id)));
         data.Wishlist.AddRange(aside.Items.Where(i => i.ProjectId is { } list && !there.Contains(list)));
         data.DecorReservations.AddRange(aside.Kept.Where(k => !there.Contains(k.ProjectId)));

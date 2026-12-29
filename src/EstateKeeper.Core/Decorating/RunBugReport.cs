@@ -5,7 +5,7 @@ namespace EstateKeeper.Core.Decorating;
 
 /// <summary>What the plugin knows about the game and itself when a bug report is copied.</summary>
 /// <param name="Version">EstateKeeper's version.</param>
-/// <param name="TestingBuild">Whether this is a testing build.</param>
+/// <param name="Channel">The channel the build belongs to, such as "Stable".</param>
 /// <param name="BetaOn">Whether automatic shopping is on.</param>
 /// <param name="Lifestream">Whether Lifestream is loaded.</param>
 /// <param name="Walker">The plugin that does the walking, or null for none.</param>
@@ -13,7 +13,7 @@ namespace EstateKeeper.Core.Decorating;
 /// <param name="LastFailure">The last unexpected error (type and EstateKeeper frames only), or null.</param>
 public sealed record RunBugContext(
     string Version,
-    bool TestingBuild,
+    string Channel,
     bool BetaOn,
     bool Lifestream,
     string? Walker,
@@ -36,7 +36,7 @@ public static class RunBugReport
         var c = CultureInfo.InvariantCulture;
         var text = new StringBuilder();
         text.AppendLine("**EstateKeeper shopping run report**");
-        text.AppendLine(c, $"Version {context.Version} ({(context.TestingBuild ? "testing" : "stable")}), automatic shopping {(context.BetaOn ? "on" : "off")}, Lifestream {(context.Lifestream ? "loaded" : "not loaded")}, walking with {context.Walker ?? "nothing"}");
+        text.AppendLine(c, $"Version {context.Version} ({context.Channel}), automatic shopping {(context.BetaOn ? "on" : "off")}, Lifestream {(context.Lifestream ? "loaded" : "not loaded")}, walking with {context.Walker ?? "nothing"}");
         var outcome = record.CutOff ? "interrupted" : record.StoppedBecause is not null ? "stopped" : "finished";
         text.AppendLine(c, $"Run {outcome}: {record.Started.UtcDateTime:yyyy-MM-dd HH:mm} to {record.Ended.UtcDateTime:HH:mm} UTC, {record.Strategy}, {record.Scope}, {record.Projects.Count switch { 0 or 1 => "1 list", var n => $"{n} lists" }}");
         if (record.StoppedBecause is { Length: > 0 } why)

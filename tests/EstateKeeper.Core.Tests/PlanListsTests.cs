@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
@@ -111,6 +112,47 @@ public sealed class PlanListsTests : IDisposable
         Assert.Equal(before, Json(data));
         Store("0.1.0.900").Save(data);
         Assert.DoesNotContain("planListsAside", File.ReadAllText(MainPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APlanThatGotANewListFromAnOlderTestingBuildKeepsOnlyThatOne()
+    {
+        // Stable puts the list aside, then a testing build from before that opens the file and finds a plan without a list.
+        var (data, own, ofPlan, plan) = Tester();
+        PlanLists.Settle(data, gardening: false);
+        DecorProject newer = new() { Name = ofPlan.Name, Kind = ListKind.Shopping, PlanId = plan.Id };
+        data.DecorProjects.Add(newer);
+        data.Wishlist.Add(new WishlistItem { ItemId = 7738, ProjectId = newer.Id, Quantity = 3 });
+        data.DecorReservations.Add(new DecorReservation { ProjectId = newer.Id, ItemId = 7738, Count = 1 });
+        Assert.True(PlanLists.Settle(data, gardening: true));
+        Assert.Equal([own, newer], data.DecorProjects);
+        Assert.Equal(3, Assert.Single(data.Wishlist, w => w.ItemId == 7738).Quantity);
+        Assert.Equal(1, Assert.Single(data.DecorReservations, r => r.ItemId == 7738).Count);
+
+        // What was bought for the plan before still belongs to it.
+        Assert.Equal([[newer.Id], [own.Id], [newer.Id, own.Id]], data.ShoppingHistory.Select(r => ShoppingHistory.SourcesOf(r).Select(s => s!.Value)));
+    }
+
+    [Fact]
+    public void ListsPutAsideComeBackFromTheSafetyCopyAfterABuildThatDropsThem()
+    {
+        var (data, _, ofPlan, _) = Tester();
+        PlanLists.Settle(data, gardening: false);
+        Store("0.1.0.901").Save(data);
+
+        // 0.1.0.349 and earlier drop what they don't know, the stamp as well. Later builds keep it.
+        var saved = JsonNode.Parse(File.ReadAllText(MainPath))!.AsObject();
+        foreach (var name in saved.Select(p => p.Key).Where(k => !SavedModel.Release12.Knows(typeof(EstateData), k)).ToList())
+        {
+            saved.Remove(name);
+        }
+
+        Assert.False(saved.ContainsKey("planListsAside"));
+        File.WriteAllText(MainPath, saved.ToJsonString());
+        var back = Store("0.1.0.903").Load().Value;
+        PlanLists.Settle(back, gardening: true);
+        Assert.Contains(back.DecorProjects, p => p.Id == ofPlan.Id);
+        Assert.Equal(4, Assert.Single(back.Wishlist, w => w.ProjectId == ofPlan.Id).Quantity);
     }
 
     [Fact]
