@@ -14,7 +14,7 @@ public static class GardenAsk
         AskTopic.WhatNow => asked.About == AskTopic.Growing,
 
         // "Remind me in two hours to water" needs only a clock.
-        AskTopic.Remind => asked.After is null && (OfGardens(asked.About) || asked.Crops.Count > 0),
+        AskTopic.Remind => asked.When is null && (OfGardens(asked.About) || asked.Crops.Count > 0),
         AskTopic.WhatIf => asked.If is { Kind: SupposedKind.Fertilise or SupposedKind.NoWater or SupposedKind.BuyInstead },
         AskTopic.Open => asked.Rest is "gardens" or "plans" or "research" or "guide",
         AskTopic.Setting => asked.Text.Contains("garden", StringComparison.OrdinalIgnoreCase),

@@ -55,6 +55,42 @@ internal sealed partial class MainWindow
         Chips = [Ask("How do I start gardening?")],
     };
 
+    /// <summary>
+    /// Adds to an answer that there are beds nobody has looked at yet, so what's in them can't be told. When nothing else
+    /// grows, that's the whole answer: "Nothing is growing" would be wrong (DalamudQA, 2026-12-29).
+    /// </summary>
+    /// <param name="asked">The question.</param>
+    /// <param name="answer">The answer about what's known.</param>
+    /// <param name="knows">Whether there's something to answer although nothing grows, such as which beds are empty.</param>
+    private CaretakerReply WithUnseen(Asked asked, Func<CaretakerReply> answer, bool knows = false)
+    {
+        var gardens = Unseen(asked);
+        if (gardens.Count == 0)
+        {
+            return answer();
+        }
+
+        var count = gardens.Sum(h => h.Beds.Count);
+        var beds = Speech.Name(SpelledCount(count, "bed"), [.. gardens.SelectMany(h => BedKeys(h.Home, h.Beds))]);
+        if (!knows && asked.Crops.Count == 0 && Growing(asked).Count == 0)
+        {
+            var where = gardens.Count == 1 ? $" at {Speech.Name(HomeName(gardens[0].Home), HomeKey(gardens[0].Home.Id))}" : $" in {HeaderWords.Spelled(gardens.Count)} gardens";
+            return new($"I can't tell yet. Nobody has looked at {beds}{where}. Click {(count == 1 ? "it" : "each of them")} in the game once, and I'll know what grows there.")
+            {
+                Opens = () => ShowBeds(gardens.Select(h => h.Home)),
+                Chips = [Ask("Which beds are empty?"), Ask("What should I grow?")],
+            };
+        }
+
+        var reply = answer();
+        return reply with { Says = reply.Says.Before(Speech.Of($"I can't tell about {beds} yet, as nobody has looked at {(count == 1 ? "it" : "them")}.")) };
+    }
+
+    // The beds that may hold anything, home by home.
+    private List<(Estate Home, List<BedSpot> Beds)> Unseen(Asked asked) =>
+        [.. GardensNow().Homes.Where(h => asked.Homes.Count == 0 || asked.Homes.Contains(h.Home.Id))
+            .Select(h => (h.Home, Beds: h.Page.Spots.Where(s => s.Reading.State == BedState.Unknown && s.Bed.Growing is null).ToList())).Where(h => h.Beds.Count > 0)];
+
     /// <summary>Shows Today, with the gardens open that are spoken of.</summary>
     private void ShowBeds(IEnumerable<Estate> homes)
     {
@@ -167,7 +203,7 @@ internal sealed partial class MainWindow
         if (all.Count == 0)
         {
             var where = asked.Homes.Count == 1 && plugin.Store.Estates.Find(asked.Homes[0]) is { } home ? $" at {Speech.Name(HomeName(home), HomeKey(home.Id))}" : string.Empty;
-            return new((groups.Exists(g => g.Unclicked.Count > 0) ? $"I can't tell yet. {ClickedFirst(groups)}" : groups.Count > ripe.Count ? "I don't know when those were planted, so I can't say. I'll see it once they're ripe." : $"Nothing {(ripe.Count > 0 ? "else " : string.Empty)}is growing{where} at the moment.") + already)
+            return new((groups.Exists(g => g.Unclicked.Count > 0) ? $"I can't tell yet. {ClickedFirst(groups)}" : groups.Count > ripe.Count ? "I don't know when those were planted, so I can't say. I'll see it once they're ripe." : $"Nothing {(ripe.Count > 0 ? "else " : string.Empty)}{(Unseen(asked).Count > 0 ? "that I know of " : string.Empty)}is growing{where} at the moment.") + already)
             {
                 Opens = () => ShowPage(MainTab.Gardens),
                 Chips = ripe.Count > 0 ? [Ask("What's ready to harvest?")] : [Ask("What should I grow?"), Ask("Which beds are empty?")],
@@ -277,7 +313,7 @@ internal sealed partial class MainWindow
         var unclicked = groups.Exists(g => g.Unclicked.Count > 0);
         if (next.Count == 0)
         {
-            return new(unclicked ? $"I can't tell yet. {ClickedFirst(groups)}" : groups.Count > 0 ? "Nothing needs water any more. What grows there will ripen without it." : "Nothing is growing there, so nothing needs water.")
+            return new(unclicked ? $"I can't tell yet. {ClickedFirst(groups)}" : groups.Count > 0 ? Unseen(asked).Count > 0 ? "Nothing that I know of needs water any more." : "Nothing needs water any more. What grows there will ripen without it." : "Nothing is growing there, so nothing needs water.")
             {
                 Opens = () => ShowPage(MainTab.Gardens),
                 Chips = [Ask("What's ready to harvest?"), Ask("What should I grow?")],

@@ -114,7 +114,8 @@ internal sealed partial class AskWords
         am is are was were be been being do does did doing will would might there here other another else some any anything something nothing everything every all both
         each one ones me us he she they his her their its please pls just only really very too also still yet even much maybe whether per via vs between during after since
         fewer below above least max maximum min minimum exactly right okay ok yes yeah nope sure hmm well actually currently kind type sort thing things stuff way ways
-        time times day days hour hours minute minutes month months year years date dates morning evening night monday tuesday wednesday thursday friday saturday sunday
+        time times day days hour hours hrs minute minutes min mins month months year years date dates oclock noon midday midnight afternoon tonight fifteen twenty thirty forty fifty ninety couple
+        january february march april june july august september october november december sept daily morning evening night monday tuesday wednesday thursday friday saturday sunday
         million millions mil mill thousand k m gil number new news old same different current first second third two three four five six seven eight nine ten eleven twelve
         world worlds server servers data centre center region character characters alt alts account name names person player players people friend friends member members
         happen happens happened going goes come comes came put use uses used using try let lets see seen say says said think ask question answer quick quickly
@@ -136,6 +137,7 @@ internal sealed partial class AskWords
             (@"\bi'?m\b", "i am"), (@"\bi'?ve\b", "i have"), (@"\bi'?d\b", "i would"), (@"\bi'?ll\b", "i will"), (@"n'?t\b(?<=\b(?:do|does|did|ca|is|are|wo|was|have|has|should|could|would)n'?t)", " not"),
             (@"\bcan ?not\b", "can not"), (@"\bfish ?meal\b", "fishmeal"), (@"\bfree compan(y|ies)\b", "fc"), (@"\blavender ?beds?\b", "lavenderbeds"), (@"\blb\b", "lavenderbeds"),
             (@"\bmarket ?boards?\b|\bmb\b", "marketboard"), (@"\baddress ?book\b", "addressbook"), (@"\bwatch ?list\b", "watchlist"), (@"\bshopping ?lists?\b", "shoppinglist"),
+            (@"(?<=\b\d{1,2}):(?=\d\d\b|\d\d ?[ap]\.?m\b)", "."), (@"\b([ap])\.m\b\.?|(?<=\d)([ap])\.m\b\.?", "$1$2m"), (@"\bo'? ?clock\b", "oclock"),
             (@"\bto[- ]do\b(?= (list|now|today|next|$))", "todo"), (@"\bgrow(ing)? plans?\b", "growplan"), (@"\bcross[- ]?(breed(ing)?|bred)\b", "crossbreed"), (@"\binter[- ]?cross\b", "intercross"),
             (@"\bpop[- ]?ups?\b", "popup"), (@"\bmini ?window\b", "miniwindow"), (@"\bnext to\b", "beside"), (@"\balong ?side\b", "beside"), (@"\bshow me (around|the ropes)\b", "tour"),
             (@"\blog ?in\b", "login"), (@"\bflower ?pots?\b", "flowerpot"), (@"\bout ?door\b", "outdoor"), (@"\bbid on\b", "enter"), (@"\bput in a bid\b", "enter"), (@"\bput (up )?for sale\b", "for sale"),
@@ -228,6 +230,36 @@ internal sealed partial class AskWords
     /// <summary>Whether it reads like this somewhere.</summary>
     /// <param name="pattern">The pattern, in small letters.</param>
     public bool Says(string pattern) => Regex.IsMatch(Text, pattern, RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Takes words out of what the player wrote, and leaves the rest just as it was. The words are named by where they stand
+    /// in <see cref="Text"/>, where a "9 a.m." is one word and "tomorow" has all its letters.
+    /// </summary>
+    /// <param name="written">What the player wrote.</param>
+    /// <param name="out">The places in the text.</param>
+    public string Without(string written, IReadOnlyList<(int From, int To)> @out)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        ArgumentNullException.ThrowIfNull(@out);
+        var typed = Typed.Split(' ');
+        List<string> left = [.. written.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)];
+        foreach (var (from, to) in @out)
+        {
+            // The same words as they were typed, and then as they were written, where they're split in another way.
+            var (first, end) = (Text.AsSpan(0, from).Count(' '), Text.AsSpan(0, to).Count(' '));
+            var said = Bare(string.Concat(typed.Skip(first).Take(end - first + 1)));
+            var at = Enumerable.Range(0, left.Count).SelectMany(i => Enumerable.Range(1, Math.Min(end - first + 3, left.Count - i)).Select(n => (i, n)))
+                .FirstOrDefault(r => Bare(string.Concat(left.Skip(r.i).Take(r.n))) == said && Bare(left[r.i]).Length > 0);
+            if (at.n > 0)
+            {
+                left.RemoveRange(at.i, at.n);
+            }
+        }
+
+        return string.Join(' ', left);
+
+        static string Bare(string words) => string.Concat(Simple(words).Where(char.IsAsciiLetterOrDigit));
+    }
 
     /// <summary>Whether a word means one of these.</summary>
     /// <param name="word">The word.</param>

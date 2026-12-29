@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Gardening;
 
 namespace EstateKeeper.Core.Asking;
 
@@ -9,6 +10,26 @@ public static class ItemWords
     /// <param name="count">How many.</param>
     /// <param name="name">Its name, such as "Manor Fireplace".</param>
     public static string Some(int count, string name) => $"{HeaderWords.Spelled(count)} {(count == 1 ? name : Many(name))}";
+
+    /// <summary>
+    /// Gets the same with the game's own words, which know what can't be counted by itself: "five lengths of Maple Lumber",
+    /// and not "five Maple Lumbers".
+    /// </summary>
+    /// <param name="count">How many.</param>
+    /// <param name="name">Its name, such as "Maple Lumber".</param>
+    /// <param name="said">What the game says for so many, such as "lengths of maple lumber", or nothing when it has no words for it.</param>
+    /// <param name="figure">How the number is written, or null for words.</param>
+    public static string Some(int count, string name, string said, string? figure = null)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(said);
+        var number = figure ?? HeaderWords.Spelled(count);
+
+        // The name keeps its capitals, and what it's counted by is an ordinary word.
+        return said.IndexOf(name, StringComparison.OrdinalIgnoreCase) is >= 0 and var at ? $"{number} {said[..at]}{name}{said[(at + name.Length)..]}"
+            : said.Length > 0 && count != 1 ? $"{number} {CropNames.Titled(said, name)}"
+            : $"{number} {(count == 1 ? name : Many(name))}";
+    }
 
     /// <summary>Gets the name for several of an item. Of "Vase of Red Roses" there are "Vases of Red Roses".</summary>
     /// <param name="name">Its name.</param>

@@ -39,10 +39,10 @@ internal sealed partial class MainWindow
         var now = DateTimeOffset.UtcNow;
         return asked.Topic switch
         {
-            AskTopic.Ready => GardenAnswer(() => ReadyAnswer(asked)),
-            AskTopic.Water => GardenAnswer(() => WaterAnswer(asked)),
-            AskTopic.Growing => GardenAnswer(() => GrowingAnswer(asked)),
-            AskTopic.FreeBeds => GardenAnswer(() => FreeBedsAnswer(asked)),
+            AskTopic.Ready => GardenAnswer(() => WithUnseen(asked, () => ReadyAnswer(asked))),
+            AskTopic.Water => GardenAnswer(() => WithUnseen(asked, () => WaterAnswer(asked))),
+            AskTopic.Growing => GardenAnswer(() => WithUnseen(asked, () => GrowingAnswer(asked))),
+            AskTopic.FreeBeds => GardenAnswer(() => WithUnseen(asked, () => FreeBedsAnswer(asked), knows: true)),
             AskTopic.Harvested => HarvestedAnswer(asked),
             AskTopic.Plans => PlansAnswer(asked),
             AskTopic.Supplies => SuppliesAnswer(),
@@ -61,7 +61,7 @@ internal sealed partial class MainWindow
             AskTopic.Homes => HomesAnswer(asked, now),
             AskTopic.Visits => VisitsAnswer(asked, now),
             AskTopic.Projects => ProjectsAnswer(asked),
-            AskTopic.ToBuy => ToBuyAnswer(),
+            AskTopic.ToBuy => ToBuyAnswer(asked),
             AskTopic.Price => PriceAnswer(asked),
             AskTopic.Owned => OwnedAnswer(asked),
             AskTopic.Goal => GoalAnswer(asked, now),

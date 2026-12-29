@@ -74,6 +74,14 @@ public sealed record Speech(string Text, IReadOnlyList<SpeechMark> Marks)
         return new Speech($"{words} {Text}", [.. Marks.Select(m => m with { Start = m.Start + words.Length + 1 })]);
     }
 
+    /// <summary>Gets the same with something said after it.</summary>
+    /// <param name="next">What comes after it.</param>
+    public Speech Before(Speech next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        return new Speech($"{Text} {next.Text}", [.. Marks, .. next.Marks.Select(m => m with { Start = m.Start + Text.Length + 1 })]);
+    }
+
     /// <summary>Gets how many letters it has said after a time.</summary>
     /// <param name="seconds">How long it has been speaking.</param>
     public int Said(float seconds) => Seconds <= 0 ? Text.Length : Math.Clamp((int)(seconds / Seconds * Text.Length), 0, Text.Length);

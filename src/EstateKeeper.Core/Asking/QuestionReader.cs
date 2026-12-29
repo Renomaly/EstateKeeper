@@ -22,6 +22,8 @@ public sealed partial class QuestionReader
     private readonly IReadOnlyList<(AskCrop Crop, string[] Words)> crops;
     private readonly IReadOnlyList<(AskHome Home, string[][] Names)> homes;
 
+    private readonly IReadOnlyList<(AskProject Project, string[] Words)> projects;
+
     /// <summary>Initializes a new instance of the <see cref="QuestionReader"/> class.</summary>
     /// <param name="names">What questions can be about.</param>
     public QuestionReader(AskNames names)
@@ -30,8 +32,9 @@ public sealed partial class QuestionReader
         this.names = names;
         crops = [.. names.Crops.Select(c => (c, AskWords.Of(c.Name).Select(AskWords.Single).ToArray()))];
         homes = [.. names.Homes.Select(h => (h, h.Names.Select(n => AskWords.Of(n)).Where(n => n.Length > 0).ToArray()))];
+        projects = [.. names.Projects.Select(p => (p, AskWords.Of(p.Name))).Where(p => p.Item2.Length > 0)];
         settingWords = [.. names.Settings.Where(w => w.Length > 3 && !AskWords.Knows(w))];
-        nameWords = [.. crops.SelectMany(c => c.Words).Where(w => w.Length > 3), .. homes.SelectMany(h => h.Names).SelectMany(n => n).Where(w => w.Length > 3)];
+        nameWords = [.. crops.SelectMany(c => c.Words).Where(w => w.Length > 3), .. homes.SelectMany(h => h.Names).SelectMany(n => n).Where(w => w.Length > 3), .. projects.SelectMany(p => p.Words).Where(w => w.Length > 3 && !AskWords.Knows(w))];
     }
 
     /// <summary>Gets what questions can be about.</summary>
@@ -46,7 +49,9 @@ public sealed partial class QuestionReader
         var words = AskWords.Of(text, nameWords);
         var facts = Facts(words, text);
         var topic = TopicOf(words, ref facts);
-        var question = facts with { Topic = topic };
+
+        // A project's name alone asks how it's going.
+        var question = facts with { Topic = topic is AskTopic.Unknown or AskTopic.Foreign && facts.Projects.Count > 0 ? AskTopic.Projects : topic };
         if (before is not null && Wonders(words, question))
         {
             return WhyOf(question, before);
@@ -95,10 +100,12 @@ public sealed partial class QuestionReader
             facts = facts with { Count = number };
         }
 
+        var named = ProjectsIn(words);
         return facts with
         {
-            Crops = CropsIn(words),
+            Crops = CropsIn(words, [.. projects.Where(p => named.Contains(p.Project.Id)).SelectMany(p => p.Words).Select(AskWords.Single)]),
             Homes = HomesIn(words),
+            Projects = named,
             Districts = [.. DistrictsIn(words)],
             Sizes = [.. new[] { (PlotSize.Small, "small"), (PlotSize.Medium, "medium"), (PlotSize.Large, "large") }.Where(s => words.Has(s.Item2)).Select(s => s.Item1)],
             Company = words.Has("company") ? true : words.Has("personal") ? false : null,
@@ -139,8 +146,11 @@ public sealed partial class QuestionReader
         }
     }
 
-    /// <summary>The crops whose names are in it, those that fit best and those that the player grows in front.</summary>
-    private int[] CropsIn(AskWords words)
+    /// <summary>
+    /// The crops whose names are in it, those that fit best and those that the player grows in front. The words of a project's
+    /// name only name a crop when that's all there: "Cherry yard" isn't about cherry blossoms.
+    /// </summary>
+    private int[] CropsIn(AskWords words, HashSet<string> taken)
     {
         var said = words.All.Select(AskWords.Single).ToHashSet(StringComparer.Ordinal);
         if (said.Contains("thav"))
@@ -152,7 +162,7 @@ public sealed partial class QuestionReader
         foreach (var (crop, own) in crops)
         {
             var fits = own.Count(said.Contains);
-            if (fits > 0 && own.Any(w => said.Contains(w) && !Vague.Contains(w)))
+            if (fits > 0 && own.Any(w => said.Contains(w) && !Vague.Contains(w) && (fits == own.Length || !taken.Contains(w))))
             {
                 found.Add((crop, fits, fits == own.Length));
             }
@@ -172,6 +182,17 @@ public sealed partial class QuestionReader
 
         var most = found.Max(f => f.Fits);
         return [.. found.Where(f => f.Fits == most).OrderByDescending(f => f.Crop.Grows).ThenBy(f => Array.IndexOf(Famous, f.Crop.Id) is >= 0 and var at ? at : 99).ThenByDescending(f => f.Whole).ThenBy(f => f.Crop.Id).Select(f => f.Crop.Id)];
+    }
+
+    // Projects by their whole names, the longest that fits. One that's called "Kitchen" is easy to tell, but one called "Home"
+    // is only meant when it's called a project.
+    private Guid[] ProjectsIn(AskWords words)
+    {
+        var (text, typed) = ($" {words.Text} ", $" {words.Typed} ");
+        var says = words.Says(@"\b(projects?|lists?|shoppinglist)\b");
+        List<(Guid Id, string Name)> found = [.. projects.Where(p => says || p.Words.Length > 1 || !AskWords.Knows(p.Words[0])).Select(p => (p.Project.Id, Name: $" {string.Join(' ', p.Words)} "))
+            .Where(p => text.Contains(p.Name, StringComparison.Ordinal) || typed.Contains(p.Name, StringComparison.Ordinal))];
+        return [.. found.Where(p => !found.Exists(o => o.Name.Length > p.Name.Length && o.Name.Contains(p.Name, StringComparison.Ordinal))).Select(p => p.Id)];
     }
 
     private Guid[] HomesIn(AskWords words)

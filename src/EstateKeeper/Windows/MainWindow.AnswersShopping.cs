@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
 {
     private const string GilKey = "gil";
 
-    private CaretakerReply ToBuyAnswer()
+    private CaretakerReply ToBuyAnswer(Asked asked)
     {
         if (!plugin.CatalogsReady)
         {
@@ -24,22 +24,23 @@ internal sealed partial class MainWindow
 
         // Each list with what it still needs, as the Shopping page counts it.
         var data = plugin.Store.Data;
-        var lists = data.DecorProjects.Append(null)
+        List<DecorProject> named = [.. data.DecorProjects.Where(p => asked.Projects.Contains(p.Id))];
+        var lists = (named.Count > 0 ? named : data.DecorProjects.Append(null))
             .Select(p => (Project: p, Lines: DecorProjects.ItemsOf(data.Wishlist, p?.Id, data.DecorProjects)
                 .Select(i => (Item: i, Plan: plugin.Plans.LineAlone(i), Pieces: SplitOf(p, plugin.Plans.LineAlone(i)))).Where(l => l.Pieces.All > 0).ToList()))
             .Where(l => l.Lines.Count > 0)
             .OrderByDescending(l => l.Lines.Sum(i => i.Plan.Cost)).ToList();
         if (lists.Count == 0)
         {
-            return new("There's nothing left to buy. When something's missing for a project or a list of yours, I tell you here.") { Glad = true, Opens = () => ShowPage(MainTab.Shopping), Chips = [Ask("How are my projects going?")] };
+            return new(named.Count > 0 ? $"There's nothing left to buy for {GoalWords.Listed([.. named.Select(p => Speech.Name(p.Name))])}." : "There's nothing left to buy. When something's missing for a project or a list of yours, I tell you here.") { Glad = true, Opens = () => ShowPage(MainTab.Shopping), Chips = [Ask("How are my projects going?")] };
         }
 
         var (buy, craft) = (lists.Sum(l => l.Lines.Sum(i => i.Pieces.Buy)), lists.Sum(l => l.Lines.Sum(i => i.Pieces.Craft)));
         var (gil, materials) = (lists.Sum(l => l.Lines.Sum(i => i.Plan.Cost)), lists.Sum(l => l.Lines.Sum(i => i.Plan.CraftCost ?? 0)));
         var dearest = lists.SelectMany(l => l.Lines.Select(i => (l.Project, i.Item, i.Plan, i.Pieces))).OrderByDescending(i => i.Plan.Cost).ToList();
-        var most = dearest[0] is { Plan.Cost: var top } first && top * 2 > gil && dearest.Count > 1 ? $" The {Speech.Name(first.Item.Name)} {(first.Pieces.Buy == 1 ? "is" : "are")} most of it." : string.Empty;
+        var most = dearest[0] is { Plan.Cost: var top } first && top * 2 > gil && dearest.Count > 1 ? $" The {Speech.Name(first.Pieces.Buy == 1 ? first.Item.Name : ItemSources.Some(first.Item.ItemId, first.Item.Name, first.Pieces.Buy))} {(first.Pieces.Buy == 1 ? "is" : "are")} most of it." : string.Empty;
         var words = buy == 0 ? $"There's nothing to buy, but {SpelledCount(craft, "piece")} can be crafted."
-            : $"You still need *{SpelledCount(buy, "piece")}*{(gil > 0 ? $", for {AboutMillions(gil)}" : string.Empty)}.{(craft > 0 ? $" {HeaderWords.Capital(HeaderWords.Spelled(craft))} more can be crafted{(materials > 0 ? $", with materials for {AboutMillions(materials)}" : string.Empty)}." : string.Empty)}{most}";
+            : $"You still need *{SpelledCount(buy, "piece")}*{(named.Count == 1 ? $" for {Speech.Name(named[0].Name)}" : string.Empty)}{(gil > 0 ? $", for {AboutMillions(gil)}" : string.Empty)}.{(craft > 0 ? $" {HeaderWords.Capital(HeaderWords.Spelled(craft))} more can be crafted{(materials > 0 ? $", with materials for {AboutMillions(materials)}" : string.Empty)}." : string.Empty)}{most}";
         return new(words)
         {
             Opens = () => OpenShoppingSource(ShoppingSource.Of(lists[0].Project), 0),
@@ -214,7 +215,7 @@ internal sealed partial class MainWindow
         if (owned.Count == 1 || (owned.Count > 1 && owned[0].Name.Equals(known[0].Name, StringComparison.Ordinal) && known.Count == 1))
         {
             var row = owned[0];
-            return new($"Yes, you have {Speech.Name(ItemWords.Some(row.Count, row.Name))}: {GoalWords.Listed([.. row.Places.Take(AnswerLines).Select(p => Speech.Plain(PlaceOf(p.Location)))])}.{(row.Reserved > 0 ? $" {HeaderWords.Capital(HeaderWords.Spelled(row.Reserved))} of them {(row.Reserved == 1 ? "is" : "are")} kept for a project." : string.Empty)}{(row.Unsure > 0 ? " I haven't seen all of them lately, though." : string.Empty)}")
+            return new($"Yes, you have {Speech.Name(ItemSources.Some(row.ItemId, row.Name, row.Count))}: {GoalWords.Listed([.. row.Places.Take(AnswerLines).Select(p => Speech.Plain(PlaceOf(p.Location)))])}.{(row.Reserved > 0 ? $" {HeaderWords.Capital(HeaderWords.Spelled(row.Reserved))} of them {(row.Reserved == 1 ? "is" : "are")} kept for a project." : string.Empty)}{(row.Unsure > 0 ? " I haven't seen all of them lately, though." : string.Empty)}")
             {
                 Glad = true,
                 Opens = Show,

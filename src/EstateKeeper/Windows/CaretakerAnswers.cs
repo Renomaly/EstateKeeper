@@ -89,10 +89,11 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
         List<Estate> homes = [.. estates.All, .. estates.Shared];
         var grows = homes.SelectMany(h => h.Garden?.Planters.SelectMany(p => p.Beds) ?? []).Select(b => b.Crop).Concat(plugin.CrossPlans.All.Select(u => u.Target)).Where(c => c > 0).ToHashSet();
         var names = homes.Select(h => new AskHome(h.Id, [.. new[] { h.Nickname, h.PlacardName, HomeText.Name(h), h.Label }.OfType<string>().Where(n => n.Length > 0).Distinct()])).ToList();
-        var key = string.Join('\n', names.SelectMany(n => n.Names)) + string.Join(',', grows.Order());
+        var projects = plugin.Store.Data.DecorProjects.Where(p => p.Name.Length > 0).Select(p => new AskProject(p.Id, p.Name)).ToList();
+        var key = string.Join('\n', names.SelectMany(n => n.Names).Concat(projects.Select(p => $"{p.Id:N}{p.Name}"))) + string.Join(',', grows.Order());
         if (reader is not { } known || known.For != key)
         {
-            reader = known = (key, new QuestionReader(new AskNames([.. Crops.All.Select(c => new AskCrop(c.Id, plugin.Crops.Name(c), grows.Contains(c.Id)))], names)));
+            reader = known = (key, new QuestionReader(new AskNames([.. Crops.All.Select(c => new AskCrop(c.Id, plugin.Crops.Name(c), grows.Contains(c.Id)))], names) { Projects = projects }));
         }
 
         return known.Reader;

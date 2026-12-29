@@ -174,7 +174,7 @@ internal sealed partial class MainWindow
 
         var item = items[0];
         count = Math.Min(count, MostOf(item.ItemId));
-        var some = Speech.Name(count > 12 ? $"{Whole(count)} {ItemWords.Many(item.Name)}" : ItemWords.Some(count, item.Name));
+        var some = Speech.Name(ItemSources.Some(item.ItemId, item.Name, count, count > 12 ? Whole(count) : null));
         return new($"I can put {some} on your list called {QuickList}. I only write it down, you buy it when you like.")
         {
             Looks = false,
@@ -224,9 +224,9 @@ internal sealed partial class MainWindow
 
     private CaretakerReply RemindAnswer(Asked asked, DateTimeOffset now)
     {
-        if (asked.After is { } after)
+        if (asked.When is { } when)
         {
-            return RemindAt(asked, now + after, now);
+            return RemindAt(asked, when, now);
         }
 
         var settings = plugin.Configuration;
@@ -325,15 +325,18 @@ internal sealed partial class MainWindow
         "All right, I've forgotten it."),
     });
 
-    private CaretakerReply RemindAt(Asked asked, DateTimeOffset at, DateTimeOffset now)
+    private CaretakerReply RemindAt(Asked asked, AskedTime time, DateTimeOffset now)
     {
         var what = asked.Rest.Trim().TrimEnd('.', '!', '?');
-        var when = ClockNow(now).Spoken(at);
+        var (at, over) = time.At(now, TimeZoneInfo.Local);
+        var when = time.Spoken(at, ClockNow(now));
         var words = what.Length == 0 ? "Something you asked me about" : HeaderWords.Capital(what);
-        return new(what.Length == 0 ? $"I can give you a nudge {when}. You'd have to be in the game then." : $"I can remind you {when}: \"{Speech.Plain(what)}\". If you aren't in the game then, I'll tell you when you're back.")
+        var first = over ? "That time is over for today. " : time.Again ? "I can only remind you once. For something that comes back, add a chore. " : string.Empty;
+        return new(first + (what.Length == 0 ? $"I can give you a nudge {when}. You'd have to be in the game then." : $"I can remind you {when}: \"{Speech.Plain(what)}\". If you aren't in the game then, I'll tell you when you're back."))
         {
             Looks = false,
             Main = Reminder(new AskedReminder { Words = words, At = at }, when),
+            Other = time.Again ? new("Open chores", FontAwesomeIcon.CalendarCheck, () => plugin.OpenMain(NavTarget.Chores), "chores") : null,
         };
     }
 

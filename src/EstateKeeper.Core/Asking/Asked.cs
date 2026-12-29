@@ -16,6 +16,9 @@ public sealed record Asked(AskTopic Topic, string Text)
     /// <summary>Gets the homes it names.</summary>
     public IReadOnlyList<Guid> Homes { get; init; } = [];
 
+    /// <summary>Gets the furnishing projects and lists it names.</summary>
+    public IReadOnlyList<Guid> Projects { get; init; } = [];
+
     /// <summary>Gets a number that belongs to nothing else, such as the ten in "I want ten onions".</summary>
     public int? Count { get; init; }
 
@@ -43,8 +46,8 @@ public sealed record Asked(AskTopic Topic, string Text)
     /// <summary>Gets a value indicating whether it's about the next lottery and not this one.</summary>
     public bool Next { get; init; }
 
-    /// <summary>Gets how long from now something is to happen, as in "in two hours", or null.</summary>
-    public TimeSpan? After { get; init; }
+    /// <summary>Gets when something is to happen, as in "in two hours" or "tomorrow at 9am", or null.</summary>
+    public AskedTime? When { get; init; }
 
     /// <summary>Gets a value indicating whether it asks how much gil there is.</summary>
     public bool Purse { get; init; }
@@ -103,11 +106,19 @@ public sealed record AskCrop(int Id, string Name, bool Grows);
 /// <param name="Names">Its names: the nickname, what kind of home it is.</param>
 public sealed record AskHome(Guid Id, IReadOnlyList<string> Names);
 
+/// <summary>What the player calls a furnishing project or a shopping list.</summary>
+/// <param name="Id">The project.</param>
+/// <param name="Name">Its name.</param>
+public sealed record AskProject(Guid Id, string Name);
+
 /// <summary>The names a question can be about.</summary>
 /// <param name="Crops">All crops.</param>
 /// <param name="Homes">The player's homes.</param>
 public sealed record AskNames(IReadOnlyList<AskCrop> Crops, IReadOnlyList<AskHome> Homes)
 {
+    /// <summary>Gets the player's furnishing projects and shopping lists.</summary>
+    public IReadOnlyList<AskProject> Projects { get; init; } = [];
+
     /// <summary>Gets the words that the settings are found by.</summary>
     public IReadOnlyCollection<string> Settings { get; init; } = [];
 }

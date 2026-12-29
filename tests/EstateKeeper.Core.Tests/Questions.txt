@@ -498,3 +498,15 @@ what if i dont water my plants | WhatIf | if=NoWater
 what happens if i stop watering | WhatIf | if=NoWater
 what happens if i dont claim my plot | LotteryHow | part=Claiming
 what happens if i win | LotteryHow | part=Claiming
+
+# DalamudQA's words of 29 December 2026.
+remind me to water my garden tomorow at 9am | Remind | rest=water my garden
+remind me tomorrow at 9am to water my garden | Remind | rest=water my garden
+remind me to water my garden at 9pm | Remind | rest=water my garden
+remind me in 2 hours to check the mail | Remind | rest=check the mail
+waht is redy to harvset in my gardne | Ready
+how far along is QA first | Projects
+what's the weather in Kugane | Foreign
+add 5 maple lumber to my shopping list | AddToList | count=5 rest=maple lumber
+can estatekeeper feed my chocobo | Unknown
+does the plugin work on a steam deck | Unknown

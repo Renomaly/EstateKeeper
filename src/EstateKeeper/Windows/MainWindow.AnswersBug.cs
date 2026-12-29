@@ -70,7 +70,7 @@ internal sealed partial class MainWindow
     // Nothing in here names a character, a home or a world.
     private IEnumerable<(string Name, string Value)> BugFacts()
     {
-        yield return ("Version", $"{Plugin.PluginInterface.Manifest.AssemblyVersion} ({(Features.TestingBuild ? "testing" : "stable")}), Dalamud {Plugin.PluginInterface.GetDalamudVersion().Version}");
+        yield return ("Version", $"{Plugin.PluginInterface.Manifest.AssemblyVersion} ({Features.Channel}), Dalamud {Plugin.PluginInterface.GetDalamudVersion().Version}");
         var size = Place.Size / Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
         yield return ("Page", $"{Places.Name(page)}, {plugin.Configuration.Display}, {size.X:F0} x {size.Y:F0} at {(100 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale).ToString("F0", CultureInfo.InvariantCulture)}%");
         List<string> others = [.. new[] { ("Lifestream", LifestreamTravel.IsAvailable), ("vnavmesh", NavmeshWalker.IsAvailable) }.Where(o => o.Item2).Select(o => o.Item1), plugin.Live.IsConnected ? "PaissaDB connected" : "PaissaDB not connected"];

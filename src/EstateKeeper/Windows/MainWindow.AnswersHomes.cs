@@ -165,6 +165,12 @@ internal sealed partial class MainWindow
         var homes = HomesAsked(asked);
         var projects = plugin.Store.Data.DecorProjects.Where(p => !p.IsShoppingList && (homes.Count == 0 || homes.Any(h => h.Id == p.EstateId))).ToList();
         var here = homes.Count == 1 ? $" for {Home(homes[0])}" : string.Empty;
+        if (asked.Projects.Count > 0 && plugin.Store.Data.DecorProjects.Where(p => !p.IsShoppingList && asked.Projects.Contains(p.Id)).ToList() is { Count: > 0 } named)
+        {
+            // Projects that were called by their names, and no other (DalamudQA, 2026-12-29).
+            (projects, homes) = (named, []);
+        }
+
         if (projects.Count == 0)
         {
             return new($"You have no project{here} yet. A project holds the furnishings you'd like there, and I tell you which are still missing.") { Opens = homes.Count == 1 ? () => ShowHome(homes[0]) : () => ShowPage(MainTab.Estates), Chips = [Ask("How do projects work?", "how do decorating projects work")] };
@@ -178,7 +184,7 @@ internal sealed partial class MainWindow
         }
 
         var (needed, placed, gil) = (all.Sum(p => p.Progress.Needed), all.Sum(p => p.Placed), all.Sum(p => p.Progress.GilLeft));
-        return new($"In your {HeaderWords.Spelled(all.Count)} projects, *{Whole(placed)} of {Whole(needed)}* pieces are placed.{(gil > 0 ? $" What's still missing costs {AboutMillions(gil)}." : string.Empty)}")
+        return new($"In {(asked.Projects.Count > 0 ? "those" : "your")} {HeaderWords.Spelled(all.Count)} projects, *{Whole(placed)} of {Whole(needed)}* pieces are placed.{(gil > 0 ? $" What's still missing costs {AboutMillions(gil)}." : string.Empty)}")
         {
             Opens = () => ShowPage(MainTab.Estates),
             Rows = [.. all.Take(AnswerLines).Select(p => new CaretakerRow(p.Project.Name, FontAwesomeIcon.Couch)

@@ -115,6 +115,50 @@ public class QuestionReaderTests
         Assert.Null(Reader.Read("When are my onions ready?", fed).If);
     }
 
+    /// <summary>A question about one project is about no other (DalamudQA, 2026-12-29).</summary>
+    [Fact]
+    public void It_knows_the_players_projects()
+    {
+        AskProject first = new(Guid.NewGuid(), "QA first"), floor = new(Guid.NewGuid(), "QA first floor"), kitchen = new(Guid.NewGuid(), "Kitchen"), home = new(Guid.NewGuid(), "Home"), onions = new(Guid.NewGuid(), "10 Thavnairian Onions"), cellar = new(Guid.NewGuid(), "Onion cellar");
+        QuestionReader reader = new(Names with { Projects = [first, floor, kitchen, home, onions, cellar] });
+        void Is(string text, AskTopic topic, params Guid[] projects)
+        {
+            var read = reader.Read(text);
+            Assert.Equal((topic, string.Join(',', projects)), (read.Topic, string.Join(',', read.Projects)));
+        }
+
+        Is("how far along is QA first", AskTopic.Projects, first.Id);
+        Is("How far is QA first floor?", AskTopic.Projects, floor.Id);
+        Is("how is qa first going", AskTopic.Projects, first.Id);
+        Is("how far is my kitchen", AskTopic.Projects, kitchen.Id);
+        Is("how far is my kitchn", AskTopic.Projects, kitchen.Id);
+        Is("how far are QA first and the kitchen", AskTopic.Projects, first.Id, kitchen.Id);
+        Is("how far is the onion cellar", AskTopic.Projects, cellar.Id);
+        Is("what do i still need to buy for QA first", AskTopic.ToBuy, first.Id);
+
+        // Without a name it's about all of them, and "Home" is only a project when it's called one.
+        Is("how are my projects going", AskTopic.Projects);
+        Is("how far along are my projects", AskTopic.Projects);
+        Is("when do i have to visit my home", AskTopic.Visits);
+        Is("how far is the project home", AskTopic.Projects, home.Id);
+        Assert.Equal(AskTopic.Ready, reader.Read("when are my onions ready").Topic);
+        Assert.Equal(AskTopic.Grow, reader.Read("I want 10 Thavnairian Onions").Topic);
+        Assert.Equal(50, reader.Read("when are my 10 Thavnairian Onions ready").Crop);
+
+        // Every other question means the same as without them.
+        List<string> wrong = [];
+        foreach (var question in Questions())
+        {
+            var (text, topic) = ((string)question[0], (string)question[1]);
+            if (reader.Read(text).Topic is var read && read.ToString() != topic)
+            {
+                wrong.Add($"{text}: {read}, not {topic}");
+            }
+        }
+
+        Assert.Empty(wrong);
+    }
+
     /// <summary>A whole question is its own, whatever came before.</summary>
     [Fact]
     public void A_new_question_starts_anew()

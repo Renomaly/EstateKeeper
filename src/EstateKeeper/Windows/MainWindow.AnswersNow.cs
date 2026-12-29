@@ -367,7 +367,7 @@ internal sealed partial class MainWindow
             yield return new(
                 new NowThing(NowKind.Buy),
                 new($"Buy {SpelledCount(leftToBuy.Pieces, "piece")}", FontAwesomeIcon.ShoppingBasket) { Note = $"For {(leftToBuy.Lists == 0 ? SpelledCount(sources, "project") : leftToBuy.Projects == 0 ? SpelledCount(sources, "list") : "your projects and lists")}", Value = leftToBuy.Gil > 0 ? Gil.Short(leftToBuy.Gil) : null },
-                ToBuyAnswer);
+                () => ToBuyAnswer(new(AskTopic.ToBuy, string.Empty)));
         }
     }
 

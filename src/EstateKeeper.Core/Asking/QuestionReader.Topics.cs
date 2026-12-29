@@ -17,6 +17,12 @@ public sealed partial class QuestionReader
             return talk;
         }
 
+        // A reminder for a time can be about anything, a raid or dinner too.
+        if (Timed(w, ref q))
+        {
+            return AskTopic.Remind;
+        }
+
         if (!crop && !home && Strange(w))
         {
             return AskTopic.Foreign;
@@ -175,6 +181,19 @@ public sealed partial class QuestionReader
         return null;
     }
 
+    /// <summary>Whether it asks to be reminded at a time: "remind me in 2 hours", "set a reminder for 9pm".</summary>
+    private static bool Timed(AskWords w, ref Asked q)
+    {
+        if (!Reminds().IsMatch(w.Text) || AskedTime.Find(w.Text) is not { Time: { } time, Words: var words })
+        {
+            return false;
+        }
+
+        // What's left without the time is what it's about, as the player wrote it.
+        q = q with { About = AskTopic.Unknown, When = time, Rest = RemindNoise().Replace(w.Without(q.Text, words), " ").Trim() };
+        return true;
+    }
+
     private AskTopic? Reminder(AskWords w, ref Asked q)
     {
         // "Tell me when the onions are ready" wants a reminder. "Can you tell me when the lottery ends?" wants to know it.
@@ -191,20 +210,6 @@ public sealed partial class QuestionReader
         }
 
         // What it would be as a question: "remind me when my onions are ready" is about when they are.
-        if (AfterWords().Match(w.Text) is { Success: true } after)
-        {
-            var number = after.Groups["n"].Value is var n && int.TryParse(n, CultureInfo.InvariantCulture, out var given) ? given : 1;
-            var time = after.Groups["day"].Success ? TimeSpan.FromDays(1) : after.Groups["unit"].Value switch
-            {
-                "minute" => TimeSpan.FromMinutes(number),
-                "hour" => TimeSpan.FromHours(after.Groups["half"].Success ? 0.5 : number),
-                "day" => TimeSpan.FromDays(number),
-                _ => TimeSpan.FromDays(7.0 * number),
-            };
-            q = q with { About = AskTopic.Unknown, After = time < TimeSpan.FromDays(366) ? time : TimeSpan.FromDays(366), Rest = RemindNoise().Replace(AfterWords().Replace(w.Typed, " "), " ").Trim() };
-            return AskTopic.Remind;
-        }
-
         var about = QuestionAfterRemind().Match(w.Text) is { Success: true } rest ? "when " + rest.Groups["about"].Value : string.Empty;
         var inner = AskWords.Of(about, nameWords);
         var asked = q;
@@ -617,7 +622,7 @@ public sealed partial class QuestionReader
 
     /// <summary>Whether it's about the rest of the game or the world, although a word of it could be ours.</summary>
     private static bool Strange(AskWords w) =>
-        w.Says(@"\b(weather|dungeon|raid|boss|class|job|glamour|mount|minion|quest|recipe|movie|music|song|politics|football|joke|poem|story|savage|ultimate|trial|gearset|gear|bis|materia|crafting rotation|fishing|treasure map|chocobo|triple triad|map|tank|healer|dps|scion|eorzea|relic|deep dungeon|retainer venture|mahjong|gold saucer|patch notes|maintenance|server status|dinner|lunch|food|sleep)\b") && !w.Has("plot", "home", "garden", "lottery", "furnish");
+        w.Says(@"\b(weather|dungeon|raid|boss|class|job|glamour|mount|minion|quest|recipe|movie|music|song|politics|football|joke|poem|story|savage|ultimate|trial|gearset|gear|bis|materia|crafting rotation|fishing|treasure map|chocobo|triple triad|map|tank|healer|dps|scion|eorzea|relic|deep dungeon|retainer venture|mahjong|gold saucer|patch notes|maintenance|server status|dinner|lunch|food|sleep)\b") && !w.Has("plot", "home", "garden", "lottery", "furnish") && !w.Says(@"\b(estatekeeper|plugin)\b");
 
     // The words of a question that aren't what it's about.
     private static string Left(AskWords w, string[] noise) =>
@@ -630,10 +635,11 @@ public sealed partial class QuestionReader
         return at >= 0 ? text.Substring(at, words.Length) : words;
     }
 
-    [GeneratedRegex(@"\b(?:(?<day>tomorrow)|in (?:(?<half>half an) |(?<n>\d+|an?|one) )(?<unit>minute|hour|day|week)s?)\b")]
-    private static partial Regex AfterWords();
+    // "Tell me tomorrow what my onions cost" is a question, and "don't remind me" none at all.
+    [GeneratedRegex(@"^(?:(?:hey|hi|hello|ok|okay|please|caretaker|can you|could you|would you|will you|i want you to|i would like you to) )*(?:(?:remind|notify|alert|warn|ping|nudge|wake) (?:me|us)\b(?! (?:when|once|if|as soon as) (?!(?:it is|its|it s) ))|(?:set|add|create|make|give me|i want|i need|i would like) (?:up )?(?:an? |me an? |another )?(?:remind|reminder|alert|notification|alarm|timer|nudge|shout)\b|(?:tell me|let me know) (?:when|once) (?:it is|its|it s) )")]
+    private static partial Regex Reminds();
 
-    [GeneratedRegex(@"^\s*(?:please|caretaker|can you|could you|remind me|notify me|alert me|tell me|set a reminder|add a reminder|\s)*(?:to|about|of|for|that|when)?\b|\s*\bplease\s*$|\s{2,}")]
+    [GeneratedRegex(@"^\s*(?:hey|hi|hello|ok|okay|please|caretaker|can you|could you|would you|will you|i want you to|i would like you to|i'd like you to|(?:remind|notify|alert|warn|ping|nudge|wake|tell) (?:me|us)|up|let me know|(?:set|add|create|make|give me|i want|i need|i would like|i'd like)(?: up)? (?:an? |me an? |another )?(?:reminder|alert|notification|alarm|timer|nudge|shout)|(?:when|once) it(?:'s| is)|[\s,.:;!-])*(?:(?:to|about|of|for|that|when)\b)?[\s,:]*|\s*\bplease\b[\s.!]*$|\s{2,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RemindNoise();
 
     [GeneratedRegex(@"\b(?:when|once|if|before|as soon as|to|about|for|at)\b\s*(?<about>.+)$")]
