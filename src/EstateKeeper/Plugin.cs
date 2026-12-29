@@ -855,6 +855,7 @@ public sealed class Plugin : IDisposable
         Safely(codeWarmup.Dispose);
 #if DEV_BUILD
         Safely(() => garden?.Dispose());
+        Safely(() => walkTrail?.Dispose());
 #endif
         Safely(capture.Dispose);
         Safely(placardPrompt.Detach);
@@ -1175,7 +1176,7 @@ public sealed class Plugin : IDisposable
         }
         else if (arg.Equals(Dev.WalkTrail.Argument, StringComparison.OrdinalIgnoreCase))
         {
-            ChatGui.Print((walkTrail ??= new Dev.WalkTrail()).Toggle(), "EstateKeeper Dev");
+            ChatGui.Print((walkTrail ??= new Dev.WalkTrail(() => walkCheck?.Spots ?? [])).Toggle(), "EstateKeeper Dev");
         }
 #endif
         else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))

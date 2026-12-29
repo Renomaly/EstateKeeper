@@ -115,6 +115,17 @@ internal sealed unsafe class GameSolids : ISolids
         return $"{kind} ({type}{(mesh != null && mesh->Resource != null ? $" {mesh->Resource->PathString}" : string.Empty)}, material {hit.Material:X}{Size(hit.Object)})";
     }
 
+    /// <summary>How much of the way a ball goes until it touches something: 1 when it touches nothing.</summary>
+    /// <param name="from">Where its middle starts.</param>
+    /// <param name="to">Where its middle ends.</param>
+    /// <param name="radius">How big it is.</param>
+    /// <returns>The part of the way.</returns>
+    public static float PartUpTo(Vector3 from, Vector3 to, float radius)
+    {
+        var way = to - from;
+        return way.Length() >= 0.001f && Hit(new Vector4(from, radius), Vector3.Normalize(way), way.Length()) is { } hit ? Math.Clamp((hit.Distance + radius) / way.Length(), 0, 1) : 1;
+    }
+
     // Boxes and cylinders have no file to name them, but their size and height tell a wall from a step.
     private static string Size(Collider* thing) => thing->GetColliderType() switch
     {
