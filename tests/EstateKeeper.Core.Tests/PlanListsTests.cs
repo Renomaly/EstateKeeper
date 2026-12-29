@@ -114,16 +114,25 @@ public sealed class PlanListsTests : IDisposable
         Assert.DoesNotContain("planListsAside", File.ReadAllText(MainPath), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void APlanThatGotANewListFromAnOlderTestingBuildKeepsOnlyThatOne()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void APlanThatGotANewListFromAnOlderTestingBuildKeepsOnlyThatOne(int stableAgain)
     {
         // Stable puts the list aside, then a testing build from before that opens the file and finds a plan without a list.
         var (data, own, ofPlan, plan) = Tester();
         PlanLists.Settle(data, gardening: false);
-        DecorProject newer = new() { Name = ofPlan.Name, Kind = ListKind.Shopping, PlanId = plan.Id };
-        data.DecorProjects.Add(newer);
-        data.Wishlist.Add(new WishlistItem { ItemId = 7738, ProjectId = newer.Id, Quantity = 3 });
-        data.DecorReservations.Add(new DecorReservation { ProjectId = newer.Id, ItemId = 7738, Count = 1 });
+        var newer = Another();
+
+        // Stable may put that one aside too, before a testing build that knows of both opens the file (DalamudQA on PR 191),
+        // and the older testing build may write yet another one after that.
+        for (var i = 1; i <= stableAgain; i++)
+        {
+            PlanLists.Settle(data, gardening: false);
+            newer = i < stableAgain ? Another() : newer;
+        }
+
         Assert.True(PlanLists.Settle(data, gardening: true));
         Assert.Equal([own, newer], data.DecorProjects);
         Assert.Equal(3, Assert.Single(data.Wishlist, w => w.ItemId == 7738).Quantity);
@@ -131,6 +140,15 @@ public sealed class PlanListsTests : IDisposable
 
         // What was bought for the plan before still belongs to it.
         Assert.Equal([[newer.Id], [own.Id], [newer.Id, own.Id]], data.ShoppingHistory.Select(r => ShoppingHistory.SourcesOf(r).Select(s => s!.Value)));
+
+        DecorProject Another()
+        {
+            DecorProject list = new() { Name = ofPlan.Name, Kind = ListKind.Shopping, PlanId = plan.Id };
+            data.DecorProjects.Add(list);
+            data.Wishlist.Add(new WishlistItem { ItemId = 7738, ProjectId = list.Id, Quantity = 3 });
+            data.DecorReservations.Add(new DecorReservation { ProjectId = list.Id, ItemId = 7738, Count = 1 });
+            return list;
+        }
     }
 
     [Fact]

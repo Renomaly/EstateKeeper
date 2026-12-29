@@ -60,11 +60,12 @@ public sealed class PlanLists
         }
 
         // Should one of them be there all the same, the one that's there counts. A testing build from before lists were put
-        // aside knows nothing of the ones that wait here: it writes its plans new ones, and a plan has only one list.
+        // aside knows nothing of the ones that wait here: it writes its plans new ones, and a plan has only one list. When
+        // stable has put the new one aside as well, the last one that came here is the newest.
         var there = data.DecorProjects.Select(p => p.Id).ToHashSet();
         foreach (var list in aside.Lists)
         {
-            if (data.DecorProjects.Find(p => p.PlanId == list.PlanId && p.Id != list.Id) is { } newer)
+            if ((data.DecorProjects.Find(p => p.PlanId == list.PlanId) ?? aside.Lists.FindLast(p => p.PlanId == list.PlanId)) is { } newer && newer.Id != list.Id)
             {
                 there.Add(list.Id);
                 foreach (var run in data.ShoppingHistory.Concat(aside.Runs))
