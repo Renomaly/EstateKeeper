@@ -91,6 +91,9 @@ public sealed record Asked(AskTopic Topic, string Text)
     /// <summary>Gets a value indicating whether it leaves out what it's about, and goes on from the question before it.</summary>
     public bool GoesOn { get; init; }
 
+    /// <summary>Gets the crops that the answer to it spoke of, for "this" in the next question. Those it names itself come first.</summary>
+    public IReadOnlyList<int> Meant { get; init; } = [];
+
     /// <summary>Gets a value indicating whether it says "this plot" or "it", for what's open or what was spoken of last.</summary>
     public bool This { get; init; }
 

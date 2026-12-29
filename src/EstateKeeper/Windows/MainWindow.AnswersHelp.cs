@@ -101,6 +101,7 @@ internal sealed partial class MainWindow
         var crosses = more.Count == 0 ? string.Empty : $" Side by side, some of them can even give {GoalWords.Listed([.. more.Take(2).Select(c => Speech.Name(names.Seeds(c)))])}{(more.Count > 2 ? " and more" : string.Empty)}.";
         return new(words + crosses)
         {
+            Crop = best.Id,
             Opens = () => ShowPage(MainTab.Research),
             Rows = held.Count == 1 ? [] : [.. held.Take(AnswerLines).Select(h => new CaretakerRow(names.Kind(h.Crop), FontAwesomeIcon.Seedling)
             {
@@ -138,13 +139,20 @@ internal sealed partial class MainWindow
     /// <summary>The least that a crop costs to grow: its seed bought or gathered, or crossed from two others.</summary>
     private CaretakerReply CheapestGrowAnswer(Asked asked)
     {
+        var names = plugin.Crops.Names;
         if (CropMeant(asked) is not { } crop)
         {
-            return new("The cheapest way to grow what? Tell me the crop, such as \"Thavnairian Onions\".") { Unsure = true, Looks = false };
+            // The player's own come first, and then what sells best.
+            var known = plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).SelectMany(h => h.Garden?.Planters.SelectMany(p => p.Beds) ?? []).Select(b => Crops.Find(b.Crop)).OfType<Crop>()
+                .Concat(Crops.All.Where(c => BringsADay(c) > 0).OrderByDescending(BringsADay)).DistinctBy(c => c.Id).Take(AnswerLines);
+            return new("The cheapest way to grow which crop? Tell me its name, such as *\"Thavnairian Onions\"*.")
+            {
+                Looks = false,
+                Rows = [.. known.Select(c => new CaretakerRow(names.Kind(c), FontAwesomeIcon.Seedling) { Picture = plugin.Crops.Icon(c), Run = () => plugin.Caretaker.Ask($"what's the cheapest way to grow {names.Kind(c)}") })],
+            };
         }
 
         plugin.CrossPlans.WantPrices();
-        var names = plugin.Crops.Names;
         var seeds = Speech.Name(names.Seeds(crop));
         var pairs = Answers(plugin.Crops.Crosses.For(crop.Id), crop.Id).Where(p => PairPrice(p.Pair) is not null).OrderBy(p => PairPrice(p.Pair)!.Value / Math.Max(0.01, p.ChanceOf(crop.Id))).ToList();
         var (owned, seed, gathered) = (plugin.CrossPlans.Owned(crop.Seed), SeedPrice(crop), plugin.Crops.GatheredAt(crop.Seed));

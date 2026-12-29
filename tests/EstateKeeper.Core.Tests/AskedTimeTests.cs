@@ -121,13 +121,14 @@ public class AskedTimeTests
         }
 
         Assert.Equal(("tomorrow at 9 AM", true), At("remind me today at 9am", Noon));
-        Assert.Equal(("tomorrow at 9 AM", false), At("remind me at 9am", Noon));
+        Assert.Equal(("tomorrow at 9 AM", true), At("remind me at 9am", Noon));
         Assert.Equal(("tomorrow at 9 AM", false), At("remind me tomorrow at 9am", Noon));
         Assert.Equal(("tonight at 9 PM", false), At("remind me at 9pm", Noon));
         Assert.Equal(("on Tue 5 Jan at 9 AM", false), At("remind me next week at 9am", Noon));
 
         // Late in the evening "at 9" is the next morning, and "tonight" is soon.
         var late = Noon.AddHours(10);
+        Assert.Equal(("tomorrow at 9 PM", true), At("remind me at 9pm", late));
         Assert.Equal(("tomorrow at 9 AM", false), At("remind me at 9", late));
         Assert.Equal(("tonight at 11:04 PM", false), At("remind me tonight", late));
     }

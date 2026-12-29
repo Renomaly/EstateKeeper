@@ -119,6 +119,16 @@ public class QuestionReaderTests
     {
         var read = Reader.Read(text, Reader.Read("Tell me about Thavnairian Onions"));
         Assert.Equal((topic, 50), (read.Topic, Assert.Single(read.Crops)));
+
+        // The answer to "What should I grow?" recommended one, and it stays the subject from there on.
+        var asked = Reader.Read("What can I grow with the seeds I already have?");
+        Assert.Empty(Reader.Read(text, asked).Crops);
+        read = Reader.Read(text, asked with { Meant = [50] });
+        Assert.Equal((topic, 50), (read.Topic, Assert.Single(read.Crops)));
+        Assert.Equal(50, Assert.Single(Reader.Read("What's the cheapest way to grow this?", read).Crops));
+
+        // One that's named comes before it.
+        Assert.Equal(50, Assert.Single(Reader.Read(text, Reader.Read("Tell me about Thavnairian Onions") with { Meant = [11] }).Crops));
     }
 
     /// <summary>Without the game's jobs there's nothing to switch to.</summary>

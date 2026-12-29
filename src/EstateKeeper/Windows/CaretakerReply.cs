@@ -81,6 +81,9 @@ internal sealed record CaretakerReply(Speech Says)
     /// <summary>Gets what it does with the next words the player writes, when it asked them something. With null for an answer, they're a question like any other.</summary>
     public Func<string, CaretakerReply?>? Hears { get; init; }
 
+    /// <summary>Gets the crop it recommends, or null. "Can I grow this in an apartment?" after it means that one.</summary>
+    public int? Crop { get; init; }
+
     /// <summary>Gets what stands in the empty field, or null for the usual words.</summary>
     public string? Hint { get; init; }
 

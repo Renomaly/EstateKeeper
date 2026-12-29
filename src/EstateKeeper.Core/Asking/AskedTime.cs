@@ -174,7 +174,7 @@ public sealed partial record AskedTime
 
             // "Tonight" at nine in the evening means later this evening.
             : Clock is null && Part == "tonight" ? (now.AddHours(1), false)
-            : (On(first.AddDays(1) + times[0]), named is not null || Part == "tonight");
+            : (On(first.AddDays(1) + times[0]), named is not null || Part == "tonight" || (Clock is not null && times.Count == 1));
     }
 
     /// <summary>Says when it is: "tomorrow at 9 AM", and with the time of day too when that was asked for a day far off.</summary>

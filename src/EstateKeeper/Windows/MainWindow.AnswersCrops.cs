@@ -373,6 +373,7 @@ internal sealed partial class MainWindow
         {
             return new($"I'm still looking up today's prices, so ask me again in a moment. To learn, {Speech.Name(names.Kind(Crops.Find(11)!))} are a good start: they're ready in five days.")
             {
+                Crop = 11,
                 Opens = () => ShowPage(MainTab.Research),
                 Chips = [Ask("What should I grow?"), Ask("How do I start gardening?")],
             };
@@ -380,6 +381,7 @@ internal sealed partial class MainWindow
 
         return new($"{Speech.Name(names.Kind(best[0].Crop))} {(names.Several(best[0].Crop) ? "bring" : "brings")} the most at the moment, {AboutGil((long)best[0].Brings!.Value)} a day from each bed. That's with today's prices, and after the seeds and soil.")
         {
+            Crop = best[0].Crop.Id,
             Opens = () =>
             {
                 (researchPart, researchOpen) = (0, false);

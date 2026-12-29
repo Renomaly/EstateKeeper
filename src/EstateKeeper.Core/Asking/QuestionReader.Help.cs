@@ -288,9 +288,9 @@ public sealed partial class QuestionReader
             return new Asked(AskTopic.Price, asked.Text) { Rest = before.Rest, This = true };
         }
 
-        if (asked is { Crops.Count: 0, Topic: AskTopic.InApartment or AskTopic.CheapestGrow } && before.Crops.Count > 0)
+        if (asked is { Crops.Count: 0, Topic: AskTopic.InApartment or AskTopic.CheapestGrow } && (before.Crops.Count > 0 ? before.Crops : before.Meant) is { Count: > 0 } crops)
         {
-            return asked with { Crops = before.Crops };
+            return asked with { Crops = crops };
         }
 
         return asked is { Rest.Length: 0, Topic: AskTopic.FromMerchant or AskTopic.Price or AskTopic.DataCentres } && (asked.This || asked.Topic == AskTopic.DataCentres) && item

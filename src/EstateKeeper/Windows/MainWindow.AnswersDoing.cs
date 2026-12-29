@@ -366,7 +366,7 @@ internal sealed partial class MainWindow
         var (at, over) = time.At(now, TimeZoneInfo.Local);
         var when = time.Spoken(at, ClockNow(now));
         var words = what.Length == 0 ? "Something you asked me about" : HeaderWords.Capital(what);
-        var first = over ? "That time is over for today. " : time.Again ? "I can only remind you once. For something that comes back, add a chore. " : string.Empty;
+        var first = time.Again ? "I can only remind you once. For something that comes back, add a chore. " : over ? "That time is over for today. " : string.Empty;
         return new(first + (what.Length == 0 ? $"I can give you a nudge {when}. You'd have to be in the game then." : $"I can remind you {when}: \"{Speech.Plain(what)}\". If you aren't in the game then, I'll tell you when you're back."))
         {
             Looks = false,

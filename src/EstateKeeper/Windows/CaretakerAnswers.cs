@@ -77,7 +77,13 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
             before = asked;
         }
 
-        return main.AnswerTo(asked) ?? main.NoAnswer(asked);
+        var answer = main.AnswerTo(asked) ?? main.NoAnswer(asked);
+        if (answer.Crop is { } crop && ReferenceEquals(before, asked))
+        {
+            before = asked with { Meant = [crop] };
+        }
+
+        return answer;
     }
 
     /// <summary>Forgets what was asked, once Caretaker has gone back.</summary>
