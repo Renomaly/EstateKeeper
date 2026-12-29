@@ -157,7 +157,8 @@ public static class GardenReminders
         }
     }
 
-    // The game gets to a ripe crop within the hour, so that's when it's told. One the player saw ready is no news.
+    // The game gets to a ripe crop within the hour, so that's when it's told, or at once when it's seen to be ripe sooner than that. One
+    // whose bed the player opened is no news.
     private static IEnumerable<(BedSpot Spot, DateTimeOffset At)> Harvesting(GardenPage page, HarvestReminder when)
     {
         if (when == HarvestReminder.Off)
@@ -165,11 +166,11 @@ public static class GardenReminders
             return [];
         }
 
-        var ready = page.Spots.Where(s => s.Reading is { State: BedState.Ready, ReadyAt: not null }).Select(s => (Spot: s, At: page.Clock.Ripe(s.Reading.ReadyAt!.Value)));
+        var ready = page.Spots.Where(s => s.Reading is { State: BedState.Ready, ReadyAt: not null }).Select(s => (Spot: s, At: s.Bed.RipeSeenAt ?? page.Clock.Ripe(s.Reading.ReadyAt!.Value), News: !s.Reading.Seen || s.Bed.RipeSeenAt is not null));
         return when == HarvestReminder.EachCrop
-            ? ready.Where(r => !r.Spot.Reading.Seen)
+            ? ready.Where(r => r.News).Select(r => (r.Spot, r.At))
             : ready.GroupBy(r => r.Spot.Planter)
-                .Where(p => p.Any(r => !r.Spot.Reading.Seen) && page.Spots.Where(s => s.Planter == p.Key).All(s => s.Reading.State is BedState.Ready or BedState.Stays or BedState.Empty or BedState.Dead))
+                .Where(p => p.Any(r => r.News) && page.Spots.Where(s => s.Planter == p.Key).All(s => s.Reading.State is BedState.Ready or BedState.Stays or BedState.Empty or BedState.Dead))
                 .SelectMany(p => p.Select(r => (r.Spot, p.Max(o => o.At))));
     }
 

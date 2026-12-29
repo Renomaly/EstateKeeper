@@ -144,6 +144,34 @@ public class GardenReminderTests
         Assert.Empty(Run(home, Evening.AddMinutes(5), TimeSpan.FromHours(3), Usual));
     }
 
+    // The player is in the yard, and the game shows two of them ripe sooner than reckoned.
+    [Theory]
+    [InlineData(HarvestReminder.EachCrop)]
+    [InlineData(HarvestReminder.WholePatch)]
+    public void WhatTheGameShowsAsRipeIsToldAtOnceAndOnlyOnce(HarvestReminder when)
+    {
+        var home = Home();
+        var beds = Patch(home);
+        beds.ForEach(b => b.Clear(Evening));
+        Onion(beds[0], Evening);
+        Onion(beds[1], Evening);
+        var came = Run(home, Evening, TimeSpan.FromDays(4), Usual with { BeforeWilting = false, BeforeDying = false, Harvest = when }, now =>
+        {
+            if (now == Evening.AddMinutes(20))
+            {
+                beds.Take(2).ToList().ForEach(b => b.Ripens(null, now.AddSeconds(-5)));
+            }
+        });
+        var (at, reminder) = Assert.Single(came);
+        Assert.Equal((Evening.AddMinutes(20), "2 crops ready to harvest"), (at, reminder.Title));
+
+        // Whose reminder has come already isn't told again on the way to them.
+        beds[2].Plant(Crops.Find(KrakkaRoot)!, 0, Evening.AddDays(-9));
+        beds[2].Water(Evening.AddDays(4).AddHours(-3));
+        beds[2].Ripens(null, Evening.AddDays(4));
+        Assert.Empty(Run(home, Evening.AddDays(4), TimeSpan.FromHours(3), Usual with { BeforeWilting = false, BeforeDying = false, Harvest = when }));
+    }
+
     [Fact]
     public void AWholePatchWaitsForItsLastCropAndNotForOtherPatches()
     {

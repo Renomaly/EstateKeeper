@@ -6,7 +6,7 @@ namespace EstateKeeper.Core.Gardening;
 /// DalamudQA, 2026-12-27).
 /// </summary>
 /// <param name="First">The crop (<see cref="Crop.Id"/>).</param>
-/// <param name="Second">1 once it's planted. It may count how far the crop has grown.</param>
+/// <param name="Second">How far the crop has grown: 1 once it's planted, and <see cref="Grown"/> when it's ripe.</param>
 /// <param name="Third">Not known.</param>
 /// <param name="Fourth">Not known.</param>
 /// <param name="Fifth">
@@ -15,6 +15,12 @@ namespace EstateKeeper.Core.Gardening;
 /// </param>
 public readonly record struct BedNumbers(int First, int Second = 0, int Third = 0, int Fourth = 0, int Fifth = 0)
 {
+    /// <summary>
+    /// The second number of a ripe crop. In two beds and a flowerpot it was 4 just before the game said that the crop is ready to be
+    /// harvested (DalamudQA, 2026-12-29). Aetherphone's developers found the same.
+    /// </summary>
+    public const int Grown = 4;
+
     /// <summary>Gets a value indicating whether something grows in the bed, or grew there and wasn't removed.</summary>
     public bool Holds => (First, Second, Third, Fourth) != (0, 0, 0, 0);
 
@@ -34,6 +40,9 @@ public sealed class CropNumber
     /// <summary>Gets a value indicating whether the numbers don't name the crop after all.</summary>
     public bool Wrong { get; private set; }
 
+    /// <summary>Gets a value indicating whether the second number doesn't tell a ripe crop after all.</summary>
+    public bool RipeWrong { get; private set; }
+
     /// <summary>Gets the crop that a bed's numbers name, or null when that can't be told.</summary>
     /// <param name="numbers">The numbers.</param>
     public Crop? Of(BedNumbers numbers) => Wrong ? null : Crops.Find(numbers.First);
@@ -45,6 +54,23 @@ public sealed class CropNumber
     {
         ArgumentNullException.ThrowIfNull(crop);
         Wrong |= numbers.Holds && numbers.First != crop.Id;
+    }
+
+    /// <summary>
+    /// Whether a bed's numbers show that its crop is ripe. Any other number only means that the game hasn't said so yet: a flowerpot
+    /// had a 3 until the second before its harvest.
+    /// </summary>
+    /// <param name="numbers">The numbers.</param>
+    public bool Ripe(BedNumbers numbers) => !RipeWrong && numbers.Second == BedNumbers.Grown && Of(numbers) is not null;
+
+    /// <summary>The game says that this bed's crop still grows. Numbers that call it ripe can't be trusted from then on.</summary>
+    /// <param name="numbers">Its numbers.</param>
+    /// <returns>Whether they call it ripe.</returns>
+    public bool Grows(BedNumbers numbers)
+    {
+        var ripe = numbers.Second == BedNumbers.Grown;
+        RipeWrong |= ripe;
+        return ripe;
     }
 }
 
