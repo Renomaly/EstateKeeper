@@ -565,6 +565,7 @@ internal static class WardHop
         // vnavmesh's mesh has holes for yards. With MappingTheRealm, which knows them, the paths lead out if there's a way.
         if (yard!.UnderWay ? yard.Tick(me) : yard.Begin(me, walk: !NavmeshWalker.KnowsYards))
         {
+            watch.Stopped();
             watch.Wait(now);
             return left;
         }
@@ -589,7 +590,12 @@ internal static class WardHop
         if (round.Looking)
         {
             watch.Wait(now);
-            if (round.Tick(now) == false && (round.GaveUp || ++stuck >= 2))
+            var onWay = round.Tick(now);
+            if (onWay == true)
+            {
+                watch.Sent(me, target, wayRound: true);
+            }
+            else if (onWay == false && (round.GaveUp || ++stuck >= 2))
             {
                 GiveUpWalking(me, what);
                 return null;
@@ -613,10 +619,11 @@ internal static class WardHop
             return left;
         }
 
-        // vnavmesh pushes on against what's in the way, or ends its path at once and is asked again every half second
-        // without the player moving (PR 72 QA: a fence corner beside a shard). Its own path would lead there again.
-        if (walkStarted && watch.Stuck(me, left, now, game.NavSearching))
+        // vnavmesh pushes on against what's in the way, or ends its path there (PR 72 QA: a fence corner beside a shard).
+        // Its own path would lead there again.
+        if (walkStarted && (game.NavHeld || watch.Stuck(me, left, now, game.NavSearching) || (!game.NavMoving && watch.EndedEarly(me, target, left, range))))
         {
+            watch.Stopped();
             game.StopWalking();
             watch.Wait(now);
             Plugin.Log.Information($"{Tag} stuck at {me} on the way to {what}, {left:0.0} yalms from it ({step})");
@@ -636,6 +643,7 @@ internal static class WardHop
 
         walkStarted = true;
         round.Rejoin();
+        watch.Sent(me, target);
         if (!game.WalkTo(target, range) && ++stuck >= 3)
         {
             GiveUpWalking(me, what);

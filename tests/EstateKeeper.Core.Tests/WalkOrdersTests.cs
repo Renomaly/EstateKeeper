@@ -68,6 +68,60 @@ public class WalkOrdersTests
     }
 
     [Fact]
+    public void Stuck_on_its_way_to_a_place_it_does_not_take_the_same_path_again()
+    {
+        // DalamudQA's simulated streets, 2026-12-28: it went back to the same fence.
+        orders.MoveCloseTo(new(10, 0, 0), 2);
+        Frames(6);
+        Assert.Equal(new Vector3(10, 0, 0), nav.Going);
+        nav.GetStuck();
+        Frames(10);
+
+        // It counts as on its way, and whoever asked for it is told that it's stuck.
+        Assert.Null(nav.Going);
+        Assert.True(orders is { Moving: true, Searching: false, Held: true });
+
+        orders.Stop();
+        Assert.False(orders.Moving || orders.Held);
+        orders.MoveCloseTo(new(0, 0, 10), 2);
+        Frames(6);
+        Assert.Equal(new Vector3(0, 0, 10), nav.Going);
+    }
+
+    [Fact]
+    public void MappingTheRealm_may_look_for_another_path()
+    {
+        var its = new WalkOrders(nav, () => true);
+        its.MoveCloseTo(new(10, 0, 0), 2);
+        for (var i = 0; i < 20; i++)
+        {
+            if (i == 8)
+            {
+                nav.GetStuck();
+            }
+
+            nav.Update();
+            its.Tick();
+        }
+
+        Assert.Equal(new Vector3(10, 0, 0), nav.Going);
+    }
+
+    [Fact]
+    public void A_place_it_got_to_leaves_the_players_own_walks_alone()
+    {
+        orders.MoveCloseTo(new(10, 0, 0), 2);
+        Frames(6);
+        nav.Arrive();
+        Frames(2);
+        Assert.False(orders.Watching || orders.Moving);
+
+        nav.MoveCloseTo(new(5, 0, 5), 0);
+        Frames(10);
+        Assert.Equal(new Vector3(5, 0, 5), nav.Going);
+    }
+
+    [Fact]
     public void A_line_walked_to_its_end_leaves_the_players_own_walks_alone()
     {
         orders.MoveAlong([new(10, 0, 0)]);

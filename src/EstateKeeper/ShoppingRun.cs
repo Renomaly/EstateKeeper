@@ -2056,7 +2056,11 @@ internal sealed partial class ShoppingRun
         WalkWithNavmesh(target, "the merchant");
     }
 
-    private void StopWalking() => game.StopWalking();
+    private void StopWalking()
+    {
+        watch.Stopped();
+        game.StopWalking();
+    }
 
     /// <summary>
     /// Keeps vnavmesh walking towards a point. vnavmesh answers false when it can't start a path; three refusals in a
@@ -2103,7 +2107,12 @@ internal sealed partial class ShoppingRun
         if (round.Looking)
         {
             watch.Wait(now);
-            if (round.Tick(now) == false)
+            var onWay = round.Tick(now);
+            if (onWay == true && game.Position is { } off)
+            {
+                watch.Sent(off, target, wayRound: true);
+            }
+            else if (onWay == false)
             {
                 NoWayRound(what, distance);
             }
@@ -2115,18 +2124,18 @@ internal sealed partial class ShoppingRun
         {
             // Not getting on while vnavmesh says it's moving: stuck on something its mesh doesn't know. Asked again it
             // answers with the same path, so look for a way round it, as plot travel does (Renomaly, 2026-12-25).
-            if (game.Position is { } at && watch.Stuck(at, distance, now, game.NavSearching))
+            if (game.Position is { } at && (game.NavHeld || watch.Stuck(at, distance, now, game.NavSearching)))
             {
-                StopWalking();
-                watch.Wait(now);
-                walkAsked = null;
-                Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, at {game.Position}");
-                if (game.Position is not { } here || !round.Look(here, target, now))
-                {
-                    NoWayRound(what, distance);
-                }
+                GoRound(at);
             }
 
+            return;
+        }
+
+        // Or it ended the walk there by itself.
+        if (game.Position is { } end && watch.EndedEarly(end, target, distance, range))
+        {
+            GoRound(end);
             return;
         }
 
@@ -2148,12 +2157,29 @@ internal sealed partial class ShoppingRun
             walkRefusals = 0;
             watch.Wait(now);
             walkAsked = game.Position is { } from ? (from, target, now) : null;
+            if (game.Position is { } start)
+            {
+                watch.Sent(start, target);
+            }
+
             return;
         }
 
         if (++walkRefusals >= 3)
         {
             Stop($"couldn't find a way to walk to {what}. Check that vnavmesh or MappingTheRealm is up to date.");
+        }
+
+        void GoRound(Vector3 here)
+        {
+            StopWalking();
+            watch.Wait(now);
+            walkAsked = null;
+            Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, at {here}");
+            if (!round.Look(here, target, now))
+            {
+                NoWayRound(what, distance);
+            }
         }
     }
 

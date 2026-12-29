@@ -52,6 +52,8 @@ public sealed class Plugin : IDisposable
     private readonly HousingCapture capture = new();
 #if DEV_BUILD
     private Dev.GardenRecording? garden;
+    private Dev.WalkCheck? walkCheck;
+    private Dev.WalkTrail? walkTrail;
 #endif
     private readonly PlacardWatcher placards;
     private readonly HouseworkWatcher housework;
@@ -853,6 +855,7 @@ public sealed class Plugin : IDisposable
         Safely(codeWarmup.Dispose);
 #if DEV_BUILD
         Safely(() => garden?.Dispose());
+        Safely(() => walkTrail?.Dispose());
 #endif
         Safely(capture.Dispose);
         Safely(placardPrompt.Detach);
@@ -1166,6 +1169,14 @@ public sealed class Plugin : IDisposable
         else if (arg.Equals(Dev.GardenRecording.Argument, StringComparison.OrdinalIgnoreCase))
         {
             ChatGui.Print((garden ??= new Dev.GardenRecording(capture)).Toggle(), "EstateKeeper Dev");
+        }
+        else if (arg.Equals(Dev.WalkCheck.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print((walkCheck ??= new Dev.WalkCheck()).Toggle(), "EstateKeeper Dev");
+        }
+        else if (arg.Equals(Dev.WalkTrail.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print((walkTrail ??= new Dev.WalkTrail(() => walkCheck?.Spots ?? [])).Toggle(), "EstateKeeper Dev");
         }
 #endif
         else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
@@ -1922,6 +1933,10 @@ public sealed class Plugin : IDisposable
     private Core.Performance.FrameParts EveryFrame() => new(
     [
         new("walking", 0, _ => NavmeshWalker.Tick()),
+#if DEV_BUILD
+        new("walk check", 0, _ => walkCheck?.Tick()),
+        new("walk trail", 0, _ => walkTrail?.Tick()),
+#endif
 
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
         new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null || Store.Data.OtherRuns is not null ? Shopping : null))?.Tick()),

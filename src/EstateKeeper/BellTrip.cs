@@ -298,7 +298,12 @@ internal sealed class BellTrip(IShoppingGame game)
         if (round.Looking)
         {
             watch.Wait(now);
-            if (round.Tick(now) == false && round.GaveUp)
+            var onWay = round.Tick(now);
+            if (onWay == true)
+            {
+                watch.Sent(me, bell, wayRound: true);
+            }
+            else if (onWay == false && round.GaveUp)
             {
                 LeaveOut(bell, $"no way round, {left:0.0} yalms from it");
             }
@@ -306,13 +311,14 @@ internal sealed class BellTrip(IShoppingGame game)
             return;
         }
 
-        if (game.NavMoving ? !watch.Stuck(me, left, now, game.NavSearching) : now - walkedAt < 1_000)
+        if (game.NavMoving ? !game.NavHeld && !watch.Stuck(me, left, now, game.NavSearching) : now - walkedAt < 1_000)
         {
             return;
         }
 
         // Stuck on something vnavmesh's mesh doesn't know: it goes round, as plot travel and shopping runs do.
-        var pushing = game.NavMoving;
+        var pushing = game.NavMoving || watch.EndedEarly(me, bell, left, 2.5f);
+        watch.Stopped();
         game.StopWalking();
         if (pushing && round.Look(me, bell, now))
         {
@@ -330,6 +336,7 @@ internal sealed class BellTrip(IShoppingGame game)
 
         walkedAt = now;
         watch.Wait(now);
+        watch.Sent(me, bell);
         game.WalkTo(bell, 2.5f);
     }
 

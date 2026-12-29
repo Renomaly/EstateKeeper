@@ -463,6 +463,27 @@ public sealed class MerchantRunTests
         Assert.True(t.Elapsed < 90_000, $"took {t.Elapsed} ms");
     }
 
+    [Theory]
+    [InlineData("merchant-way-round-ended")]
+    [InlineData("merchant-way-round-held")]
+    public void A_walk_that_ended_at_something_is_not_asked_for_again(string scenario)
+    {
+        var t = Run(scenario, (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+
+        // The way round comes right after the walk that ended, not after the same walk once more.
+        var walks = t.Sim.Actions.Where(a => a.What is "walk" or "walk along").Select(a => a.What).ToList();
+        Assert.Equal(["walk", "walk along"], walks.Take(2));
+        Assert.DoesNotContain(walks.Zip(walks.Skip(1)), w => w is ("walk", "walk"));
+
+        // Pushing on, it only sees that it's stuck after a second and a half.
+        Assert.True(LooksAfter(t) <= LooksAfter(Run("merchant-way-round", (Ingot, 3))) - 1_000);
+
+        static long LooksAfter(Trial t) => t.Sim.Actions.First(a => a.What == "find path").AtMs - t.Sim.Actions.First(a => a.What == "walk").AtMs;
+    }
+
     [Fact]
     public void With_no_way_round_the_run_stops_and_says_where()
     {

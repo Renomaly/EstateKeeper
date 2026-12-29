@@ -130,6 +130,12 @@ internal interface IShoppingGame
     /// <summary>Gets a value indicating whether it is still working out a path, so the character stands still.</summary>
     bool NavSearching { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether vnavmesh said that the character is stuck: it was kept from taking the same path again,
+    /// so the walk isn't over but goes nowhere.
+    /// </summary>
+    bool NavHeld { get; }
+
     /// <summary>Asks vnavmesh to walk to within a range of a point; false when it can't start a path.</summary>
     bool WalkTo(System.Numerics.Vector3 target, float range);
 

@@ -259,6 +259,9 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public bool NavSearching => NavmeshWalker.IsSearching;
 
     /// <inheritdoc/>
+    public bool NavHeld => NavmeshWalker.IsHeld;
+
+    /// <inheritdoc/>
     public bool WalkTo(Vector3 target, float range) => NavmeshWalker.MoveCloseTo(target, range);
 
     /// <inheritdoc/>

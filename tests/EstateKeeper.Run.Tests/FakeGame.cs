@@ -69,6 +69,8 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool NavSearching => false;
 
+    public bool NavHeld { get; set; }
+
     public bool RetainersReady => false;
 
     public void Say(string text) => ChatLine?.Invoke(text);
