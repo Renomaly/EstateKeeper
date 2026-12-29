@@ -447,7 +447,7 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
 
-    /// <summary>Gets the places this build has, in their order. Stable goes without Gardening for now (<see cref="Features.Gardening"/>).</summary>
+    /// <summary>Gets the places this build has, in their order. Gardening can be held back (<see cref="Features.Gardening"/>).</summary>
     internal static IReadOnlyList<Core.Dashboard.MainPlace> PlacesShown { get; } = [.. Core.Dashboard.Places.All.Where(Shows)];
 
     private static bool Shows(Core.Dashboard.MainPlace place) => Features.Gardening || place != Core.Dashboard.MainPlace.Gardening;
