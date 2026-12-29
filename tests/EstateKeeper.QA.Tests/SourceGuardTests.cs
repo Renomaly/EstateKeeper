@@ -301,6 +301,9 @@ public class SourceGuardTests
             var first = code.IndexOf(use, StringComparison.Ordinal);
             Assert.True(first < 0 || first > start, $"{use} is used before isolation is checked");
         }
+
+        // A refused build leaves nothing running behind (DalamudQA, 2026-12-30).
+        Assert.Matches(@"catch\s*\{\s*loadWatch\.Dispose\(\);\s*throw;", code[start..]);
     }
 
     [Fact]

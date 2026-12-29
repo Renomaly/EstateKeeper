@@ -183,7 +183,8 @@ internal sealed partial class CaretakerStage
     {
         var shown = phase == Phase.Here && reply is not null ? Theme.Moving ? Springy((popped + 0.02f) / 0.3f) : 1
             : phase == Phase.Back && reply is not null ? 1 - (since / 0.2f) : 0;
-        typing = false;
+        var had = inField;
+        (typing, inField) = (false, false);
         if (shown <= 0.02f || reply is not { } now || carried || flight is not null)
         {
             bubbleTall = carried ? bubbleTall : 0;
@@ -216,6 +217,10 @@ internal sealed partial class CaretakerStage
             var draw = ImGui.GetWindowDrawList();
             var first = draw.VtxBuffer.Size;
             DrawPaper(draw, from, size);
+
+            // A click beside the buttons would take the keyboard from the field, and what's typed next would go to the game's
+            // chat (DalamudQA, 2026-12-30).
+            var kept = had && ImGui.IsWindowHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
             var pen = new Lettering(draw, from);
             var y = PadY;
             if (asked.Length > 0)
@@ -241,7 +246,7 @@ internal sealed partial class CaretakerStage
                 {
                     using var fade = ImRaii.PushStyle(ImGuiStyleVar.Alpha, more);
                     draw.PushClipRect(from, from + size, true);
-                    DrawMore(pen, now, y + (8 * (1 - more)), more >= 1);
+                    DrawMore(pen, now, y + (8 * (1 - more)), more >= 0.5f);
                     draw.PopClipRect();
                 }
             }
@@ -252,6 +257,7 @@ internal sealed partial class CaretakerStage
                 draw.PushClipRect(from, from + size, true);
                 DrawQuestion(draw, from + new Vector2(FieldEdge * Scale, size.Y - ((FieldTall + FieldEdge) * asks * Scale)), new Vector2(wide - (2 * FieldEdge), FieldTall) * Scale, asks >= 1 && phase == Phase.Here);
                 draw.PopClipRect();
+                focusField |= kept && !inField && !ImGui.IsAnyItemHovered();
             }
 
             if (shown != 1)
@@ -287,7 +293,7 @@ internal sealed partial class CaretakerStage
         {
             var x = place.Mirrored ? to.X : from.X;
             var way = place.Mirrored ? 1 : -1;
-            var y = to.Y - (70 * Scale);
+            var y = Math.Clamp(place.TailEnd(Scale) - (34 * Scale), from.Y + round, Math.Max(from.Y + round, to.Y - round - (30 * Scale)));
             (a, b, tip) = (new Vector2(x, y), new Vector2(x, y + (30 * Scale)), new Vector2(x + (way * 20 * Scale), y + (34 * Scale)));
             (bendA, bendB) = (new Vector2(x + (way * 8 * Scale), y + (22 * Scale)), new Vector2(x + (way * 6 * Scale), y + (34 * Scale)));
         }

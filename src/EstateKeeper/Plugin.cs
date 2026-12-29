@@ -91,7 +91,15 @@ public sealed class Plugin : IDisposable
         market = new(() => new MarketCatalog(Sources.CurrencyItemIds), LazyThreadSafetyMode.PublicationOnly);
 #if QA_BUILD
         // Before anything is read: prove the data folders are the QA build's own, or don't load at all.
-        Qa.QaMode.Start(PluginInterface);
+        try
+        {
+            Qa.QaMode.Start(PluginInterface);
+        }
+        catch
+        {
+            loadWatch.Dispose();
+            throw;
+        }
 #endif
         var configFolder = PluginInterface.GetPluginConfigDirectory();
         var settingsFile = PluginInterface.ConfigFile.FullName;

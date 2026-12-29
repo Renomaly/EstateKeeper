@@ -23,6 +23,9 @@ public readonly record struct CaretakerPlace(Vector2 Feet, bool Mirrored, bool P
     /// <summary>How small and how large the player can make it, in percent, and how much one turn of the wheel is.</summary>
     public const int Smallest = 60, Largest = 160, Notch = 10;
 
+    /// <summary>Gets how far down the bubble's lower edge has to be, so that its top is still on the screen.</summary>
+    public float Least { get; init; } = float.MinValue;
+
     // From the middle of its feet: how high the bubble's lower edge is, where the bubble starts, and what the figure itself
     // needs around it, with its shadow under it.
     private const float BubbleUp = 232, BubbleAfter = -42, LanternSide = 126, HandSide = 104, Tall = 216, Shadow = 8;
@@ -37,17 +40,21 @@ public readonly record struct CaretakerPlace(Vector2 Feet, bool Mirrored, bool P
     /// <summary>Gets where the bubble's lower corner is while nobody stands under it, and which of its corners that is.</summary>
     /// <param name="scale">The UI scale.</param>
     public (Vector2 At, Vector2 Corner) Alone(float scale) =>
-        (Feet + (new Vector2(Mirrored ? LanternSide : -Beside, Shadow) * scale * Size), new Vector2(Mirrored ? 1 : 0, 1));
+        (Low(Feet + (new Vector2(Mirrored ? LanternSide : -Beside, Shadow) * scale * Size)), new Vector2(Mirrored ? 1 : 0, 1));
 
     /// <summary>Gets where the bubble's corner next to Caretaker is, and which of its corners that is: 0 for left or top, 1 for right or bottom.</summary>
     /// <param name="scale">The UI scale.</param>
     public (Vector2 At, Vector2 Corner) Bubble(float scale) => (BubbleBeside, Mirrored) switch
     {
-        (true, false) => (Feet + (new Vector2(LanternSide + 14, -16) * scale * Size), new Vector2(0, 1)),
-        (true, true) => (Feet + (new Vector2(-HandSide - 14, -16) * scale * Size), new Vector2(1, 1)),
+        (true, false) => (Low(Feet + (new Vector2(LanternSide + 14, -16) * scale * Size)), new Vector2(0, 1)),
+        (true, true) => (Low(Feet + (new Vector2(-HandSide - 14, -16) * scale * Size)), new Vector2(1, 1)),
         (false, false) => (Feet + (new Vector2(BubbleAfter, -BubbleUp - Taller) * scale * Size), new Vector2(0, 1)),
         _ => (Feet + (new Vector2(-BubbleAfter, -BubbleUp - Taller) * scale * Size), new Vector2(1, 1)),
     };
+
+    /// <summary>Gets how high the end of the bubble's tail is while the bubble stands beside it: the same when the bubble had to go lower.</summary>
+    /// <param name="scale">The UI scale.</param>
+    public float TailEnd(float scale) => Feet.Y - (16 * scale * Size) - (36 * scale);
 
     /// <summary>Gets where the figure takes the mouse: its body, its head and its lantern.</summary>
     /// <param name="scale">The UI scale.</param>
@@ -109,6 +116,8 @@ public readonly record struct CaretakerPlace(Vector2 Feet, bool Mirrored, bool P
             mirrored = feet.X + ((LanternSide + 14) * own) + ((BubbleWide + Edge) * scale) > to.X;
         }
 
-        return new CaretakerPlace(Vector2.Round(feet), mirrored, onRight, crowded, taller, size);
+        return new CaretakerPlace(Vector2.Round(feet), mirrored, onRight, crowded, taller, size) { Least = from.Y + (Edge * scale) + bubble };
     }
+
+    private Vector2 Low(Vector2 corner) => corner with { Y = MathF.Max(corner.Y, Least) };
 }

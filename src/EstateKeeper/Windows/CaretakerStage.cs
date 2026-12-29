@@ -21,6 +21,7 @@ internal sealed partial class CaretakerStage : IDisposable
 
     private const string BubbleWindow = "##estatekeeper-caretaker-bubble";
     private const string FigureWindow = "##estatekeeper-caretaker";
+    private static readonly string[] Mine = [BubbleWindow, FigureWindow];
     private const int LongestQuestion = 160;
 
     // How long it takes to hop out of the window or back into it, in seconds, and how small it is in there.
@@ -59,7 +60,9 @@ internal sealed partial class CaretakerStage : IDisposable
     private bool typing;
     private bool focusField;
     private bool toFront;
-    private bool frontSeen;
+
+    // Whether the field has the keyboard.
+    private bool inField;
 
     private enum Phase
     {
@@ -330,13 +333,13 @@ internal sealed partial class CaretakerStage : IDisposable
         return ImGui.IsMousePosValid(ref mouse) ? (mouse - place.Feet + new Vector2(0, 112 * Own)) / (new Vector2(260, 200) * Scale) : null;
     }
 
-    // In front of EstateKeeper's window whenever that one comes to the front, as it can stand over its corner.
+    // In front of EstateKeeper's window whenever that one is in use, as it can stand over it. Every click brings the window
+    // to the front, also when it was in use before (DalamudQA, 2026-12-30).
     private void BringToFront()
     {
-        var front = window.IsFocused || (meets && plugin.Setup.IsFocused);
-        if (toFront || (front && !frontSeen))
+        if (toFront || (window.IsFocused && Under(window.WindowName)) || (meets && plugin.Setup.IsFocused && Under(plugin.Setup.WindowName)))
         {
-            foreach (var name in (ReadOnlySpan<string>)[BubbleWindow, FigureWindow])
+            foreach (var name in Mine)
             {
                 if (ImGuiP.FindWindowByName(name) is { IsNull: false } mine)
                 {
@@ -345,7 +348,27 @@ internal sealed partial class CaretakerStage : IDisposable
             }
         }
 
-        (toFront, frontSeen) = (false, front);
+        toFront = false;
+    }
+
+    // Whether its bubble or the figure is behind that window.
+    private static bool Under(string window)
+    {
+        if (ImGuiP.FindWindowByName(window) is not { IsNull: false } other)
+        {
+            return false;
+        }
+
+        var at = ImGuiP.FindWindowDisplayIndex(other.RootWindowDockTree);
+        foreach (var name in Mine)
+        {
+            if (ImGuiP.FindWindowByName(name) is { IsNull: false } mine && ImGuiP.FindWindowDisplayIndex(mine) < at)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Draws the field for questions, at the end of its bubble (chosen by Renomaly, 2026-12-29).</summary>
@@ -371,7 +394,7 @@ internal sealed partial class CaretakerStage : IDisposable
                 }
 
                 entered = ImGui.InputTextWithHint("##question", hint, ref question, LongestQuestion, ImGuiInputTextFlags.EnterReturnsTrue);
-                active = ImGui.IsItemActive();
+                active = inField = ImGui.IsItemActive();
                 typing = active && question.Length > 0;
             }
         }

@@ -27,6 +27,7 @@ internal sealed partial class MainWindow
         ["plan-trip"] = HelpGuide.Shopping,
         ["review"] = HelpGuide.Shopping,
         ["mini"] = HelpGuide.Mini,
+        ["new-plan"] = HelpGuide.Plan,
     };
 
     /// <summary>A step: what Caretaker says, and what it opens first.</summary>

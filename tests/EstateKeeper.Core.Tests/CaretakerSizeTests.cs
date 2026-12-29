@@ -34,6 +34,42 @@ public class CaretakerSizeTests
         }
     }
 
+    /// <summary>
+    /// So does its bubble, at the top of the screen too, where there's no room over its head (DalamudQA, 2026-12-30: at 60% in
+    /// the top left corner the bubble ran off the top).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Sizes))]
+    public void AllOfTheBubbleStaysOnTheScreen(float scale, float size)
+    {
+        foreach (var tall in new[] { 120 * scale, 300 * scale, 460 * scale })
+        {
+            foreach (var put in new Vector2[] { new(-50, -50), new(4000, -50), new(960, -50), new(960, 300) })
+            {
+                var place = CaretakerPlace.Find(put, null, Screen, scale, tall, 0, size);
+                foreach (var (at, corner) in new[] { place.Bubble(scale), place.Alone(scale) })
+                {
+                    var from = at.Y - (tall * corner.Y);
+                    Assert.True(from >= 0 && from + tall <= 1081, $"{put}, {tall} tall: {from} to {from + tall}");
+                }
+
+                // Its tail still points at Caretaker.
+                Assert.True(!place.BubbleBeside || (place.TailEnd(scale) < place.Feet.Y && place.TailEnd(scale) > place.Body(scale).From.Y), $"{put}: tail at {place.TailEnd(scale)}");
+            }
+        }
+    }
+
+    /// <summary>With room enough, the bubble is where it always was.</summary>
+    [Fact]
+    public void TheBubbleOnlyGoesLowerWhereItHasTo()
+    {
+        var place = CaretakerPlace.Find(new(960, 500), null, Screen, 1, 400);
+
+        Assert.True(place.BubbleBeside);
+        Assert.Equal(500 - 16, place.Bubble(1).At.Y);
+        Assert.Equal(500 - 52, place.TailEnd(1));
+    }
+
     /// <summary>Beside the window it's at home in every size, so it follows the window again.</summary>
     [Theory]
     [MemberData(nameof(Sizes))]

@@ -138,7 +138,7 @@ internal sealed partial class MainWindow
             BedState.Wilting => reading.DiesAt is { } dies ? $"It's wilting! Water it, or it dies {clock.Spoken(dies)}." : "It's wilting! Water it soon.",
             _ => $"{(ready is { } then ? $"It's ready {(reading.ReadyByThen ? clock.SpokenBy(then) : clock.Spoken(then))}." : "I can't tell yet when it's ready.")} {(reading.WaterBy is { } by ? $"Water it {clock.SpokenBy(clock.Due(by))}." : "It needs no more water until then.")}",
         };
-        return new($"{Speech.Name(names.Single(crop), BedKey(home, spot))}, in {where}. {state}")
+        return new($"{HeaderWords.Capital(Article(names.Single(crop)))} {Speech.Name(names.Single(crop), BedKey(home, spot))}, in {where}. {state}")
         {
             Unsure = reading.State == BedState.Dead,
             Glad = reading.State == BedState.Ready,

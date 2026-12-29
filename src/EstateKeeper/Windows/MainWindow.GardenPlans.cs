@@ -103,6 +103,7 @@ internal sealed partial class MainWindow
         var wide = Widgets.IconTextButtonWidth(FontAwesomeIcon.Plus, Create);
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, (ImGui.GetContentRegionAvail().X - wide) / 2));
         var clicked = Widgets.PrimaryButton($"{Create}##first-plan", icon: FontAwesomeIcon.Plus);
+        LightAct("new-plan");
 #if TEST_COMMANDS
         Qa.TestHook.Press("plans.first", ref clicked);
 #endif
@@ -447,6 +448,7 @@ internal sealed partial class MainWindow
             ImGui.SetCursorScreenPos(pen.At(end, middle - (Tall / 2)));
             using var stands = Theme.OnPanel(strip);
             var clicked = brief ? Widgets.IconButton("##grow-new", FontAwesomeIcon.Plus) : Widgets.IconTextButton(FontAwesomeIcon.Plus, $"{Grow}##grow-new");
+            LightAct("new-plan");
 #if TEST_COMMANDS
             Qa.TestHook.Press("gardens.grow", ref clicked);
 #endif
