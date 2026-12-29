@@ -32,6 +32,9 @@ public sealed partial record AskedTime
     /// <summary>Gets the day of the week, or null.</summary>
     public DayOfWeek? Weekday { get; private init; }
 
+    /// <summary>Gets a value indicating whether it was "next Tuesday", which is never today.</summary>
+    public bool Next { get; private init; }
+
     /// <summary>Gets the day of a year, or null.</summary>
     public (int Month, int Day)? Date { get; private init; }
 
@@ -86,6 +89,7 @@ public sealed partial record AskedTime
                 {
                     Days = day.Groups["after"].Success ? 2 : day.Groups["tomorrow"].Success ? 1 : day.Groups["week"].Success ? 7 : day.Groups["today"].Success ? 0 : null,
                     Weekday = WeekdayOf(day),
+                    Next = day.Groups["next"].Success,
                     Part = PartOf(day) ?? (day.Groups["today"].Value == "tonight" ? "tonight" : time.Part),
                 };
                 Take(day);
@@ -142,7 +146,7 @@ public sealed partial record AskedTime
             return new DateTimeOffset(real, there.GetUtcOffset(real)).ToOffset(now.Offset);
         }
 
-        var named = Days ?? (Weekday is { } wanted ? ((int)wanted - (int)local.DayOfWeek + 7) % 7 : Date is { } date ? DaysTo(date, local) : (int?)null);
+        var named = Days ?? (Weekday is { } wanted ? ((int)wanted - (int)local.DayOfWeek + 7) % 7 is > 0 and var ahead ? ahead : Next ? 7 : 0 : Date is { } date ? DaysTo(date, local) : (int?)null);
         if (named > Longest.Days)
         {
             return (now + Longest, false);
@@ -308,7 +312,7 @@ public sealed partial record AskedTime
     [GeneratedRegex(@"\b(?:(?:every|each) (?:single )?(?:day|(?<part>morning|afternoon|evening|night)|week|hour|month|(?<day>(?:sun|mon|tues|wednes|thurs|fri|satur)day))|daily|weekly|hourly|(?:once|twice|\d times) a (?:day|week))\b", RegexOptions.CultureInvariant)]
     private static partial Regex Repeats();
 
-    [GeneratedRegex(@"\b(?:(?<after>(?:the )?day after tomorrow)|(?<tomorrow>tomorrow|tmrw|tmr)|(?:later )?(?<today>today|tonight)|(?<week>next week)|(?:(?:on|next|this|this coming|by) )?(?<day>(?:sun|mon|tues|wednes|thurs|fri|satur)day)|(?<day>mon|tues?|wed|thur?s?|fri)|(?:on|next|this) (?<day>sun|sat))(?: (?:in the |at )?(?<part>morning|noon|midday|afternoon|evening|night|midnight|lunchtime|lunch))?\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:(?<after>(?:the )?day after tomorrow)|(?<tomorrow>tomorrow|tmrw|tmr)|(?:later )?(?<today>today|tonight)|(?<week>next week)|(?:(?:on|(?<next>next)|this|this coming|by) )?(?<day>(?:sun|mon|tues|wednes|thurs|fri|satur)day)|(?<day>mon|tues?|wed|thur?s?|fri)|(?:on|(?<next>next)|this) (?<day>sun|sat))(?: (?:in the |at )?(?<part>morning|noon|midday|afternoon|evening|night|midnight|lunchtime|lunch))?\b", RegexOptions.CultureInvariant)]
     private static partial Regex Named();
 
     // "On 5 January", "on the 5th of January", "on January 5th".
