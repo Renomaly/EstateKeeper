@@ -570,6 +570,12 @@ internal static class WardHop
             return left;
         }
 
+        if (yard.ShutIn(me))
+        {
+            NoWay(me, what);
+            return null;
+        }
+
         if (!wayKnown)
         {
             watch.Wait(now);
