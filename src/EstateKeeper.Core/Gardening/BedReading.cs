@@ -36,7 +36,7 @@ public enum BedState
 /// <param name="Seen">Whether the game itself showed that, rather than EstateKeeper working it out from the times.</param>
 /// <param name="WiltsAt">When it wilts, or began to, or null when it's ready first or that can't be told.</param>
 /// <param name="DiesAt">The earliest it can die without water, or null when it's ready first or that can't be told.</param>
-/// <param name="ReadyAt">When it's ready, or null when that can't be told.</param>
+/// <param name="ReadyAt">When it's surely ready (<see cref="Bed.RipeBy"/>), or null when that can't be told.</param>
 /// <param name="ReadyByThen">Whether <see cref="ReadyAt"/> is only the latest it can be, because nobody saw it planted.</param>
 /// <param name="Grown">How far it has grown, from 0 to 1, or null when that can't be told.</param>
 public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? WiltsAt, DateTimeOffset? DiesAt, DateTimeOffset? ReadyAt, bool ReadyByThen, float? Grown)
@@ -82,10 +82,11 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
         var early = from + DiesAfter;
         var late = by + DiesAfter;
 
-        // Wilting doesn't stop a crop from growing, and one that got ready stays ready.
+        // Wilting doesn't stop a crop from growing, and one that got ready stays ready. It needs no more water then, but nobody
+        // is sent to harvest it before the game is sure to show it.
         if (ready <= now && !(late < ready))
         {
-            return new(bed.Stays ? BedState.Stays : BedState.Ready, false, null, null, ready, bed.PlantedAt is null, 1);
+            return new(bed.RipeBy > now ? BedState.Growing : bed.Stays ? BedState.Stays : BedState.Ready, false, null, null, bed.RipeBy, bed.PlantedAt is null, 1);
         }
 
         if (late <= now)
@@ -102,7 +103,7 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
             bed.Look == BedLook.Wilting,
             wilts,
             dies,
-            ready,
+            bed.RipeBy,
             bed.PlantedAt is null,
             bed.PlantedAt is { } planted && ready is { } end && end > planted ? (float)Math.Clamp((now - planted) / (end - planted), 0, 1) : null);
     }

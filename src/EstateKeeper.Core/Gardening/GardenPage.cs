@@ -374,7 +374,7 @@ public sealed class GardenPage
         var (left, whole) = (ready - clock.Now, crop.Grows);
         return whole.TotalHours <= 48 || left.TotalHours < 24
             ? $"{HeaderWords.Counted(Math.Max(1, (int)Math.Ceiling(left.TotalHours)), "hour")} left"
-            : $"{(int)Math.Ceiling(left.TotalDays)} of {(int)Math.Ceiling(whole.TotalDays)} days left";
+            : $"{(int)Math.Ceiling(Math.Min(left.TotalDays, whole.TotalDays))} of {(int)Math.Ceiling(whole.TotalDays)} days left";
     }
 
     /// <summary>Gets a kind's name with a capital, such as "Deluxe patch".</summary>

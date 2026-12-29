@@ -331,7 +331,10 @@ public sealed class Bed
     /// <summary>How long the game refuses a second fertilizer.</summary>
     public static readonly TimeSpan FertilizerRest = TimeSpan.FromHours(1);
 
-    /// <summary>About how often the game brings its crops up to date, as players measured it.</summary>
+    /// <summary>
+    /// About how often the game brings its crops up to date, as players measured it. Each ward has its own minute for that, so
+    /// a crop can show as ripe up to this long after its time (seen 54 minutes after it, Aetherphone's developers, 2026-12-22).
+    /// </summary>
     public static readonly TimeSpan GameUpdate = TimeSpan.FromMinutes(63);
 
     // A crop that still grows this long after its time is a new one of the same kind.
@@ -395,6 +398,10 @@ public sealed class Bed
     /// <summary>Gets when it was last watered, or null when that isn't known, because someone else has done it since too.</summary>
     [JsonIgnore]
     public DateTimeOffset? LastWatered => WateredSince > WateredAt ? null : WateredAt;
+
+    /// <summary>Gets when the game is sure to show it as ripe: at its next update after <see cref="ReadyAt"/>, or that time itself once it does.</summary>
+    [JsonIgnore]
+    public DateTimeOffset? RipeBy => Look == BedLook.Ready ? ReadyAt : ReadyAt + GameUpdate;
 
     /// <summary>Gets or sets when it was last fertilized, as far as EstateKeeper knows.</summary>
     public DateTimeOffset? FertilizedAt { get; set; }
@@ -583,8 +590,8 @@ public sealed class Bed
         }
         else if (grows && ReadyAt <= now)
         {
-            // It should be ready and isn't: the game gets to it at one of its next updates.
-            ReadyAt = now + GameUpdate;
+            // It should be ready and isn't: the game gets to it at its next update.
+            ReadyAt = now;
         }
 
         WiltingFrom = look != BedLook.Wilting ? null : WiltingFrom ?? EarliestWilt(now);

@@ -63,7 +63,7 @@ public class GardeningTests
         Assert.False(reading.Seen);
         if (state != BedState.Dead)
         {
-            Assert.Equal((After(24), After(48), After(240)), (reading.WiltsAt, reading.DiesAt, reading.ReadyAt));
+            Assert.Equal((After(24), After(48), After(240) + Bed.GameUpdate), (reading.WiltsAt, reading.DiesAt, reading.ReadyAt));
         }
     }
 
@@ -78,7 +78,7 @@ public class GardeningTests
         bed.See(BedLook.Wilting, Crop(ThavnairianOnion), After(45));
         Assert.Equal((BedState.Wilting, true, After(68)), (Read(bed, 45).State, Read(bed, 45).Seen, Read(bed, 45).DiesAt));
         bed.Water(After(46));
-        Assert.Equal((BedState.Growing, After(70), After(240)), (Read(bed, 46).State, Read(bed, 46).WiltsAt, Read(bed, 46).ReadyAt));
+        Assert.Equal((BedState.Growing, After(70), After(240) + Bed.GameUpdate), (Read(bed, 46).State, Read(bed, 46).WiltsAt, Read(bed, 46).ReadyAt));
     }
 
     [Fact]
@@ -89,13 +89,15 @@ public class GardeningTests
         Assert.True(Read(bed, 46).ToWater);
         bed.Water(After(48));
         var last = Read(bed, 71);
-        Assert.Equal((BedState.Growing, null, null, After(72)), (last.State, last.WiltsAt, last.DiesAt, last.ReadyAt));
-        Assert.Equal(BedState.Ready, Read(bed, 72).State);
+        Assert.Equal((BedState.Growing, null, null, After(72) + Bed.GameUpdate), (last.State, last.WiltsAt, last.DiesAt, last.ReadyAt));
+
+        // The game shows it at its next update, up to 63 minutes later.
+        Assert.Equal((BedState.Growing, BedState.Ready), (Read(bed, 73).State, Read(bed, 73.06).State));
         Assert.Equal(BedState.Ready, Read(bed, 2000).State);
 
         var pot = PlantedBed(Tulip);
         Assert.Equal((BedState.Growing, null), (Read(pot, 23).State, Read(pot, 23).WiltsAt));
-        Assert.Equal(BedState.Ready, Read(pot, 24).State);
+        Assert.Equal(BedState.Ready, Read(pot, 25.06).State);
     }
 
     [Fact]
@@ -106,7 +108,22 @@ public class GardeningTests
         bed.Water(After(23));
         bed.Water(After(40));
         Assert.Equal((BedState.Wilting, After(64), null), (Read(bed, 65).State, Read(bed, 65).WiltsAt, Read(bed, 65).DiesAt));
-        Assert.Equal(BedState.Ready, Read(bed, 73).State);
+        Assert.Equal(BedState.Ready, Read(bed, 73.06).State);
+    }
+
+    [Theory]
+    [InlineData(23.5)]
+    [InlineData(24)]
+    [InlineData(47.5)]
+    [InlineData(48)]
+    public void ACropWhoseTimeHasComeNeedsNoWaterUntilTheGameShowsIt(double after)
+    {
+        // It would wilt or die between its time and the game's next update, which shows it ripe.
+        var bed = PlantedBed(ThavnairianOnion);
+        bed.ReadyAt = After(after);
+        var waits = Read(bed, after + 1);
+        Assert.Equal((BedState.Growing, false, null, null), (waits.State, waits.ToWater, waits.WiltsAt, waits.DiesAt));
+        Assert.Equal(BedState.Ready, Read(bed, after + 1.06).State);
     }
 
     [Fact]
@@ -129,7 +146,7 @@ public class GardeningTests
         Assert.Equal(BedState.Unknown, Read(bed, 0).State);
         bed.See(BedLook.Well, Crop(CurielRoot), Planted);
         var first = Read(bed, 0);
-        Assert.Equal((BedState.Growing, true, After(120), null), (first.State, first.ReadyByThen, first.ReadyAt, first.WiltsAt));
+        Assert.Equal((BedState.Growing, true, After(120) + Bed.GameUpdate, null), (first.State, first.ReadyByThen, first.ReadyAt, first.WiltsAt));
         Assert.Equal((After(24), After(24), null), (first.DiesAt, first.WaterBy, first.Grown));
 
         // It can't die before that day is over, but it may be wilting already, so it's to be watered half a day before that.
@@ -334,8 +351,8 @@ public class GardeningTests
         var late = PlantedBed(KrakkaRoot);
         late.Water(After(50));
         late.See(BedLook.Well, Crop(KrakkaRoot), After(72.5));
-        Assert.Equal((Planted, After(72.5) + Bed.GameUpdate), (late.PlantedAt, late.ReadyAt));
-        Assert.Equal(BedState.Growing, Read(late, 72.6).State);
+        Assert.Equal((Planted, After(72.5) + Bed.GameUpdate), (late.PlantedAt, late.RipeBy));
+        Assert.Equal((BedState.Growing, BedState.Ready), (Read(late, 73.5).State, Read(late, 73.56).State));
     }
 
     [Fact]
@@ -419,7 +436,7 @@ public class GardeningTests
 
         var counts = GardenCounts.Of(garden, After(25));
         Assert.Equal((2, 2, 1, 3, 1, 1, 1), (counts.ToWater, counts.Wilting, counts.Ready, counts.Growing, counts.Empty, counts.Dead, counts.Unknown));
-        Assert.Equal((After(44), After(47), After(48)), (counts.NextReadyAt, counts.NextWaterAt, counts.NextDiesAt));
+        Assert.Equal((After(44) + Bed.GameUpdate, After(47), After(48)), (counts.NextReadyAt, counts.NextWaterAt, counts.NextDiesAt));
     }
 
     [Fact]

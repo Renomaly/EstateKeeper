@@ -129,8 +129,8 @@ public class GardenReminderTests
         bed.ReadyAt = Evening.AddHours(23.5);
         var (at, reminder) = Assert.Single(Run(home, Evening, TimeSpan.FromHours(50), Usual));
 
-        // The game gets to it within the hour: at 7 PM rather than at 6:50 PM.
-        Assert.Equal((new DateTimeOffset(2026, 12, 29, 19, 0, 0, Evening.Offset), GardenReminderKind.Harvest), (at, reminder.Kind));
+        // The game gets to it by 7:53 PM: the reminder comes at 8 PM rather than at 6:50 PM.
+        Assert.Equal((new DateTimeOffset(2026, 12, 29, 20, 0, 0, Evening.Offset), GardenReminderKind.Harvest), (at, reminder.Kind));
         Assert.Equal(("1 crop ready to harvest", "Thavnairian Onion", Tone.Plain), (reminder.Title, reminder.Note.Words, reminder.Note.Tone));
     }
 
@@ -160,7 +160,7 @@ public class GardenReminderTests
 
         (first[0].ReadyAt, first[1].ReadyAt, second[0].ReadyAt) = (Evening.AddHours(1), Evening.AddHours(3), Evening.AddHours(8));
         var (at, reminder) = Assert.Single(Run(home, Evening, TimeSpan.FromHours(6), Usual with { BeforeWilting = false, BeforeDying = false, Harvest = HarvestReminder.WholePatch }));
-        Assert.Equal((new DateTimeOffset(2026, 12, 28, 23, 0, 0, Evening.Offset), "2 crops ready to harvest"), (at, reminder.Title));
+        Assert.Equal((new DateTimeOffset(2026, 12, 29, 0, 0, 0, Evening.Offset), "2 crops ready to harvest"), (at, reminder.Title));
         Assert.Empty(Run(home, Evening, TimeSpan.FromHours(6), Usual with { BeforeWilting = false, BeforeDying = false, Harvest = HarvestReminder.Off }));
     }
 

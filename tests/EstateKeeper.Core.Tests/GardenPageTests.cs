@@ -85,7 +85,7 @@ public class GardenPageTests
             [
                 (4, "To water", "within 6 hours", Tone.Attention),
                 (1, "Ready to harvest", "Krakka Root", Tone.Good),
-                (4, "Growing", "next tomorrow, 10 AM", Tone.Plain),
+                (4, "Growing", "next tomorrow, 11 AM", Tone.Plain),
                 (1, "Empty", "bed 7", Tone.Plain),
             ],
             Page(Amberdome()).Cells.Select(c => (c.Count, c.Name, c.Note, c.Tone)));
@@ -93,7 +93,7 @@ public class GardenPageTests
         // Everything watered and planted.
         var tended = Planted(PlanterKind.Deluxe, ThavnairianOnion, 100, 1);
         Assert.Equal(
-            [(0, "next tomorrow, 6 PM"), (0, "next Sun 3 Jan, 4 PM"), (8, "every bed")],
+            [(0, "next tomorrow, 6 PM"), (0, "next Sun 3 Jan, 5 PM"), (8, "every bed")],
             Page(tended).Cells.Select(c => (c.Count, c.Note)));
     }
 
@@ -110,7 +110,7 @@ public class GardenPageTests
             ],
             days[0].Jobs.Select(j => (j.Title, j.About, j.When.Words, j.When.Tone)));
         Assert.Equal(
-            [("Harvest both flowerpots", "Tulip and Viola", "10 AM"), ("Harvest beds 1 and 2", "Curiel Root", "8 PM")],
+            [("Harvest both flowerpots", "Tulip and Viola", "11 AM"), ("Harvest beds 1 and 2", "Curiel Root", "9 PM")],
             days[1].Jobs.Select(j => (j.Title, j.About, j.When.Words)));
         Assert.Equal(("Harvest beds 3, 4 and 8", "Wed 30 Dec"), (days[2].Jobs[0].Title, days[2].Jobs[0].When.Words));
     }
@@ -143,7 +143,7 @@ public class GardenPageTests
         Assert.Equal(
             [
                 ("Water", "Wilting, dies at 9:50 PM"),
-                ("Ready", "about Wed 30 Dec, 12 PM"),
+                ("Ready", "about Wed 30 Dec, 1 PM"),
                 ("Last watered", "Sat 26 Dec, 9:50 PM"),
                 ("Planted", "Sun 20 Dec, 2:20 PM"),
                 ("Fertilised", "twice, 3 hours sooner"),
@@ -170,7 +170,11 @@ public class GardenPageTests
         Assert.Equal("Dead?", lost.TileOf(lost.Spots[7]).Words);
         onion.See(BedLook.Dead, null, Ago(1));
         Assert.Equal("Dead", Page(garden) is var dead ? dead.TileOf(dead.Spots[7]).Words : null);
-        Assert.Equal("15 hours left", page.LeftOf(page.Spots[8]));
+        Assert.Equal("16 hours left", page.LeftOf(page.Spots[8]));
+
+        // The game may show it an hour late, but a crop never needs more days than it takes.
+        var fresh = Page(Planted(PlanterKind.Round, ThavnairianOnion, 0, 0));
+        Assert.Equal("10 of 10 days left", fresh.LeftOf(fresh.Spots[0]));
         Assert.Equal(string.Empty, page.LeftOf(page.Spots[6]));
     }
 
@@ -179,10 +183,10 @@ public class GardenPageTests
     public void ATileSaysHowLongUntilTheHarvest()
     {
         var page = Page(Amberdome());
-        Assert.Equal(["1d 1h", "1d 1h", "1d 19h", "1d 19h", null, "5d 18h", null, "1d 19h", "15h", "15h"], page.Spots.Select(page.HarvestIn));
+        Assert.Equal(["1d 2h", "1d 2h", "1d 21h", "1d 21h", null, "5d 20h", null, "1d 21h", "16h", "16h"], page.Spots.Select(page.HarvestIn));
 
         // The bed's window says the same. The tile once said 10h beside 11 hours (DalamudQA, 2026-12-28).
-        Assert.Equal("15 hours left", page.LeftOf(page.Spots[9]));
+        Assert.Equal("16 hours left", page.LeftOf(page.Spots[9]));
 
         // The bar under it is as full as the crop is far.
         Assert.All(page.Spots.Where(s => page.HarvestIn(s) is not null), s => Assert.InRange(s.Reading.Grown!.Value, 0.01f, 0.99f));
@@ -215,12 +219,12 @@ public class GardenPageTests
     {
         Assert.Equal(
             [
-                ("Thavnairian Onion", "Bed 8", "Dies at 9:50 PM", "Wed 30 Dec, 3 PM"),
-                ("Thavnairian Onion", "Beds 3 and 4", "Wilts at 8:05 PM", "Wed 30 Dec, 3 PM"),
-                ("Glazenut", "Bed 6", "Wilts at 8:05 PM", "Sun 3 Jan, 2 PM"),
+                ("Thavnairian Onion", "Bed 8", "Dies at 9:50 PM", "Wed 30 Dec, 4 PM"),
+                ("Thavnairian Onion", "Beds 3 and 4", "Wilts at 8:05 PM", "Wed 30 Dec, 4 PM"),
+                ("Glazenut", "Bed 6", "Wilts at 8:05 PM", "Sun 3 Jan, 3 PM"),
                 ("Krakka Root", "Bed 5", string.Empty, "Ready"),
-                ("Tulip, Viola", "Both flowerpots", string.Empty, "Tomorrow, 10 AM"),
-                ("Curiel Root", "Beds 1 and 2", string.Empty, "Tomorrow, 8 PM"),
+                ("Tulip, Viola", "Both flowerpots", string.Empty, "Tomorrow, 11 AM"),
+                ("Curiel Root", "Beds 1 and 2", string.Empty, "Tomorrow, 9 PM"),
             ],
             Page(Amberdome()).Rows.Select(r => (r.Crops, r.Where, r.Water.Words, r.Ready.Words)));
     }
@@ -232,7 +236,7 @@ public class GardenPageTests
         Assert.Equal((BedState.Ready, "4 beds ready"), Said(Planted(PlanterKind.Round, KrakkaRoot, 80, 1)));
         Assert.Equal((BedState.Wilting, "4 to water tonight"), Said(Planted(PlanterKind.Round, KrakkaRoot, 40, 30)));
         Assert.Equal((BedState.Growing, "Water by tomorrow, 9 AM"), Said(Planted(PlanterKind.Oblong, ThavnairianOnion, 40, 9.5)));
-        Assert.Equal((BedState.Growing, "Ready tomorrow, 10 AM"), Said(Planted(PlanterKind.Flowerpot, Tulip, 9.8, 9.8)));
+        Assert.Equal((BedState.Growing, "Ready tomorrow, 11 AM"), Said(Planted(PlanterKind.Flowerpot, Tulip, 9.8, 9.8)));
         var fresh = new Garden();
         fresh.Planter(PlanterKind.Deluxe, 1);
         Assert.Equal((BedState.Unknown, "Garden not seen yet"), Said(fresh));
