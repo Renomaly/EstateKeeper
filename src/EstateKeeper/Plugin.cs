@@ -2202,11 +2202,12 @@ public sealed class Plugin : IDisposable
     private readonly Dictionary<string, (long LoggedAt, int Since)> partFailures = new(StringComparer.Ordinal);
 
     // Dev and QA builds only: for the first minute after loading, names each part of a framework update that takes 10 ms or
-    // more, to find the ~150 ms update DalamudQA saw at every load (PR 55).
+    // more, to find the ~150 ms update DalamudQA saw at every load (PR 55). After that only what holds the game up: two updates
+    // in the night of 29 December took 116 and 202 ms, and nothing said what they were doing.
     private void PartTookLong(string part, TimeSpan took)
     {
 #if DEV_BUILD || QA_BUILD
-        if (took.TotalMilliseconds >= 10 && Environment.TickCount64 - loadedAtTicks < 60_000)
+        if (took.TotalMilliseconds >= (Environment.TickCount64 - loadedAtTicks < 60_000 ? 10 : 50))
         {
             Log.Information($"[perf] framework update: {part} took {took.TotalMilliseconds:F0} ms");
         }
