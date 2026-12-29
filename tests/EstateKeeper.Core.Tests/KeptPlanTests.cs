@@ -151,7 +151,8 @@ public class KeptPlanTests(ITestOutputHelper output)
         Assert.Equal(60_000, garden.Use.Limits!.Gil);
 
         // Whoever agrees isn't asked again in the same month.
-        garden.Play(60, () => garden.Use.Asks is not null);
+        garden.Play(150, () => garden.Use.Asks is not null);
+        Assert.NotNull(garden.Use.Asks);
         CrossLimits.Allow(garden.Use);
         var (month, asked) = (garden.Now.Month, 0);
         garden.Play(31, () =>

@@ -197,7 +197,7 @@ internal sealed partial class MainWindow
         {
             var takes = $"{kind} {(many ? "take" : "takes")} *{CrossPage.Days(crop.Grows)}* to grow";
             return bed.Reading.ReadyByThen || Seen("Planted") is "not seen" ? $"{takes}. I didn't see {(many ? "them" : "it")} planted, so I can only say when {(many ? "they're" : "it's")} ready at the latest."
-                : $"{takes}, and I saw {(many ? "them" : "it")} planted.{(facts.ContainsKey("Fertilised") ? $" Fish Meal made {(many ? "them" : "it")} quicker." : string.Empty)} The rest is counting.";
+                : $"{takes}, and I saw {(many ? "them" : "it")} planted.{(facts.ContainsKey("Fertilised") ? $" Fish Meal made {(many ? "them" : "it")} quicker." : string.Empty)} The rest is counting, and up to an hour until the game shows it.";
         }
 
         string WaterWords()

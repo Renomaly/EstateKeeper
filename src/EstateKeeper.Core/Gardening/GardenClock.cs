@@ -3,8 +3,8 @@ using System.Globalization;
 namespace EstateKeeper.Core.Gardening;
 
 /// <summary>
-/// Says when something happens in a garden. The game brings its crops up to date about once an hour, so a ripe crop's time
-/// is the full hour after it. When a crop wilts is told to the minute today, and as the full hour before it on other days.
+/// Says when something happens in a garden. A crop's time is the full hour after the game is sure to show it as ripe
+/// (<see cref="Bed.RipeBy"/>), so that nobody comes too early. When a crop wilts is told to the minute today, and as the full hour before it on other days.
 /// </summary>
 /// <param name="now">The time now.</param>
 /// <param name="zone">The player's time zone.</param>

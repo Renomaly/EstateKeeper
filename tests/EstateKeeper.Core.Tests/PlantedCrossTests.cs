@@ -74,7 +74,7 @@ public class PlantedCrossTests
         }
 
         Assert.Equal("First ready Tue", Says(now));
-        Assert.Equal("Ready", Says(now.AddHours(13)));
+        Assert.Equal("Ready", Says(now.AddHours(14)));
     }
 
     // Beds 1 and 3 said "Stays", without their soil and their place in the order.
