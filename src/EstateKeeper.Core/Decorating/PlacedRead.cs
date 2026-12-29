@@ -19,21 +19,19 @@ public static class PlacedRead
 {
     /// <summary>Chooses between the list and the table.</summary>
     /// <param name="list">What the furnishing list holds, or null when the game hasn't loaded it.</param>
-    /// <param name="table">What the table of pieces in the rooms holds, or null when it can't be read.</param>
-    /// <param name="standing">How many pieces are drawn in the rooms.</param>
+    /// <param name="table">What the table of pieces in the rooms holds, or null when it can't be read or is still filling.</param>
     /// <returns>
     /// What to count, and whether it says for sure what's there, so that pieces it leaves out may be forgotten. Null when
     /// there's nothing to go by.
     /// </returns>
-    public static (FurnishingCount Count, bool Sure)? Choose(FurnishingCount? list, FurnishingCount? table, int standing)
+    public static (FurnishingCount Count, bool Sure)? Choose(FurnishingCount? list, FurnishingCount? table)
     {
         if (list is { Pieces: > 0 })
         {
             return (list, true);
         }
 
-        // Fewer rows than pieces in the rooms: the table is still filling, or isn't this home's.
-        if (table is { Pieces: > 0 } && table.Pieces >= standing)
+        if (table is { Pieces: > 0 })
         {
             return (table, true);
         }
@@ -48,15 +46,14 @@ public static class PlacedRead
     /// game's data says which. So a kind it has none of comes from the list, or stays as remembered until the list is opened.
     /// </summary>
     /// <param name="list">What the outdoor furnishing list holds, or null when the game hasn't loaded it.</param>
-    /// <param name="table">What the plot's part of the table holds, or null when it can't be read.</param>
-    /// <param name="standing">How many of the plot's pieces are drawn.</param>
+    /// <param name="table">What the plot's part of the table holds, or null when it can't be read or is still filling.</param>
     /// <param name="remembered">What is remembered in the yard, or null for nothing.</param>
     /// <returns>As for <see cref="Choose"/>.</returns>
-    public static (FurnishingCount Count, bool Sure)? ChooseYard(FurnishingCount? list, FurnishingCount? table, int standing, FurnishingStock? remembered)
+    public static (FurnishingCount Count, bool Sure)? ChooseYard(FurnishingCount? list, FurnishingCount? table, FurnishingStock? remembered)
     {
-        if (Choose(null, table, standing) is not { } told)
+        if (Choose(null, table) is not { } told)
         {
-            return Choose(list, null, 0);
+            return Choose(list, null);
         }
 
         var (items, dyed) = list is { Pieces: > 0 } ? (list.Items, list.Dyed) : (remembered?.Items ?? [], remembered?.Dyed ?? []);
