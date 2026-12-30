@@ -49,7 +49,7 @@ internal sealed partial class CaretakerStage
     private CaretakerPlace Stand(Vector2? feet)
     {
         var (beside, tall, taller) = (alone ? null : Beside, carried ? 0 : bubbleTall, art.Taller * CaretakerPlace.Unit);
-        var was = drawnIn;
+        var (was, page) = (drawnIn, pageIn);
         (within, drawnIn, pageIn) = (null, 0, 0);
         CaretakerPlace found;
         if (beside is { } window && Outside(SideWindow) is var (id, all, monitor))
@@ -66,6 +66,9 @@ internal sealed partial class CaretakerStage
         }
 
         returns = was != 0 && drawnIn == 0;
+
+        // ImGui puts a window in front of all others when it comes back into the game's.
+        toFront |= page != pageIn;
         return found;
     }
 
