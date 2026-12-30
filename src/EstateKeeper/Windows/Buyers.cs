@@ -67,7 +67,7 @@ internal static class Buyers
             pen.Icon(FontAwesomeIcon.UserFriends, x + wide - (CompanyWide / 2), middle, Tall, ink);
         }
 
-        if (ImGui.IsMouseHoveringRect(pen.At(x - 3, middle - 9), pen.At(x + wide + 3, middle + 9)) && ImGui.IsWindowHovered())
+        if (ImGui.IsMouseHoveringRect(pen.At(x - 3, middle - 9), pen.At(x + wide + 3, middle + 9)) && ImGui.IsWindowHovered() && CaretakerLight.TipIsAbout(pen.At(x - 3, middle - 9), pen.At(x + wide + 3, middle + 9)))
         {
             Widgets.Tooltip((personal, company) switch
             {

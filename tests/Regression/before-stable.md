@@ -1,6 +1,8 @@
 # Before a stable release: in-game checks
 
-The testing and stable builds ship the same features. `TestingFeatures` in `build.yml` only changes the channel name, so nothing is held back from stable by itself. Go through this list before publishing stable.
+The testing and stable builds ship the same features, except Gardening: it stays out of stable until all of it has been tested (Renomaly, 2026-12-28, `Features.Gardening`). `TestingFeatures` in `build.yml` tells the two apart. Nothing else is held back from stable by itself, so go through this list before publishing stable.
+
+A QA or Dev build made with `-p:AsStable=true` leaves out what stable leaves out, so that can be checked in the game.
 
 This file is test documentation only. It doesn't ship.
 
@@ -50,5 +52,6 @@ Say so in the release notes if a check in this section is still open.
 | 3.1 | Update from the current stable build | Entries, estates, projects and settings are all still there. What's new opens once. From Release 18 to 19, every home's chores are in the one list on Homes |
 | 3.2 | One small shopping run (under 2,000 gil) | It buys what the review showed, and the report matches |
 | 3.3 | Dalamud log after 10 minutes of play | No `update failed` lines and no exceptions from EstateKeeper |
+| 3.4 | Gardening, while it's held back: open every place, Settings and its search, and stand in a yard with a garden patch | Three places: House Hunt, Homes and Shopping. No garden button, no garden line under a home, no reminder and nothing in the login summary. Back in a testing build, gardens, plans and their lists are as they were |
 
 Also go through any rows still open in `open-live-checks.md`.

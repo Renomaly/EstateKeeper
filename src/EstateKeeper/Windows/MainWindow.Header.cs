@@ -153,6 +153,13 @@ internal sealed partial class MainWindow
             pen.Stand(run.Font, run.X, run.Foot, run.Ink ?? (flat && header.Kind is HeaderKind.Title or HeaderKind.Homes ? (run.X < words[^1].X || words.Count == 1 ? Theme.Pale : Theme.Muted) : ink), run.Text);
         }
 
+        if (Lantern.Any && words.Count > 0)
+        {
+            // For a page whose name isn't among those of its place.
+            var tallest = pen.Tall(words[0].Font);
+            Lantern.Spot(TabKey(page), pen.At(words[0].X - 10, words[0].Foot - (tallest * 0.84f)), pen.At(words[0].X + pen.Width(words[0].Font, words[0].Text) + 10, words[0].Foot + (tallest * 0.17f)));
+        }
+
         if (home is not null)
         {
             DrawHomeHead(pen, home, ink, night, flat);
@@ -617,10 +624,15 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var open = Places.Of(page);
         var x = left;
-        foreach (var place in Places.All)
+        foreach (var place in Plugin.PlacesShown)
         {
             var name = PlaceLabel(place, look);
             var nameWidth = pen.Width(font, name);
+            if (Lantern.Any)
+            {
+                Lantern.Spot(PlaceKey(place), pen.At(x - 8, top - 5), pen.At(x + nameWidth + 8, top + line + 10));
+            }
+
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
             var clicked = ImGui.InvisibleButton($"##place-{place}", new Vector2(nameWidth, line + 12) * scale);
 #if TEST_COMMANDS
@@ -628,7 +640,7 @@ internal sealed partial class MainWindow
 #endif
             if (clicked)
             {
-                OpenPage(Places.OpensFrom(place, page, plugin.Configuration.RecentPages));
+                OpenPage(Places.OpensFrom(place, page, plugin.RecentPages));
             }
 
 #if QA_BUILD
@@ -733,6 +745,8 @@ internal sealed partial class MainWindow
         float Wide(string text) => half + NoteClock + 5 + pen.Width(font, text) + 12;
     }
 
+    private const string CaretakerFace = "caretaker";
+
     /// <summary>Gets the size of the main window's own buttons, and how far they are from its edge.</summary>
     private static (WindowHeader.ButtonShape Shape, float Margin) WindowButtons(bool narrow) => narrow ? (WindowHeader.SmallShape, 10) : (new(30, 30, 5), 22);
 
@@ -744,6 +758,8 @@ internal sealed partial class MainWindow
     {
         List<WindowHeader.Button> buttons =
         [
+            plugin.Configuration.Caretaker ? new(CaretakerFace, FontAwesomeIcon.QuestionCircle, plugin.Caretaker.IsOut ? "Send Caretaker back" : "Ask Caretaker") { Face = !plugin.Caretaker.IsOut }
+                : new(CaretakerFace, FontAwesomeIcon.QuestionCircle, plugin.Caretaker.IsOut ? "Close the question field" : "Ask a question", narrow ? 14 : 15),
             new("picture", FontAwesomeIcon.Image, page == MainTab.Decorate && homePage.Home is not null ? "This home's picture, light and name" : "How much picture to show", narrow ? 13 : 15),
             new("settings", FontAwesomeIcon.Cog, "Settings", narrow ? 14 : 15),
             new("mini", FontAwesomeIcon.CompressAlt, "Mini window, for while you play", narrow ? 12 : 13),
@@ -764,8 +780,22 @@ internal sealed partial class MainWindow
         }
 
         var clicked = WindowHeader.Buttons(pen, "window", start, top, shape, ink, night, flat, [.. buttons]);
+        plugin.Caretaker.FaceIs(pen.At(start + shape.Pad + (shape.Cell / 2), top + (shape.Tall / 2)));
+        if (Lantern.Any)
+        {
+            Lantern.Spot(FaceKey, pen.At(start + shape.Pad, top), pen.At(start + shape.Pad + shape.Cell, top + shape.Tall));
+            for (var i = 1; i < buttons.Count; i++)
+            {
+                var left = start + shape.Pad + (i * shape.Cell);
+                LightAct(buttons[i].Id, pen.At(left, top), pen.At(left + shape.Cell, top + shape.Tall));
+            }
+        }
+
         switch (clicked?.Id)
         {
+            case CaretakerFace:
+                plugin.Caretaker.Toggle(clicked.Value.Middle);
+                break;
             case "picture":
                 ImGui.OpenPopup(PictureMenu);
                 break;
@@ -806,6 +836,11 @@ internal sealed partial class MainWindow
             var open = at == (Places.Behind(page) ?? page);
             var font = open ? plugin.Fonts.Strong : plugin.Fonts.Body;
             var room = PageWidth(pen, font, name, count);
+            if (Lantern.Any)
+            {
+                Lantern.Spot(TabKey(at), pen.At(x - (PagesGap(shape) / 2) + 2, top + 5), pen.At(x + room + (PagesGap(shape) / 2) - 2, tall - 4));
+            }
+
             ImGui.SetCursorScreenPos(pen.At(x - (PagesGap(shape) / 2), top));
             var clicked = ImGui.InvisibleButton($"##tabs-tab-{at}", new Vector2(room + PagesGap(shape), shape.Strip) * scale);
 #if TEST_COMMANDS
@@ -907,6 +942,11 @@ internal sealed partial class MainWindow
             var open = at == (Places.Behind(page) ?? page);
             var font = open ? plugin.Fonts.Strong : plugin.Fonts.Body;
             var width = PageWidth(pen, font, name, count);
+            if (Lantern.Any)
+            {
+                Lantern.Spot(TabKey(at), pen.At(x - 6, top - 2), pen.At(x + width + 6, top + 26));
+            }
+
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
             var clicked = ImGui.InvisibleButton($"##tabs-tab-{at}", new Vector2(width, 29) * scale);
 #if TEST_COMMANDS
@@ -984,7 +1024,7 @@ internal sealed partial class MainWindow
     {
         MainTab.Plots when PlotOnItsOwn is not null => (BackToPlots, "plots.back", () => openPlot = null),
         MainTab.Browse when BrowseProject() is { } into => (into.Name, "browse.back", () => OpenProjectPage(into.Id)),
-        _ when Places.OpensBehind(page) => BackToBefore(Places.Before(page, plugin.Configuration.RecentPages)),
+        _ when Places.OpensBehind(page) => BackToBefore(Places.Before(page, plugin.RecentPages)),
         _ => null,
     };
 

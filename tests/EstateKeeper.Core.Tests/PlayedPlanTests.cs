@@ -183,4 +183,23 @@ public class PlayedPlanTests : PlayedPlans
         Assert.InRange(new CrossRecord(2, 17, 0, 0.445).Tail, 0.00004, 0.0001);
         Assert.Equal(1, new CrossRecord(2, 14, 14, 0.445).Tail, 6);
     }
+
+    [Fact]
+    public void APlanThatWaitsForItsLimitAsksForThatBeforeItSuggestsABetterWay()
+    {
+        // Only the suggestion was shown, with "goes on as before", and the plan waited for weeks (DalamudQA on PR 172).
+        var use = new CrossUse { Target = Kukuru, Wanted = 10, Limits = new() { Gil = 360_000 }, Fork = new() { Gives = Mimett, One = Krakka, Other = Kukuru, Tried = 8, Got = 1, Best = CrossOnward.Pair } };
+        Assert.False(CrossPage.AsksFirst(use));
+        Assert.EndsWith(" The plan goes on as before until you choose.", CrossPage.Fork(use, Names).Text, StringComparison.Ordinal);
+
+        use.Asks = new() { Gil = 463_000 };
+        Assert.True(CrossPage.AsksFirst(use));
+        Assert.EndsWith(" The plan also needs your OK, and plants nothing new until then.", CrossPage.Fork(use, Names).Text, StringComparison.Ordinal);
+
+        // A cross that has stopped the plan settles both: whichever way is chosen, what it asks for is worked out anew.
+        use.Fork.Stops = true;
+        Assert.False(CrossPage.AsksFirst(use));
+        CrossFork.Choose(use, new CrossOption { Kind = CrossOnward.Same, Strategy = new() }, DateTimeOffset.UnixEpoch);
+        Assert.Null(use.Asks);
+    }
 }

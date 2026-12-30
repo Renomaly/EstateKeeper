@@ -34,6 +34,22 @@ public class PriceDropTests
             "Adamantoise",
             now ?? Now);
 
+    // A plan's list of small things is bought on one world, so the cheapest of each in the whole region is far too little.
+    [Fact]
+    public void ATripPaysWhatTheHomeWorldAsksUnlessAnotherSavesEnough()
+    {
+        Assert.Equal(900, Price(10, 50, dc: 200, world: 900).Likely!.Price);
+        Assert.Equal(4_000, Price(10, 50, dc: 4_000, world: 9_000).Likely!.Price);
+        Assert.Equal(8_999, Price(10, 50, dc: 4_000, world: 8_999).Likely!.Price);
+        Assert.Equal(200, Price(10, 50, dc: 200).Likely!.Price);
+        Assert.Equal(50, Price(10, 50).Likely!.Price);
+        Assert.Null(new AggregatedPrice { ItemId = 10 }.Likely);
+
+        // High quality does as well.
+        AggregatedPrice price = new() { ItemId = 10, MinWorld = new(900, null), MinWorldHq = new(700, null), MinDataCentre = new(300, 2) };
+        Assert.Equal(700, price.Likely!.Price);
+    }
+
     [Fact]
     public void AlertsWhenCheaperByThePercentage()
     {

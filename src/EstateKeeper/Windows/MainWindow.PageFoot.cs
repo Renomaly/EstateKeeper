@@ -155,6 +155,7 @@ internal sealed partial class MainWindow
 
             ImGui.SetCursorScreenPos(pen.At(to - wide, (tall - (big ? 36 : 28)) / 2));
             frame.Draw(buttons[i]);
+            LightAct(buttons[i].Id, pen.At(to - wide, (tall - (big ? 36 : 28)) / 2), pen.At(to, (tall + (big ? 36 : 28)) / 2));
             to -= wide + 10;
         }
 

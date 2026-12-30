@@ -358,6 +358,7 @@ internal sealed class CrossPlans(GardenWork work)
         if (!done.Work.IsCompletedSuccessfully)
         {
             failedAt = now;
+            Troubles.Note(done.Work.Exception!);
             Plugin.Log.Error(done.Work.Exception!, "Couldn't work out how the growing plans go on");
             return;
         }

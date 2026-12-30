@@ -216,6 +216,7 @@ internal sealed partial class MainWindow
     {
         ImGui.BeginGroup();
         var add = Widgets.LinkText("New list");
+        LightAct("new-list");
 #if TEST_COMMANDS
         Qa.TestHook.Press("side-list.new-list", ref add);
 #endif

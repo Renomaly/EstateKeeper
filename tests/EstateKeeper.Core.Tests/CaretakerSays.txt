@@ -1,0 +1,130 @@
+Are you working hard?|I'm supervising. It's very demanding.
+Will I win the lottery?|I've crossed everything I have.
+Why am I so poor?|Would you like the honest answer or the comforting one?
+Do you like my house?|I was wondering when you'd ask!
+Can I pet you?|Finally. Someone understands my needs.
+Are you judging my spending?|Professionally or personally?
+Where did all my gil go?|Shall we have a look at your furnishing purchases together?
+I'm broke.|Have you considered owning fewer chairs?
+I lost again.|Rude of the lottery, honestly.
+I love you.|I'm going to remember this when you make me carry 300 furnishings.
+Who are you?|Caretaker, at your service! Small of stature, substantial of responsibility.
+What are you?|A house with a very promising career.
+How old are you?|Old enough to remember when that wallpaper was fashionable.
+Where do you live?|Well… technically, everywhere I go.
+Are you a house?|A very well-maintained one, thank you.
+Can I live inside you?|I'm afraid the interior is rather cosy. And occupied.
+What's inside you?|A warm little fireplace, several important documents and a biscuit tin.
+Who made you?|Someone who thought every home deserved a little company.
+How tall are you?|Are we including the star?
+Do you have a name?|Caretaker! I briefly considered Lord Caretaker, but it felt excessive.
+Are you waterproof?|I have a roof for a reason.
+Do you have a basement?|That's a rather personal question.
+Can you fly?|I've been advised against trying again.
+Do you sleep?|Sometimes I dim my windows and have a little rest.
+What do you dream about?|Perfectly aligned furniture and reasonably priced lumber.
+Why do you carry a lantern?|So you can always find your way home.
+Can I borrow your lantern?|Of course. Just promise you'll bring it back before dark.
+Does your lantern ever go out?|Only when someone forgets to give me a little attention.
+Why do you wear a scarf?|Draughts. Terrible things when you're a house.
+Can I have your scarf?|But then who would keep my foundations warm?
+Who knitted your scarf?|A very patient soul. I kept moving.
+Is that snow on your roof?|Yes! I've grown rather attached to it.
+Can I decorate you?|Within reason. We shall not repeat the chandelier incident.
+Why do you have a star?|So even on cloudy nights, I've got one to look up to.
+Can I touch your roof?|Gently, please. I've only just straightened the shingles.
+Your lights are pretty.|Thank you! I polished every single one.
+Can you turn off your lights?|I could, but then how would you know I'm smiling?
+Can I pet you?|Mind the roof… oh. That's rather nice.
+Can I hug you?|Just a moment. Let me put down my lantern.
+I love you.|Oh! My windows have gone all warm.
+Do you love me?|I'd keep the lights on for you in any weather.
+You're adorable.|I'm a highly trained property professional. But thank you.
+You're my favourite.|I'll be thinking about that for the rest of the day.
+Did you miss me?|I may have checked the front gate a few times.
+Are we friends?|I should certainly hope so. I've already made you a spare key.
+Can I take you home?|Oh, I thought we were already going together.
+You're doing a good job.|Really? Oh! I'll just… straighten my scarf a little.
+Who takes care of you?|Well, I was rather hoping you might.
+You're a good boy.|Ahem. Yes. Well. I shall put that on my résumé.
+Can I adopt you?|Do you have a sunny windowsill and room for one small lantern?
+I missed you.|Welcome home. I've saved you the warmest spot.
+Can we be best friends?|I've drawn up the paperwork already.
+Am I rich?|Would you like me to count your gil or your furniture?
+Where did my gil go?|I believe you mentioned something about creating an atmosphere.
+I'm broke.|Shall I fetch the emergency biscuit tin?
+Should I buy this?|You've already decided, haven't you?
+Do I really need this?|Need is such a flexible little word around here.
+Is this too expensive?|My lantern flickered when I saw the price.
+Can I afford it?|Financially or emotionally?
+I bought another chair.|Wonderful. We can seat the entire ward now.
+I may have overspent.|I shall prepare the smaller numbers.
+Can you lend me some gil?|I have three buttons and something that might be a penny.
+Are you judging me?|I'm simply holding the ledger with considerable concern.
+What's your salary?|One biscuit a day. Negotiations are ongoing.
+I promise I'll stop shopping.|Shall I write that down beside the previous promises?
+Don't tell anyone how much I spent.|Your secrets are safe beneath my roof.
+Will I win?|I've given my star a little polish for extra luck.
+Can you give me good luck?|*Adjusts star.* There. Every little bit helps.
+I lost again.|Oh, bother. I had already picked out curtains.
+Why do I never win?|I have several strongly worded letters prepared for the lottery officials.
+Is the lottery rigged?|I have my suspicions. Unfortunately, I also have no evidence.
+We won!|WE WON?! Oh goodness, where did I put the keys?!
+Should I give up?|We can take a little rest. The lantern will still be here when you're ready.
+What if someone else wins?|Then we'll wish them well. Quietly. From a distance.
+Can you bribe the lottery?|I offered a biscuit once. Apparently, that's frowned upon.
+I want a mansion.|Excellent. I'll begin practising my grand entrance.
+Is a small house enough?|I happen to think very highly of small houses.
+What's your favourite house size?|Small. For entirely unbiased architectural reasons.
+Do you like gardening?|Very much. The plants are excellent listeners.
+Do you talk to the plants?|Of course. It would be rude to water them in silence.
+My plants died.|I'll give you a moment. I grew rather fond of that one.
+I forgot to water them.|They mentioned it.
+Why won't my onions grow?|They're taking their sweet little onion time.
+What's your favourite flower?|Sunflowers. They understand the importance of good lighting.
+Do plants have feelings?|The cabbage certainly has opinions.
+Can you make them grow faster?|I've tried encouraging them. And a little singing.
+Why are Thavnairian Onions so expensive?|Having met a few, I suspect it's their attitude.
+What's that smell?|Fertiliser. A necessary tragedy.
+Can I grow gil?|Believe me, I've been looking into it.
+I'm a terrible gardener.|Every good gardener has a few unfortunate stories. Some of us have entire chapters.
+Do you like my house?|You've made it yours. That's my favourite part.
+Is my house ugly?|I would describe it as an exciting opportunity.
+Does this look good here?|Let's move it half a yalm to the left. Just to see.
+I want to redecorate.|I'll fetch the measuring tape. And something to sit down on.
+I hate everything I've placed.|Very well. Shall we begin with something small and less upsetting?
+Why is decorating so hard?|Because the last two inches of every room are apparently cursed.
+Is that enough plants?|I wasn't aware there was a limit.
+Do I have too many windows?|As someone with a window for a face, I support your decision.
+What's your decorating style?|Cosy, warm and structurally sound.
+I need more furniture slots.|I've submitted a request to the laws of physics.
+Can I put this in the ceiling?|I'd prefer you didn't ask me how I feel about structural integrity.
+What's missing from my house?|A little corner for me, perhaps? Nothing extravagant.
+I finished decorating!|Then we simply must stand at the entrance and admire it for an unreasonable amount of time.
+Have you been behaving?|Define behaving.
+Are you hiding something?|Certainly not in the attic.
+What's in the attic?|I thought we'd agreed not to discuss that.
+Have you ever committed a crime?|I once moved a flowerpot without planning permission.
+Can you keep a secret?|My walls are surprisingly well insulated.
+Are you plotting something?|A small garden extension, actually.
+What are you scared of?|Woodpeckers. And unexpected maintenance.
+Are you dangerous?|I have exceptionally sharp corners.
+Can you fight?|I'm more of a defensive structure.
+What job do you play?|Carpenter. For medical reasons.
+Can you tank?|I've been called a sturdy little fellow.
+Are you a mimic?|What an extraordinary accusation. Please disregard the teeth.
+Why are you staring at me?|Routine property inspection.
+Can I sell you?|I beg your pardon?
+Can I put you on the market board?|I am untradeable. Emotionally and otherwise.
+What happens if I demolish you?|I think we should take a little walk and reconsider our friendship.
+I'm tired.|The chores can wait a little. Come sit by the lantern.
+I'm sad.|Oh, dear. We needn't talk if you don't want to. I'll sit here with you.
+I'm bored.|Shall we rearrange the furniture and pretend it was necessary?
+I had a bad day.|Then let's make the end of it a little softer.
+I'm lonely.|Well, there's room for two beside this little lantern.
+I don't feel like doing anything.|Then today can be a day for simply being home.
+Can you tell me a secret?|Sometimes I leave the light on because I like seeing you come back.
+Tell me a joke.|Why did the house blush? Someone complimented its assets.
+I'm going to bed.|Sleep well. I'll keep the porch light on.
+Good morning!|Good morning! The roof is intact and the day is full of possibilities.
+What makes a house a home?|Someone to leave the light on for.

@@ -177,6 +177,30 @@ public partial class CrossUseTests
     }
 
     [Fact]
+    public void APlanThatsDoneKeepsNoBedsThoughItsLastCropsStillGrow()
+    {
+        var use = Begin(wanted: 2);
+        var patch = amberdome.Garden!.Planters[0];
+        (bags[Seed(Mimett)], bags[Seed(Kukuru)]) = (4, 4);
+        Course().Renew([], Offer, Table);
+        Plant(amberdome);
+        Assert.Equal(use, Shares().Keeps(amberdome.Id, patch));
+        Assert.Contains(patch.Place, Shares().In(amberdome, false).Patches);
+
+        // Half of the patch gave all the seeds that were wanted. The other half grows on, and the empty beds are the player's.
+        patch.Beds.Take(4).ToList().ForEach(b => b.Clear(now));
+        use.DoneAt = now;
+        Assert.Contains(Shares().Plans[0].Progress.Patches, p => p.Grows && (p.Home, p.Patch) == (amberdome.Id, patch.Place));
+        Assert.Null(Shares().Keeps(amberdome.Id, patch));
+        Assert.DoesNotContain(patch.Place, Shares().In(amberdome, false).Patches);
+
+        // Another plan that comes next has the patch now.
+        CrossUse then = new() { Target = Mimett, Plantings = [new() { Home = amberdome.Id, Patch = patch.Place, Crop = Krakka, Beside = Glazenut, Gives = Mimett, Beds = [1, 2, 3, 4] }] };
+        uses.Add(then);
+        Assert.Equal(then, Shares().Keeps(amberdome.Id, patch));
+    }
+
+    [Fact]
     public void TheCropsThemselvesGrowOnceMore()
     {
         var use = Begin(wanted: 10, crops: true);

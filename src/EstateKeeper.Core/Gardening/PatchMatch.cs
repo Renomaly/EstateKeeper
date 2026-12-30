@@ -1,12 +1,12 @@
 namespace EstateKeeper.Core.Gardening;
 
 /// <summary>
-/// What the game keeps about one bed: five numbers. In an empty bed the first four are 0. A Paprika seed made them
-/// 1, 1, 0 and 0, and removing the crop made them 0 again (recorded in the game by DalamudQA, 2026-12-27). Paprika is the first of
-/// the game's crops, so either of the first two can be the crop: <see cref="CropNumber"/> finds out which.
+/// What the game keeps about one bed or flowerpot: five numbers. In an empty bed the first four are 0. Planting makes the first one
+/// the crop's number in the game's own list and the second one 1, and removing the crop makes them 0 again (recorded in the game by
+/// DalamudQA, 2026-12-27).
 /// </summary>
-/// <param name="First">Maybe the crop.</param>
-/// <param name="Second">Maybe the crop. The other one may count how far it has grown.</param>
+/// <param name="First">The crop (<see cref="Crop.Id"/>).</param>
+/// <param name="Second">1 once it's planted. It may count how far the crop has grown.</param>
 /// <param name="Third">Not known.</param>
 /// <param name="Fourth">Not known.</param>
 /// <param name="Fifth">
@@ -26,50 +26,25 @@ public readonly record struct BedNumbers(int First, int Second = 0, int Third = 
 }
 
 /// <summary>
-/// Which of a bed's numbers names its crop. The recording left two of them open, so this waits for a bed whose crop is known for
-/// sure, because the player has just planted it there or the game named it. Until then a crop is only named where both say the same.
+/// Names a bed's crop by its first number. An update of the game may change that one day, so a bed whose crop is known for sure is
+/// held against it. Once they differ, the numbers only tell whether something grows there, and a click tells what.
 /// </summary>
 public sealed class CropNumber
 {
-    private static readonly Func<BedNumbers, int>[] Both = [n => n.First, n => n.Second];
-
-    private List<Func<BedNumbers, int>> left = [.. Both];
-
-    /// <summary>
-    /// Gets or sets a value indicating whether a flowerpot's numbers have been seen to say something. Nobody has recorded any yet, so
-    /// until then an empty one is only known from a click.
-    /// </summary>
-    public bool Pots { get; set; }
-
-    /// <summary>Gets a value indicating whether none of them names the crop, so that they only tell whether something grows there.</summary>
-    public bool None => left.Count == 0;
+    /// <summary>Gets a value indicating whether the numbers don't name the crop after all.</summary>
+    public bool Wrong { get; private set; }
 
     /// <summary>Gets the crop that a bed's numbers name, or null when that can't be told.</summary>
     /// <param name="numbers">The numbers.</param>
-    public Crop? Of(BedNumbers numbers) => left.Select(l => l(numbers)).Distinct().ToList() is [var only] ? Crops.Find(only) : null;
+    public Crop? Of(BedNumbers numbers) => Wrong ? null : Crops.Find(numbers.First);
 
-    /// <summary>A bed holds this crop for sure.</summary>
+    /// <summary>A bed holds this crop for sure, because the player has just planted it there or the game named it.</summary>
     /// <param name="numbers">Its numbers.</param>
     /// <param name="crop">The crop.</param>
-    public void Learn(BedNumbers numbers, Crop crop)
+    public void Check(BedNumbers numbers, Crop crop)
     {
         ArgumentNullException.ThrowIfNull(crop);
-        if (numbers.Holds)
-        {
-            left.RemoveAll(l => l(numbers) != crop.Id);
-        }
-    }
-
-    /// <summary>EstateKeeper has known this crop there from before, though someone may have planted another one since. So it only helps where one of the numbers is it.</summary>
-    /// <param name="numbers">Its numbers.</param>
-    /// <param name="crop">The crop.</param>
-    public void Hint(BedNumbers numbers, Crop crop)
-    {
-        ArgumentNullException.ThrowIfNull(crop);
-        if (left.Exists(l => l(numbers) == crop.Id))
-        {
-            Learn(numbers, crop);
-        }
+        Wrong |= numbers.Holds && numbers.First != crop.Id;
     }
 }
 
@@ -156,7 +131,7 @@ public sealed record PatchMatch(
     /// <param name="garden">The garden as EstateKeeper knows it.</param>
     /// <param name="seen">What stands there: all of the yard's patches, or all of the rooms' flowerpots.</param>
     /// <param name="pots">Whether they're the flowerpots.</param>
-    /// <param name="names">Which of a bed's numbers names its crop.</param>
+    /// <param name="names">Names a bed's crop by its numbers.</param>
     public static PatchMatch Of(Garden garden, IReadOnlyList<PatchSeen> seen, bool pots, CropNumber names)
     {
         ArgumentNullException.ThrowIfNull(garden);

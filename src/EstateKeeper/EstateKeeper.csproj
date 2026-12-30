@@ -5,6 +5,11 @@
     <DefineConstants>$(DefineConstants);TESTING_FEATURES</DefineConstants>
   </PropertyGroup>
 
+  <!-- A QA or Dev build made with AsStable=true leaves out what stable leaves out, to test that in the game. -->
+  <PropertyGroup Condition="'$(AsStable)' == 'true'">
+    <DefineConstants>$(DefineConstants);AS_STABLE</DefineConstants>
+  </PropertyGroup>
+
   <PropertyGroup>
     <Version>0.1.0.0</Version>
     <!-- Plugin manifest fields, read by DalamudPackager. -->
@@ -93,6 +98,8 @@
     <!-- The typefaces are inside the DLL (see Fonts.cs), and their licence lies beside it. -->
     <EmbeddedResource Include="fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
     <Content Include="fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Caretaker is inside the DLL too: its 3D model, the picture on its surface, and its outfits (see CaretakerArt.cs). -->
+    <EmbeddedResource Include="images\caretaker\**" LogicalName="%(Filename)%(Extension)" />
     <!-- Past lottery results shipped with the plugin, when there are any (see HistoryBundle). -->
     <Content Include="history\*.csv.gz" CopyToOutputDirectory="PreserveNewest" />
     <!-- EstateKeeper's own alert sounds, made for it (Renomaly approved them, 2026-12-12). -->

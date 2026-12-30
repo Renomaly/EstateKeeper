@@ -40,6 +40,7 @@ internal sealed class Fonts : IDisposable
         (Regular, 13.5f), (HalfBold, 13.5f), (Bold, 13.5f),
         (Jost, 56), (Jost, 40), (Jost, 28), (Jost, 22), (Jost, 18), (Jost, 17),
         (Jost, Largest), (Jost, Steps),
+        (Regular, 18), (Bold, 18),
     ];
 
     private readonly IFontHandle[] handles = new IFontHandle[Faces.Length];
@@ -99,6 +100,12 @@ internal sealed class Fonts : IDisposable
 
     /// <summary>Gets the numbers of a project's steps in a wide window: 34 px.</summary>
     public IFontHandle Number => handles[13];
+
+    /// <summary>Gets what Caretaker says: 18 px.</summary>
+    public IFontHandle Speech => handles[14];
+
+    /// <summary>Gets the names in what Caretaker says.</summary>
+    public IFontHandle SpeechStrong => handles[15];
 
     public void Dispose()
     {

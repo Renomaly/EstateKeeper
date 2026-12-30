@@ -175,6 +175,11 @@ internal sealed partial class MainWindow
 
         var name = pen.Fit(fonts.Stat, HomeText.Shorter(home, HomeText.Card(home, HouseSize(home)).Name), end - x - 14);
         var after = x + pen.Width(fonts.Stat, name);
+        if (Lantern.Any)
+        {
+            Lantern.Spot(HomeKey(home.Id), pen.At(x - 4, y + 4), pen.At(after + 16, y + Head - 4));
+        }
+
         ImGui.SetCursorScreenPos(pen.At(x, y));
         var clicked = ImGui.InvisibleButton($"##gardens-{home.Id}", new Vector2(after + 16 - x, Head) * scale);
 #if TEST_COMMANDS

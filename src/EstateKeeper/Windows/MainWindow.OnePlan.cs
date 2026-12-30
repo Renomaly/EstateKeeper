@@ -55,7 +55,13 @@ internal sealed partial class MainWindow
                 Space(8);
             }
 
+            var head = ImGui.GetCursorScreenPos();
             DrawPlanHead(view, progress, clock, width);
+            if (Lantern.Any)
+            {
+                Lantern.Spot(PlanKey(use), head, new Vector2(head.X + (width * scale), ImGui.GetItemRectMax().Y));
+            }
+
             if (use.Away)
             {
                 DrawPlanTheirs(use, width);
@@ -249,8 +255,8 @@ internal sealed partial class MainWindow
     private void DrawPlanNews(CrossUse use, GardenClock clock, float width)
     {
         const float Pad = 13, Sign = 34, Cross = 26;
-        var fork = use.Fork is { Stops: true } or { Seen: false } ? use.Fork : null;
-        var asks = fork is null && use.Asks is not null;
+        var asks = CrossPage.AsksFirst(use);
+        var fork = !asks && use.Fork is { Stops: true } or { Seen: false } ? use.Fork : null;
         if (use.DoneAt is not null || (!asks && fork is null && use.News is null or { Seen: true }))
         {
             return;

@@ -82,6 +82,16 @@ public static class Places
         return Known(recent).Where(p => p != page && !OpensBehind(p)).Cast<MainTab?>().FirstOrDefault() ?? Pages(Of(page))[0];
     }
 
+    /// <summary>Gets the pages last open without those of a place. What was saved stays as it is.</summary>
+    /// <param name="place">The place that isn't there.</param>
+    /// <param name="recent">The pages last open, the latest first.</param>
+    public static IReadOnlyList<string> Without(MainPlace place, IReadOnlyList<string> recent)
+    {
+        ArgumentNullException.ThrowIfNull(recent);
+        var pages = Known(recent).Where(p => Of(p) == place).Select(p => p.ToString()).ToHashSet();
+        return [.. recent.Where(n => !pages.Contains(n))];
+    }
+
     /// <summary>Gets a value indicating whether a page has a way back to the one that was open before it.</summary>
     public static bool OpensBehind(MainTab page) => page is MainTab.AddressBook or MainTab.Owned or MainTab.Browse or MainTab.Garden;
 

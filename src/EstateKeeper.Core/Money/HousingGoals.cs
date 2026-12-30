@@ -147,6 +147,7 @@ public static class HousingGoals
         filter.Districts = wanted.Districts;
         filter.Buyer = wanted.Buyer;
         filter.MaxPrice = wanted.MaxPrice;
+        filter.FewerThan = 0;
         filter.EnterableOnly = true;
     }
 
