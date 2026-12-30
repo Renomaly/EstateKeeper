@@ -47,15 +47,17 @@ public class GardeningTests
         Assert.Null(Crops.Find(0));
     }
 
-    // The rule for the colours: nothing until six hours before it wilts, although the onion needs water every day.
+    // The rule for the colours: nothing until six hours before it can wilt, although the onion needs water every day. The game shows
+    // it wilting up to 63 minutes after its time.
     [Theory]
     [InlineData(0, BedState.Growing)]
     [InlineData(17.9, BedState.Growing)]
     [InlineData(18, BedState.WaterSoon)]
     [InlineData(23.9, BedState.WaterSoon)]
-    [InlineData(24, BedState.Wilting)]
-    [InlineData(47.9, BedState.Wilting)]
-    [InlineData(48, BedState.Dead)]
+    [InlineData(25, BedState.WaterSoon)]
+    [InlineData(25.06, BedState.Wilting)]
+    [InlineData(49, BedState.Wilting)]
+    [InlineData(49.06, BedState.Dead)]
     public void ACropThatNobodyWatersWiltsAndDies(double hours, BedState state)
     {
         var reading = Read(PlantedBed(ThavnairianOnion), hours);
@@ -63,8 +65,25 @@ public class GardeningTests
         Assert.False(reading.Seen);
         if (state != BedState.Dead)
         {
-            Assert.Equal((After(24), After(48), After(240) + Bed.GameUpdate), (reading.WiltsAt, reading.DiesAt, reading.ReadyAt));
+            Assert.Equal((After(24) + Bed.GameUpdate, After(48), After(240) + Bed.GameUpdate), (reading.WiltsAt, reading.DiesAt, reading.ReadyAt));
         }
+    }
+
+    // Renomaly, 2026-12-30: ""Wilts at" being an hour early shouldnt be the case." A Garlic that was due at 11:18 AM smoked at 12:13 PM.
+    [Fact]
+    public void ItWiltsWhenTheGameIsSureToShowIt()
+    {
+        var bed = PlantedBed(ThavnairianOnion);
+        Assert.Equal((After(24) + Bed.GameUpdate, After(24), After(48)), (Read(bed, 0).WiltsAt, Read(bed, 0).WiltsFrom, Read(bed, 0).DiesAt));
+
+        // Seen well a little after its time, it's no sign that someone else watered it.
+        bed.See(BedLook.Well, Crop(ThavnairianOnion), After(24.9));
+        Assert.Equal((BedState.WaterSoon, After(24) + Bed.GameUpdate, After(48)), (Read(bed, 25).State, Read(bed, 25).WiltsAt, Read(bed, 25).DiesAt));
+        Assert.Equal((BedState.Wilting, false), (Read(bed, 25.06).State, Read(bed, 25.06).Seen));
+
+        // Once it's seen wilting, nothing is added, and it still dies a day after its own time at the earliest.
+        bed.See(BedLook.Wilting, Crop(ThavnairianOnion), After(24.95));
+        Assert.Equal((BedState.Wilting, true, After(48)), (Read(bed, 24.95).State, Read(bed, 24.95).Seen, Read(bed, 24.95).DiesAt));
     }
 
     [Fact]
@@ -72,13 +91,13 @@ public class GardeningTests
     {
         var bed = PlantedBed(ThavnairianOnion);
         bed.Water(After(20));
-        Assert.Equal((BedState.Growing, After(44)), (Read(bed, 24).State, Read(bed, 24).WiltsAt));
+        Assert.Equal((BedState.Growing, After(44) + Bed.GameUpdate, After(44)), (Read(bed, 24).State, Read(bed, 24).WiltsAt, Read(bed, 24).WiltsFrom));
 
         // A wilting crop recovers, and still ripens on time.
         bed.See(BedLook.Wilting, Crop(ThavnairianOnion), After(45));
         Assert.Equal((BedState.Wilting, true, After(68)), (Read(bed, 45).State, Read(bed, 45).Seen, Read(bed, 45).DiesAt));
         bed.Water(After(46));
-        Assert.Equal((BedState.Growing, After(70), After(240) + Bed.GameUpdate), (Read(bed, 46).State, Read(bed, 46).WiltsAt, Read(bed, 46).ReadyAt));
+        Assert.Equal((BedState.Growing, After(70) + Bed.GameUpdate, After(240) + Bed.GameUpdate), (Read(bed, 46).State, Read(bed, 46).WiltsAt, Read(bed, 46).ReadyAt));
     }
 
     [Fact]
@@ -107,7 +126,7 @@ public class GardeningTests
         var bed = PlantedBed(KrakkaRoot);
         bed.Water(After(23));
         bed.Water(After(40));
-        Assert.Equal((BedState.Wilting, After(64), null), (Read(bed, 65).State, Read(bed, 65).WiltsAt, Read(bed, 65).DiesAt));
+        Assert.Equal((BedState.Wilting, After(64) + Bed.GameUpdate, null), (Read(bed, 66).State, Read(bed, 66).WiltsAt, Read(bed, 66).DiesAt));
         Assert.Equal(BedState.Ready, Read(bed, 73.06).State);
     }
 
@@ -151,11 +170,11 @@ public class GardeningTests
 
         // It can't die before that day is over, but it may be wilting already, so it's to be watered half a day before that.
         Assert.Equal((BedState.Growing, BedState.WaterSoon), (Read(bed, 11.9).State, Read(bed, 12).State));
-        Assert.Equal(BedState.Wilting, Read(bed, 48).State);
+        Assert.Equal((BedState.WaterSoon, BedState.Wilting), (Read(bed, 49).State, Read(bed, 49.06).State));
 
         // Watered once, its times are known. It turns out to be ready sooner.
         bed.Water(After(1));
-        Assert.Equal((BedState.Growing, After(49)), (Read(bed, 2).State, Read(bed, 2).WiltsAt));
+        Assert.Equal((BedState.Growing, After(49) + Bed.GameUpdate), (Read(bed, 2).State, Read(bed, 2).WiltsAt));
         bed.See(BedLook.Ready, Crop(CurielRoot), After(30));
         Assert.Equal((BedState.Ready, true, After(30)), (Read(bed, 31).State, Read(bed, 31).Seen, Read(bed, 31).ReadyAt));
     }
@@ -169,8 +188,8 @@ public class GardeningTests
         var reading = Read(bed, 30);
         Assert.Equal((BedState.Growing, null, After(54), false), (reading.State, reading.WiltsAt, reading.WaterBy, reading.ReadyByThen));
         Assert.Equal(BedState.WaterSoon, Read(bed, 48).State);
-        Assert.Equal(BedState.Wilting, Read(bed, 54).State);
-        Assert.Equal(BedState.Dead, Read(bed, 78).State);
+        Assert.Equal((BedState.WaterSoon, BedState.Wilting), (Read(bed, 55).State, Read(bed, 55.06).State));
+        Assert.Equal((BedState.Wilting, BedState.Dead), (Read(bed, 79).State, Read(bed, 79.06).State));
     }
 
     [Fact]
@@ -273,10 +292,15 @@ public class GardeningTests
     // Anyone may water, harvest and plant at any time, and the player only looks now and then. Whatever is worked out from that must
     // never be later than the truth, or a crop dies that was said to be safe.
     [Theory]
-    [InlineData(ThavnairianOnion)]
-    [InlineData(CurielRoot)]
-    public void NoLimitIsEverLaterThanTheTruth(int crop)
+    [InlineData(ThavnairianOnion, false)]
+    [InlineData(CurielRoot, false)]
+    [InlineData(ThavnairianOnion, true)]
+    [InlineData(CurielRoot, true)]
+    public void NoLimitIsEverLaterThanTheTruth(int crop, bool hourly)
     {
+        // The game shows a crop wilting at once, or only at its next update. What was worked out from a look can be that much later then.
+        var late = hourly ? Bed.GameUpdate.TotalHours : 0;
+        double Shown(double at) => hourly ? Math.Floor(at / Bed.GameUpdate.TotalHours) * Bed.GameUpdate.TotalHours : at;
         var (random, narrowed, looks) = (new Random(crop), 0, 0);
         for (var garden = 0; garden < 400; garden++)
         {
@@ -296,12 +320,12 @@ public class GardeningTests
                         watered = at;
                         break;
                     case 2 when planted is not null && !ripe && !dead && random.Next(4) == 0:
-                        bed.See(at - watered >= wilts ? BedLook.Wilting : BedLook.Well, Crop(crop), After(at));
+                        bed.See(Shown(at) - watered >= wilts ? BedLook.Wilting : BedLook.Well, Crop(crop), After(at));
                         bed.Water(After(at));
                         watered = at;
                         break;
                     case 3 or 4:
-                        bed.See(planted is null ? BedLook.Empty : dead ? BedLook.Dead : ripe ? BedLook.Ready : at - watered >= wilts ? BedLook.Wilting : BedLook.Well, planted is null ? null : Crop(crop), After(at));
+                        bed.See(planted is null ? BedLook.Empty : dead ? BedLook.Dead : ripe ? BedLook.Ready : Shown(at) - watered >= wilts ? BedLook.Wilting : BedLook.Well, planted is null ? null : Crop(crop), After(at));
                         if (planted is null || dead || ripe)
                         {
                             break;
@@ -309,9 +333,9 @@ public class GardeningTests
 
                         looks++;
                         narrowed += BedReading.DryAt(bed) > After(at) && bed.LastWatered is null ? 1 : 0;
-                        Assert.True(!(LastWatering.Of(bed).At > After(watered!.Value)), $"garden {garden}, {at:0.0} h: watered {watered:0.0} h, said after {LastWatering.Of(bed).At - Planted}");
+                        Assert.True(!(LastWatering.Of(bed).At > After(watered!.Value + late)), $"garden {garden}, {at:0.0} h: watered {watered:0.0} h, said after {LastWatering.Of(bed).At - Planted}");
                         Assert.True(!(BedReading.DryAt(bed) > After(Math.Max(at, watered.Value + wilts))), $"garden {garden}, {at:0.0} h: wilts at {watered + wilts:0.0} h, said {BedReading.DryAt(bed) - Planted}");
-                        Assert.True(!(Read(bed, at).DiesAt > After(watered.Value + wilts + 24)), $"garden {garden}, {at:0.0} h: dies at {watered + wilts + 24:0.0} h, said {Read(bed, at).DiesAt - Planted}");
+                        Assert.True(!(Read(bed, at).DiesAt > After(watered.Value + wilts + 24 + late)), $"garden {garden}, {at:0.0} h: dies at {watered + wilts + 24:0.0} h, said {Read(bed, at).DiesAt - Planted}");
                         break;
                 }
             }
@@ -434,9 +458,9 @@ public class GardeningTests
         beds[7].Look = BedLook.Unseen;
         garden.Planter(PlanterKind.Flowerpot, 1).Beds[0].Plant(Crop(Tulip), 0, After(20));
 
-        var counts = GardenCounts.Of(garden, After(25));
+        var counts = GardenCounts.Of(garden, After(25.5));
         Assert.Equal((2, 2, 1, 3, 1, 1, 1), (counts.ToWater, counts.Wilting, counts.Ready, counts.Growing, counts.Empty, counts.Dead, counts.Unknown));
-        Assert.Equal((After(44) + Bed.GameUpdate, After(47), After(48)), (counts.NextReadyAt, counts.NextWaterAt, counts.NextDiesAt));
+        Assert.Equal((After(44) + Bed.GameUpdate, After(47) + Bed.GameUpdate, After(48)), (counts.NextReadyAt, counts.NextWaterAt, counts.NextDiesAt));
     }
 
     [Fact]

@@ -19,7 +19,7 @@ public enum HarvestReminder
 }
 
 /// <summary>What the player wants to be told about their gardens.</summary>
-/// <param name="BeforeWilting">Two hours before a crop wilts.</param>
+/// <param name="BeforeWilting">Two hours before the earliest a crop can wilt.</param>
 /// <param name="Wilting">When it wilts.</param>
 /// <param name="BeforeDying">Three hours before it can die.</param>
 /// <param name="Harvest">When crops are ready.</param>
@@ -64,7 +64,7 @@ public sealed record GardenReminder(GardenReminderKind Kind, Estate Home, IReadO
 /// </summary>
 public static class GardenReminders
 {
-    /// <summary>How long before a crop wilts the first reminder comes.</summary>
+    /// <summary>How long before the earliest a crop can wilt the first reminder comes.</summary>
     public static readonly TimeSpan WiltingLead = TimeSpan.FromHours(2);
 
     /// <summary>How long before a crop can die the last one comes.</summary>
@@ -135,7 +135,7 @@ public static class GardenReminders
             {
                 if (choices.BeforeWilting)
                 {
-                    yield return (spot, wilts - WiltingLead);
+                    yield return (spot, (spot.Reading.WiltsFrom ?? wilts) - WiltingLead);
                 }
 
                 if (choices.Wilting)
@@ -220,7 +220,7 @@ public static class GardenReminders
         }
 
         var who = beds.Count == 1 ? first : "The first";
-        return new(beds[0].Reading.WiltsAt is null && limit is { } by ? $"{who} needs water {clock.By(clock.Due(by))}" : $"{who} wilts {when}", Tone.Attention);
+        return new(beds[0].Reading.WiltsAt is null && limit is { } by ? $"{who} needs water {clock.By(clock.Due(by))}" : $"{who} wilts {(limit is { } wilts ? clock.Wilts(wilts) : null)}", Tone.Attention);
     }
 
     private static string Crops(GardenPage page, List<BedSpot> beds)

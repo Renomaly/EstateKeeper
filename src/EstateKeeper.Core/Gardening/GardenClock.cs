@@ -4,7 +4,8 @@ namespace EstateKeeper.Core.Gardening;
 
 /// <summary>
 /// Says when something happens in a garden. A crop's time is the full hour after the game is sure to show it as ripe
-/// (<see cref="Bed.RipeBy"/>), so that nobody comes too early. When a crop wilts is told to the minute today, and as the full hour before it on other days.
+/// (<see cref="Bed.RipeBy"/>), so that nobody comes too early. When the game is sure to show a crop wilting is told to the minute
+/// today, and as the full hour before it on other days.
 /// </summary>
 /// <param name="now">The time now.</param>
 /// <param name="zone">The player's time zone.</param>
@@ -35,6 +36,12 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         1 => $"tomorrow, {Time(at)}",
         _ => $"{Date(at)}, {Time(at)}",
     };
+
+    /// <summary>
+    /// Says when a crop wilts, after that verb: "by 8:10 PM" today, as the game can show it up to an hour sooner. Other days have the
+    /// full hour, "tomorrow, 9 AM", which is never before the crop's own time.
+    /// </summary>
+    public string Wilts(DateTimeOffset at) => Days(at) <= 0 ? By(at) : When(Due(at));
 
     /// <summary>Says a time as a limit: "by 8 PM", "by tomorrow, 9 AM" or "by Wed 30 Dec".</summary>
     public string By(DateTimeOffset at) => Days(at) switch

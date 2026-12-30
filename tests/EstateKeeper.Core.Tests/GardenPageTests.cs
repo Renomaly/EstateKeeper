@@ -93,7 +93,7 @@ public class GardenPageTests
         // Everything watered and planted.
         var tended = Planted(PlanterKind.Deluxe, ThavnairianOnion, 100, 1);
         Assert.Equal(
-            [(0, "next tomorrow, 6 PM"), (0, "next Sun 3 Jan, 5 PM"), (8, "every bed")],
+            [(0, "next tomorrow, 7 PM"), (0, "next Sun 3 Jan, 5 PM"), (8, "every bed")],
             Page(tended).Cells.Select(c => (c.Count, c.Note)));
     }
 
@@ -105,7 +105,7 @@ public class GardenPageTests
         Assert.Equal(
             [
                 ("Water bed 8", "Thavnairian Onion, wilting", "dies at 9:50 PM", Tone.Lost),
-                ("Water beds 3, 4 and 6", "Thavnairian Onion and Glazenut", "wilt at 8:05 PM", Tone.Attention),
+                ("Water beds 3, 4 and 6", "Thavnairian Onion and Glazenut", "wilt by 9:08 PM", Tone.Attention),
                 ("Harvest bed 5", "Krakka Root", "ready now", Tone.Good),
             ],
             days[0].Jobs.Select(j => (j.Title, j.About, j.When.Words, j.When.Tone)));
@@ -122,7 +122,7 @@ public class GardenPageTests
         Assert.Equal(
             [
                 ("Tue", Tone.Plain),
-                ("45m", Tone.Attention),
+                ("1h", Tone.Attention),
                 ("Ready", Tone.Good),
                 ("Empty", Tone.Plain),
                 ("2h", Tone.Lost),
@@ -220,8 +220,8 @@ public class GardenPageTests
         Assert.Equal(
             [
                 ("Thavnairian Onion", "Bed 8", "Dies at 9:50 PM", "Wed 30 Dec, 4 PM"),
-                ("Thavnairian Onion", "Beds 3 and 4", "Wilts at 8:05 PM", "Wed 30 Dec, 4 PM"),
-                ("Glazenut", "Bed 6", "Wilts at 8:05 PM", "Sun 3 Jan, 3 PM"),
+                ("Thavnairian Onion", "Beds 3 and 4", "Wilts by 9:08 PM", "Wed 30 Dec, 4 PM"),
+                ("Glazenut", "Bed 6", "Wilts by 9:08 PM", "Sun 3 Jan, 3 PM"),
                 ("Krakka Root", "Bed 5", string.Empty, "Ready"),
                 ("Tulip, Viola", "Both flowerpots", string.Empty, "Tomorrow, 11 AM"),
                 ("Curiel Root", "Beds 1 and 2", string.Empty, "Tomorrow, 9 PM"),
@@ -235,7 +235,7 @@ public class GardenPageTests
         Assert.Equal((BedState.WaterSoon, "4 to water tonight"), Said(Amberdome()));
         Assert.Equal((BedState.Ready, "4 beds ready"), Said(Planted(PlanterKind.Round, KrakkaRoot, 80, 1)));
         Assert.Equal((BedState.Wilting, "4 to water tonight"), Said(Planted(PlanterKind.Round, KrakkaRoot, 40, 30)));
-        Assert.Equal((BedState.Growing, "Water by tomorrow, 9 AM"), Said(Planted(PlanterKind.Oblong, ThavnairianOnion, 40, 9.5)));
+        Assert.Equal((BedState.Growing, "Water by tomorrow, 10 AM"), Said(Planted(PlanterKind.Oblong, ThavnairianOnion, 40, 9.5)));
         Assert.Equal((BedState.Growing, "Ready tomorrow, 11 AM"), Said(Planted(PlanterKind.Flowerpot, Tulip, 9.8, 9.8)));
         var fresh = new Garden();
         fresh.Planter(PlanterKind.Deluxe, 1);

@@ -675,11 +675,13 @@ public sealed class Bed
     // What grew in it is gone, whoever took it.
     private void Leaves(DateTimeOffset now) => Had = Growing is null || Look is BedLook.Empty or BedLook.Dead ? Had : new(Crop, Soil, Beside, PlantedAt, now);
 
-    // It did well when it was last seen, and for its hours after a watering. Neither can be later than now.
+    // It did well when it was last seen, and for its hours after a watering. Neither can be later than now. Seen well a little after
+    // its time, the game only hadn't come to it yet.
     private DateTimeOffset EarliestWilt(DateTimeOffset now)
     {
-        var well = Look == BedLook.Well ? LookedAt : null;
-        var latest = new[] { well, LastWatered + Growing?.Wilts, WateredSince + Growing?.Wilts }.Max();
+        var dry = LastWatered + Growing?.Wilts;
+        var well = Look == BedLook.Well && !(LookedAt <= dry + GameUpdate) ? LookedAt : null;
+        var latest = new[] { well, dry, WateredSince + Growing?.Wilts }.Max();
         return Earlier(latest, now) ?? now - BedReading.DiesAfter;
     }
 
