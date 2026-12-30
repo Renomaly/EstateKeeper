@@ -163,7 +163,11 @@ public sealed class EstateData
     public List<LiveWorld> LiveWorlds { get; set; } = [];
 
     /// <summary>Gets or sets the open plots filter.</summary>
-    public PlotFilter PlotFilter { get; set; } = new();
+    public PlotFilter PlotFilter { get; set; } = new() { Sort = EstateKeeper.Core.Planning.PlotSortDefault.Sort };
+
+    /// <summary>Gets or sets a value indicating whether <see cref="EstateKeeper.Core.Planning.PlotSortDefault"/> has looked at the filter's sort.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PlotSortSettled { get; set; }
 
     /// <summary>Gets or sets the Plots filter presets the player saved.</summary>
     public List<EstateKeeper.Core.Planning.PlotPreset> PlotPresets { get; set; } = [];

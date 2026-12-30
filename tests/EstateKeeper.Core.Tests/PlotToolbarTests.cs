@@ -179,7 +179,7 @@ public class PlotToolbarTests
         Assert.Equal(2, saved[0].Filter.Districts.Count);
 
         var all = PlotPresets.All([goal], saved);
-        Assert.Equal(["Affordable small houses", "Large FC houses", "Best winning odds", "Dream FC house", "Desert and sakura"], all.Select(p => p.Name));
+        Assert.Equal(["Small houses", "Large FC houses", "Best winning odds", "Dream FC house", "Desert and sakura"], all.Select(p => p.Name));
         Assert.Equal(PresetKind.Goal, all[3].Kind);
         Assert.Equal(50_000_000, all[3].Filter.MaxPrice);
 

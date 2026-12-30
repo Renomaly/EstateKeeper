@@ -132,7 +132,7 @@ internal sealed class EstateStore : IDisposable
         Data.LiveWorlds ??= [];
         Estates = new EstateBook(Data.Estates ??= [], Data.DemolitionPauses ??= [], Data.SharedHomes ??= []);
         var gathered = ChoreTicks.Gather(Data.Chores ??= [], [.. Data.Estates, .. Data.SharedHomes]);
-        Data.PlotFilter ??= new PlotFilter();
+        Data.PlotFilter ??= new PlotFilter { Sort = PlotSortDefault.Sort };
         Data.PlotPresets ??= [];
         Data.Gil ??= [];
         Data.Budgets ??= [];

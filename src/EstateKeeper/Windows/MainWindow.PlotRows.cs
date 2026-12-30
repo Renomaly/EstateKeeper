@@ -134,7 +134,7 @@ internal sealed partial class MainWindow
         void Heading(string text, float x, bool right, PlotSort? by, WatchlistSort? watched = null, string? about = null)
         {
             var sorts = plotsWatching ? watched is not null : by is not null;
-            var sorted = plotsWatching ? config.WatchlistSort == watched : by == filter.Sort || (by == PlotSort.BestOdds && filter.Sort == PlotSort.BestOddsInBudget);
+            var sorted = plotsWatching ? config.WatchlistSort == watched : by == filter.Sort;
             var wide = pen.Width(font, text);
             var left = right ? x - wide : x;
             ImGui.SetCursorScreenPos(pen.At(left - 3, 0));
@@ -176,7 +176,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        Heading("Plot", shape.Name, false, PlotSort.Location);
+        Heading("Plot", shape.Name, false, null);
         if (shape.Size is { } size)
         {
             Heading("Size", size, false, null);

@@ -119,6 +119,7 @@ public sealed class Plugin : IDisposable
         }
 
         Store = new EstateStore(configFolder, PluginInterface.Manifest.AssemblyVersion.ToString(), settingsFile);
+        Core.Planning.PlotSortDefault.Settle(Store.Data, Configuration.PlotsPresetName is not null);
         gardens = NewGardens(new PluginGardenHost(this));
         if (settingsNotice is not null)
         {
