@@ -49,6 +49,7 @@ public static class Changelog
             "Only the deposit itself marks a lottery refund as collected. Before, any gil you picked up could do it.",
             "The Shopping page no longer closes EstateKeeper's window with an error when no exchange for a currency can be reached.",
             "This cycle's best plot is the one with the best chance on the page.",
+            "Fewest entries now sorts by the number shown, also when a count is old.",
             "Automatic shopping (beta) never buys a piece twice when a purchase arrives very late. It stops and asks instead.",
             "Each character keeps its own unfinished shopping run. Before, a run on another character replaced it.",
             "A run's report counts a purchase that arrives just as the run stops.",
