@@ -82,9 +82,6 @@ internal sealed partial class MainWindow
 
         /// <summary>Gets how many plots none of the player's characters can buy, which are hidden unless asked for.</summary>
         public int CantBuy { get; init; }
-
-        /// <summary>Gets how many plots cost more than the player has, hidden while the list is sorted by the best chance within budget.</summary>
-        public int OverBudget { get; init; }
     }
 
     /// <summary>Gets the world whose plots the page shows, or null while none is watched.</summary>
@@ -233,13 +230,12 @@ internal sealed partial class MainWindow
 
         var filter = other ?? plugin.Store.Data.PlotFilter;
         var matching = data is null ? [] : OpportunitiesOf(world, now).Where(o => filter.MatchesBrowse(o.Plot, plugin.Store.Clock, now) && search.Matches(o.Plot)).ToList();
-        var budget = filter.Sort == PlotSort.BestOddsInBudget;
         var shown = Opportunities.Order(
-                matching.Where(o => (showUnbuyable || o.Eligibility.Status != EligibilityStatus.Ineligible) && (!budget || o.Budget.Fits != false)),
+                matching.Where(o => showUnbuyable || o.Eligibility.Status != EligibilityStatus.Ineligible),
                 filter.Sort)
 
-            // Plots the player checked and crossed on a must-have go below the rest (not when sorted by location).
-            .OrderBy(o => filter.Sort != PlotSort.Location && RuledOut(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot) ? 1 : 0);
+            // Plots the player checked and crossed on a must-have go below the rest.
+            .OrderBy(o => RuledOut(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot) ? 1 : 0);
         return new PlotsList
         {
             World = world,
@@ -247,7 +243,6 @@ internal sealed partial class MainWindow
             Search = search,
             Rows = [.. shown.Select(o => new PlotLine(PlotSpot.Of(o.Plot), o, null))],
             CantBuy = matching.Count(o => o.Eligibility.Status == EligibilityStatus.Ineligible),
-            OverBudget = budget ? matching.Count(o => o.Budget.Fits == false && o.Eligibility.Status != EligibilityStatus.Ineligible) : 0,
         };
     }
 
@@ -421,7 +416,7 @@ internal sealed partial class MainWindow
         var filter = plugin.Store.Data.PlotFilter;
         var (title, words) = list.Data is null ? ("Waiting for PaissaDB", $"The plots on {list.World} show here as soon as they arrive.")
             : !list.Search.IsEmpty ? ("No plots match", $"No open plots match \"{list.Search.Text}\". Try a ward or plot number, like 11 or W11 P26.")
-            : PlotFilterText.Chips(filter, null).Count > 0 || list.CantBuy + list.OverBudget > 0 ? ("No plots match", "No open plots match your filters right now.")
+            : PlotFilterText.Chips(filter, null).Count > 0 || list.CantBuy > 0 ? ("No plots match", "No open plots match your filters right now.")
             : filter.Cycle == PlotCycle.Next ? ("Nothing for the next lottery yet", "Plots show here as soon as somebody sees that they'll be for sale then.")
             : ("No plots right now", $"PaissaDB knows of no plot for sale on {list.World}.");
         DrawNoPlots(at, width, title, words);
@@ -476,18 +471,6 @@ internal sealed partial class MainWindow
 
             var words = width < 700 ? $"{list.CantBuy} you can't enter" : $"{list.CantBuy} {(showUnbuyable ? string.Empty : "hidden ")}{(list.CantBuy == 1 ? "plot" : "plots")} your characters can't enter";
             end = pen.Right(font, end - 8, 3, 19, Theme.Muted, words) - 18;
-        }
-
-        if (!plotsWatching && list.OverBudget > 0)
-        {
-            var words = width < 700 ? $"{list.OverBudget} cost too much" : $"{list.OverBudget} hidden {(list.OverBudget == 1 ? "plot needs" : "plots need")} more gil";
-            var from = pen.Right(font, end, 3, 19, Theme.Muted, words);
-            if (OnRow(pen.At(from, 0), pen.At(end, PlotsFootTall)))
-            {
-                Widgets.Tooltip("Pick another sort to see them.");
-            }
-
-            end = from - 18;
         }
 
         var live = plugin.Live;

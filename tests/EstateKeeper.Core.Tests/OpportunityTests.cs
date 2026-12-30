@@ -103,11 +103,6 @@ public partial class OutlookTests
         Assert.True(cheap.Budget.Fits);
         Assert.False(dear.Budget.Fits);
         Assert.Equal(10_000_000, dear.Budget.Available);
-
-        // Within budget: the affordable plot leads even though the other one has better odds.
-        var ordered = Opportunities.Order([dear, cheap], PlotSort.BestOddsInBudget);
-        Assert.Same(cheap, ordered[0]);
-        Assert.Same(dear, Opportunities.Order([dear, cheap], PlotSort.BestOdds)[0]);
     }
 
     [Fact]
@@ -337,10 +332,6 @@ public partial class OutlookTests
 
         var large = list.Single(o => o.Plot.Plot == 6);
         Assert.Null(large.Relative);
-
-        var byRelative = Opportunities.Order(list, PlotSort.RelativeCompetition);
-        Assert.Equal(1, byRelative[0].Plot.Plot);
-        Assert.Equal(6, byRelative[^1].Plot.Plot);
     }
 
     [Fact]
@@ -407,6 +398,12 @@ public partial class OutlookTests
 
         // Of equal counts the newest comes first, and a plot without a count is never taken for one with 0 entries.
         Assert.Equal([5, 4, 3, 1, 2, 6], Opportunities.Order([uncounted, two, four, oldest, old, none], PlotSort.LowestCurrent).Select(o => o.Plot.Plot));
+
+        // Plots without a count follow with the best chance first, and the next lottery's after them.
+        var harder = Opportunities.Describe(Open(7), Synth(9, reported: null), null, 0, Profile());
+        var easier = Opportunities.Describe(Open(8), Synth(3, reported: null), null, 0, Profile());
+        var later = Opportunities.Describe(Open(1), null, null, 0, Profile());
+        Assert.Equal([4, 8, 7, 1], Opportunities.Order([later, harder, easier, old], PlotSort.LowestCurrent).Select(o => o.Plot.Plot));
     }
 
     [Fact]
@@ -429,10 +426,6 @@ public partial class OutlookTests
         Assert.Equal([8, 7, 6, 5, 4, 3, 2, 1], Opportunities.Order(list, PlotSort.LowestCurrent).Select(o => o.Plot.Plot));
         Assert.Equal([8, 7, 6, 5, 4, 3, 2, 1], Opportunities.Order(list, PlotSort.LowestHistorical).Select(o => o.Plot.Plot));
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], Opportunities.Order(list, PlotSort.Cheapest).Select(o => o.Plot.Plot));
-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], Opportunities.Order(list, PlotSort.Newest).Select(o => o.Plot.Plot));
-        Assert.Equal([8, 7, 6, 5, 4, 3, 2, 1], Opportunities.Order(list, PlotSort.Location).Select(o => o.Plot.Plot));
-        // Plots 1-4 fit 12M; plot 3's low-confidence cautious end (1 in 20) still beats plot 4's 1 in 21.
-        Assert.Equal([1, 2, 3], Opportunities.Order(list, PlotSort.BestOddsInBudget).Take(3).Select(o => o.Plot.Plot));
         Assert.True(Opportunities.Order(list, PlotSort.HighestConfidence).Take(6).All(o => o.Outlook!.Confidence.Level == ConfidenceLevel.Moderate));
     }
 

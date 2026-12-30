@@ -54,8 +54,8 @@ public static class PlotPresets
         {
             Name = "Affordable small houses",
             Kind = PresetKind.BuiltIn,
-            Description = "Small plots individuals can buy, best chance first among the ones your gil covers.",
-            Filter = new PlotFilter { Sizes = [PlotSize.Small], Buyer = BuyerFilter.Personal, Sort = PlotSort.BestOddsInBudget },
+            Description = "Small plots individuals can buy, fewest entries first.",
+            Filter = new PlotFilter { Sizes = [PlotSize.Small], Buyer = BuyerFilter.Personal, Sort = PlotSort.LowestCurrent },
         },
         new()
         {

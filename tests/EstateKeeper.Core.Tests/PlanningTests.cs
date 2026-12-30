@@ -122,7 +122,6 @@ public class PlanningTests
 
         Assert.Equal([quiet, busy, unknown], new PlotFilter { Sort = PlotSort.BestOdds }.Order(plots));
         Assert.Equal([busy, unknown, quiet], new PlotFilter { Sort = PlotSort.Cheapest }.Order(plots));
-        Assert.Equal([busy, quiet, unknown], new PlotFilter { Sort = PlotSort.Location }.Order(plots));
     }
 
     [Fact]

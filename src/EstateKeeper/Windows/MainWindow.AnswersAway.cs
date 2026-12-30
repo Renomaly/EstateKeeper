@@ -136,8 +136,8 @@ internal sealed partial class MainWindow
             yield break;
         }
 
-        var filter = new PlotFilter { Cycle = PlotCycle.All, Sort = PlotSort.Newest };
-        var fresh = PlotsFor(world, filter, now).Where(p => p.Live is { } live && live.FirstSeen > away.From && live.FirstSeen <= away.To).ToList();
+        var filter = new PlotFilter { Cycle = PlotCycle.All, Sort = plugin.Store.Data.PlotFilter.Sort };
+        var fresh = PlotsFor(world, filter, now).Where(p => p.Live is { } live && live.FirstSeen > away.From && live.FirstSeen <= away.To).OrderByDescending(p => p.Live!.FirstSeen).ToList();
         if (fresh.Count == 0)
         {
             yield break;

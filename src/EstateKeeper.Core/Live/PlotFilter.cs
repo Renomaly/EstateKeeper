@@ -15,41 +15,33 @@ public enum BuyerFilter
     FreeCompany,
 }
 
-/// <summary>How the plot browser orders plots.</summary>
+/// <summary>
+/// How the plot browser orders plots. The numbers are in players' saved data, so they never change. 2, 3, 8 and 9 were
+/// Newest, Location, Best chance within budget and Least competition vs comparable plots until Renomaly took them out
+/// (2026-12-30); <see cref="Planning.PlotSortDefault"/> replaces them where they were saved. Don't use them again.
+/// </summary>
 public enum PlotSort
 {
     /// <summary>Best projected odds first (the plot browser ranks with predictions; without them, fewest entries first).</summary>
-    BestOdds,
+    BestOdds = 0,
 
     /// <summary>Lowest price first.</summary>
-    Cheapest,
-
-    /// <summary>Most recently opened first.</summary>
-    Newest,
-
-    /// <summary>By district, ward and plot.</summary>
-    Location,
+    Cheapest = 1,
 
     /// <summary>Fewest entries expected by the close.</summary>
-    LowestProjected,
+    LowestProjected = 4,
 
     /// <summary>Fewest entries reported now.</summary>
-    LowestCurrent,
+    LowestCurrent = 5,
 
     /// <summary>Plots that usually draw the fewest entries.</summary>
-    LowestHistorical,
+    LowestHistorical = 6,
 
     /// <summary>Most reliable predictions first.</summary>
-    HighestConfidence,
-
-    /// <summary>Best projected odds among plots the player's gil covers.</summary>
-    BestOddsInBudget,
-
-    /// <summary>Least projected competition compared with other open plots of the same size and buyers.</summary>
-    RelativeCompetition,
+    HighestConfidence = 7,
 
     /// <summary>Plots that could replace a house the player owns.</summary>
-    Relocation,
+    Relocation = 10,
 }
 
 /// <summary>Which lottery cycle the Plots list shows (Renomaly's approved concept, 2026-12-12).</summary>
@@ -186,8 +178,6 @@ public sealed class PlotFilter
         return Sort switch
         {
             PlotSort.Cheapest => plots.OrderBy(p => p.Price).ThenBy(p => p.District).ThenBy(p => p.Ward).ThenBy(p => p.Plot),
-            PlotSort.Newest => plots.OrderByDescending(p => p.FirstSeen).ThenBy(p => p.Price),
-            PlotSort.Location => plots.OrderBy(p => p.District).ThenBy(p => p.Ward).ThenBy(p => p.Plot),
             _ => plots
                 .OrderBy(p => p.IsLottery && p.Phase == LottoPhase.Entry ? p.Entries ?? int.MaxValue - 1 : int.MaxValue)
                 .ThenBy(p => p.Price),
