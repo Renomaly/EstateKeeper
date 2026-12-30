@@ -214,8 +214,8 @@ class Caretaker:
 
 
 def leave_out(body: str, shows: set[str]) -> str:
-    """Keeps {{if:x}}…{{end:x}} only where x is shown."""
-    return re.sub(r"\{\{if:(\w+)\}\}(.*?)\{\{end:\1\}\}\n?", lambda m: m.group(2) if m.group(1) in shows else "", body, flags=re.S)
+    """Keeps {{if:x}}…{{end:x}} only where x is shown, and {{if:!x}}…{{end:!x}} only where it isn't."""
+    return re.sub(r"\{\{if:(!?)(\w+)\}\}(.*?)\{\{end:\1\2\}\}\n?", lambda m: m.group(3) if (m.group(2) in shows) != bool(m.group(1)) else "", body, flags=re.S)
 
 
 # ---------------------------------------------------------------- pages
