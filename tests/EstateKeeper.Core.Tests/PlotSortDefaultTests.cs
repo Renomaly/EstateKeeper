@@ -82,14 +82,33 @@ public class PlotSortDefaultTests
         Assert.Equal(PlotSort.Cheapest, data.PlotPresets[1].Filter.Sort);
     }
 
-    // "Small houses" was "Affordable small houses" while it left out plots over the player's gil. Whoever had it picked is
-    // shown the new name, because their filter is the same as the preset's once its sort is replaced.
-    [Fact]
-    public void APickedAffordableSmallHousesBecomesSmallHouses()
+    // The size filter does what this preset did, so Renomaly took it out (2026-12-30). "Small houses" was its name in testing.
+    [Theory]
+    [InlineData((PlotSort)8)]
+    [InlineData(PlotSort.LowestCurrent)]
+    public void AListWithThePresetForSmallHousesKeepsItsFilters(PlotSort saved)
     {
-        var data = new EstateData { PlotFilter = new PlotFilter { Sizes = [Housing.PlotSize.Small], Buyer = BuyerFilter.Personal, Sort = (PlotSort)8 } };
+        var data = new EstateData { PlotFilter = new PlotFilter { Sizes = [Housing.PlotSize.Small], Buyer = BuyerFilter.Personal, Sort = saved } };
         PlotSortDefault.Settle(data, presetPicked: true);
-        Assert.Equal("Small houses", PlotPresets.Matching(data.PlotFilter, PlotPresets.BuiltIn)?.Name);
+
+        Assert.Equal([Housing.PlotSize.Small], data.PlotFilter.Sizes);
+        Assert.Equal(BuyerFilter.Personal, data.PlotFilter.Buyer);
+        Assert.Equal(PlotSort.LowestCurrent, data.PlotFilter.Sort);
+        Assert.Null(PlotPresets.Matching(data.PlotFilter, PlotPresets.All([], data.PlotPresets)));
+    }
+
+    [Fact]
+    public void APresetThePlayerSavedForSmallHousesStaysTheirs()
+    {
+        var data = new EstateData();
+        var small = new PlotFilter { Sizes = [Housing.PlotSize.Small], Buyer = BuyerFilter.Personal, Sort = (PlotSort)8 };
+        Assert.True(PlotPresets.Save(data.PlotPresets, "Affordable small houses", small, DateTimeOffset.UnixEpoch));
+        PlotSortDefault.Settle(data, presetPicked: true);
+
+        var mine = Assert.Single(PlotPresets.All([], data.PlotPresets), p => p.Kind == PresetKind.Saved);
+        Assert.Equal("Affordable small houses", mine.Name);
+        Assert.True(mine.Alert);
+        Assert.Equal([Housing.PlotSize.Small], mine.Filter.Sizes);
     }
 
     [Fact]

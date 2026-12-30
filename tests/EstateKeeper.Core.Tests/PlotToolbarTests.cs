@@ -179,17 +179,17 @@ public class PlotToolbarTests
         Assert.Equal(2, saved[0].Filter.Districts.Count);
 
         var all = PlotPresets.All([goal], saved);
-        Assert.Equal(["Small houses", "Large FC houses", "Best winning odds", "Dream FC house", "Desert and sakura"], all.Select(p => p.Name));
-        Assert.Equal(PresetKind.Goal, all[3].Kind);
-        Assert.Equal(50_000_000, all[3].Filter.MaxPrice);
+        Assert.Equal(["Large FC houses", "Best winning odds", "Dream FC house", "Desert and sakura"], all.Select(p => p.Name));
+        Assert.Equal(PresetKind.Goal, all[2].Kind);
+        Assert.Equal(50_000_000, all[2].Filter.MaxPrice);
 
         var current = new PlotFilter();
-        current.CopyFrom(all[1].Filter);
-        Assert.Same(all[1], PlotPresets.Matching(current, all));
+        current.CopyFrom(all[0].Filter);
+        Assert.Same(all[0], PlotPresets.Matching(current, all));
         current.Districts = [ResidentialDistrict.Shirogane, ResidentialDistrict.Goblet];
-        current.CopyFrom(all[4].Filter);
+        current.CopyFrom(all[3].Filter);
         current.Districts.Reverse();
-        Assert.Same(all[4], PlotPresets.Matching(current, all));
+        Assert.Same(all[3], PlotPresets.Matching(current, all));
         current.MaxPrice = 1;
         Assert.Null(PlotPresets.Matching(current, all));
 
