@@ -162,8 +162,9 @@ internal sealed partial class CaretakerLight
     }
 
     /// <summary>Draws the sparks on their way from the lantern.</summary>
+    /// <param name="draw">What draws over the window with the page.</param>
     /// <param name="lantern">Where the lantern's flame is on the screen.</param>
-    public void DrawSparks(Vector2 lantern)
+    public void DrawSparks(ImDrawListPtr draw, Vector2 lantern)
     {
         if (!Theme.Moving || all.Count == 0)
         {
@@ -172,7 +173,6 @@ internal sealed partial class CaretakerLight
 
         var now = Now();
         var scale = ImGuiHelpers.GlobalScale;
-        var draw = ImGui.GetForegroundDrawList();
         var recent = ImGui.GetFrameCount() - 2;
         foreach (var one in all.Values)
         {

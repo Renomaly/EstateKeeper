@@ -208,7 +208,7 @@ internal sealed partial class CaretakerStage : IDisposable
         since += seconds;
         Grow(seconds);
         using var look = Theme.Push(window.PageLook);
-        var where = CaretakerPlace.Find(carried ? held is { } hold ? ImGui.GetMousePos() - hold : place.Feet : put, alone ? null : Beside, Around, Scale, bubbleTall, art.Taller * CaretakerPlace.Unit, drawnSize);
+        var where = Stand(carried ? held is { } hold ? ImGui.GetMousePos() - hold : place.Feet : put);
         place = where;
         Attend();
         Hop(seconds);
@@ -229,7 +229,7 @@ internal sealed partial class CaretakerStage : IDisposable
         if (!Unseen)
         {
             DrawFigure();
-            light.DrawSparks(place.Feet + art.Flame);
+            light.DrawSparks(Front(pageIn), place.Feet + art.Flame);
             DrawJoy();
         }
     }
@@ -448,6 +448,7 @@ internal sealed partial class CaretakerStage : IDisposable
         var (from, to) = place.Body(Scale);
         ImGui.SetNextWindowPos(from, ImGuiCond.Always);
         ImGui.SetNextWindowSize(to - from, ImGuiCond.Always);
+        Choose();
         using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Vector2.Zero).Push(ImGuiStyleVar.WindowBorderSize, 0f).Push(ImGuiStyleVar.WindowMinSize, Vector2.One);
         var stands = phase == Phase.Here && !carried && flight is null;
         if (ImGui.Begin(FigureWindow, Loose | ImGuiWindowFlags.NoBackground | (stands ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoInputs)))

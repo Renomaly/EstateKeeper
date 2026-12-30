@@ -1,4 +1,5 @@
 using System.Numerics;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using EstateKeeper.Core.Look.Caretaker;
 
@@ -30,7 +31,9 @@ internal sealed partial class CaretakerStage
     // The window it stands beside, and the screen around that.
     private (Vector2 At, Vector2 Size)? Beside => meets ? plugin.Setup.Place : plugin.MainWindowPlace;
 
-    private (Vector2 At, Vector2 Size)? Around => meets ? plugin.Setup.Screen : window.OnScreen;
+    private (Vector2 At, Vector2 Size) Around => (meets ? plugin.Setup.Screen : window.OnScreen) ?? (Beside is null ? null : Outside(SideWindow)?.Screen) ?? (ImGui.GetMainViewport().WorkPos, ImGui.GetMainViewport().WorkSize);
+
+    private string SideWindow => meets ? plugin.Setup.WindowName : window.WindowName;
 
     /// <summary>Comes out of the set-up window and says who it is.</summary>
     /// <param name="from">Where it comes out of the window, on the screen.</param>

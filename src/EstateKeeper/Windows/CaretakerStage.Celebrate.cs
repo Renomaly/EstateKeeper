@@ -117,7 +117,7 @@ internal sealed partial class CaretakerStage
             return;
         }
 
-        var draw = ImGui.GetForegroundDrawList();
+        var draw = Front(drawnIn);
         var unit = CaretakerPlace.Unit * Own;
         for (var shower = 0; shower < showers.Length; shower++)
         {

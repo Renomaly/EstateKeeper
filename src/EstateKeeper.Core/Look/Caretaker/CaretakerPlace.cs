@@ -119,5 +119,79 @@ public readonly record struct CaretakerPlace(Vector2 Feet, bool Mirrored, bool P
         return new CaretakerPlace(Vector2.Round(feet), mirrored, onRight, crowded, taller, size) { Least = from.Y + (Edge * scale) + bubble };
     }
 
+    /// <summary>
+    /// Finds its place while EstateKeeper's window reaches out of the game's. Dalamud then gives that one a window of the
+    /// system, which lies over everything in the game's, so Caretaker was hidden behind it (DalamudQA, 2026-12-30). Where it
+    /// would be, it stands within that window instead.
+    /// </summary>
+    /// <param name="put">Where the player put its feet, or null to stand beside the window.</param>
+    /// <param name="window">EstateKeeper's window.</param>
+    /// <param name="over">The window of the system, which can hold others too.</param>
+    /// <param name="stage">Where it can stand beside that: the game's window, or the screen it was put on.</param>
+    /// <param name="screen">The screen.</param>
+    /// <param name="scale">The UI scale.</param>
+    /// <param name="bubble">How tall the bubble is now, in pixels, 0 for none.</param>
+    /// <param name="taller">How much taller it is with what it wears.</param>
+    /// <param name="size">How large the player made it.</param>
+    /// <param name="unseen">Whether only the bubble shows.</param>
+    /// <returns>Its place, and the part of the window it stands within, or null when it's clear of that.</returns>
+    public static (CaretakerPlace Place, (Vector2 At, Vector2 Size)? Within) FindClear(
+        Vector2? put, (Vector2 At, Vector2 Size) window, (Vector2 At, Vector2 Size) over, (Vector2 At, Vector2 Size) stage, (Vector2 At, Vector2 Size) screen, float scale, float bubble, float taller = 0, float size = 1, bool unseen = false)
+    {
+        var place = Find(put, window, stage, scale, bubble, taller, size);
+        var covered = !unseen && Meets(place.Body(scale), over, scale);
+        if (!covered && (bubble <= 0 || !Meets(place.Paper(scale, bubble, unseen), over, scale)))
+        {
+            return (place, null);
+        }
+
+        // Only the bubble would be behind it: it goes to the other side.
+        var turned = place with { Mirrored = !place.Mirrored };
+        var (left, right) = turned.Paper(scale, bubble, unseen);
+        if (!covered && !unseen && left.X >= stage.At.X && right.X <= stage.At.X + stage.Size.X && !Meets((left, right), over, scale))
+        {
+            return (turned, null);
+        }
+
+        // What of the window can be seen. The bar of a minimised one is too small to stand in.
+        var from = Vector2.Max(over.At, screen.At);
+        var room = Vector2.Min(over.At + over.Size, screen.At + screen.Size) - from;
+        var needs = new Vector2(HandSide + LanternSide, Tall + taller + (2 * Shadow)) * scale * size;
+        if (room.X < needs.X || room.Y < needs.Y)
+        {
+            return (place, null);
+        }
+
+        place = Find(put, window, (from, room), scale, bubble, taller, size);
+        if (bubble > 0 && !unseen)
+        {
+            // That window can be narrow: it goes to the side with more room for the bubble, and makes way for it.
+            turned = place with { Mirrored = !place.Mirrored };
+            var (way, other) = (Way(place), Way(turned));
+            (place, way) = MathF.Abs(other) < MathF.Abs(way) ? (turned, other) : (place, way);
+            var least = from.X + (HandSide * scale * size);
+            place = place with { Feet = place.Feet with { X = Math.Clamp(MathF.Round(place.Feet.X + way), least, MathF.Max(least, from.X + room.X - (LanternSide * scale * size))) } };
+        }
+
+        return (place, (from, room));
+
+        float Way(CaretakerPlace one)
+        {
+            var (start, end) = one.Paper(scale, bubble, unseen);
+            return MathF.Max(0, from.X + (Edge * scale) - start.X) - MathF.Max(0, end.X - (from.X + room.X - (Edge * scale)));
+        }
+    }
+
+    // It may reach over the window's edge a little, as it does when it stands beside it.
+    private static bool Meets((Vector2 From, Vector2 To) one, (Vector2 At, Vector2 Size) over, float scale) =>
+        one.From.X + (Overlap * scale) < over.At.X + over.Size.X && one.To.X - (Overlap * scale) > over.At.X && one.From.Y < over.At.Y + over.Size.Y && one.To.Y > over.At.Y;
+
+    private (Vector2 From, Vector2 To) Paper(float scale, float bubble, bool unseen)
+    {
+        var (at, corner) = unseen ? Alone(scale) : Bubble(scale);
+        var size = new Vector2(BubbleWide * scale, bubble);
+        return (at - (size * corner), at - (size * corner) + size);
+    }
+
     private Vector2 Low(Vector2 corner) => corner with { Y = MathF.Max(corner.Y, Least) };
 }

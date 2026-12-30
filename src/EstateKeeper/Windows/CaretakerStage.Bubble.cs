@@ -210,6 +210,7 @@ internal sealed partial class CaretakerStage
         var from = Vector2.Round(corner - (size * side));
         ImGui.SetNextWindowPos(from, ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
+        Choose();
         using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Vector2.Zero).Push(ImGuiStyleVar.WindowBorderSize, 0f).Push(ImGuiStyleVar.WindowMinSize, Vector2.One);
         if (ImGui.Begin(BubbleWindow, Loose | ImGuiWindowFlags.NoBackground))
         {

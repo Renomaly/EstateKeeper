@@ -137,8 +137,10 @@ internal sealed partial class MainWindow
             ], []),
             HelpGuide.Plan => (
             [
+                // Dropped on the button to this page, Caretaker explains it first and opens the page with the second step
+                // (DalamudQA, 2026-12-30: the player was still on the page before, without that button).
                 new("Choose what you'd like to grow, and how many. I'll compare the ways there: the cheapest, the fastest, and the one I recommend.", Page(MainTab.GrowNew)),
-                new("Set the most gil it may cost, and press *Start plan*. From then on, I tell you what to plant, where and when."),
+                new("Set the most gil it may cost, and press *Start plan*. From then on, I tell you what to plant, where and when.", Page(MainTab.GrowNew)),
                 new("Next time, just tell me: *\"I want 10 Thavnairian Onions\"*."),
             ], ["What should I grow?", "What can I grow with the seeds I already have?"]),
             HelpGuide.Home => (

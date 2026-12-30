@@ -205,8 +205,8 @@ internal sealed partial class CaretakerStage
         var fonts = plugin.Fonts;
         var pen = new Lettering(draw, Vector2.Zero);
         var wide = pen.Width(fonts.NoteStrong, words) + 28;
-        var screen = Around;
-        var right = screen is not var (at, room) || place.Feet.X + (78 * Own) + (wide * scale) < at.X + room.X;
+        var (at, room) = within ?? Around;
+        var right = place.Feet.X + (78 * Own) + (wide * scale) < at.X + room.X;
         var corner = Vector2.Round(place.Feet + (new Vector2(right ? 76 : -72, -150) * Own) - new Vector2(right ? 0 : wide * scale, 0));
         var size = new Vector2(wide, 32) * scale;
         DrawShadow(draw, corner, corner + size, size.Y / 2, 0.9f);
