@@ -82,6 +82,16 @@ public class PlotSortDefaultTests
         Assert.Equal(PlotSort.Cheapest, data.PlotPresets[1].Filter.Sort);
     }
 
+    // "Small houses" was "Affordable small houses" while it left out plots over the player's gil. Whoever had it picked is
+    // shown the new name, because their filter is the same as the preset's once its sort is replaced.
+    [Fact]
+    public void APickedAffordableSmallHousesBecomesSmallHouses()
+    {
+        var data = new EstateData { PlotFilter = new PlotFilter { Sizes = [Housing.PlotSize.Small], Buyer = BuyerFilter.Personal, Sort = (PlotSort)8 } };
+        PlotSortDefault.Settle(data, presetPicked: true);
+        Assert.Equal("Small houses", PlotPresets.Matching(data.PlotFilter, PlotPresets.BuiltIn)?.Name);
+    }
+
     [Fact]
     public void TheSortsKeepTheirSavedNumbers()
     {
