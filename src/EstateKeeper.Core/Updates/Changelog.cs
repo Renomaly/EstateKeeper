@@ -44,7 +44,7 @@ public static class Changelog
             "Setup offers the doorbell for visitors to players with a home.",
             "After you add a goal, Plan shows its entry plans right away. Plan and Settings use plainer words.",
             "Balanced and Fastest no longer send you to another world to save a few gil because the prices nearby are a day old. A list with its own limit for old prices keeps to it.",
-            "Plots start with the fewest entries, and Sort by has only the choices that help you pick one.",
+            "Plots start with the fewest entries, and Sort by has only the choices that help you pick one. The preset for small houses is gone, because the size filter does the same.",
         ],
         [
             "Only the deposit itself marks a lottery refund as collected. Before, any gil you picked up could do it.",

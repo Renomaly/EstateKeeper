@@ -52,13 +52,6 @@ public static class PlotPresets
     [
         new()
         {
-            Name = "Small houses",
-            Kind = PresetKind.BuiltIn,
-            Description = "Small plots individuals can buy, fewest entries first.",
-            Filter = new PlotFilter { Sizes = [PlotSize.Small], Buyer = BuyerFilter.Personal, Sort = PlotSort.LowestCurrent },
-        },
-        new()
-        {
             Name = "Large FC houses",
             Kind = PresetKind.BuiltIn,
             Description = "Large plots free companies can buy, best chance first.",
