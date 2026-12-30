@@ -1,7 +1,6 @@
 using Dalamud.Interface;
 using EstateKeeper.Core.Asking;
 using EstateKeeper.Core.Dashboard;
-using EstateKeeper.Core.Look.Caretaker;
 using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Windows;
@@ -20,7 +19,7 @@ internal sealed partial class MainWindow
     // What it said for each job the last time.
     private readonly Dictionary<int, string> jobSaid = [];
 
-    private static string JobName(int job) => GearSets.Jobs.FirstOrDefault(j => j.Id == job)?.Name ?? "that job";
+    private static string JobName(int job) => Plugin.GearSets.Jobs.FirstOrDefault(j => j.Id == job)?.Name ?? "that job";
 
     private CaretakerReply JobAnswer(Asked asked)
     {
@@ -31,17 +30,17 @@ internal sealed partial class MainWindow
 
         if (!Plugin.PlayerState.IsLoaded)
         {
-            return new(GearSets.InTheWay ?? "Log in with a character first.") { Unsure = true, Looks = false };
+            return new(Plugin.GearSets.InTheWay ?? "Log in with a character first.") { Unsure = true, Looks = false };
         }
 
-        var sets = GearSets.For(job);
+        var sets = Plugin.GearSets.For(job);
         if (sets.Count == 0)
         {
             var name = JobName(job);
             return new($"I can't find a gear set for {Article(name)} *{name}*. Save one in the game's Gear Set List, and I'll switch you in a blink.") { Unsure = true, Looks = false, Chips = [Ask(WhichJobs)] };
         }
 
-        if (GearSets.Playing == sets[0].Job)
+        if (Plugin.GearSets.Playing == sets[0].Job)
         {
             var name = JobName(sets[0].Job);
             return new($"You're {Article(name)} *{name}* already, and you look the part.{(sets.Count > 1 ? " Shall I put on another set?" : string.Empty)}") { Looks = false, Rows = sets.Count > 1 ? SetRows(sets) : [] };
@@ -53,7 +52,7 @@ internal sealed partial class MainWindow
     // The game changes the gear a moment later. It says itself what's missing, so all there's to do is to look whether it did.
     private CaretakerReply PutOn(GearSets.GearSet set, IReadOnlyList<GearSets.GearSet> sets)
     {
-        if (GearSets.InTheWay is { } why)
+        if (Plugin.GearSets.InTheWay is { } why)
         {
             return new(why) { Unsure = true, Looks = false };
         }
@@ -65,7 +64,7 @@ internal sealed partial class MainWindow
         }
 
         var refused = new CaretakerReply($"The game wouldn't let me make you {Article(name)} *{name}* just now. Do try again in a moment.") { Unsure = true };
-        return GearSets.PutOn(set) ? refused with { Patience = 3, Once = () => GearSets.Playing == set.Job ? Changed() : null } : refused with { Looks = false };
+        return Plugin.GearSets.PutOn(set) ? refused with { Patience = 3, Once = () => Plugin.GearSets.Playing == set.Job ? Changed() : null } : refused with { Looks = false };
 
         // A line of its own for each job (Renomaly, 2026-12-30), and what the player is now below it.
         CaretakerReply Changed() => new(jobSaid[set.Job] = JobLines.Pick(set.Job, jobSaid.GetValueOrDefault(set.Job), Random.Shared))
@@ -99,7 +98,7 @@ internal sealed partial class MainWindow
         }
 
         // By how good the gear is, so that what's played comes first.
-        var jobs = GearSets.All().Where(s => s.Job != GearSets.Playing).GroupBy(s => s.Job).OrderByDescending(g => g.Max(s => s.ItemLevel)).Select(g => GearSets.Jobs.FirstOrDefault(j => j.Id == g.Key)).OfType<AskJob>().ToList();
+        var jobs = Plugin.GearSets.All().Where(s => s.Job != Plugin.GearSets.Playing).GroupBy(s => s.Job).OrderByDescending(g => g.Max(s => s.ItemLevel)).Select(g => Plugin.GearSets.Jobs.FirstOrDefault(j => j.Id == g.Key)).OfType<AskJob>().ToList();
         if (jobs.Count == 0)
         {
             return new("You've no gear set for another job yet. Save one in the game's Gear Set List, and I'll switch you whenever you like.") { Looks = false, Unsure = true };

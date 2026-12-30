@@ -18,4 +18,18 @@
     <!-- Which crops give which when crossed, with who found it out and the licence it's under (see CrossTable). -->
     <EmbeddedResource Include="Gardening\Crosses.txt" LogicalName="Crosses.txt" />
   </ItemGroup>
+
+  <!--
+    Caretaker's own code and art, which every Renomaly plugin shares. It's built into this DLL, so there's nothing more to
+    ship. The part that draws him goes into the plugin itself (see EstateKeeper.csproj).
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\shared\Caretaker\src\Renomaly.Caretaker.Core\Look\*.cs;..\..\shared\Caretaker\src\Renomaly.Caretaker.Core\Talk\*.cs" LinkBase="Caretaker" />
+    <EmbeddedResource Include="..\..\shared\Caretaker\assets\**" LogicalName="%(Filename)%(Extension)" LinkBase="Caretaker" />
+    <Using Include="Renomaly.Caretaker" />
+  </ItemGroup>
+
+  <Target Name="NeedsCaretaker" BeforeTargets="CoreCompile" Condition="!Exists('..\..\shared\Caretaker\src')">
+    <Error Text="Caretaker's shared code is missing. Run: git submodule update --init" />
+  </Target>
 </Project>
