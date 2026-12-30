@@ -17,6 +17,9 @@ internal sealed partial class CaretakerStage
     private uint pageIn;
     private bool returns;
 
+    // Whether the player is moving the window it stands beside, also while they hold it still.
+    private WindowDrag drag;
+
     // The window it stands beside while that's one of the system's, all of it, and the screen that's on.
     private static (uint Id, (Vector2 At, Vector2 Size) Place, (Vector2 At, Vector2 Size) Screen)? Outside(string name)
     {
@@ -51,13 +54,14 @@ internal sealed partial class CaretakerStage
         var (beside, tall, taller) = (alone ? null : Beside, carried ? 0 : bubbleTall, art.Taller * CaretakerPlace.Unit);
         var (was, page) = (drawnIn, pageIn);
         (within, drawnIn, pageIn) = (null, 0, 0);
+        drag = drag.Next(Beside?.At, ImGui.IsMouseDown(ImGuiMouseButton.Left));
         CaretakerPlace found;
         if (beside is { } window && Outside(SideWindow) is var (id, all, monitor))
         {
             var game = ImGui.GetMainViewport();
             var screen = feet is { } at ? ScreenOf(at) ?? monitor : monitor;
             var stage = feet is { } put && Holds(game.WorkPos, game.WorkSize, put) ? (game.WorkPos, game.WorkSize) : screen;
-            (found, within) = CaretakerPlace.FindClear(feet, window, all, stage, screen, Scale, tall, taller, drawnSize, Unseen);
+            (found, within) = CaretakerPlace.FindClear(feet, window, all, stage, screen, Scale, tall, taller, drawnSize, Unseen, drag.Going);
             (drawnIn, pageIn) = (within is null ? 0 : id, id);
         }
         else
