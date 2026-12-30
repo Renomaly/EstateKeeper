@@ -129,6 +129,9 @@ Never miss a housing opportunity. Never forget a lottery entry. Never accidental
 Plot browsing and comparison, lottery deadlines, entries across all your characters, winning chances, claim and demolition reminders, budgets, furnishing wishlists and relocation planning.
 Website: <https://renomaly.github.io/EstateKeeper/>
 
+**ChromaLink**
+Make the people you care about stand out. Sort players into groups and give each group its own nameplate colours, titles, chat style and alerts.
+
 **Start here**
 - Read #rules
 - News for every plugin is in #announcements
@@ -136,7 +139,8 @@ Website: <https://renomaly.github.io/EstateKeeper/>
 - Stuck? Make a post in #help
 - Found a bug? Make a post in #bug-reports
 - Got an idea? Make a post in #suggestions
-- Moved in? Show it off in #show-your-house"""),
+- Moved in? Show it off in #show-your-house
+- Using ChromaLink? Start in #chromalink-faq"""),
     ("RENOMALY PLUGINS", "rules", """# Rules
 
 1. **Be kind.** No harassment, hate, slurs or personal attacks. Everyone was new to housing once.

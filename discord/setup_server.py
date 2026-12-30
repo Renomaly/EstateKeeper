@@ -300,6 +300,12 @@ def main():
         if catname == "STAFF":
             continue
         link_map.setdefault(name, f"<#{ch['id']}>")
+    # Channels other plugins' setups made (e.g. #chromalink-faq) can be linked too. They aren't in
+    # the kit, so this script never changes them.
+    staff = {c["id"] for c in chans if c["type"] == 4 and c["name"].upper() == "STAFF"}
+    for c in call("GET", f"/guilds/{GUILD}/channels") or []:
+        if c["type"] in (0, 5, 15) and c.get("parent_id") not in staff:
+            link_map.setdefault(c["name"], f"<#{c['id']}>")
 
     def linked(text):
         return re.sub(r"#([a-z][a-z-]*[a-z])",
@@ -346,6 +352,11 @@ def main():
         ch = ids.get((catname, name))
         if not ch:
             say(f"Post for #{name}: skipped (channel not there yet)")
+            continue
+        missing = sorted({n for n in re.findall(r"#([a-z][a-z-]*[a-z])", text) if n not in link_map})
+        if missing:
+            say(f"Post for #{name}: left as it is until " + ", ".join("#" + n for n in missing)
+                + " exists")
             continue
         content = linked(text)
         first = content.splitlines()[0]
