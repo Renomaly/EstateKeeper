@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
@@ -98,6 +99,10 @@ internal sealed partial class ConfigWindow
         new("Lock position and size", Page.Appearance, 0, "window lock move resize"),
         new("Click through", Page.Appearance, 0, "window clickthrough mouse"),
         new("Background", Page.Appearance, 0, "window transparency opacity alpha see through"),
+        new("Caretaker", Page.Appearance, 0, "assistant questions answers help figure question mark"),
+        new("Caretaker's question field", Page.Appearance, 0, "hide show text field input assistant", Row: "Question field"),
+        new("Caretaker's size", Page.Appearance, 0, "large small bigger smaller resize scale assistant", Row: "Size"),
+        new("Bring reminders in person", Page.Appearance, 0, "caretaker reminder pop-up popup notification tells hops out"),
         new("Mini window when closing", Page.Appearance, 0, "show bring it back small compact overlay hud while playing close", Row: "Show mini window when closing"),
         new("Mini window in duties", Page.Appearance, 0, "show hide duty dungeon raid", Row: "Show it in duties"),
         new("Lock the mini window", Page.Appearance, 0, "move position place", Row: "Lock its place"),
@@ -158,13 +163,40 @@ internal sealed partial class ConfigWindow
             .ToList();
     }
 
+    /// <summary>Gets the settings that a question may be about, the likeliest first: their names, where they are, and how to open them.</summary>
+    /// <param name="question">The question, such as "How do I turn off the sounds?".</param>
+    /// <param name="most">How many at most.</param>
+    internal IReadOnlyList<(string Name, string Where, Action Open)> Find(string question, int most)
+    {
+        var gardens = HasGardens;
+        var tends = gardens && plugin.Gardener.Possible;
+        List<SearchEntry> all =
+        [
+            .. SearchIndex.Where(e => (gardens || !e.Garden) && (tends || !e.Tends)),
+
+            // A page or a tab is an answer as well: "Where are the notification settings?".
+            .. Enumerable.Range(0, Pages.Length).Where(i => (Page)i != Page.Gardening || gardens).SelectMany(i => Pages[i].Tabs is { Length: > 0 } tabs
+                ? tabs.Select((t, at) => new SearchEntry(string.Empty, (Page)i, at, string.Empty)).Prepend(new(string.Empty, (Page)i, -1, Pages[i].About)) : [new(string.Empty, (Page)i, -1, Pages[i].About)]),
+        ];
+        var words = SettingWords().Replace(question, " ");
+
+        // The page is called Notifications, and what comes from it are reminders to many players.
+        var reminders = question.Contains("remind", StringComparison.OrdinalIgnoreCase);
+        var found = Core.Asking.Nearest.Of(words, all, e => e.Label.Length > 0 ? e.Label : $"{(e.Page == Page.Notifications && reminders ? "Reminders" : Pages[(int)e.Page].Name)} {TabName(e)}".Trim(), e => $"{Pages[(int)e.Page].Name} {TabName(e)} {e.Words}");
+        return found.Count == 0 ? [] : [.. found.Where(f => f.Score >= found[0].Score * 0.55).Take(most).Select(f => (f.Item.Label, f.Item.Tab < 0 ? Pages[(int)f.Item.Page].Name : PathOf(f.Item), (Action)(() => Go(f.Item))))];
+    }
+
+    // What says that a setting is meant, but not which.
+    [GeneratedRegex(@"\b(settings?|options?|preferences|configure|configuration|change|turn(ed)? (on|off)|switch(ed)? (on|off)|enable|disable|stop|set|setup)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SettingWords();
+
     private static string TabName(SearchEntry e) => Pages[(int)e.Page].Tabs is { Length: > 0 } t ? t[Math.Clamp(e.Tab, 0, t.Length - 1)] : string.Empty;
 
     private static string PathOf(SearchEntry e) => TabName(e) is { Length: > 0 } tab ? $"{Pages[(int)e.Page].Name} › {tab}" : Pages[(int)e.Page].Name;
 
     private void Go(SearchEntry e)
     {
-        Open(e.Page, e.Tab, e.Row ?? e.Label, e.Fold);
+        Open(e.Page, Math.Max(0, e.Tab), e.Label.Length == 0 ? null : e.Row ?? e.Label, e.Fold);
         search = string.Empty;
     }
 

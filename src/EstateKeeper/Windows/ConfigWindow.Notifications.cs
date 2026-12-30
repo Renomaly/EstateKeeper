@@ -153,7 +153,7 @@ internal sealed partial class ConfigWindow
     }
 
     // They're there once EstateKeeper knows of a garden.
-    private bool HasGardens => plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Any(e => e.Garden is { Any: true });
+    private bool HasGardens => Features.Gardening && plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Any(e => e.Garden is { Any: true });
 
     /// <summary>When to be told about the gardens (Renomaly approved the mock-up, 2026-12-24).</summary>
     private bool DrawGardenReminders()

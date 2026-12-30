@@ -114,7 +114,8 @@ public class SourceGuardTests
     public void Statuses_get_their_words_and_colours_from_one_place()
     {
         var sources = ReleaseSources();
-        Assert.Equal(["Windows/ConfigWindow.Help.cs", "Windows/Theme.cs"], FilesMatching(sources, @"\bMeanings\."));
+        // The legend in Settings and Caretaker's "What do the colours mean?" read the meanings out. Nobody else needs them.
+        Assert.Equal(["Windows/ConfigWindow.Help.cs", "Windows/MainWindow.AnswersHelp.cs", "Windows/Theme.cs"], FilesMatching(sources, @"\bMeanings\."));
 
         // The words of a status belong to its definition in EstateKeeper.Core. A window only draws them.
         string[] words =
@@ -300,6 +301,9 @@ public class SourceGuardTests
             var first = code.IndexOf(use, StringComparison.Ordinal);
             Assert.True(first < 0 || first > start, $"{use} is used before isolation is checked");
         }
+
+        // A refused build leaves nothing running behind (DalamudQA, 2026-12-30).
+        Assert.Matches(@"catch\s*\{\s*loadWatch\.Dispose\(\);\s*throw;", code[start..]);
     }
 
     [Fact]
@@ -397,7 +401,7 @@ public class SourceGuardTests
     public void All_of_gardening_goes_by_one_clock()
     {
         const string computer = @"\b(DateTime|DateTimeOffset)\.(Utc)?(Now|Today)\b|\bStopwatch\b|\bTimeProvider\b";
-        var gardening = new Regex(@"^(Garden\w*|CrossPlans|IGardenHost|Qa/Qa(Garden|World)\w*|Windows/MainWindow\.(Garden\w*|OneGarden|OnePlan|PlanCalendar|PlanDetails|PlanQuestions|PlanToday|Grow\w*|KeepGrowing|Guide\w*|Research\w*)|Windows/AutomationNotice)\.cs$");
+        var gardening = new Regex(@"^(Garden\w*|CrossPlans|IGardenHost|Qa/Qa(Garden|World)\w*|Windows/MainWindow\.(Garden\w*|OneGarden|OnePlan|PlanCalendar|PlanDetails|PlanQuestions|PlanToday|Grow\w*|KeepGrowing|Guide\w*|Research\w*|AnswersGardens|AnswersCrops)|Windows/AutomationNotice)\.cs$");
         var sources = QaSources().Where(s => gardening.IsMatch(s.Key)).ToDictionary(s => s.Key, s => s.Value);
         Assert.True(sources.Count >= 25, $"only {sources.Count} files of Gardening were found");
         Assert.Equal(["GardenTime.cs"], FilesMatching(sources, computer));
@@ -410,7 +414,7 @@ public class SourceGuardTests
         Assert.Matches(@"public DateTimeOffset Now => DateTimeOffset\.UtcNow;", ReleaseSources()["GardenTime.cs"]);
         Assert.DoesNotMatch(@"Ahead|MoveOn|PutBack", ReleaseSources()["GardenTime.cs"]);
         var asks = FilesMatching(ReleaseSources(), @"\bGardenTime\b").Where(f => !gardening.IsMatch(f));
-        Assert.Equal(["DeadlineNotifier.cs", "Plugin.cs", "Windows/MainWindow.Places.cs", "Windows/MainWindow.cs"], asks);
+        Assert.Equal(["DeadlineNotifier.cs", "Plugin.cs", "Windows/CaretakerStage.Celebrate.cs", "Windows/MainWindow.AnswersAway.cs", "Windows/MainWindow.AnswersHomes.cs", "Windows/MainWindow.AnswersIf.cs", "Windows/MainWindow.AnswersNow.cs", "Windows/MainWindow.AnswersWhy.cs", "Windows/MainWindow.Places.cs", "Windows/MainWindow.cs"], asks);
     }
 
     /// <summary>If the pretend world shared its rules with the planner, a mistake in them would look right to every test.</summary>
@@ -482,6 +486,48 @@ public class SourceGuardTests
         }
 
         Assert.Matches(@"TestLimit\?\.Buy\(price, currency, game\.Gil\)[\s\S]*ledger\.Send\(", files["ShoppingRun.Ledger.cs"]);
+    }
+
+    /// <summary>
+    /// "I'd rather release gardening to stable when it has all been tested" (Renomaly, 2026-12-28). A stable build shows none
+    /// of it and runs none of it, so each place where Gardening starts by itself or meets the rest of the plugin asks first.
+    /// </summary>
+    [Fact]
+    public void Gardening_stays_out_of_stable()
+    {
+        var code = ReleaseSources().ToDictionary(kv => kv.Key, kv => StripComments(kv.Value));
+        Assert.Matches(@"#if \(TESTING_FEATURES \|\| QA_BUILD\) && !AS_STABLE\s+public static bool Gardening => true;\s+#else\s+public static bool Gardening => false;\s+#endif", File.ReadAllText(Path.Combine(PluginDir, "Features.cs")));
+
+        // What runs by itself: reading gardens, the plans and rounds, the button on the game screen, and the shopping lists.
+        var plugin = code["Plugin.cs"];
+        Assert.Equal(["Plugin.cs"], code.Where(f => Regex.IsMatch(f.Value, @"new GardenWatcher\(")).Select(f => f.Key));
+        Assert.Matches(@"gardenWatcher = Features\.Gardening \? new GardenWatcher\(this\) : null;", plugin);
+        Assert.Matches(@"if \(Features\.Gardening && codeWarmup\.Done\)\s*\{\s*gardenWatcher\?\.Tick\(\);\s*gardens\.Tick\(\);", plugin);
+        Assert.Single(Regex.Matches(plugin, @"gardens\.Tick\("));
+        Assert.Matches(@"if \(Features\.Gardening\)\s*\{\s*mainWindow\.DrawGardenButton\(\);", plugin);
+        Assert.Single(Regex.Matches(plugin, @"DrawGardenButton"));
+        Assert.Contains("PlanLists.Settle(Data, Features.Gardening)", code["EstateStore.cs"], StringComparison.Ordinal);
+
+        // What shows: the place and its pages, reminders and the login summary, lines under the homes, and the settings.
+        Assert.DoesNotContain(code, f => Regex.IsMatch(f.Value, @"foreach \([^)]* in Places\.All\)|Places\.All\.(Sum|Select)"));
+        Assert.Equal(["Plugin.cs", "Windows/MainWindow.Header.cs"], code.Where(f => f.Value.Contains("Configuration.RecentPages", StringComparison.Ordinal)).Select(f => f.Key).Order(StringComparer.Ordinal));
+        Assert.Single(Regex.Matches(code["Windows/MainWindow.Header.cs"], @"Configuration\.RecentPages"));
+        Assert.Matches(@"if \(!Features\.Gardening && Places\.Of\(page\) == MainPlace\.Gardening\)", code["Windows/MainWindow.cs"]);
+        Assert.Matches(@"GardensAt\(DateTimeOffset now\) => !Features\.Gardening \? \[\] :", code["DeadlineNotifier.cs"]);
+        Assert.Matches(@"if \(!Features\.Gardening \|\| home\.Garden is not", code["Windows/MainWindow.Garden.cs"]);
+        Assert.Matches(@"bool HasGardens => Features\.Gardening && ", code["Windows/ConfigWindow.Notifications.cs"]);
+
+        // Without it a garden has no reminders of its own, so the chore for it is suggested to everyone.
+        Assert.Matches(@"Where\(s => !Features\.Gardening \|\| s\.Work != Housework\.Garden \|\|", code["Windows/MainWindow.Chores.cs"]);
+
+        // What Caretaker says and suggests. A reminder for a crop keeps until the player is back in testing.
+        Assert.Matches(@"if \(!Features\.Gardening && GardenAsk\.Is\(asked, plugin\.Crops\.Names\)\)", code["Windows/MainWindow.Answers.cs"]);
+        Assert.Matches(@"GardeningFaq => gardeningFaq \?\?= Features\.Gardening \? Faq\.Gardening\(plugin\.Crops\.Names\) : \[\];", code["Windows/MainWindow.Answers.cs"]);
+        Assert.Matches(@"\.\. Features\.Gardening \? AboutGardens : \[\],", code["Windows/MainWindow.AnswersAround.cs"]);
+        Assert.Matches(@"if \(Features\.Gardening && asked\.About is not AskTopic\.Entries\)\s*\{\s*all\.AddRange\(GardenDoings\(now\)\);", code["Windows/MainWindow.AnswersNow.cs"]);
+        Assert.Matches(@"steps\.Where\(s => s\.Item1 is not \{ \} page \|\| Plugin\.PlacesShown\.Contains\(Places\.Of\(page\)\)\)", code["Windows/MainWindow.AnswersTour.cs"]);
+        Assert.Contains("Features.Gardening ? plugin.Store.Data.Harvests : null", code["Windows/CaretakerStage.Celebrate.cs"], StringComparison.Ordinal);
+        Assert.Matches(@"if \(!Features\.Gardening\)\s*\{\s*return AskedState\.Waiting;", code["DeadlineNotifier.cs"]);
     }
 
     [Fact]

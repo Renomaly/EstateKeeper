@@ -780,6 +780,10 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
         ledger.SetOutcome(entry.Id, isWin ? Core.Entries.EntryOutcome.Won : Core.Entries.EntryOutcome.Lost);
         plugin.Store.Save();
+        if (plugin.Caretaker.TellsResults)
+        {
+            return;
+        }
 
         var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview);
         var yours = entry.LotteryNumber is { } n ? $" Yours was {n}." : string.Empty;

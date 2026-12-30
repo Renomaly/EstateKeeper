@@ -26,7 +26,7 @@ public enum CrossSpanKind
 /// <param name="To">When it ends.</param>
 public sealed record CrossSpan(CrossUse Use, CrossSpanKind Kind, IReadOnlyList<CrossSowing> Plantings, DateTimeOffset From, DateTimeOffset To)
 {
-    private readonly DateTimeOffset? until;
+    private readonly DateTimeOffset? until, first;
 
     /// <summary>Gets a value indicating whether the wanted crop itself grows then, and nothing is crossed.</summary>
     public bool Crops => Plantings.Count > 0 && Plantings[^1].Grows;
@@ -39,6 +39,13 @@ public sealed record CrossSpan(CrossUse Use, CrossSpanKind Kind, IReadOnlyList<C
     {
         get => until ?? To;
         init => until = value;
+    }
+
+    /// <summary>Gets when the first of its crops is ready. Where the two crops of a cross take different times, that's before it ends.</summary>
+    public DateTimeOffset First
+    {
+        get => first ?? To;
+        init => first = value;
     }
 
     /// <summary>Gets whether what another one plants stands in other beds of the patch, so that neither waits for the other.</summary>
@@ -180,7 +187,7 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
         {
             if (spans is [.., var last] && last.Use == span.Use && last.Crops == span.Crops && Fits(last, span) && span.From - last.Until < Little && (whole || last.Until - last.From < least || span.Until - span.From < least))
             {
-                spans[^1] = last with { Kind = last.Kind == CrossSpanKind.Grows ? CrossSpanKind.Grows : span.Kind, Plantings = [.. last.Plantings, .. span.Plantings], To = last.To > span.To ? last.To : span.To, Until = span.Until };
+                spans[^1] = last with { Kind = last.Kind == CrossSpanKind.Grows ? CrossSpanKind.Grows : span.Kind, Plantings = [.. last.Plantings, .. span.Plantings], To = last.To > span.To ? last.To : span.To, First = last.First < span.First ? last.First : span.First, Until = span.Until };
             }
             else
             {
@@ -255,7 +262,9 @@ public sealed record CrossCalendar(IReadOnlyList<CrossLane> Lanes, DateTimeOffse
 
         if (span.Grows)
         {
-            return span.To <= clock.Now ? ["Ready"] : [$"Ready {clock.Shortest(clock.Ripe(span.To))}", clock.Shortest(clock.Ripe(span.To))];
+            var (ripe, all) = (clock.Ripe(span.First), clock.Ripe(span.To));
+            string[] says = [$"Ready {clock.Shortest(ripe)}", clock.Shortest(ripe)];
+            return span.First <= clock.Now ? ["Ready"] : ripe == all ? says : [$"First ready {clock.Shortest(ripe)}", .. says];
         }
 
         if (last.Grows)

@@ -147,6 +147,7 @@ internal sealed class EstateStore : IDisposable
         // Project items follow their project's goal (a removed goal unlinks it); Unsorted items from before housing
         // goals belong to the first goal.
         Data.DecorProjects ??= [];
+        Core.Gardening.PlanLists.Settle(Data, Features.Gardening);
         DecorProjects.EnsureOrdered(Data);
         DecorProjects.SyncGoals(Data.DecorProjects, Data.Wishlist, Data.Budgets.Select(b => b.Id));
         HousingGoals.AdoptLooseItems(Data.Budgets, Data.Wishlist);

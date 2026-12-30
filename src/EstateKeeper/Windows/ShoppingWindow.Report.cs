@@ -473,7 +473,7 @@ internal sealed partial class ShoppingWindow
         string[] fallbacks = ["keep planned ceiling", "limited increase", "any price within limit"];
         var context = new RunBugContext(
             typeof(ShoppingWindow).Assembly.GetName().Version?.ToString() ?? "unknown",
-            Features.TestingBuild,
+            Features.Channel,
             Features.AutomaticShopping,
             LifestreamTravel.IsAvailable,
             NavmeshWalker.Provider,

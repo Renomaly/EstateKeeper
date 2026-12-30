@@ -77,6 +77,13 @@ public sealed class PlotFilter
     /// <summary>Gets or sets the highest price to show, or 0 for no limit.</summary>
     public long MaxPrice { get; set; }
 
+    /// <summary>
+    /// Gets or sets how many entries a plot has to stay under, or 0 for any number (Renomaly, 2026-12-27: "Show me plots with
+    /// less than 3 bids"). A plot whose entries nobody has counted yet isn't listed then.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int FewerThan { get; set; }
+
     /// <summary>Gets or sets who must be able to buy the plot.</summary>
     public BuyerFilter Buyer { get; set; }
 
@@ -110,10 +117,10 @@ public sealed class PlotFilter
     public PlotSort Sort { get; set; }
 
     /// <summary>Gets a value indicating whether anything narrows the list (the sort order doesn't count).</summary>
-    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This || HideUnconfirmed;
+    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || FewerThan > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This || HideUnconfirmed;
 
     /// <summary>Gets how many of the options behind the Filters button are in use.</summary>
-    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (HideUnconfirmed ? 1 : 0);
+    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (FewerThan > 0 ? 1 : 0) + (HideUnconfirmed ? 1 : 0);
 
     /// <summary>Gets a copy that can be changed without touching this one.</summary>
     public PlotFilter Clone() => new()
@@ -121,6 +128,7 @@ public sealed class PlotFilter
         Districts = [.. Districts],
         Sizes = [.. Sizes],
         MaxPrice = MaxPrice,
+        FewerThan = FewerThan,
         Buyer = Buyer,
         EnterableOnly = EnterableOnly,
         NextCycleOnly = NextCycleOnly,
@@ -135,6 +143,7 @@ public sealed class PlotFilter
         Districts = [.. other.Districts];
         Sizes = [.. other.Sizes];
         MaxPrice = other.MaxPrice;
+        FewerThan = other.FewerThan;
         Buyer = other.Buyer;
         EnterableOnly = other.EnterableOnly;
         NextCycleOnly = other.NextCycleOnly;
@@ -148,6 +157,7 @@ public sealed class PlotFilter
         Districts = [];
         Sizes = [];
         MaxPrice = 0;
+        FewerThan = 0;
         Buyer = BuyerFilter.Any;
         EnterableOnly = true;
         NextCycleOnly = false;
@@ -161,6 +171,7 @@ public sealed class PlotFilter
         return Districts.ToHashSet().SetEquals(other.Districts)
             && Sizes.ToHashSet().SetEquals(other.Sizes)
             && MaxPrice == other.MaxPrice
+            && FewerThan == other.FewerThan
             && Buyer == other.Buyer
             && EnterableOnly == other.EnterableOnly
             && NextCycleOnly == other.NextCycleOnly
@@ -221,6 +232,7 @@ public sealed class PlotFilter
         return (Districts.Count == 0 || Districts.Contains(plot.District))
             && (Sizes.Count == 0 || Sizes.Contains(plot.Size))
             && (MaxPrice <= 0 || plot.Price <= MaxPrice)
+            && (FewerThan <= 0 || plot.Entries < FewerThan)
             && Buyer switch
             {
                 BuyerFilter.Personal => plot.AllowsPersonal,

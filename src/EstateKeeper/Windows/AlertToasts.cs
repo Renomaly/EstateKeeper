@@ -170,6 +170,9 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
     /// come back. Null for an alert that stays as it is.
     /// </summary>
     public Func<AlertToast?>? Again { get; init; }
+
+    /// <summary>Gets a value indicating whether it's a reminder that Caretaker can bring itself.</summary>
+    public bool InPerson { get; init; }
 }
 
 /// <summary>The login summary inside an alert card: the lottery line, up to five rows, and "+N more".</summary>
@@ -249,7 +252,7 @@ internal sealed partial class AlertToasts
 
             if (again() is { } still)
             {
-                shown[i].Toast = still;
+                shown[i].Toast = still with { InPerson = shown[i].Toast.InPerson };
             }
             else
             {
@@ -270,12 +273,14 @@ internal sealed partial class AlertToasts
                 snoozed.RemoveAt(i);
                 if ((toast.Again is null ? toast : toast.Again()) is { } still)
                 {
-                    Add(still);
+                    Add(still with { InPerson = toast.InPerson });
                 }
             }
         }
 
-        if (shown.Count == 0)
+        BringInPerson((float)ImGui.GetIO().DeltaTime);
+        var cards = shown.Where(l => l.AsCard).ToList();
+        if (cards.Count == 0)
         {
             return;
         }
@@ -295,11 +300,15 @@ internal sealed partial class AlertToasts
 
         // Only as many as fit on the screen (DalamudQA on PR 151): the top one of three had its title above the edge.
         // Those that wait keep all of their time.
-        var showing = AlertStack.Showing(shown.Select(l => l.HeightAt(scale)), viewport.WorkSize.Y - (2 * margin), gap);
-        foreach (var live in shown.Take(showing).ToList())
+        // They have the room that Caretaker leaves them.
+        var widest = cards.Take(AlertStack.Most).Max(l => l.Toast.Width) * scale;
+        var from = Clear(y, bottom, right ? x - widest : x, widest);
+        var showing = AlertStack.Showing(cards.Select(l => l.HeightAt(scale)), viewport.WorkSize.Y - (2 * margin) - Math.Abs(from - y), gap);
+        foreach (var live in cards.Take(showing))
         {
-            ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             var width = live.Toast.Width * scale;
+            y = Clear(y, bottom, right ? x - width : x, width);
+            ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, viewport.WorkSize.Y));
             var height = live.Toast switch
             {
@@ -800,6 +809,12 @@ internal sealed partial class AlertToasts
 
         /// <summary>Gets or sets how long it has shown, in seconds.</summary>
         public float Age { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether it shows as a card, and not with Caretaker.</summary>
+        public bool AsCard { get; set; }
+
+        /// <summary>Gets or sets how long it has waited for Caretaker, in seconds.</summary>
+        public float Waited { get; set; }
 
         /// <summary>Gets or sets how tall it was when it was last drawn, and the scale it was drawn at.</summary>
         public (float Height, float Scale)? Measured { get; set; }

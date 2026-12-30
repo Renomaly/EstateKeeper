@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
     internal static bool InDuty() =>
         Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BoundByDuty56] || Plugin.Condition[ConditionFlag.BoundByDuty95];
 
-    private static bool InDutyOrCombat() => InDuty() || Plugin.Condition[ConditionFlag.InCombat];
+    internal static bool InDutyOrCombat() => InDuty() || Plugin.Condition[ConditionFlag.InCombat];
 
     /// <summary>Whether the game shows anything a small button could stand beside.</summary>
     private static bool RoomForButtons(bool hideInDuty) =>

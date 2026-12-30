@@ -107,7 +107,7 @@ internal static class QaCommandDesk
             case "scale":
                 return commands.Background ? (0, QaStage.SetScale(request.Scale)) : (0, "background mode is off");
 
-            case "lottery" or "placard" or "garden" or "world":
+            case "lottery" or "placard" or "garden" or "world" or "outfit":
                 return (0, commands.Background ? pretend is null ? "not in this build" : pretend(request) : "background mode is off");
 
             case "click" or "rightclick" or "hover" or "drag" or "scroll" or "leave":

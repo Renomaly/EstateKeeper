@@ -244,9 +244,30 @@ public sealed class AggregatedPrice
     /// <summary>Gets each world's last upload for this item, by world id.</summary>
     public IReadOnlyDictionary<uint, DateTimeOffset> WorldUploads { get; init; } = new Dictionary<uint, DateTimeOffset>();
 
+    /// <summary>What one has to cost less elsewhere on the data centre before a trip goes there for it.</summary>
+    public const long WorthATrip = 5_000;
+
+    /// <summary>
+    /// Gets what one is likely to cost on a shopping trip from the world asked for. A trip doesn't visit a world for every
+    /// item, so the region's cheapest is far too low for a list of many small things: a plan said 670 gil, and its trip took
+    /// 1,402 (DalamudQA, 2026-12-28). On 3,200 made-up lists with that day's prices in three regions, the middle trip took
+    /// within a tenth of this for nearly every size of list. By the region's cheapest it took up to six times as much.
+    /// </summary>
+    public AggregatedEntry? Likely
+    {
+        get
+        {
+            var (here, near) = (Lower(MinWorld, MinWorldHq), Lower(MinDataCentre, MinDataCentreHq));
+            return here is null ? near ?? Cheapest : near is null || here.Price - near.Price < WorthATrip ? here : near;
+        }
+    }
+
     /// <summary>Gets the cheapest known listing at the widest level, normal or high quality.</summary>
     public AggregatedEntry? Cheapest => new[] { MinRegion, MinRegionHq, MinDataCentre, MinWorld }
         .Where(e => e is { Price: > 0 })
         .OrderBy(e => e!.Price)
         .FirstOrDefault();
+
+    private static AggregatedEntry? Lower(AggregatedEntry? normal, AggregatedEntry? high) =>
+        normal is not { Price: > 0 } ? high is { Price: > 0 } ? high : null : high is { Price: > 0 } && high.Price < normal.Price ? high : normal;
 }

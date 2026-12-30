@@ -606,6 +606,27 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the background opacity of the mini window, 0.2 to 1.</summary>
     public float MiniOpacity { get; set; } = 0.98f;
 
+    /// <summary>Gets or sets a value indicating whether Caretaker answers questions, called by its face in the window's header.</summary>
+    public bool Caretaker { get; set; } = true;
+
+    /// <summary>Gets or sets how large Caretaker is, in percent of how it comes.</summary>
+    public int CaretakerSize { get; set; } = 100;
+
+    /// <summary>Gets or sets a value indicating whether Caretaker has told the player who it is, and that it can be carried around.</summary>
+    public bool CaretakerMet { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether Caretaker stands there without its field for questions, until it's clicked.</summary>
+    public bool CaretakerQuiet { get; set; }
+
+    /// <summary>Gets or sets where the player put Caretaker's feet on the screen, or null for beside the window.</summary>
+    public System.Numerics.Vector2? CaretakerAt { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether Caretaker brings reminders itself, in place of the pop-ups.</summary>
+    public bool CaretakerBrings { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether Caretaker dresses up while one of the game's yearly events runs.</summary>
+    public bool CaretakerOutfits { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether the main window hides while a shopping run goes.</summary>
     public bool ShoppingHideMain { get; set; } = true;
 

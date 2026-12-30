@@ -41,6 +41,11 @@ internal sealed partial class MainWindow
         var end = pen.Right(fonts.Heading, x + width, y, Title, Theme.Text, spend) - 14;
         const string Words = "Available gil";
         pen.Write(fonts.Heading, x, y, Title, Theme.Pale, pen.Fit(fonts.Heading, Words, end - x));
+        if (Lantern.Any)
+        {
+            Lantern.Spot(GilKey, pen.At(x - 10, y - 6), pen.At(x + width + 10, y + Title + 6));
+        }
+
         y += Title + 10;
         Widgets.Rule(pen.At(x, y), width * ImGuiHelpers.GlobalScale);
         return DrawGilRows(pen, x, y + 12, width, 7, now) + 14;

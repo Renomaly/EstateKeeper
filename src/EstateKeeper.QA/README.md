@@ -23,6 +23,10 @@ dotnet build src/EstateKeeper/EstateKeeper.csproj -c QA     # -> src/EstateKeepe
 | Proven by tests | `tests/EstateKeeper.QA.Tests` checks the guards, proves an unscripted request opens no connection, and reads the plugin's source as the QA build compiles it to fail on any new live call site. |
 | Never released | CI's QA safeguard tests block publishing; the package check fails a release containing any QA marker; the QA build job uploads nothing. |
 
+## Caretaker's outfits
+
+Caretaker wears an outfit only while one of the game's yearly events runs. In background mode `{"op":"outfit","id":"Starlight"}` has it wear one at any time of the year, seen the next time it's drawn: `Starlight`, `Heavensturn`, `Valentiones`, `LittleLadies`, `Hatching`, `Moonfire`, `Rising`, `AllSaints`, or `None` for its own scarf. Without an `id` it goes by the game again. The switch "Seasonal outfits" in Settings counts as always.
+
 ## Made-up gardens
 
 The command `garden` puts made-up gardens on the QA store's homes, and sets the homes' own ones aside until background mode ends. `mixed` has beds in every state, `large` three deluxe patches, `none` no garden at all. Three show what EstateKeeper says before every crop was clicked: in `fresh` nobody has seen the garden, in `unclicked` the game has shown that crops grow in all beds of the patch (and which ones, but for two), and in `partly` half of them were clicked. `stand`, `hinder` and `remind` say where the player is, what goes wrong, and that it's time for a reminder.

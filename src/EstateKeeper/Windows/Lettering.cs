@@ -71,6 +71,14 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
         }
     }
 
+    /// <summary>Gets how tall a font is.</summary>
+    /// <param name="font">The font.</param>
+    public float Tall(IFontHandle font)
+    {
+        using var with = font.Push();
+        return ImGui.GetFontSize() / scale;
+    }
+
     /// <summary>Draws words whose letters stand on a height, and returns where they end.</summary>
     public float Stand(IFontHandle font, float x, float foot, Vector4 ink, string text)
     {

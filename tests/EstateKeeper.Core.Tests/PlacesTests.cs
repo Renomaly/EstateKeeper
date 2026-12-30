@@ -32,6 +32,18 @@ public class PlacesTests
     }
 
     [Fact]
+    public void ABuildWithoutGardeningOpensNoneOfItsPages()
+    {
+        // Saved by a testing build, which opened on a garden, and by one that knows a page nobody knows here.
+        List<string> recent = ["Garden", "GrowNew", "Research", "AddressBook", "SomethingNew", "Gardens", "Estates", "Plots"];
+        var there = Places.Without(MainPlace.Gardening, recent);
+        Assert.Equal(["AddressBook", "SomethingNew", "Estates", "Plots"], there);
+        Assert.Equal(8, recent.Count);
+        Assert.Equal(MainTab.AddressBook, Places.OpensOn(OpensAt.WhereILeftOff, there));
+        Assert.Equal(MainTab.Estates, Places.Before(MainTab.AddressBook, there));
+    }
+
+    [Fact]
     public void EveryPageBelongsToOnePlace()
     {
         foreach (var place in Places.All)

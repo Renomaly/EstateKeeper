@@ -153,6 +153,10 @@ public class GardenPageTests
         Assert.Equal(("Last seen", "today, 5:20 PM"), Page(garden) is var seen ? seen.FactsOf(seen.Spots[7]).Select(f => (f.Name, f.Text.Words)).Last() : default);
         Assert.Equal("2 of 10 days left", page.LeftOf(page.Spots[7]));
 
+        // Whoever fertilises it sees it too.
+        onion.Fertilize(Ago(1));
+        Assert.Equal(("Last seen", "today, 6:20 PM"), Page(garden) is var fed ? fed.FactsOf(fed.Spots[7]).Select(f => (f.Name, f.Text.Words)).Last() : default);
+
         // Seen doing well long after it should have wilted, nobody can say when it was watered, or by whom.
         onion.See(BedLook.Empty, null, Ago(40));
         onion.See(BedLook.Well, Crops.Find(ThavnairianOnion), Ago(2));
@@ -175,7 +179,10 @@ public class GardenPageTests
     public void ATileSaysHowLongUntilTheHarvest()
     {
         var page = Page(Amberdome());
-        Assert.Equal(["1d", "1d", "1d 19h", "1d 19h", null, "5d 18h", null, "1d 19h", "14h", "14h"], page.Spots.Select(page.HarvestIn));
+        Assert.Equal(["1d 1h", "1d 1h", "1d 19h", "1d 19h", null, "5d 18h", null, "1d 19h", "15h", "15h"], page.Spots.Select(page.HarvestIn));
+
+        // The bed's window says the same. The tile once said 10h beside 11 hours (DalamudQA, 2026-12-28).
+        Assert.Equal("15 hours left", page.LeftOf(page.Spots[9]));
 
         // The bar under it is as full as the crop is far.
         Assert.All(page.Spots.Where(s => page.HarvestIn(s) is not null), s => Assert.InRange(s.Reading.Grown!.Value, 0.01f, 0.99f));
