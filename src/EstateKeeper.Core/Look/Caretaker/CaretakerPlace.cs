@@ -153,32 +153,82 @@ public readonly record struct CaretakerPlace(Vector2 Feet, bool Mirrored, bool P
             return (turned, null);
         }
 
-        // What of the window can be seen. The bar of a minimised one is too small to stand in.
+        // What of the window can be seen. The bar of a minimised one is too small to stand in, and so is what's left of one that
+        // was dragged down over the screen's lower edge (DalamudQA, 2026-12-30): it steps aside then.
         var from = Vector2.Max(over.At, screen.At);
         var room = Vector2.Min(over.At + over.Size, screen.At + screen.Size) - from;
         var needs = new Vector2(HandSide + LanternSide, Tall + taller + (2 * Shadow)) * scale * size;
-        if (room.X < needs.X || room.Y < needs.Y)
+        var fits = room.X >= needs.X && room.Y >= needs.Y;
+        if (!fits || room.Y < bubble + (2 * Edge * scale))
         {
-            return (place, null);
+            var (aside, hidden) = Aside(place);
+            if (!fits || hidden <= 0)
+            {
+                return (aside, null);
+            }
         }
 
+        // That window can be narrow: it goes to the side with more room for the bubble, and makes way for it.
         place = Find(put, window, (from, room), scale, bubble, taller, size);
-        if (bubble > 0 && !unseen)
+        turned = place with { Mirrored = !place.Mirrored };
+        var (one, other) = (MakesWay(place, (from, room)), MakesWay(turned, (from, room)));
+        return (MathF.Abs(other.Feet.X - place.Feet.X) < MathF.Abs(one.Feet.X - place.Feet.X) ? other : one, (from, room));
+
+        // The nearest place around the window where that covers neither it nor its bubble, or as little of them as it can.
+        (CaretakerPlace Place, float Hidden) Aside(CaretakerPlace now)
         {
-            // That window can be narrow: it goes to the side with more room for the bubble, and makes way for it.
-            turned = place with { Mirrored = !place.Mirrored };
-            var (way, other) = (Way(place), Way(turned));
-            (place, way) = MathF.Abs(other) < MathF.Abs(way) ? (turned, other) : (place, way);
-            var least = from.X + (HandSide * scale * size);
-            place = place with { Feet = place.Feet with { X = Math.Clamp(MathF.Round(place.Feet.X + way), least, MathF.Max(least, from.X + room.X - (LanternSide * scale * size))) } };
+            var own = scale * size;
+            var (feet, end) = (now.Feet, over.At + over.Size);
+            var best = (Place: now, Hidden: Hides(now));
+            foreach (var at in new[]
+            {
+                feet with { Y = over.At.Y - (Shadow * own) },
+                feet with { X = over.At.X - (LanternSide * own) },
+                feet with { X = end.X + (HandSide * own) },
+                feet with { Y = end.Y + ((Tall + taller) * own) },
+            })
+            {
+                var found = Find(at, window, stage, scale, bubble, taller, size);
+                foreach (var way in new[] { MakesWay(found, stage), MakesWay(found with { Mirrored = !found.Mirrored }, stage) })
+                {
+                    var hidden = Hides(way);
+                    if (hidden < best.Hidden || (hidden <= best.Hidden && Vector2.Distance(way.Feet, feet) < Vector2.Distance(best.Place.Feet, feet)))
+                    {
+                        best = (way, hidden);
+                    }
+                }
+            }
+
+            return best;
         }
 
-        return (place, (from, room));
-
-        float Way(CaretakerPlace one)
+        // How much of it and its bubble the window covers, and how much of the bubble is off the stage.
+        float Hides(CaretakerPlace it)
         {
-            var (start, end) = one.Paper(scale, bubble, unseen);
-            return MathF.Max(0, from.X + (Edge * scale) - start.X) - MathF.Max(0, end.X - (from.X + room.X - (Edge * scale)));
+            var paper = it.Paper(scale, bubble, unseen);
+            var (left, right) = (stage.At.X, stage.At.X + stage.Size.X);
+            return (unseen ? 0 : Covered(it.Body(scale))) + (bubble <= 0 ? 0 : Covered(paper) + ((MathF.Max(0, left - paper.From.X) + MathF.Max(0, paper.To.X - right)) * bubble));
+        }
+
+        float Covered((Vector2 From, Vector2 To) it)
+        {
+            var shared = Vector2.Min(it.To, over.At + over.Size) - Vector2.Max(it.From, over.At);
+            return Meets(it, over, scale) ? shared.X * shared.Y : 0;
+        }
+
+        // It steps aside for its bubble where that would leave the room.
+        CaretakerPlace MakesWay(CaretakerPlace it, (Vector2 At, Vector2 Size) inside)
+        {
+            if (bubble <= 0 || unseen)
+            {
+                return it;
+            }
+
+            var (start, end) = it.Paper(scale, bubble, unseen);
+            var (first, last) = (inside.At.X, inside.At.X + inside.Size.X);
+            var way = MathF.Max(0, first + (Edge * scale) - start.X) - MathF.Max(0, end.X - (last - (Edge * scale)));
+            var least = first + (HandSide * scale * size);
+            return it with { Feet = it.Feet with { X = Math.Clamp(MathF.Round(it.Feet.X + way), least, MathF.Max(least, last - (LanternSide * scale * size))) } };
         }
     }
 

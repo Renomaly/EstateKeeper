@@ -44,11 +44,18 @@ public class CaretakerOutsideTests
             var words = $"window {over.At}, put {put}, bubble {tall}, screen {screen.Size}: {from} to {to}";
             if (within is not var (at, room))
             {
-                // Clear of it, but for the hand that reaches over its edge. Less of the window than it needs can be on the screen.
-                var seen = Vector2.Min(over.At + over.Size, screen.At + screen.Size) - Vector2.Max(over.At, screen.At);
+                // Clear of it, but for the hand that reaches over its edge. At twice the scale a large one can have no room anywhere.
+                var stage = put is null ? screen : Game;
+                var (wide, high) = (230 * scale * size, 226 * scale * size);
+                var beside = MathF.Max(over.At.X - stage.At.X, stage.At.X + stage.Size.X - over.At.X - over.Size.X);
+                if (scale >= 2 && beside < wide + (382 * scale) && over.At.Y - stage.At.Y < MathF.Max(high, tall + (40 * scale)))
+                {
+                    return;
+                }
+
                 var (end, which) = place.Bubble(scale);
                 var paper = end - (new Vector2(366 * scale, tall) * which);
-                Assert.True(seen.X < 230 * scale * size || seen.Y < 232 * scale * size || (!Meets(from, to, over, scale) && (tall <= 0 || !Meets(paper, paper + new Vector2(366 * scale, tall), over, scale))), words);
+                Assert.True(!Meets(from, to, over, scale) && (tall <= 0 || !Meets(paper, paper + new Vector2(366 * scale, tall), over, scale)), words);
                 return;
             }
 
@@ -102,15 +109,45 @@ public class CaretakerOutsideTests
         Assert.Equal(new Vector2(850, 800), place.Feet);
     }
 
-    /// <summary>The bar of a minimised window is too small to stand in.</summary>
-    [Fact]
-    public void TheBarOfAMinimisedWindowMovesNothing()
+    /// <summary>
+    /// Dragged down over the screen's lower edge, too little of the window is left to stand in: it steps up over the window
+    /// (DalamudQA, 2026-12-30: only the star on its hat still showed).
+    /// </summary>
+    [Theory]
+    [InlineData(1.6f, 0)]
+    [InlineData(1.6f, 190)]
+    [InlineData(1f, 190)]
+    [InlineData(0.6f, 320)]
+    public void OverTheLowerEdgeItStepsAside(float size, float bubble)
     {
-        var bar = (new Vector2(1700, 900), new Vector2(300, 48));
-        var (place, within) = CaretakerPlace.FindClear(new(1780, 1000), bar, bar, Game, Wide, 1, 0);
+        for (var top = 700; top < 1060; top += 20)
+        {
+            var window = (At: new Vector2(700, top), Size: new Vector2(1000, 800));
+            foreach (var put in new Vector2?[] { new(1500, 1060), new(900, 1060), null })
+            {
+                var (place, within) = CaretakerPlace.FindClear(put, window, window, Game, Game, 1, bubble, 0, size);
+                var (from, to) = place.Body(1);
+
+                Assert.True(from.Y >= 0 && to.Y <= 1080 && from.X >= 0 && to.X <= 1920, $"{top}, {put}: {from} to {to}");
+                Assert.True(within is not null || !Meets(from, to, window, 1), $"{top}, {put}: {from} to {to}");
+                if (within is var (at, room))
+                {
+                    Assert.True(from.Y >= at.Y && to.Y <= at.Y + room.Y && room.Y >= bubble, $"{top}, {put}: {from} to {to} in {at} {room}");
+                }
+            }
+        }
+    }
+
+    /// <summary>The bar of a minimised window is too small to stand in as well.</summary>
+    [Fact]
+    public void ItStepsOffTheBarOfAMinimisedWindow()
+    {
+        var bar = (At: new Vector2(1500, 900), Size: new Vector2(300, 48));
+        var (place, within) = CaretakerPlace.FindClear(new(1650, 1000), bar, bar, Game, Wide, 1, 0);
+        var (from, to) = place.Body(1);
 
         Assert.Null(within);
-        Assert.Equal(new Vector2(1780, 1000), place.Feet);
+        Assert.False(Meets(from, to, bar, 1));
     }
 
     private static bool Meets(Vector2 from, Vector2 to, (Vector2 At, Vector2 Size) over, float scale) =>
