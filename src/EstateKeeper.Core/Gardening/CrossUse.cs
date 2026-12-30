@@ -367,6 +367,14 @@ public sealed record CrossSowing(IReadOnlyList<CrossPlanting> Parts)
     /// <summary>Gets when it's to be planted.</summary>
     public DateTimeOffset From => Parts[0].From;
 
+    /// <summary>Gets whether another one is of the same cross, or the same crop, in the same patch. A sowing is of its own.</summary>
+    /// <param name="other">The other one.</param>
+    public bool IsBeside(CrossSowing other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return (Home, Patch, Gives) == (other.Home, other.Patch, other.Gives) && (Pair == other.Pair || Pair == (other.Pair.Other, other.Pair.One));
+    }
+
     /// <summary>Gets when it was, or null.</summary>
     public DateTimeOffset? PlantedAt => Parts[0].PlantedAt;
 

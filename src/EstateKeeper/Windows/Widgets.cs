@@ -1377,6 +1377,11 @@ internal static class Widgets
     /// </summary>
     public static void Tooltip(string? text)
     {
+        if (CaretakerLight.Takes(text))
+        {
+            return;
+        }
+
         // A tooltip opened while the icon font is pushed would draw its words as missing-glyph boxes.
         using var font = ImRaii.PushFont(UiBuilder.DefaultFont, ImGui.GetFont().Equals(UiBuilder.IconFont));
         using var tooltip = ImRaii.Tooltip();

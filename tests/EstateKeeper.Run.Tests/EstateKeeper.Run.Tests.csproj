@@ -27,6 +27,11 @@
     <DefineConstants>$(DefineConstants);DEV_BUILD</DefineConstants>
   </PropertyGroup>
 
+  <!-- -p:AsStable=true reaches the plugin too, which then leaves out Gardening. -->
+  <PropertyGroup Condition="'$(AsStable)' == 'true'">
+    <DefineConstants>$(DefineConstants);AS_STABLE</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(Configuration)' == 'QA'">
     <None Include="Scenarios\*.shopping.json" CopyToOutputDirectory="PreserveNewest" LinkBase="Scenarios" />
   </ItemGroup>

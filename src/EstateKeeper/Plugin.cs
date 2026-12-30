@@ -19,6 +19,9 @@ public sealed class Plugin : IDisposable
     private const string CommandName = "/estate";
 #endif
 
+    /// <summary>Gets what the player types to open EstateKeeper.</summary>
+    internal static string Command => CommandName;
+
     private volatile bool backtestRunning;
 
     private readonly WindowSystem windowSystem = new("EstateKeeper");
@@ -58,7 +61,9 @@ public sealed class Plugin : IDisposable
     private readonly PlacardWatcher placards;
     private readonly HouseworkWatcher housework;
     private readonly ChoreKeeper chores;
-    private readonly GardenWatcher gardenWatcher;
+
+    // Null in a build without Gardening: gardens aren't read there.
+    private readonly GardenWatcher? gardenWatcher;
     private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
@@ -88,7 +93,15 @@ public sealed class Plugin : IDisposable
         market = new(() => new MarketCatalog(Sources.CurrencyItemIds), LazyThreadSafetyMode.PublicationOnly);
 #if QA_BUILD
         // Before anything is read: prove the data folders are the QA build's own, or don't load at all.
-        Qa.QaMode.Start(PluginInterface);
+        try
+        {
+            Qa.QaMode.Start(PluginInterface);
+        }
+        catch
+        {
+            loadWatch.Dispose();
+            throw;
+        }
 #endif
         var configFolder = PluginInterface.GetPluginConfigDirectory();
         var settingsFile = PluginInterface.ConfigFile.FullName;
@@ -106,6 +119,7 @@ public sealed class Plugin : IDisposable
         }
 
         Store = new EstateStore(configFolder, PluginInterface.Manifest.AssemblyVersion.ToString(), settingsFile);
+        Core.Planning.PlotSortDefault.Settle(Store.Data, Configuration.PlotsPresetName is not null);
         gardens = NewGardens(new PluginGardenHost(this));
         if (settingsNotice is not null)
         {
@@ -131,7 +145,7 @@ public sealed class Plugin : IDisposable
         FoldingWindow.Settings = (Configuration.BarPlaces, SaveConfiguration);
 
         // Both are made a few lines below; these run only later, once they are.
-        notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));
+        notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast with { InPerson = true }));
         Fonts = new Fonts();
         paintings = new Paintings();
         Theme.Settings = Configuration;
@@ -140,9 +154,9 @@ public sealed class Plugin : IDisposable
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
 #if QA_BUILD
-        gardenWatcher = new GardenWatcher(this) { Off = () => qaWorld!.Stands || qaGarden!.Pretends };
+        gardenWatcher = Features.Gardening ? new GardenWatcher(this) { Off = () => qaWorld!.Stands || qaGarden!.Pretends } : null;
 #else
-        gardenWatcher = new GardenWatcher(this);
+        gardenWatcher = Features.Gardening ? new GardenWatcher(this) : null;
 #endif
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
@@ -168,6 +182,8 @@ public sealed class Plugin : IDisposable
         mainWindow.Size = new System.Numerics.Vector2(QA.QaIdentity.MainWindowTestWidth / scale, QA.QaIdentity.MainWindowTestHeight / scale);
         mainWindow.SizeCondition = Dalamud.Bindings.ImGui.ImGuiCond.Appearing;
 #endif
+        Answers = new CaretakerAnswers(this, mainWindow);
+        Caretaker = new CaretakerStage(this, mainWindow);
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
@@ -220,6 +236,7 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += DrawFloatingButtons;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
+        PluginInterface.UiBuilder.Draw += Caretaker.Draw;
         PluginInterface.UiBuilder.Draw += paintings.Tidy;
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += EndQaDraw; // last, after every window
@@ -324,6 +341,12 @@ public sealed class Plugin : IDisposable
 
     internal Fonts Fonts { get; }
 
+    /// <summary>Gets Caretaker, who answers questions beside the window.</summary>
+    internal CaretakerStage Caretaker { get; }
+
+    /// <summary>Gets what Caretaker knows.</summary>
+    internal CaretakerAnswers Answers { get; }
+
     /// <summary>Gets EstateKeeper's own alert pop-ups.</summary>
     internal AlertToasts Toasts => toasts;
 
@@ -425,9 +448,20 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the home with a garden the player stands at, and whether that's in its yard.</summary>
     internal (Core.Estates.Estate Home, bool Outside)? GardenStanding => mainWindow.GardenStanding();
 
+    /// <summary>Gets the places this build has, in their order. Gardening can be held back (<see cref="Features.Gardening"/>).</summary>
+    internal static IReadOnlyList<Core.Dashboard.MainPlace> PlacesShown { get; } = [.. Core.Dashboard.Places.All.Where(Shows)];
+
+    private static bool Shows(Core.Dashboard.MainPlace place) => Features.Gardening || place != Core.Dashboard.MainPlace.Gardening;
+
+    /// <summary>Gets the pages last open, the latest first, but for those of a place that this build doesn't have.</summary>
+    internal IReadOnlyList<string> RecentPages => Features.Gardening ? Configuration.RecentPages : Core.Dashboard.Places.Without(Core.Dashboard.MainPlace.Gardening, Configuration.RecentPages);
+
+    /// <summary>Gets where the main window opens. It's where the player left off when they chose a place that this build doesn't have.</summary>
+    internal Core.Dashboard.OpensAt OpensAt => Openings.Exists(o => o.At == Configuration.OpensAt) ? Configuration.OpensAt : Core.Dashboard.OpensAt.WhereILeftOff;
+
     /// <summary>Gets where the main window can open, with the choices' names.</summary>
     internal static List<(Core.Dashboard.OpensAt At, string Name)> Openings { get; } =
-        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. Core.Dashboard.Places.All.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
+        [(Core.Dashboard.OpensAt.WhereILeftOff, "Where I left off"), .. PlacesShown.Select(p => (Core.Dashboard.Places.Opening(p), Core.Dashboard.Places.Name(p)))];
 
     internal FurnitureCatalog Furniture => furniture.Value;
 
@@ -833,6 +867,13 @@ public sealed class Plugin : IDisposable
     internal Core.Estates.DayCount? Today => housework?.Today;
 
     /// <inheritdoc/>
+    /// <summary>Gets the last time the player was away, or null when EstateKeeper hasn't seen them come back yet.</summary>
+    internal Core.Dashboard.TimeAway? Away => notifier.Away;
+
+    /// <summary>Gets what became of the watched plots since then.</summary>
+    /// <param name="now">Now.</param>
+    internal IReadOnlyList<Core.Dashboard.SummaryRow> WatchesSinceAway(DateTimeOffset now) => notifier.WatchesSinceAway(now);
+
     public void Dispose()
     {
         disposed = true;
@@ -862,7 +903,7 @@ public sealed class Plugin : IDisposable
         Safely(placards.Dispose);
         Safely(chores.Dispose);
         Safely(housework.Dispose);
-        Safely(gardenWatcher.Dispose);
+        Safely(() => gardenWatcher?.Dispose());
         Safely(live.Dispose);
         Safely(prices.Dispose);
         Safely(() =>
@@ -882,6 +923,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
             PluginInterface.UiBuilder.Draw -= DrawFloatingButtons;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
+            PluginInterface.UiBuilder.Draw -= Caretaker.Draw;
             PluginInterface.UiBuilder.Draw -= paintings.Tidy;
             PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
             PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
@@ -892,6 +934,7 @@ public sealed class Plugin : IDisposable
         Safely(windowSystem.RemoveAllWindows);
         Safely(Fonts.Dispose);
         Safely(paintings.Dispose);
+        Safely(Caretaker.Dispose);
         Safely(() =>
         {
             if (saveSettingsAt is not null)
@@ -914,6 +957,7 @@ public sealed class Plugin : IDisposable
         Theme.Settings = null!;
         Theme.Fonts = null!;
         Landscape.Paintings = null!;
+        CaretakerLight.Shutdown();
         LifestreamTravel.OwnHouse = null;
         LifestreamTravel.IsShared = null;
 #if QA_BUILD
@@ -1122,6 +1166,12 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Opens Settings › Housing › Worlds, to add a world to watch.</summary>
     internal void OpenWorldSettings() => configWindow.OpenWorlds();
+
+    /// <summary>Opens Settings.</summary>
+    internal void OpenSettings() => ToggleConfigUi(false);
+
+    /// <summary>Gets the settings that a question may be about, with how to open each.</summary>
+    internal IReadOnlyList<(string Name, string Where, Action Open)> FindSettings(string question, int most) => configWindow.Find(question, most);
 
     /// <summary>Opens Settings on the Shopping page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenShoppingSettings() => configWindow.OpenShopping();
@@ -1637,6 +1687,20 @@ public sealed class Plugin : IDisposable
             return QaPretendWorld(request);
         }
 
+        if (request.Op == "outfit")
+        {
+            // What Caretaker wears at any time of the year. Without a name, it goes by the game again.
+            var named = Enum.TryParse(request.Id, true, out Core.Look.Caretaker.CaretakerSeason wears);
+            if (!named && !string.IsNullOrEmpty(request.Id))
+            {
+                return $"say one of {string.Join(", ", Enum.GetNames<Core.Look.Caretaker.CaretakerSeason>())}";
+            }
+
+            Caretaker.QaWears = named ? wears : null;
+            Caretaker.Dress();
+            return null;
+        }
+
         if (request is { Op: "garden", Id: "remind" })
         {
             return notifier.QaRemindOfGardens(GardenTime.Now) > 0 ? null : "no garden needs anything";
@@ -1828,6 +1892,7 @@ public sealed class Plugin : IDisposable
         }
 
         mainWindow.QaStanding = null;
+        Caretaker.QaWears = null;
         Gardener.Stop(GardenTime.Now);
         (Gardener.Hands, Gardener.Held) = (null, GardenTender.InBags);
         if (qaGarden.PutBack())
@@ -1953,9 +2018,9 @@ public sealed class Plugin : IDisposable
         // Its first looks held the game up for 50 ms beside a garden while their code was being compiled (DalamudQA on PR 165).
         new("garden", 1, _ =>
         {
-            if (codeWarmup.Done)
+            if (Features.Gardening && codeWarmup.Done)
             {
-                gardenWatcher.Tick();
+                gardenWatcher?.Tick();
                 gardens.Tick();
             }
         }),
@@ -2050,7 +2115,11 @@ public sealed class Plugin : IDisposable
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
         mainWindow.DrawDirectoryButton();
-        mainWindow.DrawGardenButton();
+        if (Features.Gardening)
+        {
+            mainWindow.DrawGardenButton();
+        }
+
 #if DEV_BUILD || QA_BUILD
         if (System.Diagnostics.Stopwatch.GetElapsedTime(started) is { TotalMilliseconds: >= 10 } took)
         {
@@ -2134,11 +2203,12 @@ public sealed class Plugin : IDisposable
     private readonly Dictionary<string, (long LoggedAt, int Since)> partFailures = new(StringComparer.Ordinal);
 
     // Dev and QA builds only: for the first minute after loading, names each part of a framework update that takes 10 ms or
-    // more, to find the ~150 ms update DalamudQA saw at every load (PR 55).
+    // more, to find the ~150 ms update DalamudQA saw at every load (PR 55). After that only what holds the game up: two updates
+    // in the night of 29 December took 116 and 202 ms, and nothing said what they were doing.
     private void PartTookLong(string part, TimeSpan took)
     {
 #if DEV_BUILD || QA_BUILD
-        if (took.TotalMilliseconds >= 10 && Environment.TickCount64 - loadedAtTicks < 60_000)
+        if (took.TotalMilliseconds >= (Environment.TickCount64 - loadedAtTicks < 60_000 ? 10 : 50))
         {
             Log.Information($"[perf] framework update: {part} took {took.TotalMilliseconds:F0} ms");
         }
@@ -2149,6 +2219,7 @@ public sealed class Plugin : IDisposable
     // so a part that fails every frame doesn't flood the log.
     private void PartFailed(string part, Exception ex)
     {
+        Troubles.Note(ex);
         var at = Environment.TickCount64;
         if (!partFailures.TryGetValue(part, out var last))
         {

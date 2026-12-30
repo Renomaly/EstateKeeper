@@ -23,9 +23,19 @@ internal sealed class LoadWatch : IDisposable
     private string before = string.Empty;
     private Reasons? reasons = new();
 
+    // A build that was refused at loading gets no frames, and would listen for as long as the game runs (DalamudQA, 2026-12-30).
+    private readonly Timer end;
+
     /// <summary>Initializes a new instance of the <see cref="LoadWatch"/> class.</summary>
-    public LoadWatch() =>
+    /// <param name="until">How long it watches, or null for as long as it always does.</param>
+    public LoadWatch(TimeSpan? until = null)
+    {
+        end = new Timer(_ => Dispose(), null, until ?? Watched, Timeout.InfiniteTimeSpan);
         Plugin.Log.Information($"[perf] memory clean-up: {System.Runtime.GCSettings.LatencyMode}, {string.Join(", ", GC.GetConfigurationVariables().Where(v => v.Value is not string).OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key} {v.Value}"))}");
+    }
+
+    /// <summary>Gets a value indicating whether it still hears when .NET cleans memory up.</summary>
+    internal bool Listens => reasons is not null;
 
     /// <summary>Notes one of the things EstateKeeper does in the background, and logs what it took when it's done.</summary>
     /// <param name="name">What the log calls it. It has to stay on one thread.</param>
@@ -56,8 +66,8 @@ internal sealed class LoadWatch : IDisposable
     /// <summary>Stops listening. A plugin that still listens can't be unloaded.</summary>
     public void Dispose()
     {
-        reasons?.Dispose();
-        reasons = null;
+        end.Dispose();
+        Interlocked.Exchange(ref reasons, null)?.Dispose();
     }
 
     private static string Or(string doing) => doing.Length > 0 ? doing : "nothing";

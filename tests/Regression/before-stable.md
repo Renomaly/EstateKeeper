@@ -1,6 +1,8 @@
 # Before a stable release: in-game checks
 
-The testing and stable builds ship the same features. `TestingFeatures` in `build.yml` only changes the channel name, so nothing is held back from stable by itself. Go through this list before publishing stable.
+The testing and stable builds ship the same features. `TestingFeatures` in `build.yml` only tells the two apart. Nothing is held back from stable by itself, so go through this list before publishing stable.
+
+A QA or Dev build made with `-p:AsStable=true` leaves out Gardening (`Features.Gardening`), as stable did until it had been tested, so it can be held back again if it has to be.
 
 This file is test documentation only. It doesn't ship.
 
@@ -10,8 +12,8 @@ A game patch can change this wording, so check these again after every major pat
 | # | Check | Expected | Last seen working |
 |---|---|---|---|
 | 1.1 | Open a lottery plot's placard | The plot card shows the game's participant count and "just now" | 2026-12-23 (PR 91) |
-| 1.2 | Enter a lottery | The entry is recorded by itself, with its lottery number | |
-| 1.3 | Enter on a plot open to both personal and Free Company buyers | The entry is recorded for the buyer that was picked | |
+| 1.2 | Enter a lottery | The entry is recorded by itself, with its lottery number | 2026-12-28 (Release 18) |
+| 1.3 | Enter on a plot open to both personal and Free Company buyers | The entry is recorded for the buyer that was picked | 2026-12-28 (Release 18) |
 | 1.4 | Open the placard after a loss and collect the deposit | The entry says "Not won", then "Collected", with the amount that came back. Gil from anything else, before or after, changes no entry | |
 | 1.5 | Open the placard after a win and claim the plot | The entry becomes Won, then Claimed | |
 
@@ -38,8 +40,8 @@ A game patch can change this wording, so check these again after every major pat
 | 2.18 | A question and the Lottery history while the game's chat and another plugin's window are open | Both can be clicked and typed in, and the question stays open. The page behind it doesn't answer until the question is closed | New in Release 17. |
 | 2.19 | Visiting a home and its yard for a minute each without opening the furnishing list | "Placed" stays the same for both, also with walls on partitions. After opening the list, a piece that's picked up goes from "Placed" within 10 seconds | New in Release 17 (PR 135). The game only fills these lists once the furnishing list or the layout mode is opened. |
 | 2.20 | Closing EstateKeeper after the mini window was open | Open the mini window, open the whole one from it, and close that with the X, with Escape and with `/estate`. Nothing is left on the screen. With Settings › Appearance › Show mini window when closing on, the mini window comes back each time | New after Release 17. Escape needs a real key press. |
-| 2.21 | Chores that tick themselves (Homes, the Chores list) | With the suggested chores added: tending a crop, training a chocobo, cleaning a stable, opening the mail and the retainers each tick theirs within a second or two, at any of your homes. A chore set to one home only ticks there. Opening the retainers during a shopping run ticks nothing. "Daily roulettes" and "Tribal quests" show the same numbers as the Duty Finder and the quest allowances, tick when all are finished, follow the character you log in with, and start over after the daily reset | New after Release 18. The QA build's `placard chore` pretends the work. A chore of your own that sounds like what you did asks "Was that it?" and stays yours to tick. The real messages, windows and counts still need one real try each. |
-| 2.22 | A list item paid with hunt seals, one with Bicolor gemstones and one with an allied society's currency | The review names the currency and what you hold. The run opens the trader's shop (window ShopExchangeCurrency), spends exactly the planned amount and no gil. An item behind a quest you haven't done says which quest, and isn't bought | New after Release 18. The run tests have `exchange-seals-and-gemstones`. The traders' real menus and windows need one real try each. |
+| 2.21 | Chores that tick themselves (Homes, the Chores list) | With the suggested chores added: tending a crop, training a chocobo, cleaning a stable and opening the retainers each tick theirs within a second or two, at any of your homes. A chore set to one home only ticks there. Opening the retainers during a shopping run ticks nothing. "Check the mail" isn't offered, and one added in testing still ticks. "Daily roulettes" and "Tribal quests" show the same numbers as the Duty Finder and the quest allowances, tick when all are finished, follow the character you log in with, and start over after the daily reset | New after Release 18. The QA build's `placard chore` pretends the work. A chore of your own that sounds like what you did asks "Was that it?" and stays yours to tick. The real messages, windows and counts still need one real try each. |
+| 2.22 | A list item paid with hunt seals, one with Bicolor gemstones and one with an allied society's currency | The review names the currency and what you hold. The run opens the trader's shop (window ShopExchangeCurrency), spends exactly the planned amount and no gil. An item behind a quest you haven't done says which quest, and isn't bought | New after Release 18. The run tests have `exchange-seals-and-gemstones`. Passed 2026-12-30 in one real run with Sacks of Nuts, Fae Fancies and Bicolor Gemstones. Allied and Centurio Seals, and an item behind a quest, haven't had a real try. |
 | 2.23 | Updating from a version that kept chores with each home | Every chore is in the one list on Homes, with its last time and its bell. The same one from several homes is there once. A chore of your own still names its home when you have more than one | New after Release 18. Take the saved data of Release 18 with chores at two homes. |
 
 Say so in the release notes if a check in this section is still open.
@@ -47,8 +49,9 @@ Say so in the release notes if a check in this section is still open.
 ## 3. Always
 | # | Check | Expected |
 |---|---|---|
-| 3.1 | Update from the current stable build | Entries, estates, projects and settings are all still there. From Release 16 to 17, What's new opens once with "What moved" above the release's notes |
+| 3.1 | Update from the current stable build | Entries, estates, projects and settings are all still there. What's new opens once. From Release 18 to 19, every home's chores are in the one list on Homes |
 | 3.2 | One small shopping run (under 2,000 gil) | It buys what the review showed, and the report matches |
 | 3.3 | Dalamud log after 10 minutes of play | No `update failed` lines and no exceptions from EstateKeeper |
+| 3.4 | Gardening, while it's held back: open every place, Settings and its search, and stand in a yard with a garden patch | Three places: House Hunt, Homes and Shopping. No garden button, no garden line under a home, no reminder and nothing in the login summary. Back in a testing build, gardens, plans and their lists are as they were |
 
 Also go through any rows still open in `open-live-checks.md`.

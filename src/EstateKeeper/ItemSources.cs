@@ -1037,6 +1037,13 @@ internal sealed class ItemSources
     public static string Name(uint itemId) =>
         Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId) is { } item ? item.Name.ToString() : $"Item {itemId}";
 
+    /// <summary>Gets a number of an item as people say it: "two Manor Fireplaces" or "five lengths of Maple Lumber".</summary>
+    public static string Some(uint itemId, string name, int count, string? figure = null)
+    {
+        var item = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId);
+        return Core.Asking.ItemWords.Some(count, name, (count == 1 ? item?.Singular.ToString() : item?.Plural.ToString()) ?? string.Empty, figure);
+    }
+
     /// <summary>Gets any item's icon.</summary>
     public static uint Icon(uint itemId) =>
         Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId) is { } item ? (uint)item.Icon : 0u;

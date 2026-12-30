@@ -131,7 +131,14 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     public sealed override void Draw()
     {
         backdrop = DrawnWindow.Backdrop.Now();
-        DrawWindow();
+        try
+        {
+            DrawWindow();
+        }
+        catch (Exception ex) when (Troubles.Note(ex))
+        {
+            // Dalamud says that the window failed, as it does for every plugin.
+        }
     }
 
     public override void PreDraw()

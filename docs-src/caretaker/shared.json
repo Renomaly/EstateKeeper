@@ -1,0 +1,23 @@
+{
+ "talents": [
+  ["He takes your words as they come", "Spelling mistakes, half sentences and \"what about tomorrow?\" are all fine. He keeps the thread."],
+  ["Drop him on anything", "Pick him up and put him down on a button, a row or a picture, and he explains what it is."],
+  ["Why?", "Ask it after any answer. He shows the counts, dates and prices it came from."],
+  ["What if?", "Try an idea before you spend gil on it. He works out both ways and puts them side by side."],
+  ["What changed while I was away?", "Come back after a few days, and he sums up what's new since you left."],
+  ["What should I do now?", "One list from everything the plugin knows, with what can't wait at the top."],
+  ["Reminders in person", "If you like, he hops out and tells you himself, instead of a pop-up. Never in a duty or a fight."],
+  ["Three letters, new job", "Type \"whm\" or \"smn\", and he puts on your best gear set for it."],
+  ["Bug reports, written for you", "Tell him what went wrong. He writes the report, you read it and paste it on Discord."]
+ ],
+ "outfits": [
+  ["heavensturn", "Heavensturn"], ["valentione", "Valentione's Day"], ["ladies", "Little Ladies' Day"], ["hatching", "Hatching-tide"],
+  ["moonfire", "Moonfire Faire"], ["rising", "The Rising"], ["allsaints", "All Saints' Wake"], ["starlight", "Starlight"]
+ ],
+ "chat": [
+  {"q": "Can I pet you?", "a": "Finally. Someone understands my needs.", "end": "glad"},
+  {"q": "What's in the attic?", "a": "I thought we'd agreed not to discuss that.", "end": "unsure"},
+  {"q": "Can you fight?", "a": "I'm more of a defensive structure."},
+  {"q": "Tell me a joke.", "a": "Why did the house blush? Someone complimented its assets.", "end": "glad"}
+ ]
+}

@@ -320,7 +320,7 @@ internal sealed partial class MainWindow
                     OpenPlan(use);
                     AskPlan(PlanLimits, use);
                 }),
-                [] => Leads("Create growing plan", FontAwesomeIcon.Plus, () => OpenPage(MainTab.GrowNew)),
+                [] => Leads("Create growing plan", FontAwesomeIcon.Plus, () => OpenPage(MainTab.GrowNew), "new-plan"),
                 _ => Leads("Open your plans", FontAwesomeIcon.Seedling, () => OpenPage(MainTab.GardenPlans)),
             },
             ChoicePart.Garden => plugin.CrossPlans.Homes.Where(h => h.Garden is { Any: true }).ToList() switch
@@ -352,11 +352,12 @@ internal sealed partial class MainWindow
             return y + (ImGui.GetFrameHeight() / scale) + 10;
         }
 
-        float Leads(string words, FontAwesomeIcon icon, Action to)
+        float Leads(string words, FontAwesomeIcon icon, Action to, string act = "")
         {
             using var low = new Widgets.Buttons(28);
             ImGui.SetCursorScreenPos(pen.At(0, y));
             var clicked = Widgets.IconTextButton(icon, $"{pen.Fit(plugin.Fonts.NoteStrong, words, width - 50)}##guide-leads");
+            LightAct(act);
 #if TEST_COMMANDS
             Qa.TestHook.Press("guide.leads", ref clicked, words);
 #endif

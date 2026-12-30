@@ -139,6 +139,33 @@ public class PlotToolbarTests
         Assert.False(filter.MatchesBrowse(open, clock, entry));
     }
 
+    /// <summary>"Show me plots with less than 3 bids" (Renomaly, 2026-12-27).</summary>
+    [Fact]
+    public void PlotsCanBeListedByTheirEntries()
+    {
+        var plots = new int?[] { 0, 2, 3, null }.Select((n, i) => new LivePlot { World = "Adamantoise", Ward = 1, Plot = i + 1, Entries = n }).ToList();
+        var filter = new PlotFilter { FewerThan = 3, EnterableOnly = false };
+        Assert.True(filter.HasFilters);
+        Assert.Equal(1, filter.ExtraFilterCount);
+        Assert.Equal([1, 2], plots.Where(filter.Matches).Select(p => p.Plot));
+        Assert.Equal("Fewer than 3 entries", Assert.Single(PlotFilterText.Chips(filter, null)).Value);
+
+        var copy = filter.Clone();
+        Assert.True(copy.SameAs(filter));
+        copy.FewerThan = 1;
+        Assert.False(copy.SameAs(filter));
+        Assert.Equal([1], plots.Where(copy.Matches).Select(p => p.Plot));
+        Assert.Equal("No entries", Assert.Single(PlotFilterText.Chips(copy, null)).Value);
+        filter.CopyFrom(copy);
+        Assert.Equal(1, filter.FewerThan);
+
+        PlotFilterText.Remove(filter, FilterChipKind.FewerThan);
+        Assert.Equal(0, filter.FewerThan);
+        Assert.Equal(4, plots.Count(filter.Matches));
+        copy.Reset();
+        Assert.False(copy.HasFilters);
+    }
+
     [Fact]
     public void PresetsApplyAndAreRecognised()
     {
@@ -152,17 +179,17 @@ public class PlotToolbarTests
         Assert.Equal(2, saved[0].Filter.Districts.Count);
 
         var all = PlotPresets.All([goal], saved);
-        Assert.Equal(["Affordable small houses", "Large FC houses", "Best winning odds", "Dream FC house", "Desert and sakura"], all.Select(p => p.Name));
-        Assert.Equal(PresetKind.Goal, all[3].Kind);
-        Assert.Equal(50_000_000, all[3].Filter.MaxPrice);
+        Assert.Equal(["Large FC houses", "Best winning odds", "Dream FC house", "Desert and sakura"], all.Select(p => p.Name));
+        Assert.Equal(PresetKind.Goal, all[2].Kind);
+        Assert.Equal(50_000_000, all[2].Filter.MaxPrice);
 
         var current = new PlotFilter();
-        current.CopyFrom(all[1].Filter);
-        Assert.Same(all[1], PlotPresets.Matching(current, all));
+        current.CopyFrom(all[0].Filter);
+        Assert.Same(all[0], PlotPresets.Matching(current, all));
         current.Districts = [ResidentialDistrict.Shirogane, ResidentialDistrict.Goblet];
-        current.CopyFrom(all[4].Filter);
+        current.CopyFrom(all[3].Filter);
         current.Districts.Reverse();
-        Assert.Same(all[4], PlotPresets.Matching(current, all));
+        Assert.Same(all[3], PlotPresets.Matching(current, all));
         current.MaxPrice = 1;
         Assert.Null(PlotPresets.Matching(current, all));
 

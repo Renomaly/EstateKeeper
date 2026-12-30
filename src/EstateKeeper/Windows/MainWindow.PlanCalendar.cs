@@ -210,9 +210,19 @@ internal sealed partial class MainWindow
         lines.Add(span.Kind switch
         {
             CrossSpanKind.Harvested => $"{clock.Dates(span.From, span.To)}",
-            CrossSpanKind.Grows when span.Grows => span.To <= clock.Now ? "Ready to harvest" : $"Ready {clock.When(clock.Ripe(span.To))}",
+            CrossSpanKind.Grows when span.Grows => ReadyWords(span, clock),
             _ => $"About {clock.Dates(span.From, span.To)}",
         });
         return string.Join('\n', lines);
+    }
+
+    // The two crops of a cross are often ready on different days.
+    private static string ReadyWords(CrossSpan span, GardenClock clock)
+    {
+        var (first, last) = (clock.Ripe(span.First), clock.Ripe(span.To));
+        return span.To <= clock.Now ? "Ready to harvest"
+            : span.First <= clock.Now ? $"Ready to harvest, the rest {clock.When(last)}"
+            : first == last ? $"Ready {clock.When(last)}"
+            : $"Ready {clock.When(first)}, the rest {clock.When(last)}";
     }
 }

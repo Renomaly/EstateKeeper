@@ -1,0 +1,107 @@
+using Dalamud.Interface;
+using EstateKeeper.Core.Asking;
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Gardening;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>Understands what the player asks Caretaker and finds the answer, from what EstateKeeper knows on this computer. Nothing is sent anywhere.</summary>
+internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
+{
+    // The reader knows the names it was made with, so it's made anew when a home or a plan comes or goes.
+    private (string For, QuestionReader Reader)? reader;
+
+    // What was asked last, for "and at Amberdome?".
+    private Asked? before;
+
+    /// <summary>Gets what it says when it's called.</summary>
+    public CaretakerReply Greeting()
+    {
+        try
+        {
+            return main.Greeting();
+        }
+        catch (Exception ex)
+        {
+            return Failed(ex);
+        }
+    }
+
+    /// <summary>Gets what it says to something that has just happened to the player, and what's over it in small words.</summary>
+    /// <param name="moments">What has happened.</param>
+    public (CaretakerReply Says, string About) Share(IReadOnlyList<Moment> moments)
+    {
+        try
+        {
+            return main.Share(moments);
+        }
+        catch (Exception ex)
+        {
+            return (Failed(ex), string.Empty);
+        }
+    }
+
+    /// <summary>Answers a question.</summary>
+    /// <param name="words">The question, as the player wrote it.</param>
+    public CaretakerReply To(string words)
+    {
+        try
+        {
+            return Answer(words);
+        }
+        catch (Exception ex)
+        {
+            return Failed(ex);
+        }
+    }
+
+    /// <summary>Gets what it says when something went wrong while it looked something up or did what it was asked.</summary>
+    /// <param name="error">What went wrong.</param>
+    public CaretakerReply Failed(Exception error)
+    {
+        Troubles.Note(error);
+
+        // No message: it can hold the player's name in a path.
+        Plugin.Log.Error($"Caretaker couldn't answer: {Troubles.Describe(error)}");
+        return main.WentWrong();
+    }
+
+    private CaretakerReply Answer(string words)
+    {
+        var asked = Reader().Read(words, before);
+
+        // "Why?" doesn't change what's spoken of, so "And the figs?" after it goes on from the question before.
+        if (asked.Topic is not (AskTopic.Unknown or AskTopic.Foreign or AskTopic.Hello or AskTopic.Thanks or AskTopic.Goodbye) && asked is not { Topic: AskTopic.Why, GoesOn: true } and not { Topic: AskTopic.Why, About: AskTopic.Unknown })
+        {
+            before = asked;
+        }
+
+        var answer = main.AnswerTo(asked) ?? main.NoAnswer(asked);
+        if (answer.Crop is { } crop && ReferenceEquals(before, asked))
+        {
+            before = asked with { Meant = [crop] };
+        }
+
+        return answer;
+    }
+
+    /// <summary>Forgets what was asked, once Caretaker has gone back.</summary>
+    public void Forget() => before = null;
+
+    private QuestionReader Reader()
+    {
+        var estates = plugin.Store.Estates;
+        List<Estate> homes = [.. estates.All, .. estates.Shared];
+        var grows = homes.SelectMany(h => h.Garden?.Planters.SelectMany(p => p.Beds) ?? []).Select(b => b.Crop).Concat(plugin.CrossPlans.All.Select(u => u.Target)).Where(c => c > 0).ToHashSet();
+        var names = homes.Select(h => new AskHome(h.Id, [.. new[] { h.Nickname, h.PlacardName, HomeText.Name(h), h.Label }.OfType<string>().Where(n => n.Length > 0).Distinct()])).ToList();
+        var projects = plugin.Store.Data.DecorProjects.Where(p => p.Name.Length > 0).Select(p => new AskProject(p.Id, p.Name)).ToList();
+        var key = string.Join('\n', names.SelectMany(n => n.Names).Concat(projects.Select(p => $"{p.Id:N}{p.Name}"))) + string.Join(',', grows.Order());
+        if (reader is not { } known || known.For != key)
+        {
+            reader = known = (key, new QuestionReader(new AskNames([.. Crops.All.Select(c => new AskCrop(c.Id, plugin.Crops.Name(c), grows.Contains(c.Id)))], names) { Projects = projects, Jobs = GearSets.Jobs }));
+        }
+
+        return known.Reader;
+    }
+}

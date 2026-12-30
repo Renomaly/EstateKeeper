@@ -60,6 +60,17 @@ internal sealed class SetupWindow : ThemedWindow
         }
     }
 
+    // Caretaker comes out once the window has its size: how many frames it has been drawn, or null once it came.
+    private int? drawn;
+
+    /// <summary>Gets where the window is, or null while it's closed. Caretaker introduces itself beside it.</summary>
+    internal (Vector2 At, Vector2 Size)? Place => IsOpen && place.Size.X > 0 ? place : null;
+
+    /// <summary>Gets the game's window around it, or null when it was taken out of that.</summary>
+    internal (Vector2 At, Vector2 Size)? Screen { get; private set; }
+
+    private (Vector2 At, Vector2 Size) place;
+
     /// <summary>Opens the wizard at its first page, starting from what EstateKeeper already knows.</summary>
     public void Open()
     {
@@ -75,6 +86,7 @@ internal sealed class SetupWindow : ThemedWindow
         visitors = Features.VisitorAlerts && plugin.Configuration.VisitorAlerts;
         visitorNames = plugin.Configuration.VisitorChat;
         opens = plugin.Configuration.OpensAt;
+        (drawn, place) = (0, default);
         IsOpen = true;
         BringToFront();
     }
@@ -94,6 +106,7 @@ internal sealed class SetupWindow : ThemedWindow
     public override void Draw()
     {
         using var content = Theme.PushContent();
+        BringCaretaker();
         var plan = page == 1 ? SetupPlan.For(Answers) : null;
         var (title, line) = plan is null ? ("Welcome", "Let's set up EstateKeeper") : ("Your setup", "What EstateKeeper will change");
         if (WindowHeader.DrawSea("setup", title, line, [WindowHeader.Close], greets: true) is not null)
@@ -116,6 +129,19 @@ internal sealed class SetupWindow : ThemedWindow
         frame.Foot(
             [new WindowFrame.Button("back", "Back", () => page = 0)],
             [new WindowFrame.Button("apply", plugin.Configuration.SetupDone ? "Set it up" : $"Set up and open {Places.Name(Places.Of(plan.Start))}", () => Finish(plan), Main: true)]);
+    }
+
+    // It hops out of the picture in the header, from behind the islands (Renomaly, 2026-12-29).
+    private void BringCaretaker()
+    {
+        var view = ImGui.GetMainViewport();
+        place = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
+        Screen = ImGui.GetWindowViewport().ID == view.ID ? (view.WorkPos, view.WorkSize) : null;
+        if (drawn is { } frames && (drawn = frames + 1) > 20)
+        {
+            drawn = null;
+            plugin.Caretaker.Meet(place.At + new Vector2(place.Size.X * 0.72f, 64 * ImGuiHelpers.GlobalScale));
+        }
     }
 
     private SetupAnswers Answers => new(looking, owns, fc, relocating, decorating, opens, knownHouse, knownApartment);
@@ -191,7 +217,7 @@ internal sealed class SetupWindow : ThemedWindow
         ImGuiHelpers.ScaledDummy(4f);
         using (plugin.Fonts.Note.Push())
         {
-            Widgets.WrappedText(Theme.Muted, "House Hunt, Homes and Shopping are always there, whatever you answer. You can run this again from Settings.");
+            Widgets.WrappedText(Theme.Muted, $"{Core.Money.GoalWords.Listed([.. Plugin.PlacesShown.Select(Places.Name)])} are always there, whatever you answer. You can run this again from Settings.");
         }
     }
 
@@ -199,7 +225,8 @@ internal sealed class SetupWindow : ThemedWindow
     /// <param name="width">How wide it can be, in pixels.</param>
     private void DrawOpening(float width)
     {
-        var from = ImGui.GetCursorScreenPos().X;
+        var top = ImGui.GetCursorScreenPos();
+        var from = top.X;
         using (plugin.Fonts.Strong.Push())
         {
             ImGui.TextColored(Theme.Text, "Where should the window open?");
@@ -229,7 +256,7 @@ internal sealed class SetupWindow : ThemedWindow
         }
 
         opens = openings[chosen].At;
-
+        plugin.Caretaker.Light.Spot("setup:opens", top, new Vector2(from + width, ImGui.GetCursorScreenPos().Y));
     }
 
     /// <summary>One thing the player may be doing: a box to tick, its name, and what it's for. All of it can be clicked.</summary>
@@ -259,6 +286,7 @@ internal sealed class SetupWindow : ThemedWindow
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
+        plugin.Caretaker.Light.Spot($"setup:{id}", at, at + new Vector2(width, tall * scale));
         Widgets.Outline(at, at + new Vector2(width, tall * scale), 9 * scale);
         Widgets.Tick(pen.At(0, 13), 18 * scale, on, hovered);
         pen.Write(fonts.Strong, words, 11, 21, Theme.Text, name);

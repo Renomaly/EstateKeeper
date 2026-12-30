@@ -268,6 +268,12 @@ internal sealed partial class MainWindow
         var spot = PlotSpot.Of(plot);
         var shown = openPlot is { } open && open.Is(spot);
         var unsure = IsUnsure(o);
+        if (Lantern.Any)
+        {
+            var corner = ImGui.GetCursorScreenPos();
+            Lantern.Spot(RowKey(spot), corner, corner + new Vector2(width, height));
+        }
+
         using (var background = ImRaii.PushColor(ImGuiCol.ChildBg, unsure && !shown ? Vector4.Zero : shown ? Theme.Surface2 : Theme.Surface))
         using (var card = ImRaii.Child(CardId(o), new Vector2(width, height), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
         {

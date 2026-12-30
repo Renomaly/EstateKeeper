@@ -15,41 +15,33 @@ public enum BuyerFilter
     FreeCompany,
 }
 
-/// <summary>How the plot browser orders plots.</summary>
+/// <summary>
+/// How the plot browser orders plots. The numbers are in players' saved data, so they never change. 2, 3, 8 and 9 were
+/// Newest, Location, Best chance within budget and Least competition vs comparable plots until Renomaly took them out
+/// (2026-12-30); <see cref="Planning.PlotSortDefault"/> replaces them where they were saved. Don't use them again.
+/// </summary>
 public enum PlotSort
 {
     /// <summary>Best projected odds first (the plot browser ranks with predictions; without them, fewest entries first).</summary>
-    BestOdds,
+    BestOdds = 0,
 
     /// <summary>Lowest price first.</summary>
-    Cheapest,
-
-    /// <summary>Most recently opened first.</summary>
-    Newest,
-
-    /// <summary>By district, ward and plot.</summary>
-    Location,
+    Cheapest = 1,
 
     /// <summary>Fewest entries expected by the close.</summary>
-    LowestProjected,
+    LowestProjected = 4,
 
     /// <summary>Fewest entries reported now.</summary>
-    LowestCurrent,
+    LowestCurrent = 5,
 
     /// <summary>Plots that usually draw the fewest entries.</summary>
-    LowestHistorical,
+    LowestHistorical = 6,
 
     /// <summary>Most reliable predictions first.</summary>
-    HighestConfidence,
-
-    /// <summary>Best projected odds among plots the player's gil covers.</summary>
-    BestOddsInBudget,
-
-    /// <summary>Least projected competition compared with other open plots of the same size and buyers.</summary>
-    RelativeCompetition,
+    HighestConfidence = 7,
 
     /// <summary>Plots that could replace a house the player owns.</summary>
-    Relocation,
+    Relocation = 10,
 }
 
 /// <summary>Which lottery cycle the Plots list shows (Renomaly's approved concept, 2026-12-12).</summary>
@@ -76,6 +68,13 @@ public sealed class PlotFilter
 
     /// <summary>Gets or sets the highest price to show, or 0 for no limit.</summary>
     public long MaxPrice { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many entries a plot has to stay under, or 0 for any number (Renomaly, 2026-12-27: "Show me plots with
+    /// less than 3 bids"). A plot whose entries nobody has counted yet isn't listed then.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int FewerThan { get; set; }
 
     /// <summary>Gets or sets who must be able to buy the plot.</summary>
     public BuyerFilter Buyer { get; set; }
@@ -110,10 +109,10 @@ public sealed class PlotFilter
     public PlotSort Sort { get; set; }
 
     /// <summary>Gets a value indicating whether anything narrows the list (the sort order doesn't count).</summary>
-    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This || HideUnconfirmed;
+    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || FewerThan > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This || HideUnconfirmed;
 
     /// <summary>Gets how many of the options behind the Filters button are in use.</summary>
-    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (HideUnconfirmed ? 1 : 0);
+    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (FewerThan > 0 ? 1 : 0) + (HideUnconfirmed ? 1 : 0);
 
     /// <summary>Gets a copy that can be changed without touching this one.</summary>
     public PlotFilter Clone() => new()
@@ -121,6 +120,7 @@ public sealed class PlotFilter
         Districts = [.. Districts],
         Sizes = [.. Sizes],
         MaxPrice = MaxPrice,
+        FewerThan = FewerThan,
         Buyer = Buyer,
         EnterableOnly = EnterableOnly,
         NextCycleOnly = NextCycleOnly,
@@ -135,6 +135,7 @@ public sealed class PlotFilter
         Districts = [.. other.Districts];
         Sizes = [.. other.Sizes];
         MaxPrice = other.MaxPrice;
+        FewerThan = other.FewerThan;
         Buyer = other.Buyer;
         EnterableOnly = other.EnterableOnly;
         NextCycleOnly = other.NextCycleOnly;
@@ -148,6 +149,7 @@ public sealed class PlotFilter
         Districts = [];
         Sizes = [];
         MaxPrice = 0;
+        FewerThan = 0;
         Buyer = BuyerFilter.Any;
         EnterableOnly = true;
         NextCycleOnly = false;
@@ -161,6 +163,7 @@ public sealed class PlotFilter
         return Districts.ToHashSet().SetEquals(other.Districts)
             && Sizes.ToHashSet().SetEquals(other.Sizes)
             && MaxPrice == other.MaxPrice
+            && FewerThan == other.FewerThan
             && Buyer == other.Buyer
             && EnterableOnly == other.EnterableOnly
             && NextCycleOnly == other.NextCycleOnly
@@ -175,8 +178,6 @@ public sealed class PlotFilter
         return Sort switch
         {
             PlotSort.Cheapest => plots.OrderBy(p => p.Price).ThenBy(p => p.District).ThenBy(p => p.Ward).ThenBy(p => p.Plot),
-            PlotSort.Newest => plots.OrderByDescending(p => p.FirstSeen).ThenBy(p => p.Price),
-            PlotSort.Location => plots.OrderBy(p => p.District).ThenBy(p => p.Ward).ThenBy(p => p.Plot),
             _ => plots
                 .OrderBy(p => p.IsLottery && p.Phase == LottoPhase.Entry ? p.Entries ?? int.MaxValue - 1 : int.MaxValue)
                 .ThenBy(p => p.Price),
@@ -221,6 +222,7 @@ public sealed class PlotFilter
         return (Districts.Count == 0 || Districts.Contains(plot.District))
             && (Sizes.Count == 0 || Sizes.Contains(plot.Size))
             && (MaxPrice <= 0 || plot.Price <= MaxPrice)
+            && (FewerThan <= 0 || plot.Entries < FewerThan)
             && Buyer switch
             {
                 BuyerFilter.Personal => plot.AllowsPersonal,

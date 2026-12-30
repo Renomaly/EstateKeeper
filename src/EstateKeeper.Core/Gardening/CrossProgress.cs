@@ -46,6 +46,24 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
     /// <summary>Gets what comes next, in order.</summary>
     public IReadOnlyList<CrossSowing> Later => [.. Sowings.Where(s => s.PlantedAt is null)];
 
+    /// <summary>
+    /// Gets what the plan's details are about: what's planted next or, once everything is, all that grows in the patch that's
+    /// ready first. The two crops of a cross count together there, also when each has a harvest of its own.
+    /// </summary>
+    public CrossSowing? Shown
+    {
+        get
+        {
+            if ((Next ?? Later.FirstOrDefault()) is { } next)
+            {
+                return next;
+            }
+
+            var growing = Growing;
+            return growing is not [var first, ..] ? null : new([.. growing.Where(first.IsBeside).SelectMany(s => s.Parts)]);
+        }
+    }
+
     /// <summary>Gets whether some cross isn't harvested yet. Until then nobody knows how many crops are missing in the end.</summary>
     public bool Crossing => Sowings.Any(s => !s.Grows && s.HarvestedAt is null);
 
@@ -149,12 +167,12 @@ public sealed class CrossProgress(CrossUse use, IReadOnlyCollection<Estate> home
         }
     }
 
-    /// <summary>Gets when the last crop of a patch is ready that's harvested then, or null when nobody knows.</summary>
+    /// <summary>Gets when the last crop of a patch is surely ready that's harvested then, or null when nobody knows.</summary>
     /// <param name="sowing">What was planted there.</param>
     public DateTimeOffset? ReadyAt(CrossSowing sowing)
     {
         ArgumentNullException.ThrowIfNull(sowing);
-        return sowing.Parts.Where(p => !Waits(p)).SelectMany(Standing).Max(b => b.ReadyAt);
+        return sowing.Parts.Where(p => !Waits(p)).SelectMany(Standing).Max(b => b.RipeBy);
     }
 
     /// <summary>Gets the beds of a patch that haven't been harvested yet.</summary>

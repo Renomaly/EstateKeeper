@@ -171,7 +171,10 @@ public static class GardenWeek
                 }
 
                 var at = first < clock.Now ? clock.Now : first;
-                water = water < first ? water : first;
+
+                // Whoever comes on this day comes by the time that the garden's own page tells, when that's on this day too.
+                var told = patch.Where(b => b.Thirsty && b.WaterBy is { } by && clock.Days(by) <= day).Min(b => b.Told) is { } t && t > first && clock.Days(t) <= day ? t : first;
+                water = water < told ? water : told;
                 foreach (var bed in patch.Where(b => b.Grows && ((b.WaterBy - at <= TendPlan.WatersAlong && !(at - b.WateredAt < TendPlan.JustWatered)) || (b.Thirsty && clock.Days(b.WaterBy!.Value) <= day))))
                 {
                     jobs[bed.Spot.Bed].Add(TendJob.Water);
@@ -252,6 +255,7 @@ public static class GardenWeek
             Grows = reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting;
             ReadyAt = reading.State == BedState.Ready ? now : Grows ? reading.ReadyAt : null;
             WaterBy = !Grows ? null : reading.State == BedState.Wilting ? now : BedReading.DryAt(spot.Bed);
+            Told = reading.WaterBy;
             EmptyFrom = reading.State == BedState.Empty ? now : null;
             WateredAt = spot.Bed.WateredAt;
         }
@@ -276,12 +280,19 @@ public static class GardenWeek
         public bool Empty => EmptyFrom is not null;
 
         // What's ripe before it wilts needs no more water.
-        public bool Thirsty => Grows && WaterBy is { } by && !(ReadyAt <= by);
+        public bool Thirsty => Grows && WaterBy is { } by && !(ReadyAt <= by + Bed.GameUpdate);
 
-        public void Water(DateTimeOffset at) => WaterBy = at + (Crop?.Wilts ?? (Crop is null ? TimeSpan.FromHours(24) : TimeSpan.FromDays(365)));
+        // When the game is sure to show it wilting.
+        public DateTimeOffset? Told { get; private set; }
 
-        public void Harvest(DateTimeOffset at) => (Crop, Grows, ReadyAt, WaterBy, EmptyFrom) = (null, false, null, null, at);
+        public void Water(DateTimeOffset at)
+        {
+            WaterBy = at + (Crop?.Wilts ?? (Crop is null ? TimeSpan.FromHours(24) : TimeSpan.FromDays(365)));
+            Told = WaterBy + Bed.GameUpdate;
+        }
 
-        public void Plant(Crop crop, DateTimeOffset at) => (Crop, Grows, ReadyAt, WaterBy, EmptyFrom, Again) = (crop, true, at + crop.Grows, at + crop.Wilts, null, true);
+        public void Harvest(DateTimeOffset at) => (Crop, Grows, ReadyAt, WaterBy, Told, EmptyFrom) = (null, false, null, null, null, at);
+
+        public void Plant(Crop crop, DateTimeOffset at) => (Crop, Grows, ReadyAt, WaterBy, Told, EmptyFrom, Again) = (crop, true, at + crop.Grows, at + crop.Wilts, at + crop.Wilts + Bed.GameUpdate, null, true);
     }
 }

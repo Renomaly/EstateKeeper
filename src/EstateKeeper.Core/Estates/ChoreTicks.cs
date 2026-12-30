@@ -29,14 +29,15 @@ public static class ChoreTicks
         new("Tend the garden", TimeSpan.FromDays(1), Housework.Garden, "when you tend a crop at one of your homes"),
         new("Train and feed chocobos", TimeSpan.FromHours(1), Housework.Chocobo, "when you train or feed one"),
         new("Clean the stable", TimeSpan.FromDays(7), Housework.Stable, "when you clean one"),
-        new("Check the mail", TimeSpan.FromDays(1), Housework.Mail, "when you open your mail"),
         new("Check the retainers", TimeSpan.FromDays(1), Housework.Retainers, "when you open your retainers"),
     ];
 
     // The same work again so soon is the next crop in the same patch: nothing new to save.
     private static readonly TimeSpan SameRound = TimeSpan.FromMinutes(1);
 
-    // Chores that were offered before and aren't suggested any more. A list for all homes has no use for one home's visit.
+    // Chores that were offered before and aren't suggested any more. A list for all homes has no use for one home's visit,
+    // and most players rarely get mail (Renomaly, 2026-12-30). Whoever has one keeps it, and it still ticks itself.
+    private const string Mail = "Check the mail";
     private const string MailAndRetainers = "Check the mail and retainers";
     private const string VisitHome = "Visit this home";
 
@@ -60,6 +61,7 @@ public static class ChoreTicks
         ArgumentNullException.ThrowIfNull(chore);
         return chore.TicksOn ?? chore.Title switch
         {
+            Mail => Housework.Mail,
             MailAndRetainers => Housework.Mail | Housework.Retainers,
             VisitHome => Housework.Visit,
             // Not what the game counts by the day: that was never offered without being saved.

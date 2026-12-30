@@ -208,7 +208,7 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
     public OwnRecord? Emptied(Estate home, Bed bed)
     {
         ArgumentNullException.ThrowIfNull(bed);
-        return Record(home, OwnRecordKind.Emptied, [bed], _ => bed.Clear(now));
+        return Record(home, OwnRecordKind.Emptied, [bed], _ => bed.Clear(now, shown: false));
     }
 
     /// <summary>A patch has been planted as its guide says.</summary>
@@ -243,7 +243,7 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
             record.Harvest = Of(planter, each);
             if (stands)
             {
-                bed.Clear(at);
+                bed.Clear(at, shown: false);
                 if (harvest.Now is { } next)
                 {
                     // It was planted again on the same visit, as far as anyone knows.
@@ -426,7 +426,7 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
             else
             {
                 bed.Tell(crop, planted, now);
-                bed.ReadyAt = Later(bed.ReadyAt - sooner, other ? null : bed.SeenAt + Bed.GameUpdate);
+                bed.ReadyAt = Later(bed.ReadyAt - sooner, other ? null : bed.SeenAt);
             }
         }
 
@@ -498,7 +498,7 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
             // Another crop, or none: all that was known about it goes with it.
             (bed.Crop, bed.Soil, bed.Beside, bed.ByOthers, bed.Had) = (was.Crop, was.Soil, was.Beside, was.ByOthers, was.Had);
             (bed.PlantedAt, bed.ReadyAt, bed.WateredAt, bed.FertilizedAt, bed.Fertilized) = (was.PlantedAt, was.ReadyAt, was.WateredAt, was.FertilizedAt, was.Fertilized);
-            (bed.Look, bed.LookedAt, bed.WiltingFrom, bed.EmptySince) = (was.Look, was.LookedAt, was.WiltingFrom, was.EmptySince);
+            (bed.Look, bed.LookedAt, bed.WiltingFrom, bed.EmptySince, bed.WateredSince) = (was.Look, was.LookedAt, was.WiltingFrom, was.EmptySince, was.WateredSince);
             return true;
         }
 
@@ -510,6 +510,7 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
         bed.PlantedAt = One(b => b.PlantedAt);
         bed.ReadyAt = One(b => b.ReadyAt);
         bed.WateredAt = One(b => b.WateredAt);
+        bed.WateredSince = One(b => b.WateredSince);
         bed.FertilizedAt = One(b => b.FertilizedAt);
         bed.Fertilized = One(b => b.Fertilized);
         if (!seen && (bed.Look, bed.LookedAt) == (made.Look, made.LookedAt))
@@ -607,7 +608,7 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
 
     private static bool Same(Bed one, Bed other) =>
         (one.Crop, one.Soil, one.Beside, one.ByOthers, one.Had, one.Look, one.LookedAt) == (other.Crop, other.Soil, other.Beside, other.ByOthers, other.Had, other.Look, other.LookedAt)
-        && (one.PlantedAt, one.ReadyAt, one.WateredAt, one.FertilizedAt, one.Fertilized, one.WiltingFrom, one.EmptySince) == (other.PlantedAt, other.ReadyAt, other.WateredAt, other.FertilizedAt, other.Fertilized, other.WiltingFrom, other.EmptySince);
+        && (one.PlantedAt, one.ReadyAt, one.WateredAt, one.WateredSince, one.FertilizedAt, one.Fertilized, one.WiltingFrom, one.EmptySince) == (other.PlantedAt, other.ReadyAt, other.WateredAt, other.WateredSince, other.FertilizedAt, other.Fertilized, other.WiltingFrom, other.EmptySince);
 
     private static DateTimeOffset? Later(DateTimeOffset? one, DateTimeOffset? other) => one is null || other > one ? other : one;
 }

@@ -34,9 +34,12 @@ public enum BedState
 /// </summary>
 /// <param name="State">How it's doing.</param>
 /// <param name="Seen">Whether the game itself showed that, rather than EstateKeeper working it out from the times.</param>
-/// <param name="WiltsAt">When it wilts, or began to, or null when it's ready first or that can't be told.</param>
+/// <param name="WiltsAt">
+/// When the game is sure to show it wilting: its own time and <see cref="Bed.GameUpdate"/>, as for a ripe one, or when it was seen
+/// wilting. Null when it's ready first or that can't be told.
+/// </param>
 /// <param name="DiesAt">The earliest it can die without water, or null when it's ready first or that can't be told.</param>
-/// <param name="ReadyAt">When it's ready, or null when that can't be told.</param>
+/// <param name="ReadyAt">When it's surely ready (<see cref="Bed.RipeBy"/>), or null when that can't be told.</param>
 /// <param name="ReadyByThen">Whether <see cref="ReadyAt"/> is only the latest it can be, because nobody saw it planted.</param>
 /// <param name="Grown">How far it has grown, from 0 to 1, or null when that can't be told.</param>
 public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? WiltsAt, DateTimeOffset? DiesAt, DateTimeOffset? ReadyAt, bool ReadyByThen, float? Grown)
@@ -59,6 +62,9 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
     /// </summary>
     public DateTimeOffset? WaterBy => WiltsAt ?? DiesAt;
 
+    /// <summary>Gets the earliest it can wilt, up to an hour before <see cref="WiltsAt"/>. The player is told in time for this one.</summary>
+    public DateTimeOffset? WiltsFrom { get; init; }
+
     /// <summary>Gets a value indicating whether it's time to water it.</summary>
     public bool ToWater => State is BedState.WaterSoon or BedState.Wilting;
 
@@ -79,13 +85,18 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
 
         var ready = bed.ReadyAt;
         var (from, by) = Wilt(bed);
-        var early = from + DiesAfter;
-        var late = by + DiesAfter;
 
-        // Wilting doesn't stop a crop from growing, and one that got ready stays ready.
+        // It dies a day after the earliest it can wilt, which is the safe side. Nobody calls it wilting or dead before the game
+        // is sure to have brought it up to date.
+        var sure = bed.Look == BedLook.Wilting ? by : by + Bed.GameUpdate;
+        var early = from + DiesAfter;
+        var late = sure + DiesAfter;
+
+        // Wilting doesn't stop a crop from growing, and one that got ready stays ready. It needs no more water then, but nobody
+        // is sent to harvest it before the game is sure to show it.
         if (ready <= now && !(late < ready))
         {
-            return new(bed.Stays ? BedState.Stays : BedState.Ready, false, null, null, ready, bed.PlantedAt is null, 1);
+            return new(bed.RipeBy > now ? BedState.Growing : bed.Stays ? BedState.Stays : BedState.Ready, false, null, null, bed.RipeBy, bed.PlantedAt is null, 1);
         }
 
         if (late <= now)
@@ -93,18 +104,18 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
             return new(BedState.Dead, false, null, null, null, false, null);
         }
 
-        var wilting = bed.Look == BedLook.Wilting || by <= now;
+        var wilting = bed.Look == BedLook.Wilting || sure <= now;
         var before = from < ready || wilting || ready is null;
-        var wilts = before && from == by ? from : null;
+        var wilts = before && from == by ? sure : null;
         var dies = before && !(ready <= early) ? early : null;
         return new(
-            wilting ? BedState.Wilting : wilts - now <= WaterAhead || (wilts is null && dies - now <= WaterAheadUnsure) ? BedState.WaterSoon : BedState.Growing,
+            wilting ? BedState.Wilting : (wilts is not null && from - now <= WaterAhead) || (wilts is null && dies - now <= WaterAheadUnsure) ? BedState.WaterSoon : BedState.Growing,
             bed.Look == BedLook.Wilting,
             wilts,
             dies,
-            ready,
+            bed.RipeBy,
             bed.PlantedAt is null,
-            bed.PlantedAt is { } planted && ready is { } end && end > planted ? (float)Math.Clamp((now - planted) / (end - planted), 0, 1) : null);
+            bed.PlantedAt is { } planted && ready is { } end && end > planted ? (float)Math.Clamp((now - planted) / (end - planted), 0, 1) : null) { WiltsFrom = wilts is null ? null : from };
     }
 
     /// <summary>
@@ -112,7 +123,7 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
     /// </summary>
     public static DateTimeOffset? DryAt(Bed bed) => bed.Look is BedLook.Unseen or BedLook.Empty or BedLook.Dead or BedLook.Ready ? null : Wilt(bed).From;
 
-    /// <summary>The earliest and the latest the crop starts to wilt. They're the same when its last watering is known.</summary>
+    /// <summary>The earliest and the latest the crop's time to wilt is. They're the same when its last watering is known.</summary>
     private static (DateTimeOffset? From, DateTimeOffset? By) Wilt(Bed bed)
     {
         if (bed.Look == BedLook.Wilting)
@@ -127,13 +138,17 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
 
         // A crop EstateKeeper doesn't know may be one of the thirstiest.
         var lasts = bed.Growing?.Wilts ?? TimeSpan.FromHours(24);
-        if (bed.WateredAt + lasts is { } known && !(bed.LookedAt > known))
+        // One that's seen well a little after its time says nothing yet: the game is up to an hour late.
+        if (bed.LastWatered + lasts is { } known && !(bed.LookedAt > known + Bed.GameUpdate))
         {
             return (known, known);
         }
 
-        // Still well after it should have wilted: someone else watered it, at the latest when it was last seen.
-        return (bed.LookedAt, bed.LookedAt + lasts);
+        // Still well after it should have wilted: someone else watered it, at the latest when it was last seen. What was seen
+        // before that can say that it wasn't long ago.
+        var by = bed.LookedAt + lasts;
+        var since = bed.WateredSince + lasts;
+        return (since > by ? by : since > bed.LookedAt ? since : bed.LookedAt, by);
     }
 }
 
@@ -160,7 +175,7 @@ public sealed record LastWatering(Certainty How, DateTimeOffset? At)
     {
         ArgumentNullException.ThrowIfNull(bed);
         var lasts = bed.Growing?.Wilts;
-        if (bed.WateredAt is { } at)
+        if (bed.LastWatered is { } at)
         {
             var dry = at + lasts;
 
@@ -177,8 +192,10 @@ public sealed record LastWatering(Certainty How, DateTimeOffset? At)
             }
         }
 
-        // It did well when it was last seen, so its last watering was no longer before that than one lasts.
-        return bed.Look == BedLook.Well && bed.LookedAt - lasts is { } since ? new(Certainty.Estimated, since) : new(Certainty.Unknown, null);
+        // It did well when it was last seen, so its last watering was no longer before that than one lasts. A look before that may
+        // have shown that it was later.
+        var since = bed.Look is BedLook.Well or BedLook.Wilting ? new[] { bed.Look == BedLook.Well ? bed.LookedAt - lasts : null, bed.WateredSince }.Max() : null;
+        return since is null ? new(Certainty.Unknown, null) : new(Certainty.Estimated, since);
     }
 }
 

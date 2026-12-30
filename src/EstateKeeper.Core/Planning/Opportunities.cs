@@ -343,14 +343,12 @@ public static class Opportunities
         ordered = sort switch
         {
             PlotSort.Cheapest => ordered.ThenBy(o => o.Plot.Price),
-            PlotSort.Newest => ordered.ThenByDescending(o => o.Plot.FirstSeen),
-            PlotSort.Location => ordered,
             PlotSort.LowestProjected => ordered.ThenBy(o => o.Outlook?.OthersAtClose is null).ThenBy(o => o.Outlook?.OthersAtClose?.Likely ?? 0),
-            PlotSort.LowestCurrent => ordered.ThenBy(o => o.Outlook?.Count.Reported is null).ThenBy(o => o.Outlook?.Freshness == CountFreshness.Stale).ThenBy(o => o.Outlook?.Count.Reported ?? 0),
+            // By the number the player sees, however old it is: its age stands beside it. Of equal counts, the newest one
+            // first. Plots nobody has counted yet, as most are when entries open, follow with the best chance first.
+            PlotSort.LowestCurrent => ordered.ThenBy(o => o.Outlook?.Count.Reported is null).ThenBy(o => o.Outlook?.Count.Reported ?? 0).ThenByDescending(o => o.Outlook?.Count.ReportedAt).ThenBy(o => !o.Open).ThenByDescending(o => o.RankingChance ?? -1),
             PlotSort.LowestHistorical => ordered.ThenBy(o => Usual(o) is null).ThenBy(o => Usual(o) ?? 0),
             PlotSort.HighestConfidence => ordered.ThenByDescending(o => o.Outlook?.Confidence.Level ?? ConfidenceLevel.InsufficientData).ThenByDescending(o => o.RankingChance ?? -1),
-            PlotSort.BestOddsInBudget => ordered.ThenBy(o => o.Budget.Fits switch { true => 0, null => 1, false => 2 }).ThenBy(o => !o.Open).ThenByDescending(o => o.RankingChance ?? o.Outlook?.CurrentChance ?? -1),
-            PlotSort.RelativeCompetition => ordered.ThenBy(o => o.Relative is null).ThenBy(o => o.Relative ?? 0),
             PlotSort.Relocation => ordered.ThenBy(o => o.Relocation is null ? 2 : o.Relocation.Automatic ? 1 : 0).ThenBy(o => !o.Open).ThenByDescending(o => o.RankingChance ?? -1),
             _ => ordered.ThenBy(o => !o.Open).ThenBy(o => o.RankingChance is null).ThenByDescending(o => o.RankingChance ?? o.Outlook?.CurrentChance ?? -1),
         };
@@ -361,14 +359,10 @@ public static class Opportunities
     public static string SortName(PlotSort sort) => sort switch
     {
         PlotSort.Cheapest => "Cheapest",
-        PlotSort.Newest => "Newest",
-        PlotSort.Location => "Location",
         PlotSort.LowestProjected => "Lowest projected competition",
         PlotSort.LowestCurrent => "Lowest current competition",
         PlotSort.LowestHistorical => "Lowest historical demand",
         PlotSort.HighestConfidence => "Highest prediction confidence",
-        PlotSort.BestOddsInBudget => "Best chance within budget",
-        PlotSort.RelativeCompetition => "Least competition vs comparable plots",
         PlotSort.Relocation => "Relocation opportunities",
         _ => "Best chance",
     };
@@ -380,8 +374,6 @@ public static class Opportunities
         PlotSort.LowestCurrent => "Fewest entries",
         PlotSort.LowestHistorical => "Lowest demand",
         PlotSort.HighestConfidence => "Most certain",
-        PlotSort.BestOddsInBudget => "Best in budget",
-        PlotSort.RelativeCompetition => "Least contested",
         PlotSort.Relocation => "Relocation",
         _ => SortName(sort),
     };
@@ -393,12 +385,8 @@ public static class Opportunities
         PlotSort.LowestCurrent => "Fewest entries reported right now. Counts can be hours old, and early counts say little about the final number.",
         PlotSort.LowestHistorical => "Plots that usually draw the fewest entries, from past lotteries.",
         PlotSort.HighestConfidence => "Most reliable predictions first, then best chance.",
-        PlotSort.BestOddsInBudget => "Best chance among plots your gil covers (from your housing goals, or your characters on that world).",
-        PlotSort.RelativeCompetition => "Plots expected to draw fewer entries than other open plots of the same size and buyers.",
         PlotSort.Relocation => "Puts the plots one of your houses could move to at the top, starting with those that fit a goal with an old house.",
         PlotSort.Cheapest => "Lowest price first.",
-        PlotSort.Newest => "Most recently opened first.",
-        PlotSort.Location => "By district, ward and plot.",
         _ => "Best chance of winning at the close, from the prediction. Uncertain predictions are ranked by their cautious end.",
     };
 
@@ -426,6 +414,11 @@ public static class Opportunities
         if (filter.MaxPrice > 0)
         {
             parts.Add("Up to " + Gil.Short(filter.MaxPrice));
+        }
+
+        if (filter.FewerThan > 0)
+        {
+            parts.Add(PlotFilterText.FewerThan(filter.FewerThan));
         }
 
         if (parts.Count == 0)

@@ -12,6 +12,25 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="Seeds">Its seeds, such as "Thavnairian Onion Seeds".</param>
 public sealed record CropNames(Func<Crop, string> One, Func<Crop, string> Many, Func<Crop, string> Seeds)
 {
+    /// <summary>Gets one of a crop as it's counted, such as "bouquet of Red Tulips" for what's called "Red Tulips".</summary>
+    public Func<Crop, string> Single { get; init; } = One;
+
+    /// <summary>Gets the kind of crop, however it's counted: "Thavnairian Onions", and "Umbrella Fig" for what comes in sprigs.</summary>
+    /// <param name="crop">The crop.</param>
+    public string Kind(Crop crop)
+    {
+        var many = Many(crop);
+        return many.IndexOf(" of ", StringComparison.Ordinal) is var of and >= 0 ? many[(of + 4)..] : many;
+    }
+
+    /// <summary>Gets a value indicating whether the kind of crop is spoken of as many: "onions take", but "lavender takes".</summary>
+    /// <param name="crop">The crop.</param>
+    public bool Several(Crop crop)
+    {
+        ArgumentNullException.ThrowIfNull(crop);
+        return crop.PotOnly || !Many(crop).Contains(" of ", StringComparison.Ordinal) || Kind(crop).EndsWith('s');
+    }
+
     /// <summary>Writes the word for more of an item as its name is written: "krakka roots" beside "Krakka Root" is "Krakka Roots".</summary>
     /// <param name="many">What the game writes for more of them.</param>
     /// <param name="one">What it calls the item.</param>
@@ -323,11 +342,24 @@ public static class CrossPage
         if (!fork.Stops)
         {
             var what = fork.Best switch { CrossOnward.Pair => "Another pair", CrossOnward.Route => "Another route", _ => fork.Ways.Exists(Without) ? "Going on without this cross" : "Buying the rest" };
-            return ("A better way from here", $"{gave} {what} would be better now.".Trim(), $"{gave}{normally} The plan goes on as before until you choose.".Trim());
+            var goes = use.Asks is null ? "The plan goes on as before until you choose." : "The plan also needs your OK, and plants nothing new until then.";
+            return ("A better way from here", $"{gave} {what} would be better now.".Trim(), $"{gave}{normally} {goes}".Trim());
         }
 
         var stopped = "Planting and buying for this cross have stopped. Your other crops are still cared for.";
         return (fork.Got == 0 ? $"No {seeds} yet" : $"Too few {seeds}", $"{gave} Choose how this plan goes on.", $"{gave}{normally} {stopped}");
+    }
+
+    /// <summary>
+    /// Gets whether a plan first asks for what it needs an OK for, such as a higher spending limit. A better way that's only a
+    /// suggestion waits for that: until the player allows it the plan plants nothing, and with only the suggestion on its page
+    /// it once waited for weeks without saying so (DalamudQA on PR 172).
+    /// </summary>
+    /// <param name="use">The plan.</param>
+    public static bool AsksFirst(CrossUse use)
+    {
+        ArgumentNullException.ThrowIfNull(use);
+        return use.Asks is not null && use.Fork is not { Stops: true };
     }
 
     /// <summary>Gets what a way on is called.</summary>
@@ -619,8 +651,8 @@ public static class CrossPage
         var likely = beds * (log ?? new()).Odds()(pair, soil.Item, gives.Id);
         return
         [
-            ("Any crossbred seed", $"{soil.CrossesIn100}%"),
-            (names.Seeds(gives), $"{soil.CrossesIn100 * pair.Share(gives.Id):0}%"),
+            ("Any crossbred seed", $"{soil.CrossesIn100}% per bed"),
+            (names.Seeds(gives), $"{soil.CrossesIn100 * pair.Share(gives.Id):0}% per bed"),
             ("Your own success rate", tried == 0 ? "nothing harvested yet" : $"{100.0 * gave / tried:0}%, {gave} of {tried}"),
             ("Otherwise it gives", also.Count > 0 ? string.Join(" or ", also) : pair.Share(gives.Id) < 1 ? "no seed" : "nothing else"),
             ($"Likely from {beds} {(beds == 1 ? "bed" : "beds")}", Likely(likely)),

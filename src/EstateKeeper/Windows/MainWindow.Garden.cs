@@ -20,10 +20,10 @@ internal sealed partial class MainWindow
 
     private readonly Dictionary<Guid, (GardenPage Page, Garden Garden, long At)> gardenPages = [];
 
-    /// <summary>Gets what there is to say about a home's garden, or null when it has none.</summary>
+    /// <summary>Gets what there is to say about a home's garden, or null when it has none, or when Gardening isn't in this build.</summary>
     private GardenPage? GardenOf(Estate home, DateTimeOffset now)
     {
-        if (home.Garden is not { Any: true } garden)
+        if (!Features.Gardening || home.Garden is not { Any: true } garden)
         {
             return null;
         }

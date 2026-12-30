@@ -3,8 +3,9 @@ using System.Globalization;
 namespace EstateKeeper.Core.Gardening;
 
 /// <summary>
-/// Says when something happens in a garden. The game brings its crops up to date about once an hour, so a ripe crop's time
-/// is the full hour after it. When a crop wilts is told to the minute today, and as the full hour before it on other days.
+/// Says when something happens in a garden. A crop's time is the full hour after the game is sure to show it as ripe
+/// (<see cref="Bed.RipeBy"/>), so that nobody comes too early. When the game is sure to show a crop wilting is told to the minute
+/// today, and as the full hour before it on other days.
 /// </summary>
 /// <param name="now">The time now.</param>
 /// <param name="zone">The player's time zone.</param>
@@ -36,6 +37,15 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         _ => $"{Date(at)}, {Time(at)}",
     };
 
+    /// <summary>Says a time that isn't sure to the hour: "about 8 PM", "about tomorrow, 9 AM" or "about Sat 2 Jan, 1 PM".</summary>
+    public string About(DateTimeOffset at) => $"about {(Days(at) <= 0 ? Time(at) : When(at))}";
+
+    /// <summary>
+    /// Says when a crop wilts, after that verb: "by 8:10 PM" today, as the game can show it up to an hour sooner. Other days have the
+    /// full hour, "tomorrow, 9 AM", which is never before the crop's own time.
+    /// </summary>
+    public string Wilts(DateTimeOffset at) => Days(at) <= 0 ? By(at) : When(Due(at));
+
     /// <summary>Says a time as a limit: "by 8 PM", "by tomorrow, 9 AM" or "by Wed 30 Dec".</summary>
     public string By(DateTimeOffset at) => Days(at) switch
     {
@@ -43,6 +53,30 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         1 => $"by tomorrow, {Time(at)}",
         _ => $"by {Date(at)}",
     };
+
+    /// <summary>Says a time as people speak: "tonight at 8 PM", "tomorrow at 9 AM", "on Wednesday at 1 PM", or "on Sat 9 Jan" from a week on.</summary>
+    public string Spoken(DateTimeOffset at) => Days(at) switch
+    {
+        1 when Midnight(at) => "tonight at midnight",
+        <= 0 => $"{(Local(at).Hour >= Evening ? "tonight" : "today")} at {Time(at)}",
+        1 => $"tomorrow at {Time(at)}",
+        < 7 => $"on {Weekday(at)} at {Time(at)}",
+        _ => $"on {Date(at)}",
+    };
+
+    /// <summary>Says a limit as people speak: "by 8 PM tonight", "by tomorrow at 9 AM", "by Wednesday at 1 PM", or "by Sat 9 Jan" from a week on.</summary>
+    public string SpokenBy(DateTimeOffset at) => Days(at) switch
+    {
+        1 when Midnight(at) => "by midnight tonight",
+        > 1 and < 7 when Midnight(at) => $"by the end of {Weekday(at.AddHours(-1))}",
+        <= 0 => $"by {Time(at)} {(Local(at).Hour >= Evening ? "tonight" : "today")}",
+        1 => $"by tomorrow at {Time(at)}",
+        < 7 => $"by {Weekday(at)} at {Time(at)}",
+        _ => $"by {Date(at)}",
+    };
+
+    // The first moment of a day, which people count to the evening before it.
+    private bool Midnight(DateTimeOffset at) => Local(at).TimeOfDay < TimeSpan.FromMinutes(1);
 
     /// <summary>Says a time where there's little room: "8:10 PM", "Tue, 9 AM", or "2 Jan" from a week on.</summary>
     /// <param name="at">The time.</param>
@@ -61,6 +95,9 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         < 7 => Local(at).ToString("ddd", CultureInfo.InvariantCulture),
         _ => Local(at).ToString("d MMM", CultureInfo.InvariantCulture),
     };
+
+    /// <summary>Says a limit as short as it can be. The first moment of a day belongs to the evening before it: "Midnight" today, or "Mon".</summary>
+    public string ShortestBy(DateTimeOffset at) => !Midnight(at) || Days(at) <= 0 ? Shortest(at) : Days(at) == 1 ? "Midnight" : Shortest(at.AddHours(-1));
 
     /// <summary>Gets the name of a day, such as "Monday".</summary>
     /// <param name="at">The time.</param>

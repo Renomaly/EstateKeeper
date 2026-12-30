@@ -148,6 +148,11 @@ internal sealed partial class MainWindow : FoldingWindow
             OpenPage(MainTab.Estates);
         }
 
+        if (!Features.Gardening && Places.Of(page) == MainPlace.Gardening)
+        {
+            OpenPage(MainTab.Overview);
+        }
+
         if (page == MainTab.Garden && GardenHome is null)
         {
             OpenPage(MainTab.Gardens);
@@ -162,6 +167,12 @@ internal sealed partial class MainWindow : FoldingWindow
 
     /// <summary>A left click meant for the row or card under the mouse, not one that just chose a menu item.</summary>
     private static bool RowClick() => !popupAtFrameStart && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
+
+    /// <summary>Gets the colours of the open page, for what stands beside the window.</summary>
+    internal Palette? PageLook => PageColours;
+
+    /// <summary>Gets the game's window, or null when this one was taken out of it.</summary>
+    internal (Vector2 At, Vector2 Size)? OnScreen => Screen;
 
     private int mainFocusedFrame = -1;
     private bool settingsOnTop;
@@ -262,6 +273,7 @@ internal sealed partial class MainWindow : FoldingWindow
             quickBuy = string.Empty;
         }
 
+        var (pageFrom, pageSize) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
         switch (page)
         {
             case MainTab.Overview: DrawHunt(now, state); break;
@@ -287,6 +299,8 @@ internal sealed partial class MainWindow : FoldingWindow
         {
             DrawFootView();
         }
+
+        plugin.Caretaker.Light.DrawOver(Place.At, pageFrom, pageFrom + pageSize);
 
 #if DEV_BUILD || QA_BUILD
         var drawMs = System.Diagnostics.Stopwatch.GetElapsedTime(drawStarted).TotalMilliseconds;
