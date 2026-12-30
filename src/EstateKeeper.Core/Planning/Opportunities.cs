@@ -346,7 +346,8 @@ public static class Opportunities
             PlotSort.Newest => ordered.ThenByDescending(o => o.Plot.FirstSeen),
             PlotSort.Location => ordered,
             PlotSort.LowestProjected => ordered.ThenBy(o => o.Outlook?.OthersAtClose is null).ThenBy(o => o.Outlook?.OthersAtClose?.Likely ?? 0),
-            PlotSort.LowestCurrent => ordered.ThenBy(o => o.Outlook?.Count.Reported is null).ThenBy(o => o.Outlook?.Freshness == CountFreshness.Stale).ThenBy(o => o.Outlook?.Count.Reported ?? 0),
+            // By the number the player sees, however old it is: its age stands beside it. Of equal counts, the newest one first.
+            PlotSort.LowestCurrent => ordered.ThenBy(o => o.Outlook?.Count.Reported is null).ThenBy(o => o.Outlook?.Count.Reported ?? 0).ThenByDescending(o => o.Outlook?.Count.ReportedAt),
             PlotSort.LowestHistorical => ordered.ThenBy(o => Usual(o) is null).ThenBy(o => Usual(o) ?? 0),
             PlotSort.HighestConfidence => ordered.ThenByDescending(o => o.Outlook?.Confidence.Level ?? ConfidenceLevel.InsufficientData).ThenByDescending(o => o.RankingChance ?? -1),
             PlotSort.BestOddsInBudget => ordered.ThenBy(o => o.Budget.Fits switch { true => 0, null => 1, false => 2 }).ThenBy(o => !o.Open).ThenByDescending(o => o.RankingChance ?? o.Outlook?.CurrentChance ?? -1),

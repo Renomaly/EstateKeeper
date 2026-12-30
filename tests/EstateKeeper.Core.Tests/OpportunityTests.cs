@@ -283,10 +283,6 @@ public partial class OutlookTests
         Assert.Equal("Entry count may be outdated", o.Reason);
         Assert.Equal(Evidence.Limited, o.Evidence);
         Assert.False(o.StrongOpportunity);
-
-        // Lowest current competition puts stale counts after fresh ones, even when lower.
-        var fresh = Opportunities.Describe(Open(2), Synth(10, reported: 8), null, 0, Profile());
-        Assert.Same(fresh, Opportunities.Order([o, fresh], PlotSort.LowestCurrent)[0]);
     }
 
     [Fact]
@@ -391,6 +387,27 @@ public partial class OutlookTests
     }
 
     // ---- Sorting ----
+
+    [Fact]
+    public void FewestEntriesGoesByTheCountShownHoweverOldItIs()
+    {
+        Opportunity Seen(int plot, int? count, double hoursAgo, CountFreshness fresh)
+        {
+            var outlook = Synth(5, reported: count, fresh: fresh);
+            return Opportunities.Describe(Open(plot), outlook with { Count = outlook.Count with { ReportedAt = count is null ? null : Moment.AddHours(-hoursAgo) } }, null, 0, Profile());
+        }
+
+        // The order Renomaly saw on 2026-12-30 was 2, 4, 1, 1: the outdated counts came after every recent one.
+        var two = Seen(1, 2, 0.1, CountFreshness.Recent);
+        var four = Seen(2, 4, 0.1, CountFreshness.Recent);
+        var oldest = Seen(3, 1, 15, CountFreshness.Stale);
+        var old = Seen(4, 1, 7, CountFreshness.Stale);
+        var none = Seen(5, 0, 20, CountFreshness.Stale);
+        var uncounted = Seen(6, null, 0, CountFreshness.Unavailable);
+
+        // Of equal counts the newest comes first, and a plot without a count is never taken for one with 0 entries.
+        Assert.Equal([5, 4, 3, 1, 2, 6], Opportunities.Order([uncounted, two, four, oldest, old, none], PlotSort.LowestCurrent).Select(o => o.Plot.Plot));
+    }
 
     [Fact]
     public void EverySortIsConsistentAndKeepsEveryPlot()
