@@ -453,8 +453,14 @@ public sealed partial class QuestionReader
             return crop ? AskTopic.AboutCrop : AskTopic.WorthGrowing;
         }
 
+        // Who may water whose garden: "Can strangers water my plants?" doesn't ask what needs water.
+        if (!crop && !w.Has("need") && w.Says(@"\b(can|could|may|will|do|does|is|are)\b.*\b(friends?|strangers?|others?|other people|people|players?|visitors?|neighbou?rs?|someone|somebody|anyone|anybody|everyone|fc|members?|tenants?)\b.*\bwater\b|\b(can|could|may) (i|we) water\b.*\b(friends?|strangers?|others?|someone|somebody|anyone|people|neighbou?rs?|fc)\b"))
+        {
+            return AskTopic.GardenHow;
+        }
+
         // How gardening works.
-        if (w.Says(@"\bhow (do|does|can|should|would) (i|you|we|one|gardening|a|the|it|crops?|plants?|patches|flower ?pots?)\b(?!.*\b(my \w+ (doing|ready|go(ing)?))\b)|\bhow to\b|\bhow (is|are) gardening\b|\bwhat (is|are) (a |an |the )?(patch|bed|garden patch|deluxe|gardening|wilting|difference)\b|\bhow many (\w+ )?(patches|beds|flowerpots?|pots?) (can|fit|does|do|are allowed|will)\b|\bhow (much|expensive) (is|are|does) (a |an |the )?(\w+ )?(\w+ )?(patch|patches|flowerpot)|\bwhere (do|can|to) (i )?(buy|get|find)\b|\bwhat (happens|does it mean|do i need to)\b|\b(can|do|does|will|is|are) (a |an |the |my |i )?(\w+ )?(crops?|plants?|patch|garden|flowerpots?|seeds?|friends?|others?|someone|people|anyone|water|overwater|wilted|harvest|steal|plant|move|put)\b.*\b(die|grow|steal|stolen|water|harvest|too much|overwater|rain|indoors|outside|inside|move|moved|store|storeroom|apartment|saved|garden)\b|\bwhy (did|do|does|is|are|was|were|has|have)\b|\bexplain\b|\bhow gardening\b") && !(mine && w.Says(@"\bmy (garden|plants?|crops?|patch(es)?|beds?|\w+) (doing|need|ready)|\bdo (my|any|i|the)\b.*\bneed(s)? (to )?(be )?water")))
+        if (w.Says(@"\bhow (do|does|can|should|would) (i|you|we|one|gardening|a|the|it|crops?|plants?|patches|flower ?pots?)\b(?!.*\b(my \w+ (doing|ready|go(ing)?))\b)|\bhow to\b|\bhow (is|are) gardening\b|\bwhat (is|are) (a |an |the )?(patch|bed|garden patch|deluxe|gardening|wilting|difference)\b|\bhow many (\w+ )?(patches|beds|flowerpots?|pots?) (can|fit|does|do|are allowed|will)\b|\bhow (much|expensive) (is|are|does) (a |an |the )?(\w+ )?(\w+ )?(patch|patches|flowerpot)|\bwhere (do|can|to) (i )?(buy|get|find)\b|\bwhat (happens|does it mean|do i need to)\b|\b(can|do|does|will|is|are) (a |an |the |my |i )?(\w+ )?(crops?|plants?|patch|garden|flowerpots?|seeds?|friends?|others?|someone|people|anyone|water|overwater|wilted|harvest|steal|plant|move|put)\b.*\b(die|grow|steal|stolen|water|harvest|too much|overwater|rain|indoors|outside|inside|move|moved|store|storeroom|apartment|saved|garden)\b|\bwhy (did|do|does|is|are|was|were|has|have)\b|\bexplain\b|\bhow gardening\b") && !(mine && w.Says(@"\bmy (garden|plants?|crops?|patch(es)?|beds?|\w+) (doing|need|ready)|\bdo(es)? (my|any|i|the)\b.*\bneed(s)? (to )?(be )?water")))
         {
             return !crop || w.Says(@"^(why|what happens)") ? AskTopic.GardenHow : w.Has("water") ? AskTopic.AboutCrop : AskTopic.HowToGet;
         }

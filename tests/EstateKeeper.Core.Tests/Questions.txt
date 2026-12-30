@@ -122,6 +122,13 @@ what can i grow in a flowerpot | GardenHow | guide=flowerpots
 Why did my plants die? | GardenHow | guide=watering
 how often do i need to water | GardenHow | guide=watering
 can a friend water my plants | GardenHow | guide=watering
+Can friends water my garden? | GardenHow | guide=watering
+can someone else water my garden | GardenHow | guide=watering
+can anyone water my crops? | GardenHow | guide=watering
+can strangers water my plants | GardenHow | guide=watering
+can my fc water my garden | GardenHow | guide=watering
+can i water my friend's crops | GardenHow | guide=watering
+does my friend's garden need water? | Water
 can other people steal my crops | GardenHow | guide=watering
 why is my crop purple | GardenHow | guide=watering
 # --- Plots for sale
