@@ -37,6 +37,9 @@ public sealed class GardenClock(DateTimeOffset now, TimeZoneInfo zone)
         _ => $"{Date(at)}, {Time(at)}",
     };
 
+    /// <summary>Says a time that isn't sure to the hour: "about 8 PM", "about tomorrow, 9 AM" or "about Sat 2 Jan, 1 PM".</summary>
+    public string About(DateTimeOffset at) => $"about {(Days(at) <= 0 ? Time(at) : When(at))}";
+
     /// <summary>
     /// Says when a crop wilts, after that verb: "by 8:10 PM" today, as the game can show it up to an hour sooner. Other days have the
     /// full hour, "tomorrow, 9 AM", which is never before the crop's own time.

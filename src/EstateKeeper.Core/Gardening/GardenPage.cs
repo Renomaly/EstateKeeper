@@ -334,7 +334,7 @@ public sealed class GardenPage
 
         if (reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting or BedState.Ready or BedState.Stays)
         {
-            Add("Ready", reading.State is BedState.Ready or BedState.Stays ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : $"about {clock.When(clock.Ripe(ready)).Replace("at ", string.Empty, StringComparison.Ordinal)}") : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain, reading.ReadyByThen && reading.State is not (BedState.Ready or BedState.Stays) && reading.ReadyAt is not null ? LatestTime : null);
+            Add("Ready", reading.State is BedState.Ready or BedState.Stays ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : clock.About(clock.Ripe(ready))) : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain, reading.ReadyByThen && reading.State is not (BedState.Ready or BedState.Stays) && reading.ReadyAt is not null ? LatestTime : null);
             var last = LastWatering.Of(bed);
             facts.Add(new("Last watered", new(Really(spot, last.At) is { } watered ? last.How == Certainty.Seen ? clock.Past(watered) : $"after {clock.Past(watered)}" : "not known", Tone.Plain), last.How));
             Add("Planted", Really(spot, bed.PlantedAt) is { } planted ? clock.Past(planted) : "not seen");

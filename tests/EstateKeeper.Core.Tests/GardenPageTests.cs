@@ -132,6 +132,24 @@ public class GardenPageTests
         Assert.Equal(("Bed 8", "Pot 2"), (page.NameOf(page.Spots[7]), page.NameOf(page.Spots[9])));
     }
 
+    [Theory]
+    [InlineData(1, "about 10 PM")]
+    [InlineData(24, "about tomorrow, 9 PM")]
+    [InlineData(48, "about Wed 30 Dec, 9 PM")]
+    [InlineData(72, "about Thu 31 Dec, 9 PM")]
+    [InlineData(96, "about Fri 1 Jan, 9 PM")]
+    [InlineData(120, "about Sat 2 Jan, 9 PM")]
+    [InlineData(144, "about Sun 3 Jan, 9 PM")]
+    [InlineData(168, "about Mon 4 Jan, 9 PM")]
+    [InlineData(192, "about Tue 5 Jan, 9 PM")]
+    [InlineData(240, "about Thu 7 Jan, 9 PM")]
+    public void ABedThatIsOpenedSaysWhenItsReadyOnAnyDay(int left, string says)
+    {
+        // Saturday once read "about S2 Jan", as "Sat " has an "at " in it.
+        var page = Page(Planted(PlanterKind.Deluxe, ThavnairianOnion, 240 - left, 0));
+        Assert.Equal(says, page.FactsOf(page.Spots[0]).Single(f => f.Name == "Ready").Text.Words);
+    }
+
     [Fact]
     public void ABedThatIsOpenedSaysWhatIsKnown()
     {
