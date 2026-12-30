@@ -107,6 +107,18 @@ public class ChoreTicksTests
     }
 
     [Fact]
+    public void TheMailIsNoLongerSuggestedButStillTicksForWhoHasIt()
+    {
+        Assert.DoesNotContain(ChoreTicks.Suggestions, s => (s.Work & Housework.Mail) != 0);
+        foreach (var chore in new[] { Daily("Check the mail", Housework.Mail), Daily("Check the mail") })
+        {
+            Assert.NotNull(ChoreTicks.About(chore));
+            Assert.True(ChoreTicks.Seen([chore], At(Housework.Mail, Now)));
+            Assert.Equal(Now, chore.LastDoneAt);
+        }
+    }
+
+    [Fact]
     public void AHalfFromAnEarlierRoundDoesntCount()
     {
         var chore = Daily("Check the mail and retainers");

@@ -33,7 +33,7 @@ Every plot for sale on your worlds, with entry counts from PaissaDB, your estima
 
 ### Homes
 
-A page for every house, apartment and private chamber, with demolition reminders and notes, and one list of chores for all of them. Garden work, mail, retainers and daily roulettes tick themselves. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
+A page for every house, apartment and private chamber, with demolition reminders and notes, and one list of chores for all of them. Garden work, retainers and daily roulettes tick themselves. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
 
 <a href="docs-src/screenshots/homes.webp"><img src="docs-src/screenshots/homes.webp" width="49%" alt="Your homes: four homes you own and one shared with you, each with its painting, its project and when it needs a visit"></a>
 <a href="docs-src/screenshots/home.webp"><img src="docs-src/screenshots/home.webp" width="49%" alt="Amberdome, a small Free Company house in the Goblet, with its decorating in five steps and the furnishings to acquire"></a>
