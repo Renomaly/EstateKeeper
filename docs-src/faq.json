@@ -53,7 +53,7 @@
  ],
  [
   "Which companion plugins are required?",
-  "None. Four are optional: Lifestream for travel, vnavmesh for walking, Artisan for crafting lists and PaissaHouse to help keep entry counts fresh. Automatic shopping uses Lifestream and vnavmesh. <a href=\"/EstateKeeper/privacy/#services\">What each one does</a>."
+  "None. Four are optional: Lifestream for travel, vnavmesh or MappingTheRealm for walking, Artisan for crafting lists and PaissaHouse to help keep entry counts fresh. Automatic shopping uses Lifestream and one of those two. <a href=\"/EstateKeeper/privacy/#services\">What each one does</a>."
  ],
  [
   "Does EstateKeeper upload my character information?",

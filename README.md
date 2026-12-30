@@ -33,7 +33,7 @@ Every plot for sale on your worlds, with entry counts from PaissaDB, your estima
 
 ### Homes
 
-A page for every house, apartment and private chamber, with demolition reminders, chores and notes. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
+A page for every house, apartment and private chamber, with demolition reminders and notes, and one list of chores for all of them. Garden work, retainers and daily roulettes tick themselves. Decorate in five steps, from a Re:MakePlace layout or from every furnishing in the game, with or without a house. The Address Book takes you to friends' houses.
 
 <a href="docs-src/screenshots/homes.webp"><img src="docs-src/screenshots/homes.webp" width="49%" alt="Your homes: four homes you own and one shared with you, each with its painting, its project and when it needs a visit"></a>
 <a href="docs-src/screenshots/home.webp"><img src="docs-src/screenshots/home.webp" width="49%" alt="Amberdome, a small Free Company house in the Goblet, with its decorating in five steps and the furnishings to acquire"></a>
@@ -48,11 +48,19 @@ They're off until you turn them on, in **Settings › Notifications › Homes**,
 
 <a href="docs-src/screenshots/settings-visitors.webp"><img src="docs-src/screenshots/settings-visitors.webp" width="600" alt="Settings, Notifications, Homes: under Visitors, the sounds for someone arriving and someone leaving, and the switch Name visitors, all turned on"></a>
 
+### Gardening
+
+What grows in every patch and flowerpot, with reminders to water and harvest. Say which seeds you want, and a growing plan works out the crosses, the soil, the cost and the days it takes.
+
 ### Shopping
 
-What your projects still need, and lists for any item, planned as one trip over market boards, NPC merchants and exchanges for Poetics or scrips. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
+What your projects still need, and lists for any item, planned as one trip over market boards, NPC merchants and exchanges for Poetics, scrips, hunt seals, Bicolor Gemstones or society currencies. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
 
 <a href="docs-src/screenshots/shopping-plan.webp"><img src="docs-src/screenshots/shopping-plan.webp" width="100%" alt="The shopping plan: three strategies with their prices, and the stops of the trip in order"></a>
+
+### Caretaker
+
+An assistant who lives in EstateKeeper. Ask him "What should I do now?" or "Show me plots with fewer than 3 entries", or how something is done, and he shows you step by step. He works on your computer alone.
 
 ### While you play
 
@@ -66,13 +74,7 @@ See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guide
 
 ## Upcoming features
 
-- **Gardening**: what's planted where, reminders to water and harvest, and crossbreeding plans for the seeds you want
-- **Caretaker**: an assistant in EstateKeeper that answers questions about your homes, gardens, plots and shopping
-- **Chores that tick themselves**: one list for all your homes, with daily roulettes and tribal quests
-- **More currencies in Shopping**: hunt seals, Bicolor Gemstones and allied society currencies
-- **Animated notifications**: a small moving scene for each kind of news
-- **Furnishings counted when you visit**: indoors and in the yard, usually without opening the furnishing list
-- **Walking with MappingTheRealm**: for trips and shopping runs, as it takes over from vnavmesh
+- **Garden care**: planting, watering and harvesting for you, optional and off by default
 
 See the [roadmap](https://renomaly.github.io/EstateKeeper/roadmap/).
 

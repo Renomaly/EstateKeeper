@@ -22,9 +22,6 @@ internal sealed partial class CaretakerStage
 
     private bool Quiet => plugin.Configuration.CaretakerQuiet;
 
-    // Without EstateKeeper's window there's no picture in its header to send it back with, so a click does that once the field is there.
-    private bool Goes => !Quiet && !visiting && Beside is null;
-
     // What it says when it's picked up, one after the other (written by Renomaly, 2026-12-29), and how long it stays.
     private static readonly Speech[] Lifted = [.. ((string[])["Oh! We're moving!", "Mind the roof!", "A change of scenery?", "Where are we going?", "I can walk, you know.", "Do give me a little warning next time!"]).Select(Speech.Of)];
     private const float LiftedSeconds = 2.6f;
@@ -101,11 +98,8 @@ internal sealed partial class CaretakerStage
             held = null;
         }
 
-        if (clicked && Goes)
-        {
-            Leave();
-        }
-        else if (clicked)
+        // Also without EstateKeeper's window it only hides its bubble, and stays (Renomaly, 2026-12-30). "Bye" sends it back then.
+        if (clicked)
         {
             ToggleField();
         }

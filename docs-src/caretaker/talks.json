@@ -1,0 +1,28 @@
+[
+ {"name": "House Hunt", "talks": [
+  {"q": "Show me plots with fewer than 3 entries", "front": true, "a": "*Nine plots* have fewer than 3 entries. Those with the fewest come first. Two plots have no count yet, so they aren't in the list.",
+   "rows": [["Empyreum, W3 P15", "Small, 4.2 million gil", "0 entries"], ["Goblet, W12 P10", "Large, 47 million gil", "1 entry"], ["Goblet, W15 P27", "Small, 4.1 million gil", "1 entry"]]},
+  {"q": "Why is my chance so low?", "a": "In the draw, every entry has the same chance, so it's all about how many there are. With what I expect at *Goblet, W9 P12* by the close, yours would be about *12%*.",
+   "rows": [["Counted so far", "At the placard, 18 minutes ago", "5 entries"], ["Expected at close", "Based primarily on current lottery activity", "6 to 12"], ["How sure I am", "Few past lotteries for plots like this", "Low"]]},
+  {"q": "What if two of my characters enter the same plot?", "front": true, "a": "Two of you together win *Goblet, W9 P12* with *22%*, against the 7 others I expect. One of you alone has 12%.",
+   "rows": [["One of you alone", "", "12%"], ["Two on the same plot", "", "22%"], ["Two, each on another plot", "", "23%"]]}
+ ]},
+ {"name": "Homes", "talks": [
+  {"q": "When will my house be demolished?", "a": "*Violet Rest* needs a visit by *Fri 8 Jan*. Rho hasn't been there for 36 days, and after 45 a house is demolished.", "button": "Travel to Violet Rest"},
+  {"q": "How do I import a layout?", "front": true, "steps": [
+    "Gladly! You'll need the design as a file. In Re:MakePlace, save the layout. That gives you a *.json* file, and I can read those.",
+    "Now press *Import a layout*, and pick that file.",
+    "It becomes a project with everything in it. I'll tell you what you have, what's missing and what it costs."]},
+  {"q": "Do you like my house?", "a": "You've made it yours. That's my favourite part.", "end": "glad"}
+ ]},
+ {"name": "Shopping", "talks": [
+  {"q": "What do I still need to buy?", "a": "You still need *59 pieces* for *Amberdome*, for about 1.3 million gil."},
+  {"q": "Add 5 maple lumber to my shopping list", "a": "I can put *five lengths of Maple Lumber* on your list called Shopping list. I only write it down, you buy it when you like.", "button": "Put on my list"},
+  {"q": "Where did all my gil go?", "front": true, "a": "Shall we have a look at your furnishing purchases together?", "end": "unsure"}
+ ]},
+ {"name": "Gardening", "needs": "gardening", "talks": [
+  {"q": "What needs water?", "front": true, "a": "*Four crops* at *Amberdome* need water by 7:53 AM today. One of them is already wilting.", "button": "Travel to Amberdome"},
+  {"q": "What if I fertilise every hour?", "a": "Then *Ten Thavnairian Onions* would be done *14.4 days sooner*, for about 52,000 gil more."},
+  {"q": "Can someone else water my garden?", "a": "Yes, anyone can water the crops in anyone's yard. That's handy when you're away."}
+ ]}
+]

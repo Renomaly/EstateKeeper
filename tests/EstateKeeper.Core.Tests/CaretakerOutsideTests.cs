@@ -83,6 +83,67 @@ public class CaretakerOutsideTests
         Assert.Equal(new Vector2(1500, 1000), place.Feet);
     }
 
+    /// <summary>
+    /// Put down somewhere, it stays there while the window is dragged past behind it, from every side (Renomaly, 2026-12-30:
+    /// "He moves with the EstateKeeper window before going back to where I've dropped him").
+    /// </summary>
+    [Theory]
+    [InlineData(1f, 0)]
+    [InlineData(1f, 190)]
+    [InlineData(1.6f, 190)]
+    [InlineData(0.6f, 320)]
+    public void ItStaysWhileTheWindowIsDraggedPast(float size, float bubble)
+    {
+        var put = new Vector2(960, 800);
+        var (behind, moved) = (0, 0);
+        for (var step = -1200; step <= 1200; step += 10)
+        {
+            foreach (var way in new Vector2[] { new(1, 0), new(0, 1), new(1, 0.5f) })
+            {
+                var window = (At: new Vector2(460, 300) + (way * step), Size: new Vector2(1000, 700));
+                var (place, within) = CaretakerPlace.FindClear(put, window, window, Game, Wide, 1, bubble, 0, size, dragged: true);
+                Assert.Equal(CaretakerPlace.Find(put, window, Game, 1, bubble, 0, size), place);
+                Assert.Equal(put, place.Feet);
+                behind += within is null ? 0 : 1;
+                moved += CaretakerPlace.FindClear(put, window, window, Game, Wide, 1, bubble, 0, size).Place.Feet == put ? 0 : 1;
+                if (within is var (at, room))
+                {
+                    var (from, to) = place.Body(1);
+                    Assert.True(from.X >= at.X && from.Y >= at.Y && to.X <= at.X + room.X && to.Y <= at.Y + room.Y, $"{window.At}");
+                }
+            }
+        }
+
+        // It shows in front of the window where that's behind all of it, and once the window is let go it does step aside.
+        Assert.True(behind > 0 && moved > 0, $"{behind}, {moved}");
+    }
+
+    /// <summary>One that was never put anywhere goes along with the window, also while that's dragged.</summary>
+    [Fact]
+    public void BesideTheWindowItGoesAlongWithIt()
+    {
+        for (var x = 0; x < 1900; x += 50)
+        {
+            var window = (new Vector2(x, 200), new Vector2(1000, 700));
+            Assert.Equal(CaretakerPlace.FindClear(null, window, window, Wide, Wide, 1, 190), CaretakerPlace.FindClear(null, window, window, Wide, Wide, 1, 190, dragged: true));
+        }
+    }
+
+    [Fact]
+    public void ADragLastsUntilTheButtonIsLetGo()
+    {
+        var drag = default(WindowDrag).Next(new(100, 100), true);
+        Assert.False(drag.Going);
+        drag = drag.Next(new(110, 100), true);
+        Assert.True(drag.Going);
+        drag = drag.Next(new(110, 100), true);
+        Assert.True(drag.Going);
+        drag = drag.Next(new(110, 100), false);
+        Assert.False(drag.Going);
+        Assert.False(drag.Next(new(300, 100), false).Going);
+        Assert.False(drag.Next(null, true).Next(new(300, 100), true).Going);
+    }
+
     /// <summary>Beside the window it isn't behind it, so nothing changes there.</summary>
     [Fact]
     public void BesideTheWindowNothingChanges()

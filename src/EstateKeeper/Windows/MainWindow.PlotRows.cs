@@ -131,16 +131,21 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var filter = plugin.Store.Data.PlotFilter;
 
-        void Heading(string text, float x, bool right, PlotSort? by, WatchlistSort? watched = null, string? about = null)
+        void Heading(string text, float x, bool right, PlotHeading? by, string? about = null)
         {
-            var sorts = plotsWatching ? watched is not null : by is not null;
-            var sorted = plotsWatching ? config.WatchlistSort == watched : by == filter.Sort || (by == PlotSort.BestOdds && filter.Sort == PlotSort.BestOddsInBudget);
+            var sorted = by?.IsMarked(plotsWatching, filter.Sort, config.WatchlistSort) == true;
             var wide = pen.Width(font, text);
             var left = right ? x - wide : x;
             ImGui.SetCursorScreenPos(pen.At(left - 3, 0));
             var clicked = ImGui.InvisibleButton($"##plots-by-{text}", new Vector2(wide + 6, tall) * scale);
             var pointed = ImGui.IsItemHovered();
-            var hovered = sorts && pointed;
+#if TEST_COMMANDS
+            if (by is not null)
+            {
+                Qa.TestHook.Press($"plots.by.{text}", ref clicked, sorted ? "sorted" : null);
+            }
+#endif
+            var hovered = by is not null && pointed;
             var colour = sorted || hovered ? Theme.Text : Theme.Muted;
             pen.Write(font, left, 0, tall, colour, text);
             if (sorted)
@@ -152,31 +157,31 @@ internal sealed partial class MainWindow
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip("Sort by " + (plotsWatching ? WatchlistSortNames[(int)watched!] : Opportunities.SortName(by!.Value)).ToLowerInvariant());
+                Widgets.Tooltip("Sort by " + (plotsWatching ? WatchlistSortNames[(int)by!.Watched] : Opportunities.SortName(by!.List)).ToLowerInvariant());
             }
             else if (pointed && about is not null)
             {
                 Widgets.Tooltip(about);
             }
 
-            if (!clicked || !sorts || sorted)
+            if (!clicked || by is null || sorted)
             {
                 return;
             }
 
             if (plotsWatching)
             {
-                config.WatchlistSort = watched!.Value;
+                config.WatchlistSort = by.Watched;
                 plugin.SaveConfiguration();
             }
             else
             {
-                filter.Sort = by!.Value;
+                filter.Sort = by.List;
                 plugin.Store.Save();
             }
         }
 
-        Heading("Plot", shape.Name, false, PlotSort.Location);
+        Heading("Plot", shape.Name, false, PlotHeading.Plot);
         if (shape.Size is { } size)
         {
             Heading("Size", size, false, null);
@@ -184,7 +189,7 @@ internal sealed partial class MainWindow
 
         if (shape.Price is { } price)
         {
-            Heading("Price", price, true, PlotSort.Cheapest, WatchlistSort.Price);
+            Heading("Price", price, true, PlotHeading.Price);
         }
 
         if (shape.OpenTo is { } openTo)
@@ -192,7 +197,7 @@ internal sealed partial class MainWindow
             Heading("Open to", openTo, false, null, about: "Who can buy the plot: one person for a personal house, two for a Free Company's.");
         }
 
-        Heading(shape.Narrow ? "Now" : "Entries", shape.Entries, true, PlotSort.LowestCurrent, WatchlistSort.Competition);
+        Heading(shape.Narrow ? "Now" : "Entries", shape.Entries, true, PlotHeading.Entries);
         if (shape.Read is { } read)
         {
             Heading("Observed", read, true, null, about: PlotReading.AboutCount);
@@ -203,7 +208,7 @@ internal sealed partial class MainWindow
             Heading(shape.Narrow ? "Close" : "At close", close, true, null, about: "How many entries EstateKeeper expects once entries close, yours included.");
         }
 
-        Heading("Chance", shape.Chance, true, PlotSort.BestOdds, WatchlistSort.WinningChance);
+        Heading("Chance", shape.Chance, true, PlotHeading.Chance);
         return tall;
     }
 

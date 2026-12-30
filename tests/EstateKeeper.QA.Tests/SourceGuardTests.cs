@@ -337,6 +337,16 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void A_click_on_caretaker_never_sends_him_away()
+    {
+        // It hides his bubble or shows it again, as he tells the player. With EstateKeeper's window closed it sent him away
+        // (Renomaly, 2026-12-30).
+        var hold = StripComments(QaSources()["Windows/CaretakerStage.Hold.cs"]);
+        Assert.Matches(@"if \(clicked\)\s*\{\s*ToggleField\(\);\s*\}", hold);
+        Assert.DoesNotContain("Leave(", hold, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Test_commands_never_reach_links_or_the_clipboard()
     {
         // These act outside the plugin: a browser would open in front of whatever the player is doing, and the
