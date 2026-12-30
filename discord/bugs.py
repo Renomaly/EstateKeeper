@@ -316,6 +316,48 @@ def grant_bot(bot):
     print(f"Copied access on {copied} channel(s); {same} already the same.")
 
 
+def retire_testing(delete):
+    """The testers' channels: count posts by people (not bots), and with delete, remove the
+    channels and their category, but only if nobody but bots ever posted there."""
+    chans = discord("GET", f"/guilds/{GUILD}/channels")
+    cat = next((c for c in chans if c["type"] == 4 and c["name"].upper() == "ESTATEKEEPER TESTING"), None)
+    names = ("testing-updates", "testing-bug-reports", "testing-feedback")
+    found = [c for c in chans if c["type"] != 4 and c["name"] in names]
+    people_total = 0
+    for c in found:
+        if c["type"] == 15:
+            threads = threads_in({c["id"]: c}, archived_limit=100)
+            msgs = [m for t in threads for m in messages(t)]
+            extra = f", {len(threads)} post(s)"
+        else:
+            msgs, before = [], None
+            while True:
+                q = f"?limit=100" + (f"&before={before}" if before else "")
+                batch = discord("GET", f"/channels/{c['id']}/messages{q}") or []
+                msgs += batch
+                if len(batch) < 100:
+                    break
+                before = batch[-1]["id"]
+            extra = ""
+        people = sum(1 for m in msgs if not m["author"].get("bot"))
+        people_total += people
+        print(f"#{c['name']}: {len(msgs)} message(s){extra}, {people} by people")
+    if not delete:
+        return
+    if people_total:
+        raise RuntimeError("People have posted in these channels; nothing deleted.")
+    for c in found:
+        discord("DELETE", f"/channels/{c['id']}")
+        print(f"Deleted #{c['name']}")
+    if cat:
+        left = [c for c in discord("GET", f"/guilds/{GUILD}/channels") if c.get("parent_id") == cat["id"]]
+        if left:
+            print(f"Kept the category: {len(left)} other channel(s) in it")
+        else:
+            discord("DELETE", f"/channels/{cat['id']}")
+            print("Deleted the ESTATEKEEPER TESTING category")
+
+
 def audit():
     """Read-only: who can see the testers' and staff channels. Prints IDs and counts, no names."""
     guild = discord("GET", f"/guilds/{GUILD}")
@@ -363,6 +405,9 @@ def main():
             do_tags()
         if action == "testers-category":
             testers_category()
+        if action == "retire-testing":
+            retire_testing(message == "delete")
+            return 0
         if action == "audit":
             audit()
             return 0
@@ -378,7 +423,7 @@ def main():
             if not thread.isdigit():
                 raise RuntimeError("Give the post's ID.")
             do_reply(thread, message if action == "reply" else "", tag)
-        elif action not in ("tags", "testers-category", "grant-bot", "audit"):
+        elif action not in ("tags", "testers-category", "grant-bot", "audit", "retire-testing"):
             raise RuntimeError(f"Unknown action {action!r}")
     except RuntimeError as e:
         print(f"::error::{e}")
