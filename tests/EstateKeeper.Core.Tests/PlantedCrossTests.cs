@@ -110,7 +110,7 @@ public class PlantedCrossTests
 
         // One watering, and the rest is counting.
         garlic.Water(at);
-        Assert.Equal(at.AddHours(48), BedReading.Of(garlic, at).WiltsAt);
+        Assert.Equal((at.AddHours(48), at.AddHours(48) + Bed.GameUpdate), (BedReading.Of(garlic, at).WiltsFrom, BedReading.Of(garlic, at).WiltsAt));
         Assert.Null(Fact("Water").Why);
 
         BedFact Fact(string name)
