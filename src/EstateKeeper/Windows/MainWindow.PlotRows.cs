@@ -565,8 +565,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        // Beside its details a click anywhere on the row opens it there, where the address copies itself.
-        if (CurrentPlotsView == PlotsView.Split || !OnRow(pen.At(x, top), pen.At(addressEnd, top + line)))
+        if (!OnRow(pen.At(x, top), pen.At(addressEnd, top + line)))
         {
             return false;
         }
