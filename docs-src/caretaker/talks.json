@@ -8,7 +8,7 @@
    "rows": [["One of you alone", "", "12%"], ["Two on the same plot", "", "22%"], ["Two, each on another plot", "", "23%"]]}
  ]},
  {"name": "Homes", "talks": [
-  {"q": "When will my house be demolished?", "a": "*Violet Rest* needs a visit by *6 January*. Rho hasn't been there for 37 days, and after 45 a house is demolished.", "button": "Travel to Violet Rest"},
+  {"q": "When will my house be demolished?", "a": "*Violet Rest* needs a visit by *Fri 8 Jan*. Rho hasn't been there for 36 days, and after 45 a house is demolished.", "button": "Travel to Violet Rest"},
   {"q": "How do I import a layout?", "front": true, "steps": [
     "Gladly! You'll need the design as a file. In Re:MakePlace, save the layout. That gives you a *.json* file, and I can read those.",
     "Now press *Import a layout*, and pick that file.",
@@ -23,6 +23,6 @@
  {"name": "Gardening", "needs": "gardening", "talks": [
   {"q": "What needs water?", "front": true, "a": "*Four crops* at *Amberdome* need water by 7:53 AM today. One of them is already wilting.", "button": "Travel to Amberdome"},
   {"q": "What if I fertilise every hour?", "a": "Then *Ten Thavnairian Onions* would be done *14.4 days sooner*, for about 52,000 gil more."},
-  {"q": "Can friends water my garden?", "a": "Yes, anyone can water the crops in anyone's yard. That's handy when you're away."}
+  {"q": "Can someone else water my garden?", "a": "Yes, anyone can water the crops in anyone's yard. That's handy when you're away."}
  ]}
 ]
