@@ -137,15 +137,26 @@ public readonly record struct CaretakerPlace(Vector2 Feet, bool Mirrored, bool P
     /// <param name="taller">How much taller it is with what it wears.</param>
     /// <param name="size">How large the player made it.</param>
     /// <param name="unseen">Whether only the bubble shows.</param>
+    /// <param name="dragged">Whether the player is moving the window right now. Where they put it, it then waits for that to pass.</param>
     /// <returns>Its place, and the part of the window it stands within, or null when it's clear of that.</returns>
     public static (CaretakerPlace Place, (Vector2 At, Vector2 Size)? Within) FindClear(
-        Vector2? put, (Vector2 At, Vector2 Size) window, (Vector2 At, Vector2 Size) over, (Vector2 At, Vector2 Size) stage, (Vector2 At, Vector2 Size) screen, float scale, float bubble, float taller = 0, float size = 1, bool unseen = false)
+        Vector2? put, (Vector2 At, Vector2 Size) window, (Vector2 At, Vector2 Size) over, (Vector2 At, Vector2 Size) stage, (Vector2 At, Vector2 Size) screen, float scale, float bubble, float taller = 0, float size = 1, bool unseen = false, bool dragged = false)
     {
         var place = Find(put, window, stage, scale, bubble, taller, size);
         var covered = !unseen && Meets(place.Body(scale), over, scale);
         if (!covered && (bubble <= 0 || !Meets(place.Paper(scale, bubble, unseen), over, scale)))
         {
             return (place, null);
+        }
+
+        if (dragged && put is not null)
+        {
+            // Stepping aside from a window on its way over it, it went along with that until it had passed (Renomaly, 2026-12-30).
+            // It shows in front once the window is behind all of it.
+            var seen = (At: Vector2.Max(over.At, screen.At), To: Vector2.Min(over.At + over.Size, screen.At + screen.Size));
+            return (place, (unseen || Inside(place.Body(scale))) && (bubble <= 0 || Inside(place.Paper(scale, bubble, unseen))) ? (seen.At, seen.To - seen.At) : null);
+
+            bool Inside((Vector2 From, Vector2 To) it) => it.From.X >= seen.At.X && it.From.Y >= seen.At.Y && it.To.X <= seen.To.X && it.To.Y <= seen.To.Y;
         }
 
         // Only the bubble would be behind it: it goes to the other side.

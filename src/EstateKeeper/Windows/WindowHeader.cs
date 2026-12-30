@@ -368,7 +368,7 @@ internal static class WindowHeader
             var paper = ink.X + ink.Y + ink.Z > 1.5f ? Theme.OnAccent : Theme.Text;
             if (face is { } there)
             {
-                DrawFace(draw, middle, cell > 25 ? 31 : 25, there);
+                DrawFace(draw, middle, cell > 25 ? 22 : 19, there);
             }
             else
             {
@@ -386,7 +386,8 @@ internal static class WindowHeader
         return clicked;
     }
 
-    // A little larger than the other icons, so the brushstrokes show. While it's out, its place is dark and empty.
+    // About a quarter larger than the other icons, so his face can be read, and on the same line. While it's out, its place is dark
+    // and empty.
     private static void DrawFace(ImDrawListPtr draw, Vector2 middle, float size, bool there)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -397,7 +398,7 @@ internal static class WindowHeader
             return;
         }
 
-        var from = middle - (new Vector2(size / 2, (size / 2) + (size > 28 ? 2 : 1)) * scale);
+        var from = middle - new Vector2(size / 2 * scale);
         if (Landscape.Paintings.Get(Picture.CaretakerFace, size * scale) is { } face)
         {
             draw.AddImage(face.Handle, from, from + new Vector2(size * scale));
