@@ -10,8 +10,8 @@ A game patch can change this wording, so check these again after every major pat
 | # | Check | Expected | Last seen working |
 |---|---|---|---|
 | 1.1 | Open a lottery plot's placard | The plot card shows the game's participant count and "just now" | 2026-12-23 (PR 91) |
-| 1.2 | Enter a lottery | The entry is recorded by itself, with its lottery number | |
-| 1.3 | Enter on a plot open to both personal and Free Company buyers | The entry is recorded for the buyer that was picked | |
+| 1.2 | Enter a lottery | The entry is recorded by itself, with its lottery number | 2026-12-28 (Release 18) |
+| 1.3 | Enter on a plot open to both personal and Free Company buyers | The entry is recorded for the buyer that was picked | 2026-12-28 (Release 18) |
 | 1.4 | Open the placard after a loss and collect the deposit | The entry says "Not won", then "Collected", with the amount that came back. Gil from anything else, before or after, changes no entry | |
 | 1.5 | Open the placard after a win and claim the plot | The entry becomes Won, then Claimed | |
 
@@ -47,7 +47,7 @@ Say so in the release notes if a check in this section is still open.
 ## 3. Always
 | # | Check | Expected |
 |---|---|---|
-| 3.1 | Update from the current stable build | Entries, estates, projects and settings are all still there. From Release 16 to 17, What's new opens once with "What moved" above the release's notes |
+| 3.1 | Update from the current stable build | Entries, estates, projects and settings are all still there. What's new opens once. From Release 18 to 19, every home's chores are in the one list on Homes |
 | 3.2 | One small shopping run (under 2,000 gil) | It buys what the review showed, and the report matches |
 | 3.3 | Dalamud log after 10 minutes of play | No `update failed` lines and no exceptions from EstateKeeper |
 

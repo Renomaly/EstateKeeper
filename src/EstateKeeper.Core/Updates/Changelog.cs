@@ -27,6 +27,38 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(19, new DateOnly(2026, 12, 30), "Caretaker, and chores that tick themselves",
+        [
+            "Meet Caretaker, who lives in EstateKeeper and answers questions about everything in it. Click his face at the top of the window and ask away: \"What should I do now?\", \"Show me plots with fewer than 3 entries\", \"Where did I put my lamp?\".",
+            "Caretaker is the help too. Ask \"How do I import a layout?\", and he opens each page and lights up the button to press. Drag him onto a plot or a button, and he explains it.",
+            "Caretaker works on your computer alone and sends your questions nowhere. He never buys, enters or travels without a click from you. Type three letters, such as \"whm\", and he changes your job. Settings › Appearance has his size, his seasonal outfits and the switch that turns him off.",
+            "One list of chores for all your homes, at the top of Homes. Garden work, chocobos, the stable, mail, retainers, daily roulettes and tribal quests tick themselves once EstateKeeper sees them done. Your own chores stay yours to tick.",
+            "Shopping also finds and plans items paid with Allied Seals, Centurio Seals, Sacks of Nuts, Bicolor Gemstones and allied society currencies, and says when you're short of one.",
+            "Notifications have a small moving scene for each kind of news. Your front door opens on the visitor who came.",
+            "What you've placed is counted when you visit, inside and in the yard, usually without opening the game's furnishing list.",
+            "Travel to your own house, your Free Company's or one shared with you lands right outside it.",
+            "Walking works with MappingTheRealm as well as vnavmesh, which it's replacing.",
+            "Plots have a new filter, \"Fewer than N entries\".",
+            "Setup offers the doorbell for visitors to players with a home.",
+            "After you add a goal, Plan shows its entry plans right away. Plan and Settings use plainer words.",
+            "Balanced and Fastest no longer send you to another world to save a few gil because the prices nearby are a day old. A list with its own limit for old prices keeps to it.",
+        ],
+        [
+            "Only the deposit itself marks a lottery refund as collected. Before, any gil you picked up could do it.",
+            "The Shopping page no longer closes EstateKeeper's window with an error when no exchange for a currency can be reached.",
+            "This cycle's best plot is the one with the best chance on the page.",
+            "Automatic shopping (beta) never buys a piece twice when a purchase arrives very late. It stops and asks instead.",
+            "Each character keeps its own unfinished shopping run. Before, a run on another character replaced it.",
+            "A run's report counts a purchase that arrives just as the run stops.",
+            "Continue and Retry show the review in front, not the plan.",
+            "Shopping on one world or data centre finds what's listed there, even when many cheaper listings exist elsewhere.",
+            "Shopping says when prices were checked, apart from how old they are, and shows the same price in a row and its details.",
+            "Trips that start in a yard use the game's Move to Front Gate, and a walk that gets stuck stops sooner.",
+            "A wrong final count no longer stays in the lottery history, or hides a good one.",
+            "Saving waits when another program has the file open for a moment, and changes survive when EstateKeeper closes while it's locked.",
+            "Shorter hitches after loading EstateKeeper and when live plots first arrive.",
+            "Updating or reloading EstateKeeper no longer leaves its old data in memory.",
+        ]),
         new(18, new DateOnly(2026, 12, 26), "Closing EstateKeeper closes it",
         [
             "A switch for players who want the mini window up all the time: \"Bring it back\" in Settings › Appearance opens it again whenever you close EstateKeeper's window.",

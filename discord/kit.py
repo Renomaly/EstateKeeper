@@ -216,12 +216,6 @@ What's coming, roughly in order. Plans can change, and nothing here has a date y
 
 **Up next** (being built and tested now)
 - Gardening: what's planted where, reminders to water and harvest, and crossbreeding plans for the seeds you want
-- Caretaker: an assistant in EstateKeeper that answers questions about your homes, gardens, plots and shopping
-- Chores that tick themselves: one list for all your homes, with daily roulettes and tribal quests
-- More currencies in Shopping: Allied Seals, Centurio Seals, Sacks of Nuts, Bicolor Gemstones and allied society currencies
-- Animated notifications: a small moving scene for each kind of news
-- Furnishings counted when you visit, indoors and in the yard, usually without opening the furnishing list
-- Walking with MappingTheRealm, as it takes over from vnavmesh
 
 **Planned**
 - Plant, water and harvest for you (optional, off by default)
