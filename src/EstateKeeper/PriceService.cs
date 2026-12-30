@@ -53,6 +53,12 @@ internal sealed partial class PriceService : IDisposable
     /// <summary>Gets why the last fetch failed, or null when it worked or one is running.</summary>
     public string? Failure { get; private set; }
 
+    /// <summary>Gets when prices may be asked for again by themselves after a failed fetch, or null when the last one worked. Framework thread only.</summary>
+    public DateTimeOffset? RetryAt { get; private set; }
+
+    // How many fetches have failed since one last worked.
+    private int failures;
+
     /// <summary>
     /// Says why an item has no listings to show: prices are on their way, couldn't be fetched, or nobody lists it.
     /// "No listings yet" after a failed fetch read as if nobody sold the item (DalamudQA on PR 101).
@@ -170,6 +176,7 @@ internal sealed partial class PriceService : IDisposable
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                 {
+                    LogFailure(ex);
                     error = $"Universalis could not be reached ({ex.GetType().Name})";
                 }
                 catch (Exception ex)
@@ -201,7 +208,7 @@ internal sealed partial class PriceService : IDisposable
                 IsFetching = false;
                 // Every region world is read; the plan still shops only where "Shop in" allows (DalamudQA on PR 45: "North America" read
                 // as if the plan ignored Shop in = Aether).
-                Failure = error;
+                Ended(error);
                 Status = error ?? $"Read listings on every {place} world for {priced} of the items. The plan uses the worlds in Shop in. Items with no recent listings keep their old price.";
                 // The planner's figures (and its "Prices updated" stamp) are kept 2 s; drop them so the new prices show now.
                 plugin.Planner.Invalidate();
@@ -235,7 +242,7 @@ internal sealed partial class PriceService : IDisposable
             {
                 AddParts(region, closer);
                 IsFetching = false;
-                Failure = error;
+                Ended(error);
                 Status = error ?? Status;
                 plugin.Planner.Invalidate();
             }).ConfigureAwait(false);
@@ -256,6 +263,7 @@ internal sealed partial class PriceService : IDisposable
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                 {
+                    LogFailure(ex);
                     return (found, $"Universalis could not be reached ({ex.GetType().Name})");
                 }
                 catch (Exception ex)
@@ -267,6 +275,24 @@ internal sealed partial class PriceService : IDisposable
         }
 
         return (found, null);
+    }
+
+    // Once, until a fetch works again. The kind of failure only: a message can hold more than a log should.
+    private void LogFailure(Exception ex)
+    {
+        if (failures == 0)
+        {
+            var why = ex is not HttpRequestException web ? string.Empty : web.StatusCode is { } status ? $", status {(int)status}" : $", {web.HttpRequestError}";
+            Plugin.Log.Information($"[prices] listings fetch failed: {ex.GetType().Name}{why}. Trying again by itself");
+        }
+    }
+
+    // Keeps how a fetch ended, and when the next one may start by itself if it failed.
+    private void Ended(string? error)
+    {
+        Failure = error;
+        failures = error is null ? 0 : failures + 1;
+        RetryAt = error is null ? null : DateTimeOffset.UtcNow + PriceRetry.Wait(failures);
     }
 
     private void AddParts(string region, List<ItemMarket> parts)
@@ -330,8 +356,10 @@ internal sealed partial class PriceService : IDisposable
     }
 
     // One request at a time, at most 4 a second; on 429 wait as told (else 5 s) and try again, up to 3 times.
+    // A connection that drops is tried once more after a second: they're often over at once.
     private async Task<string> Get(string path)
     {
+        var dropped = false;
         for (var attempt = 0; ; attempt++)
         {
             await gate.WaitAsync().ConfigureAwait(false);
@@ -353,11 +381,17 @@ internal sealed partial class PriceService : IDisposable
                     response.Dispose();
                     if (attempt >= 2)
                     {
-                        throw new HttpRequestException("Universalis is busy (429)");
+                        throw new HttpRequestException("Universalis is busy (429)", null, HttpStatusCode.TooManyRequests);
                     }
 
                     continue;
                 }
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode is null && !dropped)
+            {
+                dropped = true;
+                nextRequest = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(1);
+                continue;
             }
             finally
             {

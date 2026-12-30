@@ -585,12 +585,15 @@ internal sealed class ShoppingPlanner
         var missingIds = new HashSet<uint>();
         var parts = PartsOf(prefs, home, current);
         var partIds = parts.ConvertAll(p => (Scope: p, Ids: new List<uint>()));
+
+        // Sooner after a failed fetch: one dropped connection shouldn't leave a list without prices for five minutes.
+        bool AskAgain(DateTimeOffset asked) => plugin.Prices.RetryAt is { } retryAt ? time >= retryAt : time - asked > AutoFetchEvery;
         void Look(uint id, ItemMarket market)
         {
             foreach (var (scope, ids) in partIds)
             {
                 // Prices read since then (a price drop check) are the region's cheapest alone again.
-                if (market.Misses(scope) && !(partsAsked.TryGetValue((id, scope), out var asked) && asked >= market.FetchedAt && time - asked < AutoFetchEvery))
+                if (market.Misses(scope) && !(partsAsked.TryGetValue((id, scope), out var asked) && asked >= market.FetchedAt && !AskAgain(asked)))
                 {
                     ids.Add(id);
                 }
@@ -749,7 +752,7 @@ internal sealed class ShoppingPlanner
         // Items never priced before don't wait for the five minutes (DalamudQA on PR 35: a new project said "No listings yet").
         var known = autoFetchedMissing;
         var newItems = missingIds.Any(id => !known.Contains(id));
-        if (wantFetch && region.Length > 0 && !plugin.Prices.IsFetching && (time - lastAutoFetch > AutoFetchEvery || newItems) && !plugin.Shopping.Running)
+        if (wantFetch && region.Length > 0 && !plugin.Prices.IsFetching && (AskAgain(lastAutoFetch) || newItems) && !plugin.Shopping.Running)
         {
             lastAutoFetch = time;
             autoFetchedMissing = [.. known, .. missingIds];
