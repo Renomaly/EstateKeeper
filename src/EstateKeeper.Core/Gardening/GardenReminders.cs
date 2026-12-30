@@ -19,7 +19,7 @@ public enum HarvestReminder
 }
 
 /// <summary>What the player wants to be told about their gardens.</summary>
-/// <param name="BeforeWilting">Two hours before a crop wilts.</param>
+/// <param name="BeforeWilting">Two hours before the earliest a crop can wilt.</param>
 /// <param name="Wilting">When it wilts.</param>
 /// <param name="BeforeDying">Three hours before it can die.</param>
 /// <param name="Harvest">When crops are ready.</param>
@@ -64,7 +64,7 @@ public sealed record GardenReminder(GardenReminderKind Kind, Estate Home, IReadO
 /// </summary>
 public static class GardenReminders
 {
-    /// <summary>How long before a crop wilts the first reminder comes.</summary>
+    /// <summary>How long before the earliest a crop can wilt the first reminder comes.</summary>
     public static readonly TimeSpan WiltingLead = TimeSpan.FromHours(2);
 
     /// <summary>How long before a crop can die the last one comes.</summary>
@@ -135,7 +135,7 @@ public static class GardenReminders
             {
                 if (choices.BeforeWilting)
                 {
-                    yield return (spot, wilts - WiltingLead);
+                    yield return (spot, (spot.Reading.WiltsFrom ?? wilts) - WiltingLead);
                 }
 
                 if (choices.Wilting)
@@ -157,7 +157,8 @@ public static class GardenReminders
         }
     }
 
-    // The game gets to a ripe crop within the hour, so that's when it's told. One the player saw ready is no news.
+    // The game gets to a ripe crop within the hour, so that's when it's told, or at once when it's seen to be ripe sooner than that. One
+    // whose bed the player opened is no news.
     private static IEnumerable<(BedSpot Spot, DateTimeOffset At)> Harvesting(GardenPage page, HarvestReminder when)
     {
         if (when == HarvestReminder.Off)
@@ -165,11 +166,11 @@ public static class GardenReminders
             return [];
         }
 
-        var ready = page.Spots.Where(s => s.Reading is { State: BedState.Ready, ReadyAt: not null }).Select(s => (Spot: s, At: page.Clock.Ripe(s.Reading.ReadyAt!.Value)));
+        var ready = page.Spots.Where(s => s.Reading is { State: BedState.Ready, ReadyAt: not null }).Select(s => (Spot: s, At: s.Bed.RipeSeenAt ?? page.Clock.Ripe(s.Reading.ReadyAt!.Value), News: !s.Reading.Seen || s.Bed.RipeSeenAt is not null));
         return when == HarvestReminder.EachCrop
-            ? ready.Where(r => !r.Spot.Reading.Seen)
+            ? ready.Where(r => r.News).Select(r => (r.Spot, r.At))
             : ready.GroupBy(r => r.Spot.Planter)
-                .Where(p => p.Any(r => !r.Spot.Reading.Seen) && page.Spots.Where(s => s.Planter == p.Key).All(s => s.Reading.State is BedState.Ready or BedState.Stays or BedState.Empty or BedState.Dead))
+                .Where(p => p.Any(r => r.News) && page.Spots.Where(s => s.Planter == p.Key).All(s => s.Reading.State is BedState.Ready or BedState.Stays or BedState.Empty or BedState.Dead))
                 .SelectMany(p => p.Select(r => (r.Spot, p.Max(o => o.At))));
     }
 
@@ -219,7 +220,7 @@ public static class GardenReminders
         }
 
         var who = beds.Count == 1 ? first : "The first";
-        return new(beds[0].Reading.WiltsAt is null && limit is { } by ? $"{who} needs water {clock.By(clock.Due(by))}" : $"{who} wilts {when}", Tone.Attention);
+        return new(beds[0].Reading.WiltsAt is null && limit is { } by ? $"{who} needs water {clock.By(clock.Due(by))}" : $"{who} wilts {(limit is { } wilts ? clock.Wilts(wilts) : null)}", Tone.Attention);
     }
 
     private static string Crops(GardenPage page, List<BedSpot> beds)

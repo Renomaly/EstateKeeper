@@ -64,7 +64,7 @@ public class GardenReminderTests
         Onion(Patch(home)[2], Evening);
         var came = Run(home, Evening, TimeSpan.FromHours(50), Usual);
         Assert.Equal([Evening.AddHours(22), Evening.AddHours(45)], came.Select(c => c.At));
-        Assert.Equal(("Water 1 crop tonight", "Bed 3 wilts at 7:20 PM", Tone.Attention), (came[0].Reminder.Title, came[0].Reminder.Note.Words, came[0].Reminder.Note.Tone));
+        Assert.Equal(("Water 1 crop tonight", "Bed 3 wilts by 8:23 PM", Tone.Attention), (came[0].Reminder.Title, came[0].Reminder.Note.Words, came[0].Reminder.Note.Tone));
         Assert.Equal(("Bed 3 is wilting and dies at 7:20 PM", Tone.Lost), (came[1].Reminder.Note.Words, came[1].Reminder.Note.Tone));
         Assert.Equal(Evening.AddHours(48), came[1].Reminder.DueAt);
     }
@@ -76,7 +76,7 @@ public class GardenReminderTests
         Onion(Patch(home)[2], Evening);
         Assert.Empty(Run(home, Evening, TimeSpan.FromHours(50), Usual with { BeforeWilting = false, BeforeDying = false }));
         home.Garden!.WaterToldAt = null;
-        Assert.Equal(Evening.AddHours(24), Assert.Single(Run(home, Evening, TimeSpan.FromHours(50), Usual with { BeforeWilting = false, Wilting = true, BeforeDying = false })).At);
+        Assert.Equal(Evening.AddHours(24) + Bed.GameUpdate, Assert.Single(Run(home, Evening, TimeSpan.FromHours(50), Usual with { BeforeWilting = false, Wilting = true, BeforeDying = false })).At);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class GardenReminderTests
         });
         var (at, reminder) = Assert.Single(came);
         Assert.Equal(Evening.AddHours(22), at);
-        Assert.Equal(("Water 8 crops tonight", "The first wilts at 7:20 PM"), (reminder.Title, reminder.Note.Words));
+        Assert.Equal(("Water 8 crops tonight", "The first wilts by 8:23 PM"), (reminder.Title, reminder.Note.Words));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class GardenReminderTests
         beds[4].ReadyAt = Evening.AddHours(20);
         var came = Run(home, Evening, TimeSpan.FromHours(23), Usual with { OnePerGarden = false });
         Assert.Equal(["Krakka Root ready to harvest", "Water Thavnairian Onion tonight", "Water Thavnairian Onion tonight"], came.Select(c => c.Reminder.Title));
-        Assert.Equal(["Bed 5", "Bed 1 wilts at 7:20 PM", "Bed 2 wilts at 7:21 PM"], came.Select(c => c.Reminder.Note.Words));
+        Assert.Equal(["Bed 5", "Bed 1 wilts by 8:23 PM", "Bed 2 wilts by 8:24 PM"], came.Select(c => c.Reminder.Note.Words));
         Assert.Equal(3, came.Select(c => c.Reminder.Key).Distinct().Count());
     }
 
@@ -129,8 +129,8 @@ public class GardenReminderTests
         bed.ReadyAt = Evening.AddHours(23.5);
         var (at, reminder) = Assert.Single(Run(home, Evening, TimeSpan.FromHours(50), Usual));
 
-        // The game gets to it within the hour: at 7 PM rather than at 6:50 PM.
-        Assert.Equal((new DateTimeOffset(2026, 12, 29, 19, 0, 0, Evening.Offset), GardenReminderKind.Harvest), (at, reminder.Kind));
+        // The game gets to it by 7:53 PM: the reminder comes at 8 PM rather than at 6:50 PM.
+        Assert.Equal((new DateTimeOffset(2026, 12, 29, 20, 0, 0, Evening.Offset), GardenReminderKind.Harvest), (at, reminder.Kind));
         Assert.Equal(("1 crop ready to harvest", "Thavnairian Onion", Tone.Plain), (reminder.Title, reminder.Note.Words, reminder.Note.Tone));
     }
 
@@ -142,6 +142,34 @@ public class GardenReminderTests
         Onion(bed, Evening);
         bed.See(BedLook.Ready, bed.Growing, Evening.AddMinutes(5));
         Assert.Empty(Run(home, Evening.AddMinutes(5), TimeSpan.FromHours(3), Usual));
+    }
+
+    // The player is in the yard, and the game shows two of them ripe sooner than reckoned.
+    [Theory]
+    [InlineData(HarvestReminder.EachCrop)]
+    [InlineData(HarvestReminder.WholePatch)]
+    public void WhatTheGameShowsAsRipeIsToldAtOnceAndOnlyOnce(HarvestReminder when)
+    {
+        var home = Home();
+        var beds = Patch(home);
+        beds.ForEach(b => b.Clear(Evening));
+        Onion(beds[0], Evening);
+        Onion(beds[1], Evening);
+        var came = Run(home, Evening, TimeSpan.FromDays(4), Usual with { BeforeWilting = false, BeforeDying = false, Harvest = when }, now =>
+        {
+            if (now == Evening.AddMinutes(20))
+            {
+                beds.Take(2).ToList().ForEach(b => b.Ripens(null, now.AddSeconds(-5)));
+            }
+        });
+        var (at, reminder) = Assert.Single(came);
+        Assert.Equal((Evening.AddMinutes(20), "2 crops ready to harvest"), (at, reminder.Title));
+
+        // Whose reminder has come already isn't told again on the way to them.
+        beds[2].Plant(Crops.Find(KrakkaRoot)!, 0, Evening.AddDays(-9));
+        beds[2].Water(Evening.AddDays(4).AddHours(-3));
+        beds[2].Ripens(null, Evening.AddDays(4));
+        Assert.Empty(Run(home, Evening.AddDays(4), TimeSpan.FromHours(3), Usual with { BeforeWilting = false, BeforeDying = false, Harvest = when }));
     }
 
     [Fact]
@@ -160,7 +188,7 @@ public class GardenReminderTests
 
         (first[0].ReadyAt, first[1].ReadyAt, second[0].ReadyAt) = (Evening.AddHours(1), Evening.AddHours(3), Evening.AddHours(8));
         var (at, reminder) = Assert.Single(Run(home, Evening, TimeSpan.FromHours(6), Usual with { BeforeWilting = false, BeforeDying = false, Harvest = HarvestReminder.WholePatch }));
-        Assert.Equal((new DateTimeOffset(2026, 12, 28, 23, 0, 0, Evening.Offset), "2 crops ready to harvest"), (at, reminder.Title));
+        Assert.Equal((new DateTimeOffset(2026, 12, 29, 0, 0, 0, Evening.Offset), "2 crops ready to harvest"), (at, reminder.Title));
         Assert.Empty(Run(home, Evening, TimeSpan.FromHours(6), Usual with { BeforeWilting = false, BeforeDying = false, Harvest = HarvestReminder.Off }));
     }
 
@@ -252,10 +280,10 @@ public class GardenReminderTests
         var rows = LoginSummaries.Gardens([At(amber, Evening), At(violet, Evening), At(kai, Evening)], Evening).ToList();
         Assert.Equal(["Water 4 crops", "3 crops ready to harvest"], rows.Select(r => r.Title));
         Assert.Equal(["Amberdome", "Three homes"], rows.Select(r => r.CardDetail));
-        Assert.Equal(["by 8:20 PM", null], rows.Select(r => r.Value));
+        Assert.Equal(["by 9:23 PM", null], rows.Select(r => r.Value));
         Assert.Equal([Tone.Attention, Tone.Good], rows.Select(r => r.Tone.Meaning()));
         Assert.Equal([NavTarget.GardenOf(amber.Id), NavTarget.Open(MainTab.Gardens)], rows.Select(r => r.Target));
-        Assert.Equal("• Water 4 crops: Amberdome, by 8:20 PM.", rows[0].ChatLine);
+        Assert.Equal("• Water 4 crops: Amberdome, by 9:23 PM.", rows[0].ChatLine);
 
         // As in the mock-up: a home that has to be visited in nine days comes after both.
         var visit = new SummaryRow(SummaryRowKind.Home, DigestTone.Soon, "Visit Violet Rest", string.Empty, "9 days left", Evening.AddDays(9));
@@ -270,8 +298,8 @@ public class GardenReminderTests
         Assert.Null(Note(home, Evening));
         Onion(Patch(home)[0], Evening.AddHours(-22.5));
         var note = Note(home, Evening)!;
-        Assert.Equal(("1h until watering", "1h", NoteTone.Soon, home.Id), (note.Text, note.Short, note.Tone, note.Home));
-        Assert.Equal("Amberdome: 1 to water by 8:50 PM.", note.Tip);
+        Assert.Equal(("2h until watering", "2h", NoteTone.Soon, home.Id), (note.Text, note.Short, note.Tone, note.Home));
+        Assert.Equal("Amberdome: 1 to water by 9:53 PM.", note.Tip);
 
         // Red once it wilts, as on the page.
         note = Note(home, Evening.AddHours(3))!;
@@ -307,7 +335,7 @@ public class GardenReminderTests
 
         // Watered, that one is out of the way; then what's ready is all there is, and any deadline elsewhere goes before it.
         Patch(amber)[0].Water(Evening);
-        Assert.Equal(("45m until watering", NoteTone.Soon), PlaceNotes.Gardening([At(kai, Evening), At(amber, Evening)], Evening) is { } soon ? (soon.Text, soon.Tone) : default);
+        Assert.Equal(("1h until watering", NoteTone.Soon), PlaceNotes.Gardening([At(kai, Evening), At(amber, Evening)], Evening) is { } soon ? (soon.Text, soon.Tone) : default);
         Patch(amber).ForEach(b => b.Water(Evening));
         note = PlaceNotes.Gardening([At(kai, Evening), At(amber, Evening)], Evening)!;
         Assert.Equal(("2 ready to harvest", "2 ready", NoteTone.Ready), (note.Text, note.Short, note.Tone));

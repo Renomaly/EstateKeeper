@@ -206,7 +206,7 @@ public class KeepPageTests
 
             // The next harvest is the day the first of them is ripe.
             var next = KeepPage.NextHarvest(use, progress, clock);
-            var first = garden.Homes.SelectMany(h => h.Garden!.Planters).SelectMany(p => p.Beds).Where(b => b.Growing?.Id == Onion).Min(b => b.ReadyAt);
+            var first = garden.Homes.SelectMany(h => h.Garden!.Planters).SelectMany(p => p.Beds).Where(b => b.Growing?.Id == Onion).Min(b => b.RipeBy);
             Assert.Equal(first is { } at ? at <= garden.Now ? "Now" : clock.Date(clock.Ripe(at)) : CrossPage.Range(use.Early!.Value + progress.Behind, use.Late!.Value + progress.Behind, clock), next.Words);
             Assert.Equal($"Keeps growing · Next harvest {next.Words}", KeepPage.Now(use, progress, after: false, clock));
             Assert.Equal("Keeps growing · Uses the beds that are left", KeepPage.Now(use, progress, after: true, clock));

@@ -141,8 +141,8 @@ internal sealed class PlayedGarden(IReadOnlyList<Estate> homes, CrossTable table
 
     private void Tend(Estate home)
     {
-        // What's ripe in a few minutes is waited for.
-        var soon = home.Garden!.Planters.SelectMany(p => p.Beds).Where(b => b.ReadyAt > Now && b.ReadyAt < Now.AddMinutes(30)).Max(b => b.ReadyAt);
+        // What's ripe in a few minutes, or once the game has brought the patch up to date, is waited for.
+        var soon = home.Garden!.Planters.SelectMany(p => p.Beds).Where(b => b.RipeBy > Now && b.ReadyAt < Now.AddMinutes(30)).Max(b => b.RipeBy);
         Now = soon ?? Now;
         var worked = false;
         HashSet<Bed> lent = [];

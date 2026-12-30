@@ -250,6 +250,97 @@ public sealed class GardenSightTests : IPatchStore
         Assert.Equal((Mimett, BedLook.Ready), (beds[1].Crop, beds[1].Look));
     }
 
+    // The numbers of a harvest that DalamudQA recorded on 2026-12-29: the second one was 4 just before the game offered it.
+    [Fact]
+    public void A_ripe_crop_is_seen_without_a_click()
+    {
+        Place(7, PlanterKind.Oblong);
+        Wait(1);
+        Plant(7, 1, Mimett);
+        Plant(7, 2, Mimett);
+        var beds = Garden.Planters[0].Beds;
+        var planted = beds[0].PlantedAt;
+
+        // It grows, and the game hasn't said yet that it's ripe.
+        now = now.AddHours(20);
+        Set(7, 1, new(Mimett, 3));
+        Wait(5);
+        Assert.Equal((BedLook.Well, planted), (beds[0].Look, beds[0].PlantedAt));
+        Assert.Empty(sight.TakeRipe());
+
+        // Now it does, sooner than EstateKeeper reckoned.
+        Set(7, 1, new(Mimett, 4));
+        Wait(5);
+        Assert.Equal((Mimett, BedLook.Ready, planted, Soil), (beds[0].Crop, beds[0].Look, beds[0].PlantedAt, beds[0].Soil));
+        Assert.Equal((BedState.Ready, BedState.Growing), (BedReading.Of(beds[0], now).State, BedReading.Of(beds[1], now).State));
+        Assert.NotNull(beds[0].RipeSeenAt);
+        Assert.Equal([(1, 1)], sight.TakeRipe());
+        Assert.Empty(sight.TakeRipe());
+
+        // It's told once, and tending the patch doesn't make it a new crop.
+        Assert.False(Wait(5));
+        sight.Open(7, 1, now);
+        sight.Say(GardenSaid.Tended, now);
+        Wait(5);
+        Assert.Equal((BedLook.Ready, planted), (beds[0].Look, beds[0].PlantedAt));
+        Assert.True(sight.Show(BedLook.Ready, Crop(Mimett), now));
+        Assert.Equal((false, null), (names.RipeWrong, beds[0].RipeSeenAt));
+
+        // The other one is told as ready by its time already, so it's no news that it is.
+        beds[1].Water(now);
+        beds[1].ReadyAt = now.AddHours(-2);
+        Set(7, 2, new(Mimett, 4));
+        Wait(5);
+        Assert.Equal((BedLook.Ready, null), (beds[1].Look, beds[1].RipeSeenAt));
+    }
+
+    [Fact]
+    public void A_ripe_crop_that_nobody_knew_is_seen_on_arrival()
+    {
+        var patch = Place(7, PlanterKind.Oblong, Onion, Mimett);
+        Set(7, 1, patch.Beds[0] with { Second = 4 });
+        Wait(1);
+        var beds = Garden.Planters[0].Beds;
+        Assert.Equal((Onion, BedLook.Ready), (beds[0].Crop, beds[0].Look));
+        Assert.Equal((Mimett, BedLook.Unseen), (beds[1].Crop, beds[1].Look));
+
+        // Its harvest is noted like any other.
+        sight.Open(7, 1, now);
+        Set(7, 1, Empty);
+        sight.Got(Crop(Onion).Item, 5, now);
+        Wait(5);
+        Assert.Equal(BedLook.Empty, beds[0].Look);
+        Assert.Equal(5, log.Latest.Single().Crops[Onion]);
+    }
+
+    // An update of the game may change what the numbers mean one day.
+    [Fact]
+    public void Where_the_game_says_that_it_still_grows_the_number_is_not_believed_any_more()
+    {
+        Place(7, PlanterKind.Oblong);
+        Wait(1);
+        Plant(7, 1, Mimett);
+        Plant(7, 2, Mimett);
+        var beds = Garden.Planters[0].Beds;
+        var planted = beds.Take(2).Select(b => b.PlantedAt).ToList();
+        now = now.AddHours(2);
+        Set(7, 1, new(Mimett, 4));
+        Set(7, 2, new(Mimett, 4));
+        Wait(5);
+        Assert.Equal([BedLook.Ready, BedLook.Ready], beds.Take(2).Select(b => b.Look));
+        foreach (var bed in new[] { 1, 2 })
+        {
+            sight.Open(7, bed, now);
+            Assert.True(sight.Show(BedLook.Well, Crop(Mimett), now));
+            Wait(5);
+        }
+
+        Assert.True(names.RipeWrong);
+        Assert.Equal([BedLook.Well, BedLook.Well], beds.Take(2).Select(b => b.Look));
+        Assert.Equal(planted, beds.Take(2).Select(b => b.PlantedAt));
+        Assert.Equal([Soil, Soil], beds.Take(2).Select(b => b.Soil));
+    }
+
     [Fact]
     public void What_is_known_about_a_crop_stays_on_the_next_visit()
     {

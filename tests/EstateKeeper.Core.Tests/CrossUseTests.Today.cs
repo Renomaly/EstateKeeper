@@ -33,18 +33,18 @@ public partial class CrossUseTests
         Plant(frostlantern);
         Assert.All(Tasks(), t => Assert.True(t.Done));
 
-        // The next day the roots are dry in two hours. The rest has more than a day left.
+        // The next day the roots are dry in two hours, and the game shows it an hour later at the latest. The rest has more than a day left.
         now = now.AddDays(1).AddHours(-2);
-        Assert.Equal(["Water 4 crops, Amberdome: in 1h"], Says());
+        Assert.Equal(["Water 4 crops, Amberdome: in 3h"], Says());
         Assert.Equal(Tone.Attention, Tasks()[0].When.Tone);
 
         // Wilting crops say when they die, and the whole patch gets water with them.
         now = now.AddHours(4);
-        Assert.Equal(["Water 8 crops, Amberdome: dies in 21h", "Water 6 crops, Frostlantern: in 21h"], Says());
+        Assert.Equal(["Water 8 crops, Amberdome: dies in 21h", "Water 6 crops, Frostlantern: in 23h"], Says());
         Assert.Equal(["Water 14 crops, Amberdome and Frostlantern: dies in 21h"], Says(together: true));
         Assert.Equal(Tone.Lost, Tasks()[0].When.Tone);
         amberdome.Garden!.Planters[0].Beds.ForEach(b => b.Water(now));
-        Assert.Equal(["Water 8 crops, Amberdome: done", "Water 6 crops, Frostlantern: in 21h"], Says());
+        Assert.Equal(["Water 8 crops, Amberdome: done", "Water 6 crops, Frostlantern: in 23h"], Says());
     }
 
     [Fact]

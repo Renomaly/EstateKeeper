@@ -117,7 +117,8 @@ public sealed class GardenCorrectionsTests
     {
         Bed(3).See(BedLook.Well, Crop(Mimett), Now.AddHours(-1));
         At().Changed(home, patch, Bed(3), Crop(Mimett), Soils.Best.Item, Now.AddDays(-20));
-        Assert.True(Bed(3).ReadyAt > Bed(3).SeenAt);
+        Assert.True(Bed(3).RipeBy > Bed(3).SeenAt);
+        Assert.Equal(Bed(3).SeenAt, Bed(3).ReadyAt);
     }
 
     [Fact]

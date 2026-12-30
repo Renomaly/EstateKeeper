@@ -72,6 +72,7 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
     private readonly List<Word> words = [];
     private readonly List<Gain> gains = [];
     private readonly List<(Planter Planter, DateTimeOffset At)> cleared = [];
+    private readonly List<(int Patch, int Bed)> ripe = [];
     private (int Slot, int Bed, DateTimeOffset At)? opened;
     private (Crop Crop, uint Soil, DateTimeOffset At)? picked;
     private bool settled;
@@ -111,9 +112,17 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
             return false;
         }
 
-        if (crop is not null && known.TryGetValue(on, out var numbers) && !Waits(on))
+        if (known.TryGetValue(on, out var numbers) && !Waits(on))
         {
-            names.Check(numbers, crop);
+            if (crop is not null)
+            {
+                names.Check(numbers, crop);
+            }
+
+            if (look is BedLook.Well or BedLook.Wilting && names.Grows(numbers))
+            {
+                at.Bed.NotRipe();
+            }
         }
 
         at.Bed.See(look, crop, now);
@@ -124,6 +133,14 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
     /// <param name="now">The time now.</param>
     public string Told(DateTimeOffset now) => Opened(now) is not { } on || BedAt(on.Slot, on.Bed) is not { } at ? "no known bed"
         : $"bed {on.Bed} of patch {at.Planter.Number} ({(known.TryGetValue(on, out var numbers) ? numbers.ToString() : "no numbers")})";
+
+    /// <summary>Gets the beds whose crops were seen to be ripe without a click since this was last asked, for the log.</summary>
+    public IReadOnlyList<(int Patch, int Bed)> TakeRipe()
+    {
+        List<(int Patch, int Bed)> all = [.. ripe];
+        ripe.Clear();
+        return all;
+    }
 
     /// <summary>Something came into the player's bags.</summary>
     /// <param name="item">The item.</param>
@@ -184,6 +201,13 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
                 }
 
                 known[(patch.Slot, bed.Number)] = numbers;
+                if (names.Ripe(numbers) && !Waits((patch.Slot, bed.Number)) && bed.Look is BedLook.Unseen or BedLook.Well or BedLook.Wilting)
+                {
+                    // It's ripe, and that needs no click.
+                    bed.Ripens(bed.Crop == 0 ? names.Of(numbers) : null, now);
+                    ripe.Add((planter.Number, bed.Number));
+                    news = true;
+                }
             }
         }
 
@@ -414,7 +438,11 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
                 bed.RefusesFertilizer(word.At);
                 break;
             case GardenSaid.Tended:
-                bed.See(BedLook.Well, null, word.At);
+                if (word.On is not { } on || !known.TryGetValue(on, out var numbers) || !names.Ripe(numbers))
+                {
+                    bed.See(BedLook.Well, null, word.At);
+                }
+
                 bed.Water(word.At);
                 break;
             case GardenSaid.Removed:
