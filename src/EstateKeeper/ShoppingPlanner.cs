@@ -587,7 +587,7 @@ internal sealed class ShoppingPlanner
         var partIds = parts.ConvertAll(p => (Scope: p, Ids: new List<uint>()));
 
         // Sooner after a failed fetch: one dropped connection shouldn't leave a list without prices for five minutes.
-        bool AskAgain(DateTimeOffset asked) => plugin.Prices.RetryAt is { } retryAt ? time >= retryAt : time - asked > AutoFetchEvery;
+        bool AskAgain(DateTimeOffset asked) => plugin.Prices.Retry.MayAsk(asked, time, AutoFetchEvery);
         void Look(uint id, ItemMarket market)
         {
             foreach (var (scope, ids) in partIds)
