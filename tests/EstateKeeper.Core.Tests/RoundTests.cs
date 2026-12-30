@@ -128,7 +128,9 @@ public class RoundTests
         game.Did.Clear();
         var again = Work();
         Assert.Equal(TendEnd.Done, again.End);
-        Assert.Equal("L1 L2 L5 L6 L7 W6 W7", string.Join(" ", game.Did));
+
+        // Both beds were empty when the player left, so what's in them was planted since and needs no water yet.
+        Assert.Equal("L1 L2 L5 L6 L7", string.Join(" ", game.Did));
         Assert.Equal((2, 2), (Held(8182), Held(Soils.Potting)));
         Assert.Equal(
             [("Beds 6 and 7 were planted since", "Almonds, not by this round. They stay."), ("Beds 1, 2 and 5 are as you left them", "Krakka Root")],

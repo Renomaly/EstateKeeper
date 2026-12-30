@@ -633,7 +633,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>The filters without a drop-down of their own: the highest price, unconfirmed plots, and those there was no room for.</summary>
+    /// <summary>The filters without a drop-down of their own: the highest price, the most entries, unconfirmed plots, and those there was no room for.</summary>
     private static bool DrawMoreFiltersPopup(PlotFilter filter, IReadOnlyList<int> hidden)
     {
         if (hidden.Count > 0)
@@ -669,6 +669,20 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Faint, "0 = any price. Applies as you type.");
+
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Fewer than");
+        ImGui.SameLine();
+        var fewer = filter.FewerThan;
+        if (Widgets.NumberBox("##plot-fewer-than", ref fewer, 0, 9_999, "any"))
+        {
+            filter.FewerThan = fewer;
+            changed = true;
+        }
+
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Muted, "entries");
+        ImGui.TextColored(Theme.Faint, "Plots without a count yet aren't listed then.");
 
         // Plots last seen in an earlier lottery may have been won, but may be taking entries, so they show unless hidden.
         // They always show under All.

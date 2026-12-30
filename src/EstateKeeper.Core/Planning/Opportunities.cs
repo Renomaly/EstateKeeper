@@ -428,6 +428,11 @@ public static class Opportunities
             parts.Add("Up to " + Gil.Short(filter.MaxPrice));
         }
 
+        if (filter.FewerThan > 0)
+        {
+            parts.Add(PlotFilterText.FewerThan(filter.FewerThan));
+        }
+
         if (parts.Count == 0)
         {
             parts.Add("All plots");

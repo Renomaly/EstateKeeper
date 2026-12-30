@@ -255,6 +255,11 @@ internal sealed partial class MainWindow
             Widgets.Rule(start, size.X);
         }
 
+        if (Lantern.Any)
+        {
+            Lantern.Spot(RowKey(spot), start + (new Vector2(12, 4) * scale), start + size - (new Vector2(14, 4) * scale));
+        }
+
         var pen = new Lettering(draw, start);
         DrawRowPicture(spot.District, pen.At(shape.Left, (shape.Height - shape.Picture.Y) / 2), shape.Picture);
         var taken = shape.Lines == 2 ? DrawPlotTwoLines(row, pen, shape, hovered, now) : DrawPlotOneLine(row, pen, shape, now);
@@ -573,7 +578,7 @@ internal sealed partial class MainWindow
     }
 
     // The row takes the pointer, so what's on it is found by its place.
-    private static bool OnRow(Vector2 min, Vector2 max) => ImGui.IsMouseHoveringRect(min, max) && ImGui.IsWindowHovered();
+    private static bool OnRow(Vector2 min, Vector2 max) => ImGui.IsMouseHoveringRect(min, max) && ImGui.IsWindowHovered() && CaretakerLight.TipIsAbout(min, max);
 
     // The row with a button that's held down.
     private Guid heldRow;
@@ -670,7 +675,7 @@ internal sealed partial class MainWindow
         var font = shape.Lines == 2 ? fonts.Heading : shape.Narrow ? fonts.Stat : fonts.NoteStrong;
         var outlook = o?.Outlook;
         var open = outlook is { Count.EntriesOpen: true };
-        var chance = o is not { Plot.IsLottery: true } ? null : (open ? outlook!.ProjectedChance : null) ?? outlook?.CurrentChance;
+        var chance = o is not { Plot.IsLottery: true } ? null : ExpectedChance(o) ?? outlook?.CurrentChance;
         var text = chance is { } c ? OddsFormat.Percent(c) : string.Empty;
         var left = pen.Right(font, shape.Chance, 0, shape.Height, chance is null ? Theme.Muted : Theme.Text, text);
         if (chance is null)

@@ -363,6 +363,7 @@ internal sealed partial class MainWindow
         var at = ImGui.GetCursorScreenPos();
         var size = new Vector2(ImGui.GetContentRegionAvail().X, tall * scale);
         var clicked = ImGui.InvisibleButton($"##side-do-{key}", size);
+        LightAct(key);
 #if TEST_COMMANDS
         Qa.TestHook.Press($"side-list.{key}", ref clicked);
 #endif

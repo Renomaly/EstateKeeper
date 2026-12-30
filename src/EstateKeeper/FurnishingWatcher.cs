@@ -31,7 +31,8 @@ internal sealed unsafe class FurnishingWatcher
     // Items on Shopping tab lists, remembered with their HQ pieces apart (general shopping, 2026-12-17).
     private HashSet<uint> listed = [];
 
-    // Whether seeds and soils are remembered: only for players with a garden, once they can be crossed.
+    // Whether seeds and soils are remembered: only for players with a garden, once they can be crossed. A build without
+    // Gardening goes on doing it for them, or a retainer opened there would leave its seeds out until the next visit.
     private bool gardening;
 
     private static readonly InventoryType[] Bags =
@@ -155,7 +156,7 @@ internal sealed unsafe class FurnishingWatcher
         furnishingIds ??= plugin.Furniture.AllIds();
         materials = plugin.MaterialIds;
         listed = plugin.ShoppingListIds;
-        gardening = plugin.Crops.Crosses.Crossed.Any() && plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Any(e => e.Garden is not null);
+        gardening = plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Any(e => e.Garden is not null) && plugin.Crops.Crosses.Crossed.Any();
         var characterId = Plugin.PlayerState.ContentId;
         var stocks = plugin.Store.Data.Furnishings;
         var characterName = plugin.Store.Data.Characters.FirstOrDefault(c => c.ContentId == characterId)?.Name is { Length: > 0 } n ? n : "your character";

@@ -163,6 +163,7 @@ internal sealed class CodeWarmup : IDisposable
             .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" or "SetupWindow" ? 0 : 1)
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look"))
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core").Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector")))
-            .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore), typeof(DeadlineNotifier), typeof(GardenWatcher), typeof(GardenWork)]);
+            .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore), typeof(DeadlineNotifier)])
+            .Concat(Features.Gardening ? [typeof(GardenWatcher), typeof(GardenWork)] : Type.EmptyTypes);
     }
 }

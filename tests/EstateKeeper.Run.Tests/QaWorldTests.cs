@@ -109,6 +109,36 @@ public sealed class QaWorldTests
             (FirstBed(number).GetProperty("look").GetString(), FirstBed(number).GetProperty("crop").GetString(), FirstBed(number).GetProperty("known").GetString(), FirstBed(number).GetProperty("knownCrop").GetString());
     }
 
+    // Renomaly, 2026-12-28: "Anything that can narrow down when something was last watered by someone?"
+    [Fact]
+    public void Two_visits_narrow_down_when_a_neighbour_watered()
+    {
+        // The bed was empty on the first visit, and something grows there on the next.
+        Begin("round");
+        Assert.Null(world.Do("look", "1"));
+        var empty = time.Now;
+        Assert.Null(world.Do("move", "5h"));
+        Assert.Null(world.Do("neighbour", "plant 1.1.1 8182"));
+        Assert.Null(world.Do("move", "5h"));
+        Assert.Null(world.Do("look", "1"));
+        Assert.Equal((null, empty), Watered());
+
+        // It wilts on one visit, and does well on the next.
+        Assert.Null(world.Do("move", "next"));
+        Assert.Null(world.Do("look", "1"));
+        Assert.Equal("Wilting", FirstBed(1).GetProperty("known").GetString());
+        var wilting = time.Now;
+        Assert.Null(world.Do("move", "2h"));
+        Assert.Null(world.Do("neighbour", "water 1.1.1"));
+        Assert.Null(world.Do("move", "2h"));
+        Assert.Null(world.Do("look", "1"));
+        Assert.Equal((null, wilting), Watered());
+
+        (DateTimeOffset?, DateTimeOffset?) Watered() => (Time("knownWatered"), Time("knownWateredSince"));
+
+        DateTimeOffset? Time(string name) => FirstBed(1).GetProperty(name) is { ValueKind: not System.Text.Json.JsonValueKind.Null } at ? at.GetDateTimeOffset() : null;
+    }
+
     [Fact]
     public void The_player_has_what_they_are_given_and_pays_the_worlds_prices()
     {

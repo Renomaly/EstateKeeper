@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetCursorScreenPos(pen.At(x + width, y + 13.2f) - new Vector2(Widgets.LinkWidth(NewGoal), ImGui.GetTextLineHeight() / 2));
             create = Widgets.LinkText(NewGoal);
+            LightAct("new-goal");
         }
 
         y += 26.4f + (SmallWindow ? 7 : 10);
@@ -61,6 +62,7 @@ internal sealed partial class MainWindow
             using var shape = new Widgets.Buttons(tall: 36);
             ImGui.SetCursorScreenPos(pen.At(x, y));
             create = Widgets.PrimaryButton(NewGoal);
+            LightAct("new-goal");
             y += 36 + 18;
         }
 
@@ -132,6 +134,11 @@ internal sealed partial class MainWindow
 
         var tall = above + Name + (goal.IsActive ? over + meter + under : 2) + (note.Count * Line) + below;
         var (from, size) = (pen.At(x - Edge, y), new Vector2(width + (2 * Edge), tall) * scale);
+        if (Lantern.Any)
+        {
+            Lantern.Spot(GoalKey(goal.Id), from, from + size);
+        }
+
         ImGui.SetCursorScreenPos(from);
         var focused = BeginFocus(NavTarget.GoalKey(goal.Id));
         bool clicked;

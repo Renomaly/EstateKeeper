@@ -111,7 +111,7 @@ internal sealed partial class MainWindow
 
     // A garden EstateKeeper knows reminds by itself, at the right time.
     private List<ChoreSuggestion> Suggested() =>
-        [.. ChoreTicks.NotYet(plugin.Store.Chores).Where(s => s.Work != Housework.Garden || !plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Any(h => h.Garden is { Any: true }))];
+        [.. ChoreTicks.NotYet(plugin.Store.Chores).Where(s => !Features.Gardening || s.Work != Housework.Garden || !plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).Any(h => h.Garden is { Any: true }))];
 
     /// <summary>What EstateKeeper can tick that isn't in the list yet: a click adds it.</summary>
     private float DrawSuggestions(Lettering pen, float y, float width)

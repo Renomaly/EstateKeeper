@@ -38,6 +38,9 @@ internal readonly record struct Picture(string Name, int Pixels, float Width, fl
     /// <summary>Gets the empty plot, for a project without a home.</summary>
     public static Picture Plot => new("home-plot", 1600, 1200, 326) { Above = 39 };
 
+    /// <summary>Gets Caretaker's face, for the button that calls it.</summary>
+    public static Picture CaretakerFace => new("caretaker-head", 256, 31, 31);
+
     /// <summary>Gets a home in its district.</summary>
     public static Picture Home(ResidentialDistrict district, bool night) =>
         new($"home-{NameOf(district)}{(night ? "-night" : string.Empty)}", 1600, 1200, 326)

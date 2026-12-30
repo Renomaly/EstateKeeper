@@ -47,7 +47,7 @@ public interface IPatchStore
 /// <param name="pots">Whether the player is in its rooms, with the flowerpots, and not in its yard.</param>
 /// <param name="harvests">Where harvests are written down.</param>
 /// <param name="store">What becomes of the patches.</param>
-/// <param name="names">Which of a bed's numbers names its crop. That's the same everywhere, so it's kept from one garden to the next.</param>
+/// <param name="names">Names a bed's crop by its numbers. That's the same everywhere, so it's kept from one garden to the next.</param>
 public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog harvests, IPatchStore store, CropNumber names)
 {
     /// <summary>How far apart a change of the numbers and what the game says about it can be.</summary>
@@ -113,7 +113,7 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
 
         if (crop is not null && known.TryGetValue(on, out var numbers) && !Waits(on))
         {
-            names.Learn(numbers, crop);
+            names.Check(numbers, crop);
         }
 
         at.Bed.See(look, crop, now);
@@ -159,7 +159,6 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
             foreach (var bed in planter.Beds.Where(b => b.Number <= patch.Beds.Count))
             {
                 var numbers = patch.Beds[bed.Number - 1].Own;
-                names.Pots |= pots && numbers.Holds;
                 if (!known.TryGetValue((patch.Slot, bed.Number), out var before))
                 {
                     news |= Compare(patch.Slot, bed, numbers, now);
@@ -174,7 +173,7 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
                 }
                 else if (numbers.Holds && bed is { Crop: 0, Look: not BedLook.Empty } && names.Of(numbers) is { } crop)
                 {
-                    // Another bed has shown by now which of the numbers is the crop.
+                    // Nothing is noted about it, though the game has a crop there.
                     news |= bed.Notice(crop, now);
                 }
                 else if (!numbers.Holds && (doubted.Contains((patch.Slot, bed.Number)) || garden.Looks(bed)) && MeansEmpty(patch.Slot, bed))
@@ -306,11 +305,6 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
         doubted.Remove((slot, bed.Number));
         if (numbers.Holds)
         {
-            if (bed.Growing is { } crop)
-            {
-                names.Hint(numbers, crop);
-            }
-
             return bed.Notice(names.Of(numbers), now);
         }
 
@@ -321,14 +315,14 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
         }
 
         var news = bed.Look != BedLook.Empty;
-        bed.See(BedLook.Empty, null, now);
+        bed.See(BedLook.Empty, null, now, told.Contains(slot));
         return news;
     }
 
     // Whether zeros mean that a bed is empty. One number in its patch that isn't 0 shows that the game has filled them in. While there's
     // none, zeros only count for a bed that nothing is known about, once everything that stands there has come: no crop is lost by it.
     private bool MeansEmpty(int slot, Bed bed) =>
-        (!pots || names.Pots) && (told.Contains(slot) || (settled && bed is { Look: BedLook.Unseen, Crop: 0 }));
+        told.Contains(slot) || (settled && bed is { Look: BedLook.Unseen, Crop: 0 });
 
     // Whether a whole patch went to 0 at once, crops and all: that's the game taking its numbers away, and no harvest.
     private bool Vanished(Turn turn) =>
@@ -453,7 +447,7 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
 
         if (numbers is { } says)
         {
-            names.Learn(says, pick.Crop);
+            names.Check(says, pick.Crop);
         }
 
         planter.Plant(bed.Number, pick.Crop, pick.Soil, word.At);
