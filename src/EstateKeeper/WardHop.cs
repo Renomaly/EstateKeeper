@@ -55,6 +55,10 @@ internal static class WardHop
     private static long wayAskedAt;
     private static bool wayKnown;
 
+    // How often vnavmesh didn't answer for this walk.
+    private const int MostUnanswered = 3;
+    private static int unanswered;
+
     // Out of a plot's yard, once a trip.
     private static WayOutOfYard? yard;
 
@@ -583,9 +587,29 @@ internal static class WardHop
         if (!wayKnown)
         {
             watch.Wait(now);
+            if (unanswered > 0 && way is null && now - wayAskedAt < 1_000)
+            {
+                return left;
+            }
+
             if (HasWay(me, target, what, now) is not { } found)
             {
                 return left;
+            }
+
+            // Without a path there's nothing to look along. No answer isn't the same as no way, so that isn't worth the gil
+            // Lifestream may spend.
+            if (!game.KnowsYards && way is not { IsCompletedSuccessfully: true })
+            {
+                Plugin.Log.Information($"{Tag} vnavmesh gave no answer about the way to {what}");
+                (way, wayAskedAt) = (null, now);
+                if (++unanswered < MostUnanswered)
+                {
+                    return left;
+                }
+
+                Stop("vnavmesh didn't answer when asked for the way, so the trip stopped before it cost any gil. Press Travel to try again.");
+                return null;
             }
 
             if (!found)
@@ -1056,7 +1080,7 @@ internal static class WardHop
         stuck = 0;
         watch.Begin(stepAt);
         round.Forget();
-        (way, wayKnown, street) = (null, false, null);
+        (way, wayKnown, street, unanswered) = (null, false, null, 0);
         lastPoke = 0;
         mountTried = false;
         walkStarted = false;
