@@ -2,7 +2,7 @@
 
 **Find your home. Make it yours.**
 
-EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that keeps everything about housing in one window: the plots for sale with live entry counts and your estimated chances, the lottery entries of every character, your homes and the days left before demolition, decorating projects, and smart shopping for all of it. It even [rings a doorbell when someone visits you](#visitor-notifications).
+EstateKeeper is a free Dalamud plugin for Final Fantasy XIV that keeps everything about housing in one window: the plots for sale with live entry counts and your estimated chances, the lottery entries of every character, your homes and the days left before demolition, your gardens, decorating projects, and smart shopping for all of it. It even [rings a doorbell when someone visits you](#visitor-notifications).
 
 **Website, guides and changelog: [renomaly.github.io/EstateKeeper](https://renomaly.github.io/EstateKeeper/)**
 
@@ -40,9 +40,9 @@ A page for every house, apartment and private chamber, with demolition reminders
 
 ### Visitor notifications
 
-Know when someone drops by. While you're inside one of your homes, a doorbell rings when another player arrives, and a soft chime plays when they leave. EstateKeeper can also tell you who it was, on a card and in your chat log, and only you see it.
+Know when someone drops by. While you're inside one of your homes, a doorbell rings when another player arrives, and a soft chime plays when they leave. EstateKeeper can also tell you who it was, in your chat log and on a card where your front door opens on them. Only you see it.
 
-<a href="docs-src/screenshots/card-visitor.webp"><img src="docs-src/screenshots/card-visitor.webp" width="440" alt="A card: Someone arrived. Mira Example entered your home."></a>
+<a href="docs-src/screenshots/card-visitor-moving.webp"><img src="docs-src/screenshots/card-visitor-moving.webp" width="440" alt="The front door of a home opens, and Mira Example stands there and waves: Mira Example has just arrived"></a>
 
 They're off until you turn them on, in **Settings › Notifications › Homes**, under **Visitors**:
 
@@ -51,6 +51,8 @@ They're off until you turn them on, in **Settings › Notifications › Homes**,
 ### Gardening
 
 What grows in every patch and flowerpot, with reminders to water and harvest. Say which seeds you want, and a growing plan works out the crosses, the soil, the cost and the days it takes.
+
+<a href="docs-src/screenshots/gardening-today.webp"><img src="docs-src/screenshots/gardening-today.webp" width="100%" alt="Gardening: four gardens with what grows in each bed, today's tasks and the week ahead"></a>
 
 ### Shopping
 
@@ -64,9 +66,14 @@ An assistant who lives in EstateKeeper. Ask him "What should I do now?" or "Show
 
 ### While you play
 
-A mini window beside the game with only what's next, and reminders in good time.
+A mini window beside the game with only what's next, and reminders in good time. Each kind of news has a card with a scene of its own:
 
-<a href="docs-src/screenshots/mini.webp"><img src="docs-src/screenshots/mini.webp" width="300" alt="The mini window: three characters and what each still has to do, two homes to see to, and the next stop of a shopping trip"></a>
+<a href="docs-src/screenshots/card-entries-moving.webp"><img src="docs-src/screenshots/card-entries-moving.webp" width="380" alt="A card: lottery entries closing in one day, with an hourglass running out"></a>
+<a href="docs-src/screenshots/card-water-moving.webp"><img src="docs-src/screenshots/card-water-moving.webp" width="380" alt="A card: Water 3 crops today at Amberdome, with a watering can over a drooping flower"></a>
+
+The mini window:
+
+<a href="docs-src/screenshots/mini.webp"><img src="docs-src/screenshots/mini.webp" width="300" alt="The mini window: three characters and what each still has to do, a home that needs a visit, and the next stop of a shopping trip"></a>
 
 The homes, characters and prices in these pictures are made up.
 
