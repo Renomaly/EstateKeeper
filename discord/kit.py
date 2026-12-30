@@ -215,10 +215,9 @@ New here? The EstateKeeper install guide is in #faq. Good luck in the next lotte
 What's coming, roughly in order. Plans can change, and nothing here has a date yet. Ideas welcome in #suggestions.
 
 **Up next** (being built and tested now)
-- Gardening: what's planted where, reminders to water and harvest, and crossbreeding plans for the seeds you want
+- Plant, water and harvest for you (optional, off by default)
 
 **Planned**
-- Plant, water and harvest for you (optional, off by default)
 - Full backup and restore, for moving to a new PC
 - A backup of your furniture layout
 - Shopping extras: buy with other tomestones and tokens, and craft with Artisan

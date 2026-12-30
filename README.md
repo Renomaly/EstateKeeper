@@ -48,6 +48,10 @@ They're off until you turn them on, in **Settings › Notifications › Homes**,
 
 <a href="docs-src/screenshots/settings-visitors.webp"><img src="docs-src/screenshots/settings-visitors.webp" width="600" alt="Settings, Notifications, Homes: under Visitors, the sounds for someone arriving and someone leaving, and the switch Name visitors, all turned on"></a>
 
+### Gardening
+
+What grows in every patch and flowerpot, with reminders to water and harvest. Say which seeds you want, and a growing plan works out the crosses, the soil, the cost and the days it takes.
+
 ### Shopping
 
 What your projects still need, and lists for any item, planned as one trip over market boards, NPC merchants and exchanges for Poetics, scrips, hunt seals, Bicolor Gemstones or society currencies. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
@@ -70,7 +74,7 @@ See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guide
 
 ## Upcoming features
 
-- **Gardening**: what's planted where, reminders to water and harvest, and crossbreeding plans for the seeds you want
+- **Garden care**: planting, watering and harvesting for you, optional and off by default
 
 See the [roadmap](https://renomaly.github.io/EstateKeeper/roadmap/).
 

@@ -27,14 +27,16 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
-        new(19, new DateOnly(2026, 12, 30), "Caretaker, and chores that tick themselves",
+        new(19, new DateOnly(2026, 12, 30), "Caretaker, Gardening and chores that tick themselves",
         [
             "Meet Caretaker, who lives in EstateKeeper and answers questions about everything in it. Click his face at the top of the window and ask away: \"What should I do now?\", \"Show me plots with fewer than 3 entries\", \"Where did I put my lamp?\".",
-            "Caretaker is the help too. Ask \"How do I import a layout?\", and he opens each page and lights up the button to press. Drag him onto a plot or a button, and he explains it.",
+            "Caretaker is the help too. Ask \"How do I import a layout?\", and he opens each page and lights up the button to press. Drag him onto a plot, a crop or a button, and he explains it.",
             "Caretaker works on your computer alone and sends your questions nowhere. He never buys, enters or travels without a click from you. Type three letters, such as \"whm\", and he changes your job. Settings › Appearance has his size, his seasonal outfits and the switch that turns him off.",
+            "Gardening is a place of its own. Stand near your garden patches or flowerpots, and EstateKeeper sees what grows in each bed, notes when you plant, water and harvest, and reminds you in time.",
+            "Growing plans: say which seeds or crops you want, and EstateKeeper works out the crosses, the soil, the likely cost and the days it takes. It puts what's missing on a shopping list, within the limit you set. Research shows the known crosses, and the Guide says what to do next with your own gardens. You do the gardening yourself.",
             "One list of chores for all your homes, at the top of Homes. Garden work, chocobos, the stable, mail, retainers, daily roulettes and tribal quests tick themselves once EstateKeeper sees them done. Your own chores stay yours to tick.",
             "Shopping also finds and plans items paid with Allied Seals, Centurio Seals, Sacks of Nuts, Bicolor Gemstones and allied society currencies, and says when you're short of one.",
-            "Notifications have a small moving scene for each kind of news. Your front door opens on the visitor who came.",
+            "Notifications have a small moving scene for each kind of news. Your front door opens on the visitor who came, and a flower stands up again once it's watered.",
             "What you've placed is counted when you visit, inside and in the yard, usually without opening the game's furnishing list.",
             "Travel to your own house, your Free Company's or one shared with you lands right outside it.",
             "Walking works with MappingTheRealm as well as vnavmesh, which it's replacing.",
