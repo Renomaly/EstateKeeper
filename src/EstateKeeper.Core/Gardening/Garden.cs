@@ -635,6 +635,9 @@ public sealed class Bed
         return true;
     }
 
+    /// <summary>Whether it's known to have been watered less than this long ago.</summary>
+    internal bool WateredWithin(TimeSpan? time, DateTimeOffset now) => now - WateredAt < time || now - WateredSince < time;
+
     /// <summary>It was taken for ripe, and the game says that it still grows.</summary>
     internal void NotRipe() => (Look, RipeSeenAt) = (Look == BedLook.Ready ? BedLook.Well : Look, null);
 

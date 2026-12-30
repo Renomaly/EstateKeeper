@@ -266,7 +266,7 @@ public sealed class GardenSightTests : IPatchStore
         Set(7, 1, new(Mimett, 3));
         Wait(5);
         Assert.Equal((BedLook.Well, planted), (beds[0].Look, beds[0].PlantedAt));
-        Assert.Empty(sight.TakeRipe());
+        Assert.Empty(sight.TakeShown());
 
         // Now it does, sooner than EstateKeeper reckoned.
         Set(7, 1, new(Mimett, 4));
@@ -274,8 +274,8 @@ public sealed class GardenSightTests : IPatchStore
         Assert.Equal((Mimett, BedLook.Ready, planted, Soil), (beds[0].Crop, beds[0].Look, beds[0].PlantedAt, beds[0].Soil));
         Assert.Equal((BedState.Ready, BedState.Growing), (BedReading.Of(beds[0], now).State, BedReading.Of(beds[1], now).State));
         Assert.NotNull(beds[0].RipeSeenAt);
-        Assert.Equal([(1, 1)], sight.TakeRipe());
-        Assert.Empty(sight.TakeRipe());
+        Assert.Equal([(1, 1, BedLook.Ready)], sight.TakeShown());
+        Assert.Empty(sight.TakeShown());
 
         // It's told once, and tending the patch doesn't make it a new crop.
         Assert.False(Wait(5));
@@ -311,6 +311,122 @@ public sealed class GardenSightTests : IPatchStore
         Wait(5);
         Assert.Equal(BedLook.Empty, beds[0].Look);
         Assert.Equal(5, log.Latest.Single().Crops[Onion]);
+    }
+
+    // The numbers that DalamudQA recorded on 2026-12-30: the fourth one was 1 while two beds wilted, and 0 again once they were watered.
+    [Fact]
+    public void A_wilting_crop_is_seen_without_a_click()
+    {
+        Place(7, PlanterKind.Oblong);
+        Wait(1);
+        Plant(7, 1, Mimett);
+        Plant(7, 2, Mimett);
+        var beds = Garden.Planters[0].Beds;
+        var (planted, wilts) = (beds[0].PlantedAt, beds[0].WateredAt + Crop(Mimett).Wilts);
+
+        // The game shows it within the hour after its time.
+        now = wilts!.Value.AddMinutes(55);
+        Set(7, 1, new(Mimett, 2, 0, 1));
+        Wait(5);
+        Assert.Equal((BedLook.Wilting, wilts, planted, Soil), (beds[0].Look, beds[0].WiltingFrom, beds[0].PlantedAt, beds[0].Soil));
+        Assert.Equal(BedState.Wilting, BedReading.Of(beds[0], now).State);
+        Assert.Equal([(1, 1, BedLook.Wilting)], sight.TakeShown());
+        Assert.False(Wait(5));
+
+        // The player waters it, and the number follows a moment later.
+        sight.Open(7, 1, now);
+        sight.Say(GardenSaid.Tended, now);
+        var watered = now;
+        Wait(1);
+        Set(7, 1, new(Mimett, 2));
+        Wait(10);
+        Assert.Equal((BedLook.Well, watered, null), (beds[0].Look, beds[0].WateredAt, beds[0].WateredSince));
+        Assert.Equal(new LastWatering(Certainty.Seen, watered), LastWatering.Of(beds[0]));
+        Assert.Empty(sight.TakeShown());
+        Assert.False(names.WiltWrong);
+    }
+
+    // The number changes before the game says that the player watered it, or after that: it comes to the same.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Watering_a_wilting_crop_is_the_players_work_in_either_order(bool numberFirst)
+    {
+        Place(7, PlanterKind.Oblong);
+        Wait(1);
+        Plant(7, 1, Mimett);
+        var bed = Garden.Planters[0].Beds[0];
+        now = bed.WateredAt!.Value + Crop(Mimett).Wilts!.Value + TimeSpan.FromMinutes(40);
+        Set(7, 1, new(Mimett, 2, 0, 1));
+        Wait(5);
+        Assert.Equal(BedLook.Wilting, bed.Look);
+
+        sight.Open(7, 1, now);
+        if (numberFirst)
+        {
+            Set(7, 1, new(Mimett, 2));
+            Wait(1);
+        }
+
+        sight.Say(GardenSaid.Tended, now);
+        var watered = now;
+        Wait(1);
+        Set(7, 1, new(Mimett, 2));
+        Wait(10);
+        Assert.Equal((BedLook.Well, watered, null), (bed.Look, bed.WateredAt, bed.WateredSince));
+    }
+
+    [Fact]
+    public void Somebody_elses_watering_of_a_wilting_crop_is_seen_without_a_click()
+    {
+        var patch = Place(7, PlanterKind.Oblong, Onion, Mimett);
+        Set(7, 1, patch.Beds[0] with { Second = 2, Fourth = 1 });
+        Wait(1);
+        var beds = Garden.Planters[0].Beds;
+        Assert.Equal((Onion, BedLook.Wilting), (beds[0].Crop, beds[0].Look));
+        Assert.Equal((Mimett, BedLook.Unseen), (beds[1].Crop, beds[1].Look));
+
+        // Nobody saw it do well, so it may have been wilting for long.
+        Assert.Equal(beds[0].LookedAt - BedReading.DiesAfter, beds[0].WiltingFrom);
+
+        // It isn't believed to do well by the number alone then: it could be dead by now, and nobody knows how that shows.
+        now = now.AddHours(3);
+        Set(7, 1, patch.Beds[0] with { Second = 2 });
+        Wait(5);
+        Assert.Equal(BedLook.Wilting, beds[0].Look);
+
+        // One that was seen well before it wilted can't be dead so soon.
+        sight.Open(7, 2, now);
+        Assert.True(sight.Show(BedLook.Well, Crop(Mimett), now));
+        now = now.AddHours(20);
+        Set(7, 2, patch.Beds[1] with { Second = 2, Fourth = 1 });
+        Wait(5);
+        var (wilting, looked) = (beds[1].Look, beds[1].LookedAt);
+        Assert.Equal(BedLook.Wilting, wilting);
+        now = now.AddHours(2);
+        Set(7, 2, patch.Beds[1] with { Second = 2 });
+        Wait(5);
+        Assert.Equal((BedLook.Well, looked), (beds[1].Look, beds[1].WateredSince));
+    }
+
+    [Theory]
+    [InlineData(1, BedLook.Well)]
+    [InlineData(0, BedLook.Wilting)]
+    public void Where_the_game_says_otherwise_the_number_for_wilting_is_not_believed_any_more(int fourth, BedLook look)
+    {
+        Place(7, PlanterKind.Oblong);
+        Wait(1);
+        Plant(7, 1, Mimett);
+        var bed = Garden.Planters[0].Beds[0];
+        now = bed.WateredAt!.Value + Crop(Mimett).Wilts!.Value + TimeSpan.FromMinutes(40);
+        Set(7, 1, new(Mimett, 2, 0, fourth));
+        Wait(5);
+        sight.Open(7, 1, now);
+        Assert.True(sight.Show(look, Crop(Mimett), now));
+        Wait(5);
+
+        Assert.True(names.WiltWrong);
+        Assert.Equal(look, bed.Look);
     }
 
     // An update of the game may change what the numbers mean one day.

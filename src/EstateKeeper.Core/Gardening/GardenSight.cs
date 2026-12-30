@@ -72,7 +72,7 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
     private readonly List<Word> words = [];
     private readonly List<Gain> gains = [];
     private readonly List<(Planter Planter, DateTimeOffset At)> cleared = [];
-    private readonly List<(int Patch, int Bed)> ripe = [];
+    private readonly List<(int Patch, int Bed, BedLook Look)> shown = [];
     private (int Slot, int Bed, DateTimeOffset At)? opened;
     private (Crop Crop, uint Soil, DateTimeOffset At)? picked;
     private bool settled;
@@ -119,6 +119,7 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
                 names.Check(numbers, crop);
             }
 
+            names.Says(numbers, look);
             if (look is BedLook.Well or BedLook.Wilting && names.Grows(numbers))
             {
                 at.Bed.NotRipe();
@@ -134,11 +135,11 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
     public string Told(DateTimeOffset now) => Opened(now) is not { } on || BedAt(on.Slot, on.Bed) is not { } at ? "no known bed"
         : $"bed {on.Bed} of patch {at.Planter.Number} ({(known.TryGetValue(on, out var numbers) ? numbers.ToString() : "no numbers")})";
 
-    /// <summary>Gets the beds whose crops were seen to be ripe without a click since this was last asked, for the log.</summary>
-    public IReadOnlyList<(int Patch, int Bed)> TakeRipe()
+    /// <summary>Gets the beds that showed without a click how their crops do since this was last asked, for the log.</summary>
+    public IReadOnlyList<(int Patch, int Bed, BedLook Look)> TakeShown()
     {
-        List<(int Patch, int Bed)> all = [.. ripe];
-        ripe.Clear();
+        List<(int Patch, int Bed, BedLook Look)> all = [.. shown];
+        shown.Clear();
         return all;
     }
 
@@ -201,17 +202,42 @@ public sealed class GardenSight(Guid home, Garden garden, bool pots, HarvestLog 
                 }
 
                 known[(patch.Slot, bed.Number)] = numbers;
-                if (names.Ripe(numbers) && !Waits((patch.Slot, bed.Number)) && bed.Look is BedLook.Unseen or BedLook.Well or BedLook.Wilting)
+                if (!Waits((patch.Slot, bed.Number)) && Shows(bed, numbers, now) is { } look)
                 {
-                    // It's ripe, and that needs no click.
-                    bed.Ripens(bed.Crop == 0 ? names.Of(numbers) : null, now);
-                    ripe.Add((planter.Number, bed.Number));
+                    shown.Add((planter.Number, bed.Number, look));
                     news = true;
                 }
             }
         }
 
         return Settle(now) | news;
+    }
+
+    // What the numbers show about how a crop does. That needs no click. Gets null when it's no news, or when they don't tell.
+    private BedLook? Shows(Bed bed, BedNumbers numbers, DateTimeOffset now)
+    {
+        var crop = bed.Crop == 0 ? names.Of(numbers) : null;
+        if (names.Ripe(numbers) && bed.Look is BedLook.Unseen or BedLook.Well or BedLook.Wilting)
+        {
+            bed.Ripens(crop, now);
+            return BedLook.Ready;
+        }
+
+        // Not one that was watered too lately for that: the number follows a moment after the watering.
+        if (names.Wilts(numbers) && bed.Look is BedLook.Unseen or BedLook.Well && BedReading.Of(bed, now).State != BedState.Dead && !bed.WateredWithin(names.Of(numbers)?.Wilts, now))
+        {
+            bed.See(BedLook.Wilting, crop, now);
+            return BedLook.Wilting;
+        }
+
+        // Somebody has watered it since it was seen wilting. It can't have died meanwhile.
+        if (names.Thrives(numbers) && bed.Look == BedLook.Wilting && now - (bed.WiltingFrom ?? bed.LookedAt) < BedReading.DiesAfter)
+        {
+            bed.See(BedLook.Well, crop, now);
+            return BedLook.Well;
+        }
+
+        return null;
     }
 
     // Which patches stand there, and what became of the others.
