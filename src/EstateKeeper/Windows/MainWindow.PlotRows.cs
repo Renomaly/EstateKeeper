@@ -181,7 +181,8 @@ internal sealed partial class MainWindow
             }
         }
 
-        Heading("Plot", shape.Name, false, PlotHeading.Plot);
+        // The address doesn't sort: a click there would undo the sort the player picked (Renomaly, 2026-12-30).
+        Heading("Plot", shape.Name, false, null);
         if (shape.Size is { } size)
         {
             Heading("Size", size, false, null);
