@@ -15,9 +15,8 @@ public class JobLinesTests
     [Fact]
     public void EveryJobHasLinesOfItsOwn()
     {
-        // Beastmaster gets its lines once they're approved.
-        Assert.Equal(["Beastmaster"], Jobs.Where(j => !JobLines.Known.Contains(j.Id)).Select(j => j.Name));
-        Assert.Empty(JobLines.Known.Except(Jobs.Select(j => j.Id)));
+        Assert.Equal(Jobs.Select(j => j.Id), JobLines.Known.Order());
+        Assert.All(Jobs, j => Assert.Equal(3, JobLines.For(j.Id).Count));
         var all = JobLines.Known.SelectMany(JobLines.For).Concat(JobLines.For(1)).ToList();
         Assert.Equal(all.Count, all.Distinct().Count());
     }
