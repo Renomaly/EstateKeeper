@@ -17,6 +17,9 @@ internal sealed partial class MainWindow
 
     private const string WhichJobs = "Which jobs can I switch to?";
 
+    // What it said for each job the last time.
+    private readonly Dictionary<int, string> jobSaid = [];
+
     private static string JobName(int job) => GearSets.Jobs.FirstOrDefault(j => j.Id == job)?.Name ?? "that job";
 
     private CaretakerReply JobAnswer(Asked asked)
@@ -65,7 +68,7 @@ internal sealed partial class MainWindow
         return GearSets.PutOn(set) ? refused with { Patience = 3, Once = () => GearSets.Playing == set.Job ? Changed() : null } : refused with { Looks = false };
 
         // A line of its own for each job (Renomaly, 2026-12-30), and what the player is now below it.
-        CaretakerReply Changed() => new(JobLines.For(set.Job))
+        CaretakerReply Changed() => new(jobSaid[set.Job] = JobLines.Pick(set.Job, jobSaid.GetValueOrDefault(set.Job), Random.Shared))
         {
             Looks = false,
             Glad = true,

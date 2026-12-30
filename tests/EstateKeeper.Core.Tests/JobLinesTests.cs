@@ -13,11 +13,13 @@ public class JobLinesTests
     ];
 
     [Fact]
-    public void EveryJobHasALineOfItsOwn()
+    public void EveryJobHasLinesOfItsOwn()
     {
-        Assert.Empty(Jobs.Where(j => JobLines.For(j.Id) == JobLines.AnyOther).Select(j => j.Name));
-        Assert.Equal(Jobs.Select(j => j.Id), JobLines.Known.Order());
-        Assert.Equal(Jobs.Length, Jobs.Select(j => JobLines.For(j.Id)).Distinct().Count());
+        // Beastmaster gets its lines once they're approved.
+        Assert.Equal(["Beastmaster"], Jobs.Where(j => !JobLines.Known.Contains(j.Id)).Select(j => j.Name));
+        Assert.Empty(JobLines.Known.Except(Jobs.Select(j => j.Id)));
+        var all = JobLines.Known.SelectMany(JobLines.For).Concat(JobLines.For(1)).ToList();
+        Assert.Equal(all.Count, all.Distinct().Count());
     }
 
     [Theory]
@@ -26,11 +28,30 @@ public class JobLinesTests
     [InlineData(36, "Whatever you learned out there, don't do it in here.")]
     [InlineData(8, "At last, a professional.")]
     [InlineData(18, "Good luck! The fish stays outside.")]
-    public void ALineBelongsToItsJob(int job, string line) => Assert.Equal(line, JobLines.For(job));
+    public void ALineBelongsToItsJob(int job, string line) => Assert.Equal(line, JobLines.For(job)[0]);
 
     // A Gladiator, and whatever the next expansion brings.
     [Theory]
     [InlineData(1)]
     [InlineData(44)]
-    public void AnyOtherHasTheGeneralOne(int job) => Assert.Equal("Changed and ready. Very smart.", JobLines.For(job));
+    public void AnyOtherHasTheGeneralOne(int job) => Assert.Equal("Changed and ready. Very smart.", JobLines.For(job)[0]);
+
+    [Fact]
+    public void NeverSaysTheSameTwiceInARow()
+    {
+        var random = new Random(1);
+        foreach (var (job, _) in Jobs.Append((1, "Gladiator")))
+        {
+            string? last = null;
+            HashSet<string> said = [];
+            for (var i = 0; i < 60; i++)
+            {
+                var line = JobLines.Pick(job, last, random);
+                Assert.True(line != last || JobLines.For(job).Count == 1);
+                said.Add(last = line);
+            }
+
+            Assert.Equal(JobLines.For(job).Order(), said.Order());
+        }
+    }
 }
