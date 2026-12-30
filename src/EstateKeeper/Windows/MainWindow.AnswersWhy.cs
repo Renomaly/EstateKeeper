@@ -197,14 +197,14 @@ internal sealed partial class MainWindow
         {
             var takes = $"{kind} {(many ? "take" : "takes")} *{CrossPage.Days(crop.Grows)}* to grow";
             return bed.Reading.ReadyByThen || Seen("Planted") is "not seen" ? $"{takes}. I didn't see {(many ? "them" : "it")} planted, so I can only say when {(many ? "they're" : "it's")} ready at the latest."
-                : $"{takes}, and I saw {(many ? "them" : "it")} planted.{(facts.ContainsKey("Fertilised") ? $" Fish Meal made {(many ? "them" : "it")} quicker." : string.Empty)} The rest is counting.";
+                : $"{takes}, and I saw {(many ? "them" : "it")} planted.{(facts.ContainsKey("Fertilised") ? $" Fish Meal made {(many ? "them" : "it")} quicker." : string.Empty)} The rest is counting, and up to an hour until the game shows it.";
         }
 
         string WaterWords()
         {
             var last = LastWatering.Of(bed.Bed);
             var wilts = crop.WiltHours is { } hours ? $"{kind} {(many ? "wilt" : "wilts")} *{hours} hours* after the last water, and about a day later {(many ? "they die" : "it dies")}." : $"{kind} {(many ? "are" : "is")} ready before {(many ? "they need" : "it needs")} water.";
-            return last.How == Certainty.Seen ? $"{wilts} I saw when that was, and tell you *six hours* before." : $"{wilts} I didn't see when that was, so I tell you sooner rather than too late.";
+            return last.How == Certainty.Seen ? $"{wilts} I saw when that was, and tell you *six hours* before. The game can take up to an hour to notice, so I count that in." : $"{wilts} I didn't see when that was, so I tell you sooner rather than too late.";
         }
     }
 

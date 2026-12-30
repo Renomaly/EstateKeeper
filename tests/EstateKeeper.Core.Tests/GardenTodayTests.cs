@@ -66,7 +66,7 @@ public class GardenTodayTests
         beds[4].Clear(Now);
         home = Read(home);
         Assert.Equal(
-            [("3h", Tone.Attention), ("Tue", Tone.Plain), ("3h", Tone.Lost), ("Ready", Tone.Good), ("Empty", Tone.Plain), ("Not seen", Tone.Plain)],
+            [("4h", Tone.Attention), ("Tue", Tone.Plain), ("3h", Tone.Lost), ("Ready", Tone.Good), ("Empty", Tone.Plain), ("Not seen", Tone.Plain)],
             home.Page.Spots.Take(6).Select(s => home.Page.TileOf(s)).Select(t => (t.Words, t.Tone)));
         var (first, then) = home.Page.MiddleOf(home.Page.Garden.Planters[0]);
         Assert.Equal(("2 to water", Tone.Lost, "1 ready, 1 empty"), (first.Words, first.Tone, then));
@@ -115,6 +115,18 @@ public class GardenTodayTests
         Assert.Equal([6, 6, 0, 0, 0, 0, 0], GardenWeek.Of([Read(home)], Clock, All).Select(d => d.Water));
     }
 
+    // The visit's time is the one that the garden's own page tells, unless that's only on the next day.
+    [Fact]
+    public void AVisitSaysTheSameTimeAsTheGarden()
+    {
+        var home = Home("Amberdome");
+        Grow(Beds(home), ThavnairianOnion, 40, 21.5);
+        home = Read(home);
+        var visit = GardenWeek.Of([home], Clock, All)[0].Visits[0];
+        Assert.Equal((true, Now.AddHours(2.5) + Bed.GameUpdate), (visit.By, visit.At));
+        Assert.Equal($"Wilts by {Clock.Time(visit.At)}", home.Page.Rows[0].Water.Words);
+    }
+
     [Fact]
     public void APlansNextStepStartsOnItsDay()
     {
@@ -154,7 +166,7 @@ public class GardenTodayTests
         HomeGarden[] all = [.. new[] { fine, ripe, soon, dying }.Select(h => Read(h))];
         var stops = GardenRound.Stops(all, ByHand);
         Assert.Equal(
-            [("Dying", "Water 6", "dies in 2h", Tone.Lost), ("Soon", "Water 6", "wilts in 1h", Tone.Attention), ("Ripe", "Harvest 6", "ready", Tone.Good)],
+            [("Dying", "Water 6", "dies in 2h", Tone.Lost), ("Soon", "Water 6", "wilts in 2h", Tone.Attention), ("Ripe", "Harvest 6", "ready", Tone.Good)],
             stops.Select(s => (s.Home.Nickname, s.Jobs, s.When.Words, s.When.Tone)));
         Assert.Equal(("Tonight's round", "Tonight's tasks"), (GardenRound.Title(Clock), GardenRound.Title(Clock, byHand: true)));
 

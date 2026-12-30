@@ -1,8 +1,8 @@
 # Before a stable release: in-game checks
 
-The testing and stable builds ship the same features, except Gardening: it stays out of stable until all of it has been tested (Renomaly, 2026-12-28, `Features.Gardening`). `TestingFeatures` in `build.yml` tells the two apart. Nothing else is held back from stable by itself, so go through this list before publishing stable.
+The testing and stable builds ship the same features. `TestingFeatures` in `build.yml` only tells the two apart. Nothing is held back from stable by itself, so go through this list before publishing stable.
 
-A QA or Dev build made with `-p:AsStable=true` leaves out what stable leaves out, so that can be checked in the game.
+A QA or Dev build made with `-p:AsStable=true` leaves out Gardening (`Features.Gardening`), as stable did until it had been tested, so it can be held back again if it has to be.
 
 This file is test documentation only. It doesn't ship.
 

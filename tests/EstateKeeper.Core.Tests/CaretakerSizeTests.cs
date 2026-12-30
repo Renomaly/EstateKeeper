@@ -59,6 +59,22 @@ public class CaretakerSizeTests
         }
     }
 
+    /// <summary>A bubble that's taller than the screen keeps its lower end there, where the field is (DalamudQA, 2026-12-30).</summary>
+    [Theory]
+    [InlineData(2, 0.6f)]
+    [InlineData(3, 1)]
+    [InlineData(3, 1.6f)]
+    public void TheFieldStaysOnTheScreenAtTheLargestScales(float scale, float size)
+    {
+        foreach (var put in new Vector2[] { new(-50, -50), new(960, 540), new(4000, 4000) })
+        {
+            var place = CaretakerPlace.Find(put, null, Screen, scale, 640 * scale, 0, size);
+
+            Assert.InRange(place.Bubble(scale).At.Y, 60 * scale, 1080);
+            Assert.InRange(place.Alone(scale).At.Y, 60 * scale, 1080 + scale);
+        }
+    }
+
     /// <summary>With room enough, the bubble is where it always was.</summary>
     [Fact]
     public void TheBubbleOnlyGoesLowerWhereItHasTo()

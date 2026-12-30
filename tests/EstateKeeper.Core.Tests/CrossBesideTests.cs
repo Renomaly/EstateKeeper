@@ -33,7 +33,7 @@ public class CrossBesideTests
         foreach (var (bed, crop, ripe) in crops)
         {
             var grown = Crops.Find(crop)!;
-            patch.Plant(bed, grown, Soils.Best.Item, ripe ? Now - grown.Grows - TimeSpan.FromHours(1) : Now.AddHours(-2));
+            patch.Plant(bed, grown, Soils.Best.Item, ripe ? Now - grown.Grows - TimeSpan.FromHours(2) : Now.AddHours(-2));
             patch.Beds[bed - 1].Water(Now.AddHours(-2));
         }
 

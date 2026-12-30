@@ -5,7 +5,7 @@
     <DefineConstants>$(DefineConstants);TESTING_FEATURES</DefineConstants>
   </PropertyGroup>
 
-  <!-- A QA or Dev build made with AsStable=true leaves out what stable leaves out, to test that in the game. -->
+  <!-- A QA or Dev build made with AsStable=true leaves out Gardening, as stable did until it had been tested. -->
   <PropertyGroup Condition="'$(AsStable)' == 'true'">
     <DefineConstants>$(DefineConstants);AS_STABLE</DefineConstants>
   </PropertyGroup>

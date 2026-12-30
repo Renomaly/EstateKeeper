@@ -161,7 +161,7 @@ internal sealed partial class ConfigWindow
         Section("Garden");
         var changed = ChipRow("Water",
         [
-            new("2 hours before they wilt", "Two hours before a crop wilts. It goes on growing while it wilts, but dies about a day later.", Config.GardenBeforeWilting, v => Config.GardenBeforeWilting = v, "2h before wilting"),
+            new("2 hours before they wilt", "At least two hours before a crop wilts. It goes on growing while it wilts, but dies about a day later.", Config.GardenBeforeWilting, v => Config.GardenBeforeWilting = v, "2h before wilting"),
             new("When they wilt", "When a crop starts to wilt. It dies about 24 hours later.", Config.GardenWilting, v => Config.GardenWilting = v, "Wilting"),
             new("3 hours before they die", "A last call before a crop can die. Its times are measured by players, so don't wait for the last hour.", Config.GardenBeforeDying, v => Config.GardenBeforeDying = v, "3h before dying"),
         ]);
