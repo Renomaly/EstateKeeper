@@ -133,6 +133,11 @@ class Shots:
             w, h, _, _ = self._convert(narrow, narrow.stem)
             classes, style = classes + " two", f"{style};--round-narrow:{round_(w, h)}"
             img = f'<picture><source media="(max-width: 620px)" srcset="{BASE}img/shots/{narrow.name}" width="{w}" height="{h}">{img}</picture>'
+        # A card that moves in the plugin moves here too, unless the visitor asked for less motion.
+        moving = self.dir / f"{name}-moving.webp"
+        if moving.exists():
+            shutil.copy(moving, self.out / moving.name)
+            img = f'<picture><source media="(prefers-reduced-motion: no-preference)" srcset="{BASE}img/shots/{moving.name}">{img}</picture>'
         return f'<figure class="{classes}" style="{style}"><a class="zoom-link" href="{file}">{img}</a>{cap}</figure>'
 
     def _convert(self, src: Path, name: str) -> tuple[int, int, bool, str]:
