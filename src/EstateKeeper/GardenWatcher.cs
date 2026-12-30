@@ -143,6 +143,10 @@ internal sealed unsafe class GardenWatcher : IDisposable
         if (looks > 3)
         {
             news |= sight!.Look(seen, loaded && Settled(seen), now);
+            foreach (var (patch, bed) in sight.TakeRipe())
+            {
+                Plugin.Log.Debug($"Garden: bed {bed} of patch {patch} is ripe, seen without a click.");
+            }
         }
 
         if (news)

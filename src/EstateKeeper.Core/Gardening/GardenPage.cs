@@ -27,7 +27,7 @@ public sealed record GardenCell(BedState State, int Count, string Name, string B
 /// <param name="Beds">The beds.</param>
 /// <param name="Title">What to do, such as "Water beds 3, 4 and 6".</param>
 /// <param name="About">The crops in them.</param>
-/// <param name="When">When, such as "wilt at 8:10 PM".</param>
+/// <param name="When">When, such as "wilt by 8:10 PM".</param>
 public sealed record GardenJob(IReadOnlyList<BedSpot> Beds, string Title, string About, StatusText When)
 {
     /// <summary>Gets the crop to plant there, or null when it's something else.</summary>
@@ -334,7 +334,7 @@ public sealed class GardenPage
 
         if (reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting or BedState.Ready or BedState.Stays)
         {
-            Add("Ready", reading.State is BedState.Ready or BedState.Stays ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : $"about {clock.When(clock.Ripe(ready)).Replace("at ", string.Empty, StringComparison.Ordinal)}") : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain, reading.ReadyByThen && reading.State is not (BedState.Ready or BedState.Stays) && reading.ReadyAt is not null ? LatestTime : null);
+            Add("Ready", reading.State is BedState.Ready or BedState.Stays ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : clock.About(clock.Ripe(ready))) : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain, reading.ReadyByThen && reading.State is not (BedState.Ready or BedState.Stays) && reading.ReadyAt is not null ? LatestTime : null);
             var last = LastWatering.Of(bed);
             facts.Add(new("Last watered", new(Really(spot, last.At) is { } watered ? last.How == Certainty.Seen ? clock.Past(watered) : $"after {clock.Past(watered)}" : "not known", Tone.Plain), last.How));
             Add("Planted", Really(spot, bed.PlantedAt) is { } planted ? clock.Past(planted) : "not seen");
@@ -374,7 +374,7 @@ public sealed class GardenPage
         var (left, whole) = (ready - clock.Now, crop.Grows);
         return whole.TotalHours <= 48 || left.TotalHours < 24
             ? $"{HeaderWords.Counted(Math.Max(1, (int)Math.Ceiling(left.TotalHours)), "hour")} left"
-            : $"{(int)Math.Ceiling(left.TotalDays)} of {(int)Math.Ceiling(whole.TotalDays)} days left";
+            : $"{(int)Math.Ceiling(Math.Min(left.TotalDays, whole.TotalDays))} of {(int)Math.Ceiling(whole.TotalDays)} days left";
     }
 
     /// <summary>Gets a kind's name with a capital, such as "Deluxe patch".</summary>
@@ -474,12 +474,12 @@ public sealed class GardenPage
 
     private string Crops(IReadOnlyList<BedSpot> beds) => GoalWords.Listed([.. beds.Select(CropOf).Distinct()]);
 
-    // "Wilts at 8:10 PM", "Water by tomorrow, 9 AM", or nothing when it's ready first.
+    // "Wilts by 8:10 PM", "Water by tomorrow, 9 AM", or nothing when it's ready first.
     // Someone else may have watered a crop that should be dead by now, so that's only said once the game showed it.
     private static string DeadOf(BedReading bed) => bed.Seen ? "Dead" : "May be dead";
 
     private string WaterOf(BedReading bed) =>
-        bed.WiltsAt is { } wilts ? $"Wilts {clock.When(clock.Due(wilts))}" : bed.DiesAt is { } dies ? $"Water {clock.By(clock.Due(dies))}" : string.Empty;
+        bed.WiltsAt is { } wilts ? $"Wilts {clock.Wilts(wilts)}" : bed.DiesAt is { } dies ? $"Water {clock.By(clock.Due(dies))}" : string.Empty;
 
     private List<GardenCell> CountCells()
     {
@@ -594,12 +594,12 @@ public sealed class GardenPage
             return job.Rank switch
             {
                 0 => new(job.At > clock.Now ? $"{(one ? "dies" : "die")} {(clock.Days(due) == 1 ? $"at {clock.Time(due)}" : clock.When(due))}" : "wilting", Tone.Lost),
-                1 => new(job.Limit ? clock.By(due) : $"{(one ? "wilts" : "wilt")} {clock.When(due)}", Tone.Attention),
+                1 => new(job.Limit ? clock.By(due) : $"{(one ? "wilts" : "wilt")} {clock.Wilts(job.At)}", Tone.Attention),
                 2 => new("ready now", Tone.Good),
                 3 => new("dead", Tone.Lost),
                 _ when job.Verb == "Harvest" => new($"{(job.Limit ? "by " : string.Empty)}{(job.Day == 2 ? clock.Date(ripe) : clock.Time(ripe))}", Tone.Plain),
                 _ when job.Limit => new($"by {(job.Day == 2 ? clock.Date(due) : clock.Time(due))}", Tone.Plain),
-                _ => new($"{(one ? "wilts" : "wilt")} {(job.Day == 2 ? clock.Date(due) : $"at {clock.Time(due)}")}", Tone.Plain),
+                _ => new($"{(one ? "wilts" : "wilt")} {(job.Day == 2 ? clock.Date(due) : $"{(job.Day == 0 ? "by" : "at")} {clock.Time(due)}")}", Tone.Plain),
             };
         }
     }

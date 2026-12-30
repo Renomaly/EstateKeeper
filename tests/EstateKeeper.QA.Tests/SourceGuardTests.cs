@@ -489,14 +489,15 @@ public class SourceGuardTests
     }
 
     /// <summary>
-    /// "I'd rather release gardening to stable when it has all been tested" (Renomaly, 2026-12-28). A stable build shows none
-    /// of it and runs none of it, so each place where Gardening starts by itself or meets the rest of the plugin asks first.
+    /// "I'd rather release gardening to stable when it has all been tested" (Renomaly, 2026-12-28). It ships in every build
+    /// now. One that holds it back (AS_STABLE) shows none of it and runs none of it, so each place where Gardening starts by
+    /// itself or meets the rest of the plugin asks first.
     /// </summary>
     [Fact]
-    public void Gardening_stays_out_of_stable()
+    public void Gardening_can_be_held_back()
     {
         var code = ReleaseSources().ToDictionary(kv => kv.Key, kv => StripComments(kv.Value));
-        Assert.Matches(@"#if \(TESTING_FEATURES \|\| QA_BUILD\) && !AS_STABLE\s+public static bool Gardening => true;\s+#else\s+public static bool Gardening => false;\s+#endif", File.ReadAllText(Path.Combine(PluginDir, "Features.cs")));
+        Assert.Matches(@"#if AS_STABLE\s+public static bool Gardening => false;\s+#else\s+public static bool Gardening => true;\s+#endif", File.ReadAllText(Path.Combine(PluginDir, "Features.cs")));
 
         // What runs by itself: reading gardens, the plans and rounds, the button on the game screen, and the shopping lists.
         var plugin = code["Plugin.cs"];

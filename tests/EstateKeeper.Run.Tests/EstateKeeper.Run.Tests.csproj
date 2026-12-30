@@ -27,7 +27,7 @@
     <DefineConstants>$(DefineConstants);DEV_BUILD</DefineConstants>
   </PropertyGroup>
 
-  <!-- -p:AsStable=true reaches the plugin too, which then leaves out what stable leaves out. -->
+  <!-- -p:AsStable=true reaches the plugin too, which then leaves out Gardening. -->
   <PropertyGroup Condition="'$(AsStable)' == 'true'">
     <DefineConstants>$(DefineConstants);AS_STABLE</DefineConstants>
   </PropertyGroup>

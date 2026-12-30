@@ -217,7 +217,7 @@ internal sealed class SetupWindow : ThemedWindow
         ImGuiHelpers.ScaledDummy(4f);
         using (plugin.Fonts.Note.Push())
         {
-            Widgets.WrappedText(Theme.Muted, "House Hunt, Homes and Shopping are always there, whatever you answer. You can run this again from Settings.");
+            Widgets.WrappedText(Theme.Muted, $"{Core.Money.GoalWords.Listed([.. Plugin.PlacesShown.Select(Places.Name)])} are always there, whatever you answer. You can run this again from Settings.");
         }
     }
 

@@ -28,7 +28,7 @@ public class CrossCareTests
         foreach (var (bed, crop, ripe) in crops)
         {
             var grown = Crops.Find(crop)!;
-            patch.Plant(bed, grown, Soils.Best.Item, ripe ? Now - grown.Grows - TimeSpan.FromHours(1) : Now.AddHours(-2));
+            patch.Plant(bed, grown, Soils.Best.Item, ripe ? Now - grown.Grows - TimeSpan.FromHours(2) : Now.AddHours(-2));
             patch.Beds[bed - 1].Water(Now.AddHours(-2));
         }
 
@@ -193,7 +193,7 @@ public class CrossCareTests
             var (crosses, planted) = (0, new Dictionary<int, int>());
             for (var day = 0; day <= 24; day++)
             {
-                var now = Now.AddDays(day).AddMinutes(day);
+                var now = Now.AddDays(day).AddMinutes(64 * day);
                 patch.Beds.ForEach(b => b.See(BedReading.Of(b, now).State is BedState.Ready ? BedLook.Ready : b.Look, Crops.Find(b.Crop), now));
                 foreach (var step in TendPlan.For(garden, false, All, 0, now, held: _ => 99))
                 {

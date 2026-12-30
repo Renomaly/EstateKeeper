@@ -331,7 +331,10 @@ public sealed class Bed
     /// <summary>How long the game refuses a second fertilizer.</summary>
     public static readonly TimeSpan FertilizerRest = TimeSpan.FromHours(1);
 
-    /// <summary>About how often the game brings its crops up to date, as players measured it.</summary>
+    /// <summary>
+    /// About how often the game brings its crops up to date, as players measured it. Each ward has its own minute for that, so
+    /// a crop can show as ripe up to this long after its time (seen 54 minutes after it, Aetherphone's developers, 2026-12-22).
+    /// </summary>
     public static readonly TimeSpan GameUpdate = TimeSpan.FromMinutes(63);
 
     // A crop that still grows this long after its time is a new one of the same kind.
@@ -396,6 +399,10 @@ public sealed class Bed
     [JsonIgnore]
     public DateTimeOffset? LastWatered => WateredSince > WateredAt ? null : WateredAt;
 
+    /// <summary>Gets when the game is sure to show it as ripe: at its next update after <see cref="ReadyAt"/>, or that time itself once it does.</summary>
+    [JsonIgnore]
+    public DateTimeOffset? RipeBy => Look == BedLook.Ready ? ReadyAt : ReadyAt + GameUpdate;
+
     /// <summary>Gets or sets when it was last fertilized, as far as EstateKeeper knows.</summary>
     public DateTimeOffset? FertilizedAt { get; set; }
 
@@ -407,6 +414,9 @@ public sealed class Bed
 
     /// <summary>Gets or sets when it was last seen, or when the player last said how it does.</summary>
     public DateTimeOffset? LookedAt { get; set; }
+
+    /// <summary>Gets or sets when the game showed its crop as ripe without a click, sooner than EstateKeeper had reckoned. The player may not have noticed.</summary>
+    public DateTimeOffset? RipeSeenAt { get; set; }
 
     /// <summary>Gets or sets when the game last showed it, or what was done to it. What only the player says doesn't count.</summary>
     public DateTimeOffset? SeenAt { get; set; }
@@ -499,7 +509,7 @@ public sealed class Bed
         EmptySince = Look == BedLook.Empty ? EmptySince ?? now : now;
         (Crop, Soil, Beside, Look, LookedAt, SeenAt, Fertilized, ByOthers) = (0, 0, 0, BedLook.Empty, now, now, 0, false);
         (PlantedAt, ReadyAt, WateredAt, WateredSince, FertilizedAt, WiltingFrom) = (null, null, null, shown ? now : null, null, null);
-        Kept = false;
+        (Kept, RipeSeenAt) = (false, null);
     }
 
     /// <summary>The player chooses what it gets once it's free.</summary>
@@ -583,12 +593,22 @@ public sealed class Bed
         }
         else if (grows && ReadyAt <= now)
         {
-            // It should be ready and isn't: the game gets to it at one of its next updates.
-            ReadyAt = now + GameUpdate;
+            // It should be ready and isn't: the game gets to it at its next update.
+            ReadyAt = now;
         }
 
         WiltingFrom = look != BedLook.Wilting ? null : WiltingFrom ?? EarliestWilt(now);
-        (Look, LookedAt, SeenAt) = (look, now, now);
+        (Look, LookedAt, SeenAt, RipeSeenAt) = (look, now, now, null);
+    }
+
+    /// <summary>The game shows from afar that its crop is ripe.</summary>
+    /// <param name="crop">The crop in it, or null when that's known.</param>
+    /// <param name="now">When it was seen.</param>
+    public void Ripens(Crop? crop, DateTimeOffset now)
+    {
+        var sooner = BedReading.Of(this, now).State is not (BedState.Ready or BedState.Stays);
+        See(BedLook.Ready, crop, now);
+        RipeSeenAt = sooner ? now : null;
     }
 
     /// <summary>
@@ -615,6 +635,9 @@ public sealed class Bed
         return true;
     }
 
+    /// <summary>It was taken for ripe, and the game says that it still grows.</summary>
+    internal void NotRipe() => (Look, RipeSeenAt) = (Look == BedLook.Ready ? BedLook.Well : Look, null);
+
     /// <summary>The game refuses a fertilizer: someone gave it one within the last hour.</summary>
     /// <param name="now">When it said so.</param>
     public void RefusesFertilizer(DateTimeOffset now) => FertilizedAt = TakesFertilizer(now) ? now : FertilizedAt;
@@ -632,7 +655,7 @@ public sealed class Bed
     {
         Leaves(now);
         ThenIsDone();
-        Kept = false;
+        (Kept, RipeSeenAt) = (false, null);
         ByOthers = Look is not (BedLook.Empty or BedLook.Unseen) && Crop != 0;
 
         // It was planted since the bed was empty, and that waters it.
@@ -652,11 +675,13 @@ public sealed class Bed
     // What grew in it is gone, whoever took it.
     private void Leaves(DateTimeOffset now) => Had = Growing is null || Look is BedLook.Empty or BedLook.Dead ? Had : new(Crop, Soil, Beside, PlantedAt, now);
 
-    // It did well when it was last seen, and for its hours after a watering. Neither can be later than now.
+    // It did well when it was last seen, and for its hours after a watering. Neither can be later than now. Seen well a little after
+    // its time, the game only hadn't come to it yet.
     private DateTimeOffset EarliestWilt(DateTimeOffset now)
     {
-        var well = Look == BedLook.Well ? LookedAt : null;
-        var latest = new[] { well, LastWatered + Growing?.Wilts, WateredSince + Growing?.Wilts }.Max();
+        var dry = LastWatered + Growing?.Wilts;
+        var well = Look == BedLook.Well && !(LookedAt <= dry + GameUpdate) ? LookedAt : null;
+        var latest = new[] { well, dry, WateredSince + Growing?.Wilts }.Max();
         return Earlier(latest, now) ?? now - BedReading.DiesAfter;
     }
 

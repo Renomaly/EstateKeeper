@@ -23,7 +23,10 @@ public readonly record struct CaretakerPlace(Vector2 Feet, bool Mirrored, bool P
     /// <summary>How small and how large the player can make it, in percent, and how much one turn of the wheel is.</summary>
     public const int Smallest = 60, Largest = 160, Notch = 10;
 
-    /// <summary>Gets how far down the bubble's lower edge has to be, so that its top is still on the screen.</summary>
+    /// <summary>
+    /// Gets how far down the bubble's lower edge has to be, so that its top is still on the screen. One that's taller than the
+    /// screen keeps its lower end there, with its buttons and the field.
+    /// </summary>
     public float Least { get; init; } = float.MinValue;
 
     // From the middle of its feet: how high the bubble's lower edge is, where the bubble starts, and what the figure itself
@@ -116,7 +119,7 @@ public readonly record struct CaretakerPlace(Vector2 Feet, bool Mirrored, bool P
             mirrored = feet.X + ((LanternSide + 14) * own) + ((BubbleWide + Edge) * scale) > to.X;
         }
 
-        return new CaretakerPlace(Vector2.Round(feet), mirrored, onRight, crowded, taller, size) { Least = from.Y + (Edge * scale) + bubble };
+        return new CaretakerPlace(Vector2.Round(feet), mirrored, onRight, crowded, taller, size) { Least = MathF.Min(from.Y + bubble, to.Y - (2 * Edge * scale)) + (Edge * scale) };
     }
 
     /// <summary>

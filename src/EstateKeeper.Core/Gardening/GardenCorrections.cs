@@ -426,7 +426,7 @@ public sealed class GardenCorrections(OwnRecords records, HarvestLog log, IReadO
             else
             {
                 bed.Tell(crop, planted, now);
-                bed.ReadyAt = Later(bed.ReadyAt - sooner, other ? null : bed.SeenAt + Bed.GameUpdate);
+                bed.ReadyAt = Later(bed.ReadyAt - sooner, other ? null : bed.SeenAt);
             }
         }
 
