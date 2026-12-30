@@ -17,7 +17,7 @@
  ]},
  {"name": "Shopping", "talks": [
   {"q": "What do I still need to buy?", "a": "You still need *59 pieces* for *Amberdome*, for about 1.3 million gil."},
-  {"q": "Add 5 maple lumber to my shopping list", "a": "I can put *five lengths of Maple Lumber* on your list called Shopping list. I only write it down, you buy it when you like.", "button": "Put it on the list"},
+  {"q": "Add 5 maple lumber to my shopping list", "a": "I can put *five lengths of Maple Lumber* on your list called Shopping list. I only write it down, you buy it when you like.", "button": "Put on my list"},
   {"q": "Where did all my gil go?", "front": true, "a": "Shall we have a look at your furnishing purchases together?", "end": "unsure"}
  ]},
  {"name": "Gardening", "needs": "gardening", "talks": [
