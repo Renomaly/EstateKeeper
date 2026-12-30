@@ -73,7 +73,7 @@ A mini window beside the game with only what's next, and reminders in good time.
 
 The mini window:
 
-<a href="docs-src/screenshots/mini.webp"><img src="docs-src/screenshots/mini.webp" width="300" alt="The mini window: three characters and what each still has to do, two homes to see to, and the next stop of a shopping trip"></a>
+<a href="docs-src/screenshots/mini.webp"><img src="docs-src/screenshots/mini.webp" width="300" alt="The mini window: three characters and what each still has to do, a home that needs a visit, and the next stop of a shopping trip"></a>
 
 The homes, characters and prices in these pictures are made up.
 
