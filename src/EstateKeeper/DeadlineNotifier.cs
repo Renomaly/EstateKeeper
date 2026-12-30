@@ -332,6 +332,9 @@ internal sealed class DeadlineNotifier
         foreach (var reminder in reminders)
         {
             Show(GardenToast(reminder));
+
+            // Without the crop or the home: the log mustn't say where that is.
+            Plugin.Log.Debug($"Garden: reminder given, {reminder.Kind}, {reminder.Beds.Count} {(reminder.Beds.Count == 1 ? "bed" : "beds")}.");
             if (reminder is { Kind: GardenReminderKind.Water, Only: false, Home.Garden: { } garden })
             {
                 garden.WaterToldAt = now;
