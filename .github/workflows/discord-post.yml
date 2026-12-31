@@ -1,7 +1,7 @@
 name: Discord post
 
-# Caretaker posts one approved message as an embed: the stable release post in #announcements or the
-# daily testing digest in #testing-updates. Run by hand only.
+# Caretaker posts one approved message as an embed: the stable release post in #announcements.
+# Run by hand only.
 on:
   workflow_dispatch:
     inputs:
@@ -9,7 +9,7 @@ on:
         description: 'Channel'
         required: true
         type: choice
-        options: [testing-updates, announcements]
+        options: [announcements]
       message:
         description: 'Message (Discord markdown, up to 2000 characters)'
         required: false

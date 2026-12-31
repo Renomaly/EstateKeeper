@@ -1,14 +1,14 @@
 <!--meta {
  "title": "EstateKeeper: FFXIV Housing Tracker & Lottery Tracker (FF14)",
  "og_title": "EstateKeeper: your FFXIV housing companion",
- "description": "Free FFXIV / FF14 housing tracker for Dalamud. Find plots with live entry counts and estimated chances, track lottery entries on every character, avoid demolition, and plan decorating with smart shopping.",
+ "description": "Free FFXIV / FF14 housing tracker for Dalamud. Find plots with live entry counts and estimated chances, track lottery entries on every character, avoid demolition, tend your garden, and plan decorating with smart shopping.",
  "nav": ""
 } -->
 <section class="sky hero">
 <div class="arc" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100Q50-100 100 100"/></svg><svg class="later" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100Q50-100 100 100"/></svg><i></i><i></i><i></i><i></i><b></b></div>
 <div class="wrap">
 <h1>Find your home. <span>Make it yours.</span></h1>
-<p class="lead">EstateKeeper is an FFXIV housing tracker that lives inside the game. It helps you pick a plot, follows every lottery entry, looks after your homes and finds the furnishings for them.</p>
+<p class="lead">EstateKeeper is an FFXIV housing tracker that lives inside the game. It helps you pick a plot, follows every lottery entry, looks after your homes and gardens, and finds the furnishings for them.</p>
 <div class="actions"><a class="btn next" href="{{base}}install/">Get EstateKeeper</a><a class="btn" href="{{base}}features/">Explore features</a></div>
 <ul class="facts"><li>Free and open source</li><li>Built for Dalamud</li><li>Your data stays on your computer</li><li>No analytics or tracking</li></ul>
 </div>
@@ -18,17 +18,18 @@
 </section>
 
 <section class="band under-sea" id="places"><div class="wrap pick">
-<h2 class="vh">Three places in one window</h2>
-<input type="radio" name="place" id="pick-hunt" checked><input type="radio" name="place" id="pick-homes"><input type="radio" name="place" id="pick-shopping">
+<h2 class="vh">Four places in one window</h2>
+<input type="radio" name="place" id="pick-hunt" checked><input type="radio" name="place" id="pick-homes"><input type="radio" name="place" id="pick-garden"><input type="radio" name="place" id="pick-shopping">
 <div class="stage">
-<label for="pick-hunt" style="left:2.4%;width:18%" aria-hidden="true"></label><label for="pick-homes" style="left:24%;width:13%" aria-hidden="true"></label><label for="pick-shopping" style="left:38.6%;width:15%" aria-hidden="true"></label>
 {{shot:plots|House Hunt: the list of open plots with entries, expected entries and chances, and the details of one plot in the Goblet beside it||wide}}
 {{shot:home|Homes: Amberdome, a small Free Company house in the Goblet, with its decorating in five steps and the list of furnishings to acquire||wide}}
+{{shot:gardening-today|Gardening: four gardens with what grows in each bed, today's tasks and the week ahead||wide}}
 {{shot:shopping|Shopping: what one project still needs, with the cheapest world and price of each furnishing||wide}}
 </div>
 <div class="three">
 <label for="pick-hunt"><b>House Hunt</b><span>Open plots with their entries and your estimated chance, every character's entry, and a plan for your gil.</span></label>
 <label for="pick-homes"><b>Homes</b><span>A page for each house, apartment and chamber: its decorating, its upkeep and the days left before demolition.</span></label>
+<label for="pick-garden"><b>Gardening</b><span>What grows in every bed and flowerpot, when to water and harvest, and plans for the seeds you want.</span></label>
 <label for="pick-shopping"><b>Shopping</b><span>What your homes still need, the cheapest way to get it, and lists for anything else.</span></label>
 </div>
 <p class="caption">The homes, characters and prices in these pictures are made up.</p>
@@ -77,9 +78,9 @@
 </div>
 <div class="split gap" id="visitors">
 <div class="words"><h2>Hear the doorbell</h2>
-<p class="soft">While you're at home, EstateKeeper can ring when someone arrives and chime when they leave. It can tell you who it was too, and only you see it.</p>
+<p class="soft">While you're at home, EstateKeeper can ring when someone arrives and chime when they leave. It can tell you who it was too: your front door opens on a card, and only you see it.</p>
 <p><a class="more" href="{{base}}guides/estates/#visitors">Turn on visitor notifications</a></p></div>
-{{shot:card-visitor|A card: Someone arrived. Mira Example entered your home.||slim}}
+{{shot:card-visitor|The front door of a home opens, and Mira Example stands there and waves: Mira Example has just arrived||slim}}
 </div>
 <div class="split flip gap" id="decorate">
 <div class="words"><h2>More decorating. Less shopping.</h2>
@@ -91,6 +92,17 @@
 <li style="--c:#4a90e8"><b>Ready to place</b><span>In your bags</span></li>
 <li style="--c:#86e3b4"><b>Placed</b><span>They tick themselves off as you place them</span></li></ul></div>
 {{shot:home-retrieve|To retrieve: the pieces to collect, by the retainer or storeroom that holds them}}
+</div></div></section>
+
+<section class="scene place s-garden" id="gardening"><div class="wrap"><h2>Gardening</h2><p>Every patch and flowerpot, at every home you have.</p></div></section>
+<section class="band lavender"><div class="wrap">
+<div class="over"><h2>Know what to water, and when to harvest</h2><p class="lead">Stand near your garden, and EstateKeeper sees what grows there. It counts the time to the next watering and the harvest, and reminds you.</p></div>
+<div class="split">
+<div class="words"><h3>Say which seeds you want</h3>
+<p class="soft">A growing plan works out the crosses, the soil, the likely cost and the days it takes. It tells you what to plant in each bed, and you do the gardening yourself.</p>
+<ul class="ticks"><li><b>Today</b>: every garden, its tasks and the week ahead</li><li><b>Plans</b>: from the seeds you can buy to the ones you can't</li><li><b>Research</b>: what each crop is good for, and which pairs give its seeds</li></ul>
+<p><a class="more" href="{{base}}guides/gardening/">Guide: gardening</a></p></div>
+{{shot:card-water|A card: Water 3 crops today at Amberdome, with a watering can over a drooping flower. The first wilts by 7:30 PM||slim}}
 </div></div></section>
 
 <section class="scene s-project" id="projects"><div class="wrap"><h2>No house yet?<br>Decorate anyway</h2><p>Import a layout or browse every furnishing in the game, see what it would cost, and start collecting. Choose the home when you have one.</p><a class="btn" href="{{base}}guides/decorate/">Projects without a home</a></div></section>
@@ -125,7 +137,7 @@
 
 <section class="band" id="whats-new"><div class="wrap split top-aligned">
 <div class="words"><h2>What's new in Release 19</h2><p class="soft">The latest is Release {{stable_release}}: {{stable_title}}<br>{{stable_date}}</p><p><a class="more" href="{{base}}changelog/">Every release</a></p></div>
-<ul class="ticks"><li><b>Caretaker</b> answers your questions, and shows you how things are done</li><li><b>Gardening</b>: what grows in each bed, reminders and growing plans</li><li><b>Chores that tick themselves</b>, in one list for all your homes</li><li><b>More currencies in Shopping</b>: hunt seals, Bicolor Gemstones and society currencies</li><li><b>Notifications that move</b>, with a scene for each kind of news</li><li><b>Furnishings counted when you visit</b>, inside and in the yard</li><li><b>Travel</b> to your own houses lands right outside them</li></ul>
+<ul class="ticks"><li><b>Caretaker</b> answers your questions, and shows you how things are done</li><li><b><a href="#gardening">Gardening</a></b>: what grows in each bed, reminders and growing plans</li><li><b>Chores that tick themselves</b>, in one list for all your homes</li><li><b>More currencies in Shopping</b>: hunt seals, Bicolor Gemstones and society currencies</li><li><b><a href="{{base}}features/#alerts">Notifications that move</a></b>, with a scene for each kind of news</li><li><b>Furnishings counted when you visit</b>, inside and in the yard</li><li><b>Travel</b> to your own houses lands right outside them</li></ul>
 </div></section>
 
 <section class="band mist" id="install"><div class="wrap split wide top-aligned">
