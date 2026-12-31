@@ -182,7 +182,7 @@ internal sealed partial class ConfigWindow
 
         // The page is called Notifications, and what comes from it are reminders to many players.
         var reminders = question.Contains("remind", StringComparison.OrdinalIgnoreCase);
-        var found = Core.Asking.Nearest.Of(words, all, e => e.Label.Length > 0 ? e.Label : $"{(e.Page == Page.Notifications && reminders ? "Reminders" : Pages[(int)e.Page].Name)} {TabName(e)}".Trim(), e => $"{Pages[(int)e.Page].Name} {TabName(e)} {e.Words}");
+        var found = Nearest.Of(words, all, e => e.Label.Length > 0 ? e.Label : $"{(e.Page == Page.Notifications && reminders ? "Reminders" : Pages[(int)e.Page].Name)} {TabName(e)}".Trim(), e => $"{Pages[(int)e.Page].Name} {TabName(e)} {e.Words}");
         return found.Count == 0 ? [] : [.. found.Where(f => f.Score >= found[0].Score * 0.55).Take(most).Select(f => (f.Item.Label, f.Item.Tab < 0 ? Pages[(int)f.Item.Page].Name : PathOf(f.Item), (Action)(() => Go(f.Item))))];
     }
 

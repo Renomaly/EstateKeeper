@@ -964,6 +964,9 @@ internal static class Widgets
         return MathF.Round(MathF.Max(BadgeTall * Scale, ImGui.CalcTextSize(number).X + (13 * Scale)));
     }
 
+    /// <summary>Gets how large the badge of a number is, in pixels.</summary>
+    public static Vector2 BadgeSize(string number) => new(BadgeWidth(number), MathF.Round(BadgeTall * Scale));
+
     private const float BadgeTall = 19;
 
     /// <summary>
@@ -977,7 +980,7 @@ internal static class Widgets
     /// <param name="ink">The number's colour.</param>
     public static (Vector2 From, Vector2 To) Badge(ImDrawListPtr draw, Vector2 at, string number, Vector4 fill, Vector4 ink)
     {
-        var size = new Vector2(BadgeWidth(number), MathF.Round(BadgeTall * Scale));
+        var size = BadgeSize(number);
         var from = new Vector2(MathF.Round(at.X), MathF.Round(at.Y - (size.Y / 2)));
         draw.AddRectFilled(from, from + size, U32(fill), size.Y / 2);
         using var font = Theme.Fonts.NoteMedium.Push();

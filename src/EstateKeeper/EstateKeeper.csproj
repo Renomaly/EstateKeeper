@@ -98,8 +98,6 @@
     <!-- The typefaces are inside the DLL (see Fonts.cs), and their licence lies beside it. -->
     <EmbeddedResource Include="fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
     <Content Include="fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Caretaker is inside the DLL too: its 3D model, the picture on its surface, and its outfits (see CaretakerArt.cs). -->
-    <EmbeddedResource Include="images\caretaker\**" LogicalName="%(Filename)%(Extension)" />
     <!-- Past lottery results shipped with the plugin, when there are any (see HistoryBundle). -->
     <Content Include="history\*.csv.gz" CopyToOutputDirectory="PreserveNewest" />
     <!-- EstateKeeper's own alert sounds, made for it (Renomaly approved them, 2026-12-12). -->
@@ -109,6 +107,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\EstateKeeper.Core\EstateKeeper.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The part of Caretaker that draws him, shared by every Renomaly plugin (see CaretakerHost.cs for what's EstateKeeper's). -->
+  <ItemGroup>
+    <Compile Include="..\..\shared\Caretaker\src\Renomaly.Caretaker\*.cs" LinkBase="Caretaker" />
+    <Using Include="Renomaly.Caretaker" />
   </ItemGroup>
 
   <ItemGroup>

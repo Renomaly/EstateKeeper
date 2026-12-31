@@ -147,7 +147,7 @@ public class CrossSharesTests
         var patches = CrossOrder.Patches(glazenuts, [(onions, first), (glazenuts, second)], [(glazenuts, sooner), (onions, later)]);
         Assert.Equal([(deluxe, Now.AddDays(1))], patches);
         Assert.Equal("1 Royal Kukuru Seeds and Amberdome from Fri 22 Jan", CrossOrder.Gets([(Seed(Kukuru), 1)], patches, _ => "Royal Kukuru Seeds", clock));
-        Assert.Equal([("14 days sooner", Core.Look.Tone.Good), ("11 days later", Core.Look.Tone.Attention), ("Same date", Core.Look.Tone.Plain), (string.Empty, Core.Look.Tone.Plain)], new[] { CrossOrder.Later(second, sooner), CrossOrder.Later(first, later), CrossOrder.Later(first, first), CrossOrder.Later(first, null) }.Select(CrossOrder.Shift));
+        Assert.Equal([("14 days sooner", Tone.Good), ("11 days later", Tone.Attention), ("Same date", Tone.Plain), (string.Empty, Tone.Plain)], new[] { CrossOrder.Later(second, sooner), CrossOrder.Later(first, later), CrossOrder.Later(first, first), CrossOrder.Later(first, null) }.Select(CrossOrder.Shift));
 
         // A new plan can go after the others, before them, or where none of them is.
         Assert.Equal(["After Thavnairian Onions", "Before Thavnairian Onions", "Only in Hanami House"], Enum.GetValues<CrossPlace>().Select(p => CrossOrder.NameOf(p, [onions], [hanami], names)));
