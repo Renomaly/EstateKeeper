@@ -1,4 +1,3 @@
-using System.Net;
 using System.Reflection;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Shopping;
@@ -20,12 +19,10 @@ internal sealed partial class PriceService : IDisposable
     // Of a world or data centre asked for by itself: all that a world's market board shows.
     internal const int PartListings = 100;
     private const int RegionBatch = 50;
-    private static readonly TimeSpan MinGap = TimeSpan.FromMilliseconds(250);
 
     private readonly Plugin plugin;
     private readonly HttpClient http;
-    private readonly SemaphoreSlim gate = new(1, 1);
-    private DateTimeOffset nextRequest = DateTimeOffset.MinValue;
+    private readonly UniversalisRequests requests;
 
     public PriceService(Plugin plugin)
     {
@@ -37,6 +34,7 @@ internal sealed partial class PriceService : IDisposable
         http = new HttpClient { BaseAddress = new Uri("https://universalis.app/api/v2/"), Timeout = TimeSpan.FromSeconds(20) };
 #endif
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"EstateKeeper/{version} (+https://github.com/Renomaly/Renomaly-Plugins)");
+        requests = new UniversalisRequests(http);
         Live = new UniversalisLive(plugin, this);
     }
 
@@ -52,6 +50,9 @@ internal sealed partial class PriceService : IDisposable
 
     /// <summary>Gets why the last fetch failed, or null when it worked or one is running.</summary>
     public string? Failure { get; private set; }
+
+    /// <summary>Gets when prices may be asked for again by themselves. Framework thread only, but for what's logged.</summary>
+    public PriceRetry Retry { get; } = new();
 
     /// <summary>
     /// Says why an item has no listings to show: prices are on their way, couldn't be fetched, or nobody lists it.
@@ -170,6 +171,7 @@ internal sealed partial class PriceService : IDisposable
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                 {
+                    LogFailure(ex);
                     error = $"Universalis could not be reached ({ex.GetType().Name})";
                 }
                 catch (Exception ex)
@@ -201,7 +203,7 @@ internal sealed partial class PriceService : IDisposable
                 IsFetching = false;
                 // Every region world is read; the plan still shops only where "Shop in" allows (DalamudQA on PR 45: "North America" read
                 // as if the plan ignored Shop in = Aether).
-                Failure = error;
+                Ended(error);
                 Status = error ?? $"Read listings on every {place} world for {priced} of the items. The plan uses the worlds in Shop in. Items with no recent listings keep their old price.";
                 // The planner's figures (and its "Prices updated" stamp) are kept 2 s; drop them so the new prices show now.
                 plugin.Planner.Invalidate();
@@ -235,7 +237,7 @@ internal sealed partial class PriceService : IDisposable
             {
                 AddParts(region, closer);
                 IsFetching = false;
-                Failure = error;
+                Ended(error);
                 Status = error ?? Status;
                 plugin.Planner.Invalidate();
             }).ConfigureAwait(false);
@@ -256,6 +258,7 @@ internal sealed partial class PriceService : IDisposable
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                 {
+                    LogFailure(ex);
                     return (found, $"Universalis could not be reached ({ex.GetType().Name})");
                 }
                 catch (Exception ex)
@@ -267,6 +270,23 @@ internal sealed partial class PriceService : IDisposable
         }
 
         return (found, null);
+    }
+
+    // Once, until a fetch works again. The kind of failure only: a message can hold more than a log should.
+    private void LogFailure(Exception ex)
+    {
+        if (Retry.Tell())
+        {
+            var why = ex is not HttpRequestException web ? string.Empty : web.StatusCode is { } status ? $", status {(int)status}" : $", {web.HttpRequestError}";
+            Plugin.Log.Information($"[prices] listings fetch failed: {ex.GetType().Name}{why}. Trying again by itself");
+        }
+    }
+
+    // Keeps how a fetch ended, and when the next one may start by itself if it failed.
+    private void Ended(string? error)
+    {
+        Failure = error;
+        Retry.Ended(error is null, DateTimeOffset.UtcNow);
     }
 
     private void AddParts(string region, List<ItemMarket> parts)
@@ -326,51 +346,10 @@ internal sealed partial class PriceService : IDisposable
     {
         Live.Dispose();
         http.Dispose();
-        gate.Dispose();
+        requests.Dispose();
     }
 
-    // One request at a time, at most 4 a second; on 429 wait as told (else 5 s) and try again, up to 3 times.
-    private async Task<string> Get(string path)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            await gate.WaitAsync().ConfigureAwait(false);
-            HttpResponseMessage response;
-            try
-            {
-                var wait = nextRequest - DateTimeOffset.UtcNow;
-                if (wait > TimeSpan.Zero)
-                {
-                    await Task.Delay(wait).ConfigureAwait(false);
-                }
-
-                response = await http.GetAsync(path).ConfigureAwait(false);
-                nextRequest = DateTimeOffset.UtcNow + MinGap;
-                if (response.StatusCode == HttpStatusCode.TooManyRequests)
-                {
-                    var retry = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5);
-                    nextRequest = DateTimeOffset.UtcNow + retry;
-                    response.Dispose();
-                    if (attempt >= 2)
-                    {
-                        throw new HttpRequestException("Universalis is busy (429)");
-                    }
-
-                    continue;
-                }
-            }
-            finally
-            {
-                gate.Release();
-            }
-
-            using (response)
-            {
-                response.EnsureSuccessStatusCode();
-                return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            }
-        }
-    }
+    private Task<string> Get(string path) => requests.Get(path);
 
     private List<uint> MarketIds() =>
         plugin.Store.Data.Wishlist.Where(w => w.ItemId != 0 && plugin.Furniture.IsMarketable(w.ItemId)).Select(w => w.ItemId).Distinct().ToList();
