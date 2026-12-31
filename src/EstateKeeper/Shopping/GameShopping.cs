@@ -265,9 +265,6 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public bool WalkTo(Vector3 target, float range) => NavmeshWalker.MoveCloseTo(target, range);
 
     /// <inheritdoc/>
-    public bool WalkStraight(Vector3 target) => NavmeshWalker.MoveStraight(target);
-
-    /// <inheritdoc/>
     public bool WalkAlong(List<Vector3> points) => NavmeshWalker.MoveAlong(points);
 
     /// <inheritdoc/>
@@ -288,15 +285,15 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     }
 
     /// <inheritdoc/>
-    public Vector2? PlotMiddle
-    {
-        get
-        {
-            var housing = HousingManager.Instance();
-            return housing != null && housing->IsOutside() && PaissaMapping.DistrictWithId((int)Territory) is { } district
-                ? PlotMap.PlaceOf(district, housing->GetCurrentPlot() + 1) : null;
-        }
-    }
+    public Core.Travel.ISolids? Solids =>
+#if QA_BUILD
+        null;
+#else
+        Position is { } me && GameSolids.CanSee(me) ? GameSolids.Instance : null;
+#endif
+
+    /// <inheritdoc/>
+    public bool KnowsYards => NavmeshWalker.KnowsYards;
 
     /// <inheritdoc/>
     public bool MoveToFrontGate()

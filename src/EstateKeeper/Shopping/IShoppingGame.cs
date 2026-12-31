@@ -139,12 +139,6 @@ internal interface IShoppingGame
     /// <summary>Asks vnavmesh to walk to within a range of a point; false when it can't start a path.</summary>
     bool WalkTo(System.Numerics.Vector3 target, float range);
 
-    /// <summary>
-    /// Asks vnavmesh to go in a straight line to a point without looking for a path, for ground its mesh doesn't cover
-    /// (a plot's yard). Returns false when it can't.
-    /// </summary>
-    bool WalkStraight(System.Numerics.Vector3 target);
-
     /// <summary>Asks vnavmesh to go from point to point in straight lines. Returns false when it can't.</summary>
     bool WalkAlong(List<System.Numerics.Vector3> points);
 
@@ -154,14 +148,17 @@ internal interface IShoppingGame
     /// </summary>
     System.Numerics.Vector3? PlotGate { get; }
 
-    /// <summary>Gets the middle of that plot on the ground plane (x, z), or null when it isn't known.</summary>
-    System.Numerics.Vector2? PlotMiddle { get; }
-
     /// <summary>
     /// Has the game put the character at the gate of the plot they stand on, as Move to Front Gate in its Housing menu does.
     /// False when the game refuses, such as on a mount.
     /// </summary>
     bool MoveToFrontGate();
+
+    /// <summary>Gets what is solid around the character, or null when that can't be seen, such as outside a housing district.</summary>
+    Core.Travel.ISolids? Solids { get; }
+
+    /// <summary>Gets a value indicating whether the plugin that walks knows its way in yards. vnavmesh doesn't.</summary>
+    bool KnowsYards { get; }
 
     /// <summary>Gets a value indicating whether the player is on a mount.</summary>
     bool Mounted { get; }
