@@ -128,4 +128,11 @@ public class ChatterTests
             }
         }
     }
+
+    /// <summary>What a player says of their day isn't taken for a question about plots or crops, and a real question isn't taken for chat.</summary>
+    [Theory]
+    [InlineData("I just want to chat", AskTopic.Chat)]
+    [InlineData("I finally got my relic weapon", AskTopic.Foreign)]
+    [InlineData("When does the lottery end?", AskTopic.LotteryDates)]
+    public void A_chat_leaves_questions_alone(string text, AskTopic topic) => Assert.Equal(topic, QuestionReaderTests.Reader.Read(text).Topic);
 }

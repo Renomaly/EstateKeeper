@@ -15,6 +15,9 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
     // What was asked last, for "and at Amberdome?".
     private Asked? before;
 
+    // The small talk since then, for "Why?" about that. It doesn't change what's spoken of either.
+    private Asked? chat;
+
     /// <summary>Gets what it says when it's called.</summary>
     public CaretakerReply Greeting()
     {
@@ -34,6 +37,7 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
     {
         try
         {
+            main.Talk.Leaves();
             return main.Share(moments);
         }
         catch (Exception ex)
@@ -72,6 +76,15 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
 #if DEV_BUILD || QA_BUILD
         // Dev and QA builds only: which part of a slow answer took the time.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+
+        // "Yes" and "Why not?" right after small talk belong to it, and so does what the player tells when he asked how they are.
+        if ((main.Talk.GoesOn(words) ?? main.Talk.Tells(words)) is { } next)
+        {
+            return main.Chat(next);
+        }
+
+#if DEV_BUILD || QA_BUILD
         var knows = Reader();
         var knew = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var asked = knows.Read(words, before);
@@ -79,9 +92,26 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
 #else
         var asked = Reader().Read(words, before);
 #endif
+        if (chat is not null && asked is { Topic: AskTopic.Why, GoesOn: true })
+        {
+            asked = Reader().Read(words, chat);
+        }
+
+        // The same for a remark that isn't about anything he knows.
+        if (asked.Topic is AskTopic.Unknown or AskTopic.Foreign && main.Talk.Hears(words) is { } heard)
+        {
+            return main.Chat(heard);
+        }
+
+        // Small talk sets this anew when it's said.
+        main.Talk.Leaves();
+        if (asked.Topic is not AskTopic.Why)
+        {
+            chat = asked.Topic is AskTopic.Chat or AskTopic.WhoAreYou ? asked : null;
+        }
 
         // "Why?" doesn't change what's spoken of, so "And the figs?" after it goes on from the question before.
-        if (asked.Topic is not (AskTopic.Unknown or AskTopic.Foreign or AskTopic.Hello or AskTopic.Thanks or AskTopic.Goodbye) && asked is not { Topic: AskTopic.Why, GoesOn: true } and not { Topic: AskTopic.Why, About: AskTopic.Unknown })
+        if (asked.Topic is not (AskTopic.Unknown or AskTopic.Foreign or AskTopic.Hello or AskTopic.Thanks or AskTopic.Goodbye or AskTopic.Chat or AskTopic.WhoAreYou) && asked is not { Topic: AskTopic.Why, GoesOn: true } and not { Topic: AskTopic.Why, About: AskTopic.Unknown })
         {
             before = asked;
         }
@@ -107,6 +137,8 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
     public void Forget()
     {
         before = null;
+        chat = null;
+        main.Talk.Forget();
         main.ForgetTrip();
     }
 
