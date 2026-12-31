@@ -370,7 +370,7 @@ internal sealed partial class MainWindow
             return new("I only find things by the name the game gives them, and that one I don't know.") { Unsure = true };
         }
 
-        var price = browsePrices.Of(items[0].ItemId);
+        var price = browsePrices.Sure(items[0].ItemId);
         List<CaretakerRow> rows = [];
         if (price.ToCraft is { } craft and > 0)
         {
