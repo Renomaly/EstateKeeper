@@ -78,6 +78,7 @@ if [[ -d $OPT/src/.git ]]; then
 else
   as_svc git clone -q "https://github.com/$SOURCE_REPO.git" "$OPT/src"
 fi
+as_svc git -C "$OPT/src" submodule --quiet update --init
 
 echo "==> Getting the data repo"
 if [[ ! -d $HOME_DIR/data-repo/.git ]]; then

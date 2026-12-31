@@ -182,8 +182,9 @@ public sealed class Plugin : IDisposable
         mainWindow.Size = new System.Numerics.Vector2(QA.QaIdentity.MainWindowTestWidth / scale, QA.QaIdentity.MainWindowTestHeight / scale);
         mainWindow.SizeCondition = Dalamud.Bindings.ImGui.ImGuiCond.Appearing;
 #endif
+        GearSets = new GearSets(DataManager, PlayerState, Condition, () => LifestreamTravel.Occupied);
         Answers = new CaretakerAnswers(this, mainWindow);
-        Caretaker = new CaretakerStage(this, mainWindow);
+        Caretaker = new CaretakerStage(new CaretakerHost(this, mainWindow), TextureProvider, Log);
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
@@ -346,6 +347,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets what Caretaker knows.</summary>
     internal CaretakerAnswers Answers { get; }
+
+    /// <summary>Gets the gear sets of the character being played.</summary>
+    internal static GearSets GearSets { get; private set; } = null!;
 
     /// <summary>Gets EstateKeeper's own alert pop-ups.</summary>
     internal AlertToasts Toasts => toasts;
@@ -1690,10 +1694,10 @@ public sealed class Plugin : IDisposable
         if (request.Op == "outfit")
         {
             // What Caretaker wears at any time of the year. Without a name, it goes by the game again.
-            var named = Enum.TryParse(request.Id, true, out Core.Look.Caretaker.CaretakerSeason wears);
+            var named = Enum.TryParse(request.Id, true, out CaretakerSeason wears);
             if (!named && !string.IsNullOrEmpty(request.Id))
             {
-                return $"say one of {string.Join(", ", Enum.GetNames<Core.Look.Caretaker.CaretakerSeason>())}";
+                return $"say one of {string.Join(", ", Enum.GetNames<CaretakerSeason>())}";
             }
 
             Caretaker.QaWears = named ? wears : null;

@@ -99,7 +99,7 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
         var key = string.Join('\n', names.SelectMany(n => n.Names).Concat(projects.Select(p => $"{p.Id:N}{p.Name}"))) + string.Join(',', grows.Order());
         if (reader is not { } known || known.For != key)
         {
-            reader = known = (key, new QuestionReader(new AskNames([.. Crops.All.Select(c => new AskCrop(c.Id, plugin.Crops.Name(c), grows.Contains(c.Id)))], names) { Projects = projects, Jobs = GearSets.Jobs }));
+            reader = known = (key, new QuestionReader(new AskNames([.. Crops.All.Select(c => new AskCrop(c.Id, plugin.Crops.Name(c), grows.Contains(c.Id)))], names) { Projects = projects, Jobs = Plugin.GearSets.Jobs }));
         }
 
         return known.Reader;

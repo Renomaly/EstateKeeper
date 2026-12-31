@@ -117,12 +117,6 @@ public sealed record AskHome(Guid Id, IReadOnlyList<string> Names);
 /// <param name="Name">Its name.</param>
 public sealed record AskProject(Guid Id, string Name);
 
-/// <summary>A job or class of the game.</summary>
-/// <param name="Id">The game's number for it.</param>
-/// <param name="Name">What the game calls it, such as "White Mage".</param>
-/// <param name="Short">Its three letters, such as "WHM".</param>
-public sealed record AskJob(int Id, string Name, string Short);
-
 /// <summary>The names a question can be about.</summary>
 /// <param name="Crops">All crops.</param>
 /// <param name="Homes">The player's homes.</param>
