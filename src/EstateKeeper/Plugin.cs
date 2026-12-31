@@ -184,7 +184,12 @@ public sealed class Plugin : IDisposable
 #endif
         GearSets = new GearSets(DataManager, PlayerState, Condition, () => LifestreamTravel.Occupied);
         Answers = new CaretakerAnswers(this, mainWindow);
-        Caretaker = new CaretakerStage(new CaretakerHost(this, mainWindow), TextureProvider, Log);
+#if QA_BUILD
+        // The QA build talks to no other plugin, so it keeps Caretaker to itself.
+        Caretaker = new CaretakerShare(new CaretakerHost(this, mainWindow), TextureProvider, Log, null);
+#else
+        Caretaker = new CaretakerShare(new CaretakerHost(this, mainWindow), TextureProvider, Log, new DalamudWire(PluginInterface, Framework));
+#endif
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
@@ -343,7 +348,7 @@ public sealed class Plugin : IDisposable
     internal Fonts Fonts { get; }
 
     /// <summary>Gets Caretaker, who answers questions beside the window.</summary>
-    internal CaretakerStage Caretaker { get; }
+    internal CaretakerShare Caretaker { get; }
 
     /// <summary>Gets what Caretaker knows.</summary>
     internal CaretakerAnswers Answers { get; }

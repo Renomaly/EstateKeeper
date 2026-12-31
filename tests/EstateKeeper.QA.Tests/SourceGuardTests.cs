@@ -184,6 +184,15 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void Qa_build_keeps_caretaker_to_itself()
+    {
+        // The other builds share him with Renomaly's other plugins, through Dalamud (see DalamudWire in shared/Caretaker).
+        Assert.Empty(FilesMatching(QaSources(), @"\bDalamudWire\b"));
+        Assert.Matches(@"new CaretakerShare\([^;]*, null\);", StripComments(QaSources()["Plugin.cs"]));
+        Assert.Equal(["Plugin.cs"], FilesMatching(ReleaseSources(), @"new DalamudWire\("));
+    }
+
+    [Fact]
     public void Automatic_shopping_in_the_qa_build_only_follows_the_simulation()
     {
         // Never the player's settings: on only while a simulated shopping scenario is loaded, and then the run only has

@@ -24,7 +24,7 @@
     ship. The part that draws him goes into the plugin itself (see EstateKeeper.csproj).
   -->
   <ItemGroup>
-    <Compile Include="..\..\shared\Caretaker\src\Renomaly.Caretaker.Core\Look\*.cs;..\..\shared\Caretaker\src\Renomaly.Caretaker.Core\Talk\*.cs" LinkBase="Caretaker" />
+    <Compile Include="..\..\shared\Caretaker\src\Renomaly.Caretaker.Core\Look\*.cs;..\..\shared\Caretaker\src\Renomaly.Caretaker.Core\Talk\*.cs;..\..\shared\Caretaker\src\Renomaly.Caretaker.Core\Sharing\*.cs" LinkBase="Caretaker" />
     <EmbeddedResource Include="..\..\shared\Caretaker\assets\**" LogicalName="%(Filename)%(Extension)" LinkBase="Caretaker" />
     <Using Include="Renomaly.Caretaker" />
   </ItemGroup>

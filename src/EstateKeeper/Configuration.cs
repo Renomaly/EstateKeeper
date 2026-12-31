@@ -627,6 +627,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether Caretaker dresses up while one of the game's yearly events runs.</summary>
     public bool CaretakerOutfits { get; set; } = true;
 
+    /// <summary>Gets or sets when one of Caretaker's settings last changed, in milliseconds since 1970. The last change counts in every plugin that shares it.</summary>
+    public long CaretakerChangedAt { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the main window hides while a shopping run goes.</summary>
     public bool ShoppingHideMain { get; set; } = true;
 
