@@ -766,6 +766,30 @@ every day at 9am | Remind
 Every day at 9am. | Remind
 at 9pm | Remind
 in 2 hours | Remind
+set a timer for 20 minutes | Remind
+start a timer for half an hour | Remind
+set a 20 minute timer | Remind
+20 minute timer | Remind
+timer 20 minutes | Remind
+set a timer for 20 minutes for the pasta | Remind | rest=the pasta
+what are my reminders | Reminders
+What reminders do I have? | Reminders
+my reminders | Reminders
+show me my reminders | Reminders
+list my reminders | Reminders
+do I have any reminders? | Reminders
+what did I ask you to remind me of? | Reminders
+when is my reminder? | Reminders
+how long is left on my timer | Reminders
+cancel my reminder | ForgetReminder
+cancel all my reminders | ForgetReminder
+forget the reminder about the raid | ForgetReminder | rest=the raid
+cancel the raid reminder | ForgetReminder | rest=raid
+delete my reminders | ForgetReminder
+stop the timer | ForgetReminder
+never mind the reminder | ForgetReminder
+turn off reminders | Setting
+stop the harvest reminders | Setting
 Every day at 9am water the garden | Remind
 at 9pm check the placard | Remind
 water my plants every day at 9 pm | Remind

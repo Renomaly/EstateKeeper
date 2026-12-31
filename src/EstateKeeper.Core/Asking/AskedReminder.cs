@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace EstateKeeper.Core.Asking;
 
 /// <summary>Something the player asked Caretaker to remind them of, once.</summary>
@@ -6,7 +8,7 @@ public sealed class AskedReminder
     /// <summary>Gets or sets its id.</summary>
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Gets or sets what it's about, such as "Collect my refund".</summary>
+    /// <summary>Gets or sets what it's about, such as "Collect my refund". Empty when the player only wanted a nudge.</summary>
     public string Words { get; set; } = string.Empty;
 
     /// <summary>Gets or sets when it's due. For crops that's when they should be ready, and they can be earlier.</summary>
@@ -20,6 +22,18 @@ public sealed class AskedReminder
 
     /// <summary>Gets or sets how many of the crops were ready already when it was last looked at. One more, and it's due.</summary>
     public int Before { get; set; }
+
+    /// <summary>Finds the reminders that some words are about: those that have every one of them, or all of them without any words.</summary>
+    /// <param name="kept">The reminders.</param>
+    /// <param name="about">The words, such as "the raid".</param>
+    /// <returns>Those, the soonest first.</returns>
+    public static IReadOnlyList<AskedReminder> About(IEnumerable<AskedReminder> kept, string about)
+    {
+        var words = Words(about).Where(w => w is not ("the" or "a" or "an" or "my" or "to" or "about" or "for" or "please")).ToList();
+        return [.. kept.Where(r => Words(r.Words).ToHashSet() is var has && words.TrueForAll(has.Contains)).OrderBy(r => r.At)];
+
+        static string[] Words(string text) => Regex.Split(text.ToLowerInvariant(), @"[^\p{L}\p{Nd}']+").Where(w => w.Length > 0).ToArray();
+    }
 
     /// <summary>Says what becomes of a reminder about a time.</summary>
     /// <param name="now">The time.</param>
