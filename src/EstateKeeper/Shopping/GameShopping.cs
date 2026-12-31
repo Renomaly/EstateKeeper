@@ -293,6 +293,16 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
 #endif
 
     /// <inheritdoc/>
+    public bool LooksAhead
+    {
+        get
+        {
+            var housing = HousingManager.Instance();
+            return !KnowsYards && housing != null && housing->IsOutside();
+        }
+    }
+
+    /// <inheritdoc/>
     public bool KnowsYards => NavmeshWalker.KnowsYards;
 
     /// <inheritdoc/>

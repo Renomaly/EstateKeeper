@@ -23,6 +23,9 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
     private const float LeastAhead = 3f;
     private const float MostAhead = 12f;
 
+    // vnavmesh ends a walk this far before its last corner, so that one is a little nearer than need be.
+    private const float Short = 0.3f;
+
     private const long AgainMs = 200;
 
     // The collision can't be read on some frames, and right after a load for longer.
@@ -326,7 +329,7 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
             foreach (var stride in LookAhead.Strides(from, [way[corner]]).Skip(1))
             {
                 strides.Add((stride, corner));
-                if (Vector3.Distance(stride, goal) <= range)
+                if (Vector3.Distance(stride, goal) <= Math.Max(range - Short, Short))
                 {
                     way = [.. way.Take(corner), stride];
                     break;
