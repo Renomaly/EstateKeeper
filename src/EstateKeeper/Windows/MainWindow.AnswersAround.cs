@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
             "When does the lottery end?",
             "Show me around",
         ];
-        var hello = plugin.Configuration is { Caretaker: true, CaretakerMet: false } ? "Good day! I'm *Caretaker*. Drag me anywhere you like, or drop me onto something, and I'll explain it." : back is not null ? "Welcome back!" : "Hello!";
+        var hello = plugin.Configuration is { Caretaker: true, CaretakerMet: false } ? "Good day! I'm *Caretaker*. Drag me anywhere you like, or drop me onto something, and I'll explain it. Type three letters, such as *whm*, and I'll switch your job." : back is not null ? "Welcome back!" : "Hello!";
         return new($"{hello} What would you like to know?") { Looks = false, Rows = [.. all.Take(3).Select(Suggestion)] };
     }
 

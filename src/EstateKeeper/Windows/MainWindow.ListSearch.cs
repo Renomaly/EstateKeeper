@@ -32,6 +32,12 @@ internal sealed partial class MainWindow
     /// <param name="width">How wide the field is, in pixels.</param>
     private void DrawListSearch(DecorProject list, float width)
     {
+        var at = ImGui.GetCursorScreenPos();
+        if (Lantern.Any)
+        {
+            LightAct("list-search", at, at + new Vector2(width, ImGui.GetFrameHeight()));
+        }
+
         DrawAddSearch(
             "##buy-search",
             "Add any item, or find one here",
