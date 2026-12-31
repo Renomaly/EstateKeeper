@@ -7,7 +7,7 @@ public sealed class CodeWarmupTests
 {
     /// <summary>
     /// Caretaker's shared code has a namespace of its own, and was left out at first: he was then compiled on the game thread
-    /// when he first came out (the 386 ms hitch DalamudQA saw on PR 205 fits that).
+    /// when he first came out.
     /// </summary>
     [Fact]
     public void CaretakerIsCompiledToo()
