@@ -135,7 +135,6 @@ public class QuestionReaderTests
         Assert.Equal(50, Assert.Single(Reader.Read(text, Reader.Read("Tell me about Thavnairian Onions") with { Meant = [11] }).Crops));
     }
 
-    /// <summary>Without the game's jobs there's nothing to switch to.</summary>
     /// <summary>What the player says is their favourite crop is found as in a question, with nothing else around it.</summary>
     [Theory]
     [InlineData("oldworld figs", 65)]
@@ -145,6 +144,7 @@ public class QuestionReaderTests
     [InlineData("pizza", null)]
     public void A_crop_is_found_by_its_name_alone(string name, int? crop) => Assert.Equal(crop, Reader.Read(name, null).Crop);
 
+    /// <summary>Without the game's jobs there's nothing to switch to.</summary>
     [Fact]
     public void Three_letters_are_only_a_job_when_the_game_has_it()
     {
