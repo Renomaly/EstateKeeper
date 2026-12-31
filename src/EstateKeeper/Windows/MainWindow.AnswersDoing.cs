@@ -115,7 +115,7 @@ internal sealed partial class MainWindow
         {
             if (LifestreamTravel.IsTravellingTo(place))
             {
-                return new($"We're on our way to {marked} already!") { Looks = false };
+                return OnTheWay(place, new($"We're on our way to {marked} already!") { Looks = false });
             }
 
             return TravelBlocked() is { } why ? new($"I can't take you to {marked} just now. {Sentence(why)}") { Unsure = true, Opens = opens }

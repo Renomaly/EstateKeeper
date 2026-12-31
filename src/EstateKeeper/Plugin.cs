@@ -1180,6 +1180,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens Settings on the Shopping page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenShoppingSettings() => configWindow.OpenShopping();
 
+    /// <summary>Opens Settings on one of the tabs of Shopping, at a row.</summary>
+    internal void OpenShoppingSetting(int tab, string row) => configWindow.OpenShopping(tab, row);
+
     /// <summary>Opens Settings on the Appearance page.</summary>
     internal void OpenAppearance() => configWindow.OpenAppearance();
 
@@ -1227,6 +1230,10 @@ public sealed class Plugin : IDisposable
         else if (arg.Equals(Dev.WalkCheck.Argument, StringComparison.OrdinalIgnoreCase))
         {
             ChatGui.Print((walkCheck ??= new Dev.WalkCheck()).Toggle(), "EstateKeeper Dev");
+        }
+        else if (arg.Equals(Dev.FrontGate.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print(Dev.FrontGate.Toggle(), "EstateKeeper Dev");
         }
         else if (arg.Equals(Dev.WalkTrail.Argument, StringComparison.OrdinalIgnoreCase))
         {
@@ -2018,6 +2025,7 @@ public sealed class Plugin : IDisposable
             TripStopper.Tick();
         }),
 #endif
+        new("Caretaker's trip", 0, _ => mainWindow.FollowTrip()),
 
         // Its first looks held the game up for 50 ms beside a garden while their code was being compiled (DalamudQA on PR 165).
         new("garden", 1, _ =>

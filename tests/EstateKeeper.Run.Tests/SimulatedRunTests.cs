@@ -125,8 +125,7 @@ public sealed class SimulatedRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Camise));
-        Assert.Single(t.Sim.Actions, a => a.What == "walk along");
-        Assert.StartsWith("to -719.0,", t.Sim.Actions.First(a => a.What == "walk").Detail, StringComparison.Ordinal);
+        Assert.Equal(2, t.Sim.Actions.Count(a => a.What == "walk along"));
         Assert.DoesNotContain(t.Sim.Actions, a => a.What == "teleport");
     }
 
@@ -137,7 +136,7 @@ public sealed class SimulatedRunTests
 
         Assert.Equal(3, t.Sim.Held(Camise));
         Assert.Single(t.Sim.Actions, a => a.What == "front gate");
-        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "walk along" or "teleport");
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "teleport");
     }
 
     [Fact]
@@ -147,7 +146,7 @@ public sealed class SimulatedRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Camise));
-        Assert.Single(t.Sim.Actions, a => a.What == "walk along");
+        Assert.Equal(2, t.Sim.Actions.Count(a => a.What == "walk along"));
         Assert.DoesNotContain(t.Sim.Actions, a => a.What == "teleport");
     }
 

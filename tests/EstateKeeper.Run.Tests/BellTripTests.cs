@@ -224,6 +224,57 @@ public sealed class BellTripTests
         Assert.Single(game.Chat);
     }
 
+    [Fact]
+    public void In_a_district_it_looks_first_and_then_walks()
+    {
+        (game.LooksAhead, game.Solids) = (true, new Wall(null));
+        AddBell(20);
+
+        trip.Start();
+        Run(500);
+
+        Assert.True(trip.Active);
+        Assert.Equal(["walk along"], game.Actions);
+    }
+
+    [Fact]
+    public void In_a_district_with_a_wall_before_the_bell_it_takes_the_one_in_Limsa_without_a_step()
+    {
+        (game.LooksAhead, game.Solids) = (true, new Wall(10));
+        AddBell(20);
+
+        trip.Start();
+        Run(15_000);
+
+        Assert.Equal("teleport 8", game.Actions[0]);
+    }
+
+    [Fact]
+    public void In_a_district_it_does_not_walk_without_seeing()
+    {
+        game.LooksAhead = true;
+        AddBell(20);
+
+        trip.Start();
+        Run(8_000);
+
+        Assert.Equal("teleport 8", game.Actions[0]);
+    }
+
+    [Fact]
+    public void In_a_district_without_an_answer_from_vnavmesh_it_stops_instead_of_paying_for_a_teleport()
+    {
+        (game.LooksAhead, game.Solids, game.NoAnswer) = (true, new Wall(null), true);
+        AddBell(20);
+
+        trip.Start();
+        Run(15_000);
+
+        Assert.False(trip.Active);
+        Assert.Empty(game.Actions);
+        Assert.Contains("didn't answer", game.Chat[^1], StringComparison.Ordinal);
+    }
+
     private void AddBell(float x) => game.MoreObjects.Add(new WorldObject(0x300, new Vector3(x, 0, 0), 9, ObjectKind.EventObj, "Summoning Bell"));
 
     // A loading screen, and then another zone.
@@ -243,6 +294,14 @@ public sealed class BellTripTests
             game.Now += 100;
             trip.Tick();
         }
+    }
+
+    // Level ground with a wall across it that has no end.
+    private sealed class Wall(float? x) : Core.Travel.ISolids
+    {
+        public Vector3? Ground(Vector3 above, float down) => above with { Y = 0 };
+
+        public bool Touches(Vector3 from, Vector3 to, float radius) => x is { } at && MathF.Max(from.X, to.X) + radius > at && MathF.Min(from.X, to.X) - radius < at;
     }
 }
 #endif

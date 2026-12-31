@@ -77,7 +77,7 @@ public class StreetWalkTests
     }
 
     [Fact]
-    public void A_wall_the_path_runs_along_does_not_stop_it()
+    public void Beside_a_long_wall_it_keeps_its_body_off_it_without_stopping()
     {
         var world = new MadeUpWorld();
         world.Things.Add(new(0.55f, -20, 0.2f, 12, 3, Name: "wall"));
@@ -85,7 +85,78 @@ public class StreetWalkTests
 
         Assert.True(walk.Arrived, walk.ToString());
         Assert.Equal(1, walk.Goes);
-        Assert.Equal(0, walk.Rounds);
+        Assert.InRange(walk.Closest, 0.42f, 5);
+    }
+
+    [Fact]
+    public void Between_two_walls_with_little_room_it_squeezes_through()
+    {
+        // vnavmesh knows these walls and leads close along one of them.
+        var world = new MadeUpWorld();
+        world.Things.Add(new(20.35f, -20, 20, 0.5f, 3, Name: "right"));
+        world.Things.Add(new(-20.5f, -20, 20, 0.5f, 3, Name: "left"));
+        var walk = Walk(world, [Goal]);
+
+        Assert.True(walk.Arrived, walk.ToString());
+        Assert.Equal(1, walk.Goes);
+        Assert.True(walk.Looked < 2_000, $"stood {walk.Looked} ms");
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(12)]
+    public void A_garden_piece_a_third_of_a_yalm_beside_the_path_is_given_room(float speed)
+    {
+        // In the game the character caught on two of these with 0.33 yalms beside the path (DalamudQA, 2026-12-31).
+        var world = new MadeUpWorld();
+        world.Things.Add(new(1.34f, -15, 1, 0.5f, 1.9f, Name: "garden piece"));
+        world.Things.Add(new(-1.34f, -25, 1, 0.5f, 1.9f, Name: "garden piece"));
+        var walk = Walk(world, [Goal], speed);
+
+        Assert.True(walk.Arrived, walk.ToString());
+        Assert.Equal(1, walk.Goes);
+        Assert.InRange(walk.Closest, 0.42f, 5);
+        Assert.True(walk.Looked < 1_000, $"stood {walk.Looked} ms");
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(12)]
+    public void Between_things_on_both_sides_it_does_not_squeeze_when_there_is_a_way_round_all_of_them(float speed)
+    {
+        // Two garden pieces at one side and something at the other between them: there's no place to join the path again until
+        // all of it is behind, and the character caught on the first piece when it took the little room (DalamudQA, 2026-12-31).
+        var world = new MadeUpWorld();
+        world.Things.Add(new(0.93f, -15, 0.6f, 0.4f, 1.9f, Name: "garden piece"));
+        world.Things.Add(new(-1, -17.2f, 0.5f, 1.4f, 1.9f, Name: "hedge"));
+        world.Things.Add(new(1.05f, -17.2f, 0.5f, 1.4f, 1.9f, Name: "hedge"));
+        world.Things.Add(new(0.93f, -19.5f, 0.6f, 0.4f, 1.9f, Name: "garden piece"));
+        var walk = Walk(world, [Goal], speed);
+
+        Assert.True(walk.Arrived, walk.ToString());
+        Assert.Equal(1, walk.Goes);
+        Assert.InRange(walk.Closest, 0.42f, 5);
+        Assert.True(walk.Looked < 1_500, $"stood {walk.Looked} ms");
+    }
+
+    [Fact]
+    public void Something_right_where_the_walk_ends_has_it_stop_beside_that()
+    {
+        var world = new MadeUpWorld();
+        world.Things.Add(new(0, -38.6f, 0.6f, 0.6f, 2.5f, Name: "pot"));
+        var walk = Walk(world, [Goal]);
+
+        Assert.True(walk.Arrived, walk.ToString());
+        Assert.InRange(walk.Closest, 0.42f, 5);
+    }
+
+    [Fact]
+    public void A_character_a_little_off_the_ground_does_not_stop_for_it()
+    {
+        var walk = Walk(new MadeUpWorld(), [Goal], lift: 0.7f);
+
+        Assert.True(walk.Arrived, walk.ToString());
+        Assert.Equal(1, walk.Goes);
     }
 
     [Fact]
@@ -159,7 +230,7 @@ public class StreetWalkTests
         Assert.True(arrived >= 145, $"only {arrived}: {string.Join(Environment.NewLine, others)}");
     }
 
-    private static Walked Walk(MadeUpWorld world, IReadOnlyList<Vector3> path, float speed = 6, Action<Vector3>? meanwhile = null, MadeUpWorld? unseen = null, Func<bool>? blind = null)
+    private static Walked Walk(MadeUpWorld world, IReadOnlyList<Vector3> path, float speed = 6, Action<Vector3>? meanwhile = null, MadeUpWorld? unseen = null, Func<bool>? blind = null, float lift = 0)
     {
         const int Ms = 33;
         var me = world.On(0, 0);
@@ -169,20 +240,24 @@ public class StreetWalkTests
         List<Vector3>? walking = null;
         MadeUpWorld.Thing? bumped = null;
         var goes = 0;
+        var closest = float.MaxValue;
+        var looked = 0L;
         for (var now = 0L; now < 60_000; now += Ms)
         {
             if (Vector3.Distance(me, goal) <= 2.3f)
             {
-                return new(true, me, goes, street.Rounds, street.Why, bumped);
+                return new(true, me, goes, street.Rounds, street.Why, bumped, closest, looked);
             }
 
             if (walking is null)
             {
                 watch.Begin(now);
+                looked += Ms;
             }
 
             var looks = 0;
-            switch (street.Tick(me, now, blind?.Invoke() == true ? null : world, watch.Stuck(me, Vector3.Distance(me, goal), now, false), () => looks++ < 400))
+            var body = walking is null ? me : me with { Y = me.Y + lift };
+            switch (street.Tick(body, now, blind?.Invoke() == true ? null : world, watch.Stuck(me, Vector3.Distance(me, goal), now, false), () => looks++ < 400))
             {
                 case StreetWalk.Do.Go:
                     (walking, goes) = ([.. street.Way], goes + 1);
@@ -191,7 +266,7 @@ public class StreetWalkTests
                     walking = null;
                     break;
                 case StreetWalk.Do.GiveUp:
-                    return new(false, me, goes, street.Rounds, street.Why, bumped);
+                    return new(false, me, goes, street.Rounds, street.Why, bumped, closest, looked);
             }
 
             for (var left = speed * Ms / 1000; walking is { Count: > 0 } && left > 0; left -= 0.2f)
@@ -213,11 +288,12 @@ public class StreetWalkTests
                 bumped ??= world.Bump(me, 0.2f);
             }
 
+            closest = world.Things.Count == 0 ? closest : Math.Min(closest, world.Things.Min(t => t.Gap(me.X, me.Z)));
             meanwhile?.Invoke(me);
         }
 
-        return new(false, me, goes, street.Rounds, "time: " + street.Why, bumped);
+        return new(false, me, goes, street.Rounds, "time: " + street.Why, bumped, closest, looked);
     }
 
-    private sealed record Walked(bool Arrived, Vector3 End, int Goes, int Rounds, string Why, MadeUpWorld.Thing? Bumped);
+    private sealed record Walked(bool Arrived, Vector3 End, int Goes, int Rounds, string Why, MadeUpWorld.Thing? Bumped, float Closest, long Looked);
 }
