@@ -46,11 +46,21 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
 
     public Vector2? At { get => plugin.Configuration.CaretakerAt; set => plugin.Configuration.CaretakerAt = value; }
 
+    public Vector2? Corner { get => plugin.Configuration.CaretakerCorner; set => plugin.Configuration.CaretakerCorner = value; }
+
+    public string? CalledBy { get => plugin.Configuration.CaretakerCallsYou; set => plugin.Configuration.CaretakerCallsYou = value; }
+
+    public string? FavouriteCrop { get => plugin.Configuration.CaretakerFavouriteCrop; set => plugin.Configuration.CaretakerFavouriteCrop = value; }
+
     public void Save() => plugin.SaveConfiguration();
 
     public CaretakerClaim Claim(string words) => plugin.Answers.Claim(words);
 
     public CaretakerReply To(string words) => plugin.Answers.To(words);
+
+    public void Interrupt() => plugin.Answers.Interrupt();
+
+    public string? CropCalled(string name) => plugin.Answers.CropCalled(name);
 
     public CaretakerReply Greeting() => plugin.Answers.Greeting();
 

@@ -131,6 +131,18 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
         return answer;
     }
 
+    /// <summary>The player spoke with Caretaker about itself or themselves, so "yes" and "why?" no longer go on from the small talk before.</summary>
+    public void Interrupt()
+    {
+        chat = null;
+        main.Talk.Leaves();
+    }
+
+    /// <summary>Finds a crop for the player's favourite one, as a question about it would.</summary>
+    /// <param name="name">What the player wrote.</param>
+    /// <returns>Its name in the plural, or null when there's no such crop.</returns>
+    public string? CropCalled(string name) => Reader().Read(name, null).Crop is { } id && Crops.Find(id) is { } crop ? plugin.Crops.Names.Many(crop) : null;
+
     /// <summary>Forgets what was asked, once Caretaker has gone back.</summary>
     public void Forget()
     {
