@@ -65,8 +65,10 @@ internal sealed partial class MainWindow : FoldingWindow
     // The header stands where the title bar was. Only the page under it scrolls.
     private const ImGuiWindowFlags BaseFlags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
 
-    // What is still worked out before the window first shows, and whether its header has been drawn once.
-    private int toPrepare = 3;
+    // What is worked out before the window first shows, a part in each frame; how many of them are left, and whether its header
+    // has been drawn once.
+    private const int Preparations = 5;
+    private int toPrepare = Preparations;
     private bool headerReady;
 
     /// <summary>
@@ -93,6 +95,21 @@ internal sealed partial class MainWindow : FoldingWindow
         var state = plugin.Store.Clock.StateAt(now);
         switch (--toPrepare)
         {
+            case 4:
+                // What the notes say about gardens takes longer than the rest of them together, so it has two frames of its own.
+                foreach (var home in plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared))
+                {
+                    GardenOf(home, plugin.GardenTime.Now);
+                }
+
+                break;
+            case 3:
+                if (Features.Gardening)
+                {
+                    GardensNow();
+                }
+
+                break;
             case 2:
                 RefreshPlaceNotes(state, now);
                 break;
@@ -110,7 +127,7 @@ internal sealed partial class MainWindow : FoldingWindow
         }
 
 #if DEV_BUILD || QA_BUILD
-        PerfNote($"main window first opening, part {3 - toPrepare}", started);
+        PerfNote($"main window first opening, part {Preparations - toPrepare}", started);
 #endif
         return false;
     }

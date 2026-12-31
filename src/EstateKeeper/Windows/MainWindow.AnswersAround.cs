@@ -3,7 +3,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using EstateKeeper.Core.Asking;
 using EstateKeeper.Core.Dashboard;
-using EstateKeeper.Core.Look.Caretaker;
 
 namespace EstateKeeper.Windows;
 
@@ -86,8 +85,8 @@ internal sealed partial class MainWindow
             Looks = false,
             Glad = line.Mood == ChatMood.Glad,
             Mood = line.Mood switch { ChatMood.Dance => CaretakerAct.Dance, ChatMood.Comfort => CaretakerAct.Comfort, _ => null },
-            Rows = line.Topic == AskTopic.Hello ? Greeting().Rows : [],
-            Main = line.Topic == AskTopic.Goodbye ? CloseButton : null,
+            Rows = line.Kind == ChatKind.Hello ? Greeting().Rows : [],
+            Main = line.Kind == ChatKind.Goodbye ? CloseButton : null,
             Chips = [.. line.Then.Select(t => t.Split('|') is [var words, var question] ? Ask(words, question) : Ask(t))],
         };
     }

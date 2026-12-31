@@ -5,7 +5,6 @@ using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
-using EstateKeeper.Core.Look.Caretaker;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 

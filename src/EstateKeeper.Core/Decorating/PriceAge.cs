@@ -78,6 +78,39 @@ public static class PriceAge
     }
 
     /// <summary>
+    /// Finds the cheapest of the listings a list could buy when all of them are past its age limit. Such an item is for
+    /// sale as far as anyone knows, so it mustn't read as if nobody lists it (DalamudQA, 2026-12-31).
+    /// </summary>
+    /// <param name="market">What Universalis returned for the item.</param>
+    /// <param name="rules">The rules the list is planned with.</param>
+    /// <param name="now">The time now.</param>
+    /// <param name="mayBuy">Whether the list could buy a listing: its world and quality are right.</param>
+    /// <returns>The cheapest one, or null when there are none or one of them is recent enough.</returns>
+    public static SkippedPrice? OnlyOld(ItemMarket market, FreshnessRules rules, DateTimeOffset now, Func<MarketListing, bool> mayBuy)
+    {
+        ArgumentNullException.ThrowIfNull(market);
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(mayBuy);
+        SkippedPrice? cheapest = null;
+        foreach (var listing in market.Listings.Where(mayBuy))
+        {
+            var uploaded = market.UploadOf(listing.World);
+            var freshness = rules.Of(uploaded, now);
+            if (FreshnessRules.Actionable(freshness))
+            {
+                return null;
+            }
+
+            if (freshness == PriceFreshness.Historical && uploaded is { } at && (cheapest is null || listing.Unit < cheapest.Unit))
+            {
+                cheapest = new SkippedPrice(listing.World, listing.Unit, at);
+            }
+        }
+
+        return cheapest;
+    }
+
+    /// <summary>
     /// Finds the cheapest listing that was left out only for its age, when it beats every listing that may be used.
     /// </summary>
     /// <param name="market">What Universalis returned for the item.</param>
