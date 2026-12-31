@@ -109,6 +109,7 @@ internal sealed partial class MainWindow
 
         Next(words.More);
         var opens = Widgets.PlainMenu("##plan-more", words.More);
+        LightAct("plan-more");
 #if TEST_COMMANDS
         Qa.TestHook.Press("plan.more", ref opens);
 #endif
@@ -187,6 +188,11 @@ internal sealed partial class MainWindow
             Qa.QaProbe.MarkItem("plan.shop-in");
 #endif
             opened = list;
+            if (!opened)
+            {
+                LightAct("plan-shop-in");
+            }
+
             for (var i = 0; opened && i < places.Length; i++)
             {
                 if (ImGui.Selectable(places[i].Long, i == (int)view.Preferences.Scope))
@@ -355,6 +361,7 @@ internal sealed partial class MainWindow
     private void DrawRefreshLink(ShoppingPlanner.View view, string words, string? about = null)
     {
         var refresh = Widgets.LinkText(words);
+        LightAct("plan-refresh");
 #if TEST_COMMANDS
         Qa.TestHook.Press("plan.refresh", ref refresh);
 #endif

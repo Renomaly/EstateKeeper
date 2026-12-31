@@ -24,6 +24,14 @@ internal sealed partial class MainWindow
         ["new-goal"] = HelpGuide.Goal,
         ["new-list"] = HelpGuide.List,
         ["paste-list"] = HelpGuide.Paste,
+        ["list-search"] = HelpGuide.AddItem,
+        ["shopping-more"] = HelpGuide.EditList,
+        ["copy-list"] = HelpGuide.CopyList,
+        ["copy-artisan"] = HelpGuide.Artisan,
+        ["stop"] = HelpGuide.Stop,
+        ["plan-shop-in"] = HelpGuide.Stay,
+        ["plan-more"] = HelpGuide.Skip,
+        ["plan-refresh"] = HelpGuide.Refresh,
         ["plan-keep"] = HelpGuide.Limit,
         ["plan-tolerance"] = HelpGuide.Limit,
         ["add-chore"] = HelpGuide.Chore,
@@ -69,7 +77,7 @@ internal sealed partial class MainWindow
     }
 
     private CaretakerReply StepsAnswer(Asked asked) =>
-        asked.Guide is { } guide && (Features.Gardening || guide != HelpGuide.Plan) ? StepAnswer(guide) : new("I'd explain that, but I'm not sure what you mean. Try \"How do I import a layout?\"") { Unsure = true, Looks = false };
+        asked.Guide is { } guide && (Features.Gardening || guide is not (HelpGuide.Plan or HelpGuide.PlanLimit)) ? StepAnswer(guide) : new("I'd explain that, but I'm not sure what you mean. Try \"How do I import a layout?\"") { Unsure = true, Looks = false };
 
     private CaretakerReply StepAnswer(string guide, int at = 0)
     {
@@ -94,7 +102,7 @@ internal sealed partial class MainWindow
     {
         static string Act(string words, string act) => Speech.Name(words, ActKey(act));
         Action Page(MainTab tab) => () => ShowTour(tab);
-        return guide switch
+        return ShopStepsOf(guide) ?? guide switch
         {
             HelpGuide.Layout => (
             [
@@ -121,11 +129,7 @@ internal sealed partial class MainWindow
             ], ["What do I still need to buy?", "How do I set up automatic shopping?"]),
             HelpGuide.Limit => (
             [
-                new($"There's no box for a total, but two things hold me back when I shop for you. The first is under a plan's routes: {Act("Keep", "plan-keep")} is the gil that always stays in your bags.", () =>
-                {
-                    ShowShoppingView(1);
-                    ShowPage(MainTab.Shopping);
-                }),
+                new($"There's no box for a total, but two things hold me back when I shop for you. The first is under a plan's routes: {Act("Keep", "plan-keep")} is the gil that always stays in your bags.", ShoppingAt(1)),
                 new($"The second is {Act("Pay up to", "plan-tolerance")}, beside it: how far over the planned price I may go, for one listing and for the whole run. If you don't see them, they're under *More*."),
                 new("Before I buy anything, *Review the run* shows the most I may spend. Only teleport fees come on top. To change both limits for every trip, go to *Settings*, under *Shopping*.")
                 {
@@ -195,16 +199,8 @@ internal sealed partial class MainWindow
             steps.Add(new($"I can't do it alone: I need {missing}. {(missing.Contains(" and ", StringComparison.Ordinal) ? "Both are plugins" : "That's a plugin")} you can add in Dalamud's plugin installer."));
         }
 
-        steps.Add(new($"Pick a project or a list here, and press {Speech.Name("Plan the trip", ActKey("plan-trip"))}. I'll work out where everything is cheapest.", () =>
-        {
-            ShowShoppingView(0);
-            ShowPage(MainTab.Shopping);
-        }));
-        steps.Add(new($"Look the plan over, then press {Speech.Name("Review the run", ActKey("review"))}. It shows the most I may spend.", () =>
-        {
-            ShowShoppingView(1);
-            ShowPage(MainTab.Shopping);
-        }));
+        steps.Add(new($"Pick a project or a list here, and press {Speech.Name("Plan the trip", ActKey("plan-trip"))}. I'll work out where everything is cheapest.", ShoppingAt(0)));
+        steps.Add(new($"Look the plan over, then press {Speech.Name("Review the run", ActKey("review"))}. It shows the most I may spend.", ShoppingAt(1)));
         steps.Add(new("Tick the box and press *Start shopping*. I travel, buy and come back, and you can stop me at any time. Do put the kettle on."));
         return steps;
     }
