@@ -137,7 +137,7 @@ public sealed partial class QuestionReader
             : crop ? AskTopic.AboutCrop
             : home ? AskTopic.Homes
             : w.All.Any(settingWords.Contains) ? AskTopic.Setting
-            : w.Ours && !Strange(w) ? AskTopic.Unknown
+            : OurWords.In(w) && !Strange(w) ? AskTopic.Unknown
             : AskTopic.Foreign;
     }
 
@@ -155,7 +155,13 @@ public sealed partial class QuestionReader
     {
         if (q.Projects.Count == 0 && Chatter.Of(w) is { } chat)
         {
-            return chat.Topic;
+            return chat.Kind switch
+            {
+                ChatKind.Hello => AskTopic.Hello,
+                ChatKind.Goodbye => AskTopic.Goodbye,
+                ChatKind.WhoAreYou => AskTopic.WhoAreYou,
+                _ => AskTopic.Chat,
+            };
         }
 
         var few = w.All.Count <= 6;
@@ -175,7 +181,7 @@ public sealed partial class QuestionReader
             return AskTopic.Hello;
         }
 
-        if (few && !w.Ours && q.Crops.Count == 0 && q.Homes.Count == 0)
+        if (few && !OurWords.In(w) && q.Crops.Count == 0 && q.Homes.Count == 0)
         {
             if ((w.Has("thanks") && !w.Says(@"\b(not|no|what|which|who|where|how|why|when)\b")) || w.Says(@"^(very )?(good|well) (job|done|work|answer|bot|one)\b"))
             {

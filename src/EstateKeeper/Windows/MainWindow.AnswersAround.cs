@@ -3,7 +3,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using EstateKeeper.Core.Asking;
 using EstateKeeper.Core.Dashboard;
-using EstateKeeper.Core.Look.Caretaker;
 
 namespace EstateKeeper.Windows;
 
@@ -46,7 +45,7 @@ internal sealed partial class MainWindow
             "When does the lottery end?",
             "Show me around",
         ];
-        var hello = plugin.Configuration is { Caretaker: true, CaretakerMet: false } ? "Good day! I'm *Caretaker*. Drag me anywhere you like, or drop me onto something, and I'll explain it." : back is not null ? "Welcome back!" : "Hello!";
+        var hello = plugin.Configuration is { Caretaker: true, CaretakerMet: false } ? "Good day! I'm *Caretaker*. Drag me anywhere you like, or drop me onto something, and I'll explain it. Type three letters, such as *whm*, and I'll switch your job." : back is not null ? "Welcome back!" : "Hello!";
         return new($"{hello} What would you like to know?") { Looks = false, Rows = [.. all.Take(3).Select(Suggestion)] };
     }
 
@@ -86,8 +85,8 @@ internal sealed partial class MainWindow
             Looks = false,
             Glad = line.Mood == ChatMood.Glad,
             Mood = line.Mood switch { ChatMood.Dance => CaretakerAct.Dance, ChatMood.Comfort => CaretakerAct.Comfort, _ => null },
-            Rows = line.Topic == AskTopic.Hello ? Greeting().Rows : [],
-            Main = line.Topic == AskTopic.Goodbye ? CloseButton : null,
+            Rows = line.Kind == ChatKind.Hello ? Greeting().Rows : [],
+            Main = line.Kind == ChatKind.Goodbye ? CloseButton : null,
             Chips = [.. line.Then.Select(t => t.Split('|') is [var words, var question] ? Ask(words, question) : Ask(t))],
         };
     }

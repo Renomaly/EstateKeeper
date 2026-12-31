@@ -44,6 +44,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Renomaly.Caretaker" />
   </ItemGroup>
 
   <ItemGroup>
@@ -51,6 +52,7 @@
     <Reference Include="$(DalamudDir)Dalamud.dll" />
     <Reference Include="$(DalamudDir)Dalamud.Bindings.ImGui.dll" />
     <Reference Include="$(DalamudDir)FFXIVClientStructs.dll" />
+    <Reference Include="$(DalamudDir)Lumina.dll" />
     <None Include="$(DalamudDir)*.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <!-- Only on Linux, and only if someone built Dalamud's cimgui there: the tests that draw real windows need it. -->
     <None Include="$(DalamudDir)cimgui.so" Condition="Exists('$(DalamudDir)cimgui.so')" CopyToOutputDirectory="PreserveNewest" Visible="false" />

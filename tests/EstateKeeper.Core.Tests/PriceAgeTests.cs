@@ -37,6 +37,30 @@ public class PriceAgeTests
         Assert.Null(PriceAge.Skipped(Market(("Goblin", 85, 98), ("Balmung", 289, 16)), FreshnessRules.Default, Now, w => w != "Goblin"));
     }
 
+    // DalamudQA, 2026-12-31: a list that shops at home and ignores prices over 3 days old said "No listings yet".
+    [Fact]
+    public void AnItemWithOnlyOldPricesWhereTheListShopsSaysSo()
+    {
+        var market = Market(("Malboro", 1, 10), ("Adamantoise", 100, 81), ("Adamantoise", 71, 81));
+        var threeDays = PriceAge.With(FreshnessRules.Default, 72);
+
+        var old = PriceAge.OnlyOld(market, threeDays, Now, l => l.World == "Adamantoise");
+
+        Assert.Equal(("Adamantoise", 71L), (old!.World, old.Unit));
+        Assert.Equal("3 days ago", PriceAge.Ago(old.Uploaded, Now));
+    }
+
+    [Fact]
+    public void ItSaysNothingOfOldPricesWhenARecentOneCanBeUsedOrThereAreNone()
+    {
+        var market = Market(("Malboro", 500, 10), ("Adamantoise", 71, 81));
+        var threeDays = PriceAge.With(FreshnessRules.Default, 72);
+
+        Assert.Null(PriceAge.OnlyOld(market, threeDays, Now, _ => true));
+        Assert.Null(PriceAge.OnlyOld(market, threeDays, Now, l => l.World == "Faerie"));
+        Assert.Null(PriceAge.OnlyOld(market, PriceAge.With(FreshnessRules.Default, 168), Now, l => l.World == "Adamantoise"));
+    }
+
     [Fact]
     public void OnlyPricesFromTheLastWeekMaySaveATrip()
     {

@@ -97,12 +97,8 @@ internal sealed partial class MainWindow
     /// <summary>Gets the plot whose details fill the page, because the window is too small to show them beside the list.</summary>
     private PlotSpot? PlotOnItsOwn => page == MainTab.Plots && !plotsComparing && mainWindow.X < BesideFrom ? openPlot : null;
 
-    /// <summary>
-    /// Gets how the list is laid out. Players who never chose see a plot's details beside it, as in the approved mock-ups;
-    /// older settings that chose Cards keep them.
-    /// </summary>
-    private PlotsView CurrentPlotsView =>
-        plugin.Configuration.PlotsView ?? (plugin.Configuration.PlotsAsCards ? PlotsView.Comfortable : PlotsView.Split);
+    /// <summary>Gets how the plots are laid out.</summary>
+    private PlotsView CurrentPlotsView => plugin.Configuration.PlotsShownAs;
 
     public override void OnOpen()
     {
@@ -179,10 +175,7 @@ internal sealed partial class MainWindow
         perfStarted = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
 
-        // Without a single plot there are no details to keep a column for. It stays while only a search or a filter leaves
-        // nothing, so the toolbar doesn't jump while the player types.
-        var any = plotsWatching ? plugin.Store.Watchlist.All.Count > 0 : list.Data is { Plots.Count: > 0 };
-        var side = width >= BesideFrom && (openPlot is not null || (any && CurrentPlotsView == PlotsView.Split)) ? PlotPanelWide(width) : 0;
+        var side = width >= BesideFrom && openPlot is not null ? PlotPanelWide(width) : 0;
         var wide = width - side;
         var (tall, changed) = DrawPlotsToolbar(at, wide, list, now);
         if (changed)
@@ -204,11 +197,10 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var open = openPlot ?? (side > 0 && list.Rows.Count > 0 ? list.Rows[0].At : null);
-        DrawPlotResults(at + new Vector2(0, tall * scale), new Vector2(wide * scale, room.Y - (tall * scale)), list, open, side > 0, now);
+        DrawPlotResults(at + new Vector2(0, tall * scale), new Vector2(wide * scale, room.Y - (tall * scale)), list, openPlot, side > 0, now);
         if (side > 0)
         {
-            DrawPlotPanel(at + new Vector2(wide * scale, 0), new Vector2(side * scale, room.Y), open, now);
+            DrawPlotPanel(at + new Vector2(wide * scale, 0), new Vector2(side * scale, room.Y), openPlot, now);
         }
     }
 
@@ -388,9 +380,9 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(start + new Vector2(0, NextTall * scale));
     }
 
-    // Beside the list another click on the open row closes it, unless a plot's details always show there.
+    // Beside the list another click on the open row closes it.
     private void OpenOrClose(PlotSpot at, bool beside) =>
-        openPlot = beside && CurrentPlotsView != PlotsView.Split && openPlot is { } already && already.Is(at) ? null : at;
+        openPlot = beside && openPlot is { } already && already.Is(at) ? null : at;
 
     /// <summary>Says why the list is empty, and what to do about it.</summary>
     private void DrawNothingListed(Vector2 at, float width, PlotsList list)
