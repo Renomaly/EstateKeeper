@@ -145,10 +145,12 @@ public sealed record BedReading(BedState State, bool Seen, DateTimeOffset? Wilts
         }
 
         // Still well after it should have wilted: someone else watered it, at the latest when it was last seen. What was seen
-        // before that can say that it wasn't long ago.
+        // before that can say that it wasn't long ago. Its time can have come just before that look all the same, and the game not have
+        // got to it yet.
         var by = bed.LookedAt + lasts;
         var since = bed.WateredSince + lasts;
-        return (since > by ? by : since > bed.LookedAt ? since : bed.LookedAt, by);
+        var well = bed.LookedAt - Bed.GameUpdate;
+        return (since > by ? by : since > well ? since : well, by);
     }
 }
 
@@ -192,9 +194,9 @@ public sealed record LastWatering(Certainty How, DateTimeOffset? At)
             }
         }
 
-        // It did well when it was last seen, so its last watering was no longer before that than one lasts. A look before that may
-        // have shown that it was later.
-        var since = bed.Look is BedLook.Well or BedLook.Wilting ? new[] { bed.Look == BedLook.Well ? bed.LookedAt - lasts : null, bed.WateredSince }.Max() : null;
+        // It did well when it was last seen, so its last watering was no longer before that than one lasts, and the hour that the game
+        // can be late. A look before that may have shown that it was later.
+        var since = bed.Look is BedLook.Well or BedLook.Wilting ? new[] { bed.Look == BedLook.Well ? bed.LookedAt - lasts - Bed.GameUpdate : null, bed.WateredSince }.Max() : null;
         return since is null ? new(Certainty.Unknown, null) : new(Certainty.Estimated, since);
     }
 }
