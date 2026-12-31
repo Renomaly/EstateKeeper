@@ -4,6 +4,7 @@ using System.Numerics;
 using Dalamud.Game.ClientState.Objects.Enums;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Travel;
 using EstateKeeper.Shopping;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
@@ -659,6 +660,11 @@ internal sealed class SimulatedShopping : IShoppingGame
         Act("walk along", $"{points.Count} points to {points[^1].X:0.0},{points[^1].Y:0.0},{points[^1].Z:0.0}");
         blocked = false;
         walk = (Now, UpToAnything([Standing, .. points]), 0.1f);
+        if (!blocked && Scenario.District?.Gate is { } gate && Vector3.Distance(gate.At, points[^1]) < 1f)
+        {
+            floor = gate.Floor;
+        }
+
         return true;
     }
 
@@ -666,7 +672,10 @@ internal sealed class SimulatedShopping : IShoppingGame
     public Vector3? PlotGate => Scenario?.District is { Gate: { } gate } district && Vector3.Distance(Where(), district.Start.At) < 20f ? gate.At : null;
 
     /// <inheritdoc/>
-    public Vector2? PlotMiddle => PlotGate is not null && Scenario?.District?.Middle is { } middle ? new(middle.X, middle.Z) : null;
+    public ISolids? Solids => Scenario is { District.Sees: true } ? new SimulatedSolids(this) : null;
+
+    /// <inheritdoc/>
+    public bool KnowsYards => false;
 
     /// <inheritdoc/>
     public bool MoveToFrontGate()
@@ -686,26 +695,6 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         walk = null;
         (Standing, floor) = (gate.At, gate.Floor);
-        return true;
-    }
-
-    /// <inheritdoc/>
-    public bool WalkStraight(Vector3 target)
-    {
-        Update();
-        if (Scenario?.District is not { Gate: { } gate } district || BetweenAreasNow)
-        {
-            return false;
-        }
-
-        Act("walk straight", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0}");
-        blocked = district.GateBlocked;
-        walk = (Now, UpToAnything([Standing, blocked ? Vector3.Lerp(Standing, target, 0.3f) : target]), 0.1f);
-        if (!blocked && Vector3.Distance(gate.At, target) < 1f)
-        {
-            floor = gate.Floor;
-        }
-
         return true;
     }
 
@@ -1209,6 +1198,20 @@ internal sealed class SimulatedShopping : IShoppingGame
         }
 
         return w.Way[^1];
+    }
+
+    /// <summary>What stands in the way in the merchants' zone, on level ground, as the character sees it.</summary>
+    private sealed class SimulatedSolids(SimulatedShopping game) : ISolids
+    {
+        // The character's half width: a simulated walk ends where its middle touches something.
+        private const float Body = 0.5f;
+
+        public Vector3? Ground(Vector3 above, float down) => above with { Y = game.Standing.Y };
+
+        public bool Touches(Vector3 from, Vector3 to, float radius) =>
+            game.Scenario is { } scenario && game.CurrentTerritory == game.MerchantTerritory
+            && (scenario.InTheWay.Exists(t => t.Reaches(from, to, radius - Body))
+                || (scenario.District is { GateBlocked: true, Gate: { } gate } && Vector3.Distance(gate.At, to) < 2));
     }
 
     // The part of a way that can be walked: up to the first thing standing in it, where the character then pushes on.
