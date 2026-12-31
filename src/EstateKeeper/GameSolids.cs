@@ -1,5 +1,4 @@
-// Compiled only into Dev builds (Configuration=Dev). See EstateKeeper.csproj.
-#if DEV_BUILD
+#if !QA_BUILD
 using System.Diagnostics;
 using System.Numerics;
 using EstateKeeper.Core.Travel;
@@ -7,7 +6,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.System.Framework;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 
-namespace EstateKeeper.Dev;
+namespace EstateKeeper;
 
 /// <summary>
 /// Sees what is solid by asking the game, which knows every fence and piece of furniture that stands there now (Renomaly,
@@ -25,9 +24,6 @@ internal sealed unsafe class GameSolids : ISolids
 
     // The steepest ground that can be walked, about 55 degrees, as the height of its normal.
     private const float Steepest = 0.57f;
-
-    // How long looking may take in one frame.
-    private const double FrameMs = 4;
 
     private static bool? ballsWork;
     private static int ballTries;
@@ -53,11 +49,12 @@ internal sealed unsafe class GameSolids : ISolids
         : $"{(Module->LoadInProgressCounter == 0 ? "loaded" : $"loading ({Module->LoadInProgressCounter})")}, balls {(ballsWork is { } work ? work ? "stop where they should" : "don't stop where they should" : "not checked")}{(Module->ForcedStreamingSphere.W >= 0 ? $", only loaded within {Module->ForcedStreamingSphere.W:0} yalms of {Module->ForcedStreamingSphere.X:0},{Module->ForcedStreamingSphere.Z:0}" : string.Empty)}";
 
     /// <summary>Gets something that says for this frame whether there's still time to look.</summary>
+    /// <param name="most">How long looking may take, in milliseconds.</param>
     /// <returns>True until the time is up.</returns>
-    public static Func<bool> ThisFrame()
+    public static Func<bool> ThisFrame(double most)
     {
         var from = Stopwatch.GetTimestamp();
-        return () => Stopwatch.GetElapsedTime(from).TotalMilliseconds < FrameMs;
+        return () => Stopwatch.GetElapsedTime(from).TotalMilliseconds < most;
     }
 
     /// <summary>Whether what is around the character can be seen: in a housing district, with the ground under its feet.</summary>

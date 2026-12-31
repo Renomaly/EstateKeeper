@@ -74,13 +74,6 @@ internal static class NavmeshWalker
     /// <summary>Asks vnavmesh to walk to within <paramref name="range"/> of a point. Returns false if it refused.</summary>
     public static bool MoveCloseTo(Vector3 target, float range) => IsAvailable && orders.MoveCloseTo(target, range);
 
-    /// <summary>
-    /// Asks vnavmesh to go in a straight line to a point, without looking for a path. Returns false if it can't.
-    /// MappingTheRealm gives up a straight line at once when furniture touches it, so it looks for its own way there
-    /// (its RouteFollower.cs, 2026-12-27).
-    /// </summary>
-    public static bool MoveStraight(Vector3 target) => KnowsYards ? MoveCloseTo(target, 0.5f) : MoveAlong([target]);
-
     /// <summary>Asks vnavmesh to go from point to point in straight lines. Returns false if it can't.</summary>
     public static bool MoveAlong(List<Vector3> points) => IsAvailable && orders.MoveAlong(points);
 
