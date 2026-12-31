@@ -64,7 +64,7 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
     /// <param name="words">The question, as the player wrote it.</param>
     public CaretakerClaim Claim(string words)
     {
-        if (main.Talk.GoesOn(words) is not null)
+        if ((main.Talk.GoesOn(words) ?? main.Talk.Tells(words)) is not null)
         {
             return CaretakerClaim.Follows;
         }
@@ -91,15 +91,18 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
 
     private CaretakerReply Answer(string words)
     {
-        // "Yes" and "Why not?" right after small talk belong to it.
-        if (main.Talk.GoesOn(words) is { } next)
+#if DEV_BUILD || QA_BUILD
+        // Dev and QA builds only: which part of a slow answer took the time.
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+
+        // "Yes" and "Why not?" right after small talk belong to it, and so does what the player tells when he asked how they are.
+        if ((main.Talk.GoesOn(words) ?? main.Talk.Tells(words)) is { } next)
         {
             return main.Chat(next);
         }
 
 #if DEV_BUILD || QA_BUILD
-        // Dev and QA builds only: which part of a slow answer took the time.
-        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var knows = Reader();
         var knew = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var asked = knows.Read(words, before);
@@ -112,7 +115,7 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
             asked = Reader().Read(words, chat);
         }
 
-        // He asked how the player is, and this tells him.
+        // The same for a remark that isn't about anything he knows.
         if (asked.Topic is AskTopic.Unknown or AskTopic.Foreign && main.Talk.Hears(words) is { } heard)
         {
             return main.Chat(heard);
