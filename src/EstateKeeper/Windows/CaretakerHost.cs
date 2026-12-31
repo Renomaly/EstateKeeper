@@ -52,7 +52,11 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
 
     public CaretakerReply Failed(Exception error) => plugin.Answers.Failed(error);
 
-    public CaretakerReply Explain(string? tip, string? key) => main.Explain(tip, key);
+    public CaretakerReply Explain(string? tip, string? key)
+    {
+        main.Talk.Leaves();
+        return main.Explain(tip, key);
+    }
 
     public void Forget() => plugin.Answers.Forget();
 

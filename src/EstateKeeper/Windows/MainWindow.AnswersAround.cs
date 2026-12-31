@@ -66,8 +66,8 @@ internal sealed partial class MainWindow
         _ => null,
     };
 
-    // How often it has said each line, so a second joke is another one.
-    private readonly Dictionary<ChatLine, int> chats = [];
+    /// <summary>Gets the small talk so far.</summary>
+    internal Conversation Talk { get; } = new();
 
     private CaretakerReply? Chat(Asked asked)
     {
@@ -76,10 +76,16 @@ internal sealed partial class MainWindow
             return null;
         }
 
-        var before = chats.GetValueOrDefault(line);
-        chats[line] = before + 1;
+        return Chat(line);
+    }
+
+    /// <summary>Says a line of small talk.</summary>
+    /// <param name="fits">The line that fits what the player wrote.</param>
+    internal CaretakerReply Chat(ChatLine fits)
+    {
         var now = DateTimeOffset.UtcNow;
-        var says = (line.Snowless is { } bare && plugin.Caretaker.Wears != CaretakerSeason.Starlight ? bare : line.Says[before % line.Says.Length]).Replace(Chatter.Time, ClockNow(now).Time(now), StringComparison.Ordinal).Replace(Chatter.ServerTime, now.ToString("HH:mm", CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        var (line, words) = Talk.Say(fits, plugin.Caretaker.Wears == CaretakerSeason.Starlight);
+        var says = words.Replace(Chatter.Time, ClockNow(now).Time(now), StringComparison.Ordinal).Replace(Chatter.ServerTime, now.ToString("HH:mm", CultureInfo.InvariantCulture), StringComparison.Ordinal);
         return new(says)
         {
             Looks = false,
@@ -87,7 +93,7 @@ internal sealed partial class MainWindow
             Mood = line.Mood switch { ChatMood.Dance => CaretakerAct.Dance, ChatMood.Comfort => CaretakerAct.Comfort, _ => null },
             Rows = line.Kind == ChatKind.Hello ? Greeting().Rows : [],
             Main = line.Kind == ChatKind.Goodbye ? CloseButton : null,
-            Chips = [.. line.Then.Select(t => t.Split('|') is [var words, var question] ? Ask(words, question) : Ask(t))],
+            Chips = [.. line.Then.Select(t => t.Split('|') is [var chip, var question] ? Ask(chip, question) : Ask(t))],
         };
     }
 
