@@ -26,7 +26,7 @@ internal sealed class CodeWarmup : IDisposable
 
     // What compiled code is followed into. The table of the game's own windows is so large that naming it for the first time
     // takes 20 ms.
-    private static readonly string[] Followed = ["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility.", "FFXIVClientStructs.FFXIV.Client.UI.Agent."];
+    private static readonly string[] Followed = ["EstateKeeper.", "Renomaly.Caretaker.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility.", "FFXIVClientStructs.FFXIV.Client.UI.Agent."];
 
     private readonly CancellationTokenSource stop = new();
     private readonly ManualResetEventSlim wanted = new();
@@ -154,13 +154,18 @@ internal sealed class CodeWarmup : IDisposable
     private static IEnumerable<Type> First() =>
         new[] { typeof(EstateTracker), typeof(FurnishingWatcher), typeof(LivePlotService) }.SelectMany(t => t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Prepend(t));
 
-    // The main window, its widgets and colours first: the first open draws them whichever page it opens on. Then the rest of
-    // what the pages work with. The tools for the predictions' own tests aren't used in the game.
-    private static IEnumerable<Type> Wanted()
+    /// <summary>
+    /// Gets what is compiled. The main window, its widgets and colours first: the first open draws them whichever page it
+    /// opens on. Then Caretaker, whose shared code has a namespace of its own, and the rest of what the pages work with. The
+    /// tools for the predictions' own tests aren't used in the game.
+    /// </summary>
+    internal static IEnumerable<Type> Wanted()
     {
         var core = typeof(Core.Planning.Opportunities).Assembly;
         return CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "EstateKeeper.Windows")
             .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" or "SetupWindow" ? 0 : 1)
+            .Concat(CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "Renomaly.Caretaker"))
+            .Concat(CodeWarmer.TypesIn(core, "Renomaly.Caretaker"))
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look"))
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core").Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector")))
             .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore), typeof(DeadlineNotifier)])

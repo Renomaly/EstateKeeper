@@ -3,7 +3,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
-using EstateKeeper.Core.Look.Caretaker;
 
 namespace EstateKeeper.Windows;
 
