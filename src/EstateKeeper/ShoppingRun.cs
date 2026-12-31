@@ -118,6 +118,7 @@ internal sealed partial class ShoppingRun
         this.host = host;
         this.gate = gate;
         yard = new WayOutOfYard(game, Tag);
+        looking = new LookingWalk(game, Tag, WalkAlong);
         round = new WayRoundSearch(game.FindPath, WalkAlong, MerchantApproach.Reaches);
         game.ChatLine += OnChatLine;
         aetherytes = game.Aetherytes();
@@ -1369,6 +1370,7 @@ internal sealed partial class ShoppingRun
             walkStuck = 0;
             walkAsked = null;
             round.Forget();
+            looking.Forget();
             mountTried = false;
         }
 
@@ -2050,6 +2052,7 @@ internal sealed partial class ShoppingRun
     private void StopWalking()
     {
         watch.Stopped();
+        looking.Forget();
         game.StopWalking();
     }
 
@@ -2095,6 +2098,12 @@ internal sealed partial class ShoppingRun
 
         var distance = game.Position is { } me ? Vector3.Distance(me, target) : float.MaxValue;
         var now = game.Now;
+        if (game.LooksAhead && game.Position is { } here)
+        {
+            WalkLooking(here, target, what, range, distance);
+            return;
+        }
+
         if (round.Looking)
         {
             watch.Wait(now);
@@ -2174,6 +2183,20 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    // In a housing district it stops before it touches something, and doesn't go on without a way round.
+    private void WalkLooking(Vector3 me, Vector3 target, string what, float range, float distance)
+    {
+        if (looking.Tick(me, target, range, what, mounting: () => MountingUp(distance)))
+        {
+            return;
+        }
+
+        if (!TryAnotherShardToWalkTo() && !TryAnotherShard() && !TryAnotherBell())
+        {
+            Stop($"found no free way to {what}, {distance:0} yalms away. Walk there yourself, then start the run again.");
+        }
+    }
+
     // Whether to ask for the same walk again. When the last one ended with the character still where it was, well short of
     // where it's going, it's asked again after a second. The third time there's no way: it takes another shard or bell, or
     // stops, instead of asking until the step's time limit.
@@ -2211,7 +2234,16 @@ internal sealed partial class ShoppingRun
         return false;
     }
 
-    private bool WalkAlong(List<Vector3> points) => !Refused(AutomatedAction.Walk) && game.WalkAlong(points);
+    private bool WalkAlong(List<Vector3> points)
+    {
+        if (Refused(AutomatedAction.Walk) || !game.WalkAlong(points))
+        {
+            return false;
+        }
+
+        walkStarted = true;
+        return true;
+    }
 
     // It's stuck and there's no way round. When every way was tried, it takes another shard or bell at once, and stops when
     // there is none. When vnavmesh didn't answer, it walks the same path again first, three times at most.

@@ -75,9 +75,9 @@ public static class LookAhead
     /// <param name="solids">What is solid.</param>
     /// <param name="strides">The way, from <see cref="Strides"/>.</param>
     /// <param name="yalms">How far to look.</param>
-    /// <param name="least">The room to each side that is enough; null when nothing may be touched.</param>
+    /// <param name="least">The room to each side that is enough at a place; null when nothing may be touched.</param>
     /// <returns>What it saw, and the number of the stride where that is.</returns>
-    public static (Sight Seen, int At) Look(ISolids solids, IReadOnlyList<Vector3> strides, float yalms, float? least = null)
+    public static (Sight Seen, int At) Look(ISolids solids, IReadOnlyList<Vector3> strides, float yalms, Func<Vector3, float>? least = null)
     {
         ArgumentNullException.ThrowIfNull(solids);
         ArgumentNullException.ThrowIfNull(strides);
@@ -90,7 +90,7 @@ public static class LookAhead
                 return (Sight.Unknown, i);
             }
 
-            if (least is { } enough ? Room(solids, feet, next) < enough : solids.Touches(feet with { Y = feet.Y + Middle }, next with { Y = next.Y + Middle }, Radius))
+            if (least is not null ? Room(solids, feet, next) < least(next) : solids.Touches(feet with { Y = feet.Y + Middle }, next with { Y = next.Y + Middle }, Radius))
             {
                 return (Sight.Blocked, i);
             }

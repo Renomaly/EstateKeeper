@@ -1,4 +1,5 @@
 #if QA_BUILD
+using System.Numerics;
 using System.Reflection;
 using Dalamud.Plugin.Services;
 using EstateKeeper.Core.Decorating;
@@ -277,7 +278,7 @@ public sealed class MerchantRunTests
         Assert.False(t.Run.Running);
         Assert.Empty(t.Buys);
         Assert.Equal(["Goblet Exchange Subdivision", "Goblet Exchange"], Hops(t));
-        Assert.StartsWith("got stuck on the way to the merchant", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+        Assert.StartsWith("found no free way to the merchant", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -290,7 +291,7 @@ public sealed class MerchantRunTests
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
         Assert.Equal(["Goblet Exchange"], Hops(t));
-        Assert.StartsWith("to -713.5,", t.Sim.Actions.First(a => a.What == "walk").Detail, StringComparison.Ordinal);
+        Assert.StartsWith("to -713.5,", t.Sim.Actions.Last(a => a.What == "find path" && a.AtMs <= t.Sim.Actions.First(w => w.What == "walk along").AtMs).Detail, StringComparison.Ordinal);
         Assert.Contains(t.Sim.Actions, a => a.What == "mount");
         Assert.False(t.Sim.Mounted);
     }
@@ -304,8 +305,10 @@ public sealed class MerchantRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
-        Assert.EndsWith("points to -729.7,-23.7,-644.3", Assert.Single(t.Sim.Actions, a => a.What == "walk along").Detail, StringComparison.Ordinal);
-        Assert.StartsWith("to -713.5,", t.Sim.Actions.First(a => a.What == "walk").Detail, StringComparison.Ordinal);
+        // Out of the yard, to the shard, and to the merchant: each in one go.
+        var walks = t.Sim.Actions.Where(a => a.What == "walk along").ToList();
+        Assert.Equal(3, walks.Count);
+        Assert.EndsWith("points to -729.7,-23.7,-644.3", walks[0].Detail, StringComparison.Ordinal);
         Assert.Equal(["Goblet Exchange"], Hops(t));
         Assert.DoesNotContain(t.Sim.Actions, a => a.What == "ward");
     }
@@ -319,7 +322,7 @@ public sealed class MerchantRunTests
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
         Assert.Single(t.Sim.Actions, a => a.What == "front gate");
-        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "walk along" or "ward" or "teleport");
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "ward" or "teleport");
     }
 
     [Fact]
@@ -330,7 +333,7 @@ public sealed class MerchantRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
-        Assert.Single(t.Sim.Actions, a => a.What == "walk along");
+        Assert.Equal(3, t.Sim.Actions.Count(a => a.What == "walk along"));
         Assert.DoesNotContain(t.Sim.Actions, a => a.What is "ward" or "teleport");
     }
 
@@ -463,6 +466,31 @@ public sealed class MerchantRunTests
         Assert.Null(Assert.Single(t.Run.Report!).Problem);
         Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk along"), 1, 3);
         Assert.True(t.Elapsed < 90_000, $"took {t.Elapsed} ms");
+    }
+
+    [Fact]
+    public void In_a_district_the_way_round_is_known_before_the_first_step()
+    {
+        // The user's walk, 2026-12-29: it walked into something, straightened up and went on.
+        var t = Run("merchant-goblet-way-round", (Ingot, 3));
+
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal(2, t.Sim.Actions.Count(a => a.What == "walk along"));
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "walk");
+    }
+
+    [Fact]
+    public void In_a_district_it_stops_well_before_what_there_is_no_way_round()
+    {
+        var t = Run("merchant-goblet-street-blocked", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "walk");
+        Assert.Single(t.Sim.Actions, a => a.What == "walk along");
+        Assert.True(Vector2.Distance(new Vector2(-713.5f, -705.5f), new Vector2(t.Sim.Position!.Value.X, t.Sim.Position.Value.Z)) > 10, $"stood at {t.Sim.Position}");
+        Assert.Single(t.Sim.Actions, a => a.What == "mount");
+        Assert.StartsWith("found no free way to the merchant", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+        Assert.True(t.Elapsed < 120_000, $"took {t.Elapsed} ms");
     }
 
     [Theory]
