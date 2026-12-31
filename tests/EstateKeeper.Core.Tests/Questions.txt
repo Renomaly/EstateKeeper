@@ -575,6 +575,18 @@ what am i missing for my shopping list | ToBuy
 how much does a flame vault cost on the marketboard | Price | rest=flame vault
 cheapest stage panel | Price | rest=stage panel
 how much for a riviera wall | Price | rest=riviera wall
+How much is a riviera bed? | Price | rest=riviera bed
+price of a riviera bed | Price | rest=riviera bed
+how much is a wooden bed | Price | rest=wooden bed
+riviera bed price | Price | rest=riviera bed
+where can i buy a glade four-poster bed | Price
+do i own a riviera bed | Owned
+how much is a bed | GardenHow | guide=patches
+how much is a deluxe bed | GardenHow | guide=patches
+how much is a garden bed | GardenHow | guide=patches
+how much are 8 beds | GardenHow | guide=patches
+where can i buy a flower bed | GardenHow
+how are my beds | Growing
 am i saving enough | Goal
 how long until i can afford a house | Goal
 how much more gil for a medium | Goal
