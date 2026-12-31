@@ -328,6 +328,11 @@ public sealed partial class QuestionReader
     {
         var mine = w.Says(@"\b(my|mine|our|i|we)\b") || home;
         var gardening = w.Has("garden", "patch", "pot", "plant", "grow", "seed", "soil", "fertiliser", "water", "harvest", "cross", "growplan", "flower") || crop;
+        if (gardening && !crop && !home && ToSleepIn(w))
+        {
+            gardening = false;
+        }
+
         if (!gardening || w.Has("lottery", "sale") || q.Districts.Count > 0 || (w.Has("plot") && !w.Has("water", "harvest", "growing")))
         {
             // "What's ready?" says nothing about gardens, but nothing else gets ready.
@@ -614,6 +619,11 @@ public sealed partial class QuestionReader
     private static string ItemIn(AskWords w) =>
         ListEnd().Replace(ListStart().Replace(PriceNoise().Replace($" {w.Typed} ", " ").Trim(), string.Empty), string.Empty).Trim();
 
+    /// <summary>Whether its bed is a furnishing, such as a Riviera Bed, and not one in a garden (DalamudQA, 2026-12-31).</summary>
+    private static bool ToSleepIn(AskWords w) =>
+        !w.Has("garden", "pot", "plant", "grow", "seed", "soil", "fertiliser", "water", "harvest", "cross", "growplan", "flower", "empty", "free")
+        && (NamedBed().IsMatch(w.Typed) || (w.Says(@"\b(how much|prices?|costs?|cheapest|worth|sells?|sold|going for|buy)\b") && PricedBed().IsMatch(ItemIn(w))));
+
     /// <summary>"How much is a Glade Mansion Wall?" is about an item, and "How much is a small plot?" isn't.</summary>
     private static bool Costs(AskWords w, ref Asked q)
     {
@@ -666,6 +676,13 @@ public sealed partial class QuestionReader
         var at = text.IndexOf(words, StringComparison.OrdinalIgnoreCase);
         return at >= 0 ? text.Substring(at, words.Length) : words;
     }
+
+    // "A riviera bed", but not "a deluxe bed" or "a bed".
+    [GeneratedRegex(@"\ban? (?:(?!(?:garden|patch|patches|deluxe|oblong|round|raised|vegetable|crop|small|medium|large|big|bigger|new|single|whole|full|spare|open|unused|ready|dry|wilting|dead|dying|next|last|first|second|third|other|another|different|extra|more|each|every|one|of|in|for|to|per|my|the|and|or|with|is|are|do|does|\d+ beds?)\b)[a-z0-9'-]+ ){1,3}beds?\b", RegexOptions.CultureInvariant)]
+    private static partial Regex NamedBed();
+
+    [GeneratedRegex(@"^(?:(?!(?:garden|patch|patches|deluxe|oblong|round|raised|vegetable|crop|small|medium|large|big|bigger|new|single|whole|full|spare|open|unused|ready|dry|wilting|dead|dying|next|last|first|second|third|other|another|different|extra|more|each|every|one|of|in|for|to|per|my|the|and|or|with|is|are|do|does|\d+ beds?)\b)[a-z0-9'-]+ ){1,3}beds?$", RegexOptions.CultureInvariant)]
+    private static partial Regex PricedBed();
 
     // "Tell me tomorrow what my onions cost" is a question, and "don't remind me" none at all.
     [GeneratedRegex(@"^(?:(?:hey|hi|hello|ok|okay|please|caretaker|can you|could you|would you|will you|i want you to|i would like you to) )*(?:(?:remind|notify|alert|warn|ping|nudge|wake) (?:me|us)\b(?! (?:when|once|if|as soon as) (?!(?:it is|its|it s) ))|(?:set|add|create|make|give me|i want|i need|i would like) (?:up )?(?:an? |me an? |another )?(?:remind|reminder|alert|notification|alarm|timer|nudge|shout)\b|(?:tell me|let me know) (?:when|once) (?:it is|its|it s) )")]
