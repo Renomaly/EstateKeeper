@@ -17,7 +17,7 @@ namespace EstateKeeper;
 internal sealed class LookingWalk(IShoppingGame game, string tag, Func<List<Vector3>, bool> walk)
 {
     // How long it may look each frame.
-    private const double LookMs = 3;
+    private const double LookMs = 5;
     private const long AnswerMs = 5_000;
 
     private readonly WalkWatch watch = new();
@@ -92,13 +92,30 @@ internal sealed class LookingWalk(IShoppingGame game, string tag, Func<List<Vect
                 break;
             case StreetWalk.Do.Stop:
                 game.StopWalking();
-                Plugin.Log.Information($"{tag} stops at {me}, {left:0.0} yalms from {what}: {street.Why}");
+                Plugin.Log.Information($"{tag} stops at {me}, {left:0.0} yalms from {what}: {street.Why}{(stuck ? Beside(me) : string.Empty)}");
                 break;
             case StreetWalk.Do.GiveUp:
                 return End(me, what, street.Why);
         }
 
         return true;
+    }
+
+    // What the character stands against, for the log.
+    private static string Beside(Vector3 me)
+    {
+#if !QA_BUILD
+        var middle = me with { Y = me.Y + LookAhead.Middle };
+        for (var turn = 0; turn < 8; turn++)
+        {
+            var (sin, cos) = MathF.SinCos(turn * MathF.PI / 4);
+            if (GameSolids.WhatIs(middle, middle + new Vector3(sin, 0, cos), 0.2f) is { } thing)
+            {
+                return $", beside {thing}";
+            }
+        }
+#endif
+        return string.Empty;
     }
 
     // vnavmesh's path from here: null while it's looking, and empty when there is none.

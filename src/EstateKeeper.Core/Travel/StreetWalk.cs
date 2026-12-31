@@ -15,8 +15,15 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
     // How far it looks along the path before it sets off.
     private const float FirstLook = 40f;
 
-    // vnavmesh's own corners leave a quarter of a yalm. With less, it's something vnavmesh doesn't know.
-    private const float Enough = 0.25f;
+    // Half the body and a little to slide on. With a third of a yalm the character caught on a garden piece (DalamudQA,
+    // 2026-12-31).
+    private const float Enough = LookAhead.Radius;
+
+    // vnavmesh's own corners can leave this little beside a wall. It's enough only where there's no better way.
+    private const float Least = 0.25f;
+
+    // How far around a place where that is enough, and around where the character sets off, since it may lean on something there.
+    private const float Around = 1.2f;
 
     // How far it looks while it walks: what it covers in this time, and never less than on foot.
     private const float AheadSeconds = 0.6f;
@@ -40,16 +47,24 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
     // How much farther along the path to look for a place to join it again.
     private const int MostBehind = 60;
 
-    private const int MostSearches = 5;
+    // How much longer than the straight line a way round may be, each time it looks. A small one is found quickly, and that
+    // there is none too.
+    private static readonly float[] Detours = [6, 8, 12, 20, 30];
+
+    // After so many of them it takes the little room there is.
+    private const int BeforeSqueezing = 2;
     private const int MostRounds = 12;
     // So often it stops at one place before it leaves it.
     private const int MostStops = 4;
     private const float OnePlace = 10f;
+
+    // This near to the end of the walk another free place there is looked for.
+    private const float AroundGoal = 30f;
     private const int MostBumps = 3;
 
     private readonly List<Vector3> bumps = [];
     private List<Vector3> way = [.. path];
-    private float enough = Enough;
+    private readonly List<Vector3> squeezed = [];
     private FollowedWay? following;
     private Vector3 lookingFrom;
     private long lookingSince = -1;
@@ -72,6 +87,7 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
     private WaySearch? search;
     private int joins;
     private int searches;
+    private bool toGoal;
     private int leaves;
 
     /// <summary>What to have the character do.</summary>
@@ -130,12 +146,12 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
             on.Look(me, 0);
             if (bumps.Count == MostBumps)
             {
-                return GiveUp("it keeps getting stuck on things it can't see");
+                return GiveUp("it keeps getting stuck");
             }
 
             var ahead = on.Left[0] - me;
             bumps.Add(Flat(ahead) > 0.1f ? me + (new Vector3(ahead.X, 0, ahead.Z) / Flat(ahead) * 0.9f) : me);
-            return Halt(on, me, "it got stuck on something it can't see");
+            return Halt(on, me, "it got stuck");
         }
 
         if (now - lookedAt < AgainMs)
@@ -154,7 +170,7 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
             return now - seenAt < UnseenMs ? Do.Wait : Halt(on, me, "it can't see what stands around it");
         }
 
-        return on.Look(me, Math.Clamp((speed * AheadSeconds) + 1, LeastAhead, MostAhead), enough) switch
+        return on.Look(me, Math.Clamp((speed * AheadSeconds) + 1, LeastAhead, MostAhead), Room) switch
         {
             LookAhead.Sight.Blocked => Halt(on, me, "something is in the way"),
             LookAhead.Sight.Unknown => Halt(on, me, "the ground ahead can't be seen"),
@@ -221,23 +237,28 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
                     }
 
                     var corner = strides![joins].Corner;
-                    way = [.. WayTo(leaves), .. search.Way!, .. way.Skip(corner)];
+                    way = [.. WayTo(leaves), .. search.Way!, .. toGoal ? [] : way.Skip(corner)];
                     Why = $"round something at {strides[met!.Value].At.X:0.0},{strides[met.Value].At.Z:0.0}";
                     Again();
                     Cut(me);
                 }
-                else if (squeezes && enough > float.Epsilon)
+                else if (squeezes && (toGoal || searches + 1 >= BeforeSqueezing))
                 {
-                    // Nothing better, but its middle is free, as beside a wall it brushes.
-                    enough = float.Epsilon;
+                    // Nothing better, but there's some room, as beside a wall it brushes.
+                    squeezed.AddRange(strides!.Skip(met!.Value).Take(at - met.Value + 1).Select(s => s.At));
                     Again();
                     Cut(me);
                 }
-                else if (++searches < MostSearches && at < strides!.Count - 1)
+                else if (!toGoal && ++searches < Detours.Length && at < strides!.Count - 1)
                 {
                     // Where it would join the path again can be shut in too, so it looks farther along.
                     (search, free) = (null, 0);
                     at++;
+                }
+                else if (!toGoal && Flat(strides![^1].At - grounds[^1]) < AroundGoal)
+                {
+                    // What stands there may be right where the walk ends. Any free place near enough does.
+                    SearchGoal(solids);
                 }
                 else
                 {
@@ -251,7 +272,8 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
             {
                 if (met is not null)
                 {
-                    return NearGoal() ? Search(solids) : GiveUp("something stands where the walk ends");
+                    SearchGoal(solids);
+                    continue;
                 }
 
                 return Set(me, now, solids);
@@ -274,9 +296,9 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
                 grounds.Add(next);
             }
 
-            if (room < enough)
+            if (room < Room(next))
             {
-                (met, squeezes, free) = (met ?? at, (met is null || squeezes) && room > 0, 0);
+                (met, squeezes, free) = (met ?? at, (met is null || squeezes) && room >= Least, 0);
             }
             else if (met is not null && ++free >= Behind && !Footing.Inside(solids, next))
             {
@@ -295,16 +317,22 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
         return Do.Wait;
     }
 
-    // The path may end right behind what's in the way.
-    private bool NearGoal() => free > 0 || Flat(strides![^1].At - goal) <= range + 1;
+    // The room to each side that is enough at a place.
+    private float Room(Vector3 place) =>
+        (following is null && Flat(place - lookingFrom) < Around) || squeezed.Exists(s => Flat(place - s) < Around) ? Least : Enough;
 
-    private Do Search(ISolids solids)
+    private void SearchGoal(ISolids solids)
+    {
+        (toGoal, leaves, joins) = (true, Math.Max(0, met!.Value - (Before * 2)), strides!.Count - 1);
+        search = new WaySearch(solids, grounds[leaves], goal, Flat(goal - grounds[leaves]) + Detours[^1], Math.Max(range - Short, 0.6f));
+    }
+
+    private void Search(ISolids solids)
     {
         leaves = Math.Max(0, met!.Value - (Before * (searches + 1)));
         joins = Math.Min(at, strides!.Count - 1);
         var (from, to) = (grounds[leaves], feet);
-        search = new WaySearch(solids, from, to, (Flat(to - from) * 2) + 30);
-        return Do.Wait;
+        search = new WaySearch(solids, from, to, Flat(to - from) + Detours[searches]);
     }
 
     // The corners up to a stride, and the stride itself.
@@ -342,7 +370,7 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
         grounds.Clear();
         grounds.Add(me);
 
-        (at, feet, met, free, search, searches) = (1, me, null, 0, null, 0);
+        (at, feet, met, free, search, searches, toGoal) = (1, me, null, 0, null, 0, false);
     }
 
     private static Vector2 Ground(Vector3 place) => new(place.X, place.Z);

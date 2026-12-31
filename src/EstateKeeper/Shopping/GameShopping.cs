@@ -309,6 +309,13 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public bool MoveToFrontGate()
     {
         // The game's own menu offers it in any yard, and refuses it on a mount (DalamudQA, 2026-12-28).
+#if DEV_BUILD
+        if (Dev.FrontGate.Refused)
+        {
+            Plugin.Log.Information("Move to Front Gate: refused by /estatedev frontgate");
+            return false;
+        }
+#endif
         var moved = PlotGate is not null && HousingManager.Instance()->MoveToEntry();
         Plugin.Log.Information($"Move to Front Gate: {(moved ? "asked for" : "refused by the game")}{(Mounted ? ", mounted" : string.Empty)}");
         return moved;
