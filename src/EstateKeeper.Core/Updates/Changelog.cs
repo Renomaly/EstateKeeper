@@ -63,7 +63,7 @@ public static class Changelog
             "Shorter hitches after loading EstateKeeper and when live plots first arrive.",
             "Updating or reloading EstateKeeper no longer leaves its old data in memory.",
         ]),
-        new(18, new DateOnly(2026, 12, 26), "Closing EstateKeeper closes it",
+        new(18, new DateOnly(2026, 12, 26), "The mini window stays closed",
         [
             "A switch for players who want the mini window up all the time: \"Bring it back\" in Settings › Appearance opens it again whenever you close EstateKeeper's window.",
         ],
