@@ -50,6 +50,10 @@ public class QuestionReaderTests
         return questions;
     }
 
+    /// <summary>The warm-up runs it in the background and only notes an error, so nobody would notice one there.</summary>
+    [Fact]
+    public void It_can_practise_before_it_knows_any_names() => QuestionReader.Practise();
+
     /// <summary>A short question goes on from the one before it.</summary>
     [Fact]
     public void It_goes_on_from_the_question_before()
