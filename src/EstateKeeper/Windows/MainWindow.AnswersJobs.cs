@@ -70,7 +70,11 @@ internal sealed partial class MainWindow
         CaretakerReply Changed() => new(jobSaid[set.Job] = JobLines.Pick(set.Job, jobSaid.GetValueOrDefault(set.Job), Random.Shared))
         {
             Looks = false,
-            Glad = true,
+            Mood = CaretakerAct.Job,
+            Job = set.Job,
+
+            // Its pose has a twirl of its own.
+            Glad = CaretakerSkits.Seconds(CaretakerAct.Job, set.Job) is null,
             Note = $"{name}, item level {set.ItemLevel}",
             Rows = sets.Count > 1 ? SetRows(sets.Where(s => s.Id != set.Id)) : [],
         };

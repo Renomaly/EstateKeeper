@@ -18,6 +18,9 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
     // The small talk since then, for "Why?" about that. It doesn't change what's spoken of either.
     private Asked? chat;
 
+    // Which of his little acts he has done since he came out.
+    private readonly HashSet<CaretakerAct> acted = [];
+
     /// <summary>Gets what it says when it's called.</summary>
     public CaretakerReply Greeting()
     {
@@ -128,7 +131,20 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
             before = asked with { Meant = [crop] };
         }
 
-        return answer;
+        return Acted(asked.Topic, answer);
+    }
+
+    // He waters a plant with the first answer about a garden, and holds up a "SOLD" sign with the first one about plots. Once
+    // each until he goes back, or it would get old.
+    private CaretakerReply Acted(AskTopic topic, CaretakerReply answer)
+    {
+        CaretakerAct? act = topic switch
+        {
+            AskTopic.Ready or AskTopic.Water or AskTopic.Growing or AskTopic.FreeBeds => CaretakerAct.Water,
+            AskTopic.Plots or AskTopic.Plot => CaretakerAct.Sold,
+            _ => null,
+        };
+        return act is { } does && answer is { Mood: null, Unsure: false, Once: null } && acted.Add(does) ? answer with { Mood = does } : answer;
     }
 
     /// <summary>The player spoke with Caretaker about itself or themselves, so "yes" and "why?" no longer go on from the small talk before.</summary>
@@ -148,6 +164,7 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
     {
         before = null;
         chat = null;
+        acted.Clear();
         main.Talk.Forget();
     }
 
