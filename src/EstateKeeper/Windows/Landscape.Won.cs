@@ -162,7 +162,7 @@ internal sealed partial class Landscape
         public const int DotIndices = 9 * Rim;
         private const int Rim = 7;
 
-        private readonly ImDrawListPtr draw;
+        private ImDrawListPtr draw;
         private readonly ImDrawVert* vertices;
         private readonly ushort* indices;
         private readonly int mostVertices;
@@ -236,10 +236,14 @@ internal sealed partial class Landscape
         }
 
         /// <summary>Gives back the room that wasn't needed. Nothing else can be drawn before this.</summary>
-        public readonly void End()
+        public void End()
         {
             draw.VtxCurrentIdx += (uint)vertexCount;
             draw.PrimUnreserve(mostIndices - indexCount, mostVertices - vertexCount);
+
+            // ImGui checks at the end of the frame that these stand where the drawing ends, and warns otherwise.
+            draw.VtxWritePtr = draw.VtxBuffer.Data + draw.VtxBuffer.Size;
+            draw.IdxWritePtr = draw.IdxBuffer.Data + draw.IdxBuffer.Size;
         }
 
         private int Add(Vector2 at, uint ink)
