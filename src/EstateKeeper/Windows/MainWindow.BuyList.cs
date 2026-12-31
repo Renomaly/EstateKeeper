@@ -156,7 +156,7 @@ internal sealed partial class MainWindow
         var foot = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - (PageFootHeight * scale);
         DrawScroll("##buy-rows", foot, () =>
         {
-            DrawPasteMessage();
+            DrawPasteMessage(sources);
             foreach (var row in rows)
             {
                 DrawBuyRow(row, shape);
