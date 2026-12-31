@@ -69,7 +69,16 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
 
     private CaretakerReply Answer(string words)
     {
+#if DEV_BUILD || QA_BUILD
+        // Dev and QA builds only: which part of a slow answer took the time.
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var knows = Reader();
+        var knew = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        var asked = knows.Read(words, before);
+        var read = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+#else
         var asked = Reader().Read(words, before);
+#endif
 
         // "Why?" doesn't change what's spoken of, so "And the figs?" after it goes on from the question before.
         if (asked.Topic is not (AskTopic.Unknown or AskTopic.Foreign or AskTopic.Hello or AskTopic.Thanks or AskTopic.Goodbye) && asked is not { Topic: AskTopic.Why, GoesOn: true } and not { Topic: AskTopic.Why, About: AskTopic.Unknown })
@@ -78,6 +87,14 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
         }
 
         var answer = main.AnswerTo(asked) ?? main.NoAnswer(asked);
+#if DEV_BUILD || QA_BUILD
+        var answered = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (answered >= 20)
+        {
+            Plugin.Log.Information($"[perf] Caretaker's answer took {answered:F0} ms: names {knew:F0}, question {read - knew:F0}, answer {answered - read:F0}");
+        }
+
+#endif
         if (answer.Crop is { } crop && ReferenceEquals(before, asked))
         {
             before = asked with { Meant = [crop] };
