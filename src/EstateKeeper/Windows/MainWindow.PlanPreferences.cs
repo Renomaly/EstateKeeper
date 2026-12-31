@@ -225,7 +225,11 @@ internal sealed partial class MainWindow
             Qa.QaProbe.MarkItem("plan.tolerance");
 #endif
             opened = list;
-            if (opened)
+            if (!opened)
+            {
+                LightAct("plan-tolerance");
+            }
+            else
             {
                 foreach (var percent in TolerancesOffered)
                 {
@@ -256,7 +260,11 @@ internal sealed partial class MainWindow
             Qa.QaProbe.MarkItem("plan.keep");
 #endif
             opened = list;
-            if (opened)
+            if (!opened)
+            {
+                LightAct("plan-keep");
+            }
+            else
             {
                 foreach (var gil in KeptOffered)
                 {

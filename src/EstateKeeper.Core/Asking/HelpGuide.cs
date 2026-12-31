@@ -21,6 +21,12 @@ public static class HelpGuide
     /// <summary>A shopping list is made.</summary>
     public const string List = "list";
 
+    /// <summary>A shopping list from elsewhere is pasted.</summary>
+    public const string Paste = "paste";
+
+    /// <summary>How much gil a shopping run may spend.</summary>
+    public const string Limit = "limit";
+
     /// <summary>A friend's house goes into the Address Book.</summary>
     public const string Friend = "friend";
 
@@ -45,12 +51,19 @@ public static class HelpGuide
     /// <summary>An entry in the lottery is noted down.</summary>
     public const string Entry = "entry";
 
+    // A plot's price, a goal and a growing plan have limits of their own.
+    private const string NotShopping = @"^(?!.*\b(plots?|house|lottery|goal|growplan|garden|plan)\b)";
+
     // The first that fits. Each is asked for with "How do I" or "Show me how to" in front.
     private static readonly (string Name, Regex Asks)[] All =
     [
         .. new (string, string)[]
         {
             (Layout, @"\b(import|load|upload|add|open|use|get|bring|read)\b.*\b(layouts?|makeplace|housing designs?|designs?|json)\b"),
+            (Paste, @"\b(paste|import|bring)\b.*\b(shoppinglist|lists?|teamcraft)\b(?!.*\b(to|into) (teamcraft|artisan)\b)"),
+            (Limit, $@"{NotShopping}.*\b(set|change|put|have|add|raise|lower|use|make|choose|pick|enter|there)\b.*\b((gil|spending|spend|price|money|shopping|run|trip) (limit|cap|maximum)|(limit|cap|maximum) (on|for|of|to)\b.*\b(gil|money|spending|shopping|run|trip|shoppinglist)|budget (for|on)\b.*\b(shopping|run|trip|shoppinglist))\b"),
+            (Limit, $@"{NotShopping}.*\b(limit|cap|restrict)\b.*\b(spend|spends|spending|spent)\b"),
+            (Limit, $@"{NotShopping}.*\b(stop|keep|prevent) (you|it|caretaker|estatekeeper|the run|a run)( from)? spending\b"),
             (Shopping, @"\bautomatic(ally)? (shop|shopping|buy|buying)\b|\bauto ?(shop|shopping|buy)\b|\b(shop|shopping|buy|things) automatic(ally)?\b|\b(start|do|make|begin|set up|run) (a |the |my )?shopping (run|trip)\b"),
             (List, @"\b(make|create|start|add|set up|new) (a |an |another |my |the )?(new |own )?shopping ?list\b"),
             (Project, @"\b(make|create|start|add|set up|begin|plan|new) (a |an |another |my |the )?(new |own )?(project|room|interior|design)\b"),

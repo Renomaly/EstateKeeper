@@ -77,8 +77,8 @@ public sealed partial class QuestionReader
         }
 
         // How something is done, and "import a layout" too: a file has to be picked for that.
-        if (w.Says(@"\bhow (do|can|could|should|would|to|does|must)\b|\b(show|teach|tell|help|guide) me (how )?(to |with )?|\bwhere (do|can) i (import|make|create|add|set|turn)\b|^(please |i want to |i would like to |let us |lets )*(import|set ?up)\b|^(can|could) (i|you) (import|set up)\b") && HelpGuide.Of(w.Text) is { } guide
-            && !(crop && guide is HelpGuide.Plan))
+        if (w.Says(@"\bhow (do|can|could|should|would|to|does|must)\b|\b(show|teach|tell|help|guide) me (how )?(to |with )?|\bwhere (do|can) i (import|paste|make|create|add|set|turn)\b|^(please |i want to |i would like to |let us |lets )*(import|paste|set ?up|(set|limit|cap)\b.*\b(limit|cap|spend|spending))\b|^(can|could) (i|you) (import|paste|set up|(set|limit|cap)\b.*\b(limit|cap|spend|spending))\b|^is there (a|any)\b.*\b(limit|cap)\b") && HelpGuide.Of(w.Text) is { } guide
+            && !(crop && guide is HelpGuide.Plan or HelpGuide.Limit))
         {
             q = q with { Guide = guide };
             return AskTopic.HowTo;

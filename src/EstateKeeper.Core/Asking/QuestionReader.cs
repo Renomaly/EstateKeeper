@@ -16,6 +16,9 @@ public sealed partial class QuestionReader
     // Words in crops' names that many of them have, so one of them alone doesn't name a crop.
     private static readonly HashSet<string> Vague = ["lanoscean", "oldworld", "midland", "lowland", "coerthan", "alamhigan", "garlean", "red", "yellow", "purple", "royal", "wild", "sun", "blood", "pearl", "black", "honey", "star", "tea", "leaves", "leaf", "root", "bud", "fruit", "water", "fire", "ice", "wind", "earth", "sweet", "lily", "of", "the", "valley", "rose", "bean", "greens", "king", "queen", "knight", "prince", "cloud", "mirror"];
 
+    // Words only EstateKeeper needs, so they aren't taken for a typing mistake: "paste" became "past".
+    private static readonly string[] OwnWords = ["paste"];
+
     private readonly AskNames names;
     private readonly HashSet<string> nameWords;
     private readonly HashSet<string> settingWords;
@@ -34,7 +37,7 @@ public sealed partial class QuestionReader
         homes = [.. names.Homes.Select(h => (h, h.Names.Select(n => AskWords.Of(n)).Where(n => n.Length > 0).ToArray()))];
         projects = [.. names.Projects.Select(p => (p, AskWords.Of(p.Name))).Where(p => p.Item2.Length > 0)];
         settingWords = [.. names.Settings.Where(w => w.Length > 3 && !AskWords.Knows(w))];
-        nameWords = [.. crops.SelectMany(c => c.Words).Where(w => w.Length > 3), .. homes.SelectMany(h => h.Names).SelectMany(n => n).Where(w => w.Length > 3), .. projects.SelectMany(p => p.Words).Where(w => w.Length > 3 && !AskWords.Knows(w)), .. LongJobNames(names.Jobs)];
+        nameWords = [.. crops.SelectMany(c => c.Words).Where(w => w.Length > 3), .. homes.SelectMany(h => h.Names).SelectMany(n => n).Where(w => w.Length > 3), .. projects.SelectMany(p => p.Words).Where(w => w.Length > 3 && !AskWords.Knows(w)), .. LongJobNames(names.Jobs), .. OwnWords];
     }
 
     /// <summary>Gets what questions can be about.</summary>

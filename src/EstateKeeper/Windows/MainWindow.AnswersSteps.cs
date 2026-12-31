@@ -23,6 +23,9 @@ internal sealed partial class MainWindow
         ["new-project"] = HelpGuide.Project,
         ["new-goal"] = HelpGuide.Goal,
         ["new-list"] = HelpGuide.List,
+        ["paste-list"] = HelpGuide.Paste,
+        ["plan-keep"] = HelpGuide.Limit,
+        ["plan-tolerance"] = HelpGuide.Limit,
         ["add-chore"] = HelpGuide.Chore,
         ["plan-trip"] = HelpGuide.Shopping,
         ["review"] = HelpGuide.Shopping,
@@ -111,6 +114,24 @@ internal sealed partial class MainWindow
                 new($"Press {Act("New list", "new-list")}, and give it a name.", Page(MainTab.Shopping)),
                 new("Then search for what you need, anything the market board has. Or simply tell me, such as *\"Add 5 Maple Lumber to my shopping list\"*."),
             ], ["What do I still need to buy?", "How do I set up automatic shopping?"]),
+            HelpGuide.Paste => (
+            [
+                new($"Copy your list, then press {Act("Paste a list", "paste-list")}. One item a line, such as *3x Hi-Cordial*, the way crafting planners copy them.", Page(MainTab.Shopping)),
+                new("Paste it in the box, and press *Add to list*. It goes into the shopping list you have open, or into a new one. The page tells you if nobody sells something on it."),
+            ], ["What do I still need to buy?", "How do I set up automatic shopping?"]),
+            HelpGuide.Limit => (
+            [
+                new($"There's no box for a total, but two things hold me back when I shop for you. The first is under a plan's routes: {Act("Keep", "plan-keep")} is the gil that always stays in your bags.", () =>
+                {
+                    ShowShoppingView(1);
+                    ShowPage(MainTab.Shopping);
+                }),
+                new($"The second is {Act("Pay up to", "plan-tolerance")}, beside it: how far over the planned price I may go, for one listing and for the whole run. If you don't see them, they're under *More*."),
+                new("Before I buy anything, *Review the run* shows the most I may spend. Only teleport fees come on top. To change both limits for every trip, go to *Settings*, under *Shopping*.")
+                {
+                    Also = new("Open the setting", FontAwesomeIcon.Cog, plugin.OpenShoppingSettings, "step.setting"),
+                },
+            ], ["How do I set up automatic shopping?", "What do I still need to buy?"]),
             HelpGuide.Friend => (
             [
                 new("With a friend, it's two clicks. Open the game's Friend List, right-click their name, and choose *Add house to Address Book*."),
