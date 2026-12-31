@@ -805,16 +805,25 @@ internal sealed class ItemSources
     private static void FindInLayouts(HashSet<uint> missing, Dictionary<uint, string> names, Dictionary<uint, Vendor> spots)
     {
         var started = System.Diagnostics.Stopwatch.StartNew();
-        var file = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), MerchantPlaces.FileName);
+        var folder = Plugin.PluginInterface.GetPluginConfigDirectory();
+        var file = Path.Combine(folder, MerchantPlaces.FileName);
         var game = string.Join(", ", Plugin.DataManager.GameData.Repositories.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key} {r.Value.Version?.Trim()}"));
-        var kept = MerchantPlaces.Load(file, game, missing);
-        var complete = false;
-        var places = kept ?? ReadLayouts(missing, out complete);
-        if (complete && !MerchantPlaces.Save(file, game, missing, places))
+        var known = MerchantPlaces.Together(MerchantPlaces.Shipped(), MerchantPlaces.Load(file));
+        var unknown = missing.Except(known.LookedFor).ToHashSet();
+#if DEV_BUILD || QA_BUILD
+        CheckList(folder, game, missing, known);
+#endif
+        if (unknown.Count > 0)
         {
-            Plugin.Log.Information("Couldn't keep where merchants stand. The layouts are read again at the next load.");
+            var read = new MerchantPlaces { LookedFor = [.. unknown], Spots = ReadLayouts(unknown, out var complete) };
+            known = MerchantPlaces.Together(known, read);
+            if (complete && !MerchantPlaces.Save(file, game, known.LookedFor, known.Spots))
+            {
+                Plugin.Log.Information("Couldn't keep where the new merchants stand. They're looked for again at the next load.");
+            }
         }
 
+        var places = known.Spots.Where(s => missing.Contains(s.Npc));
         var found = 0;
         foreach (var spot in places)
         {
@@ -844,10 +853,32 @@ internal sealed class ItemSources
             found++;
         }
 
-        Plugin.Log.Information($"Found {found} of {missing.Count} merchants without a map spot {(kept is null ? "in the layouts" : "in the file from an earlier load")} ({started.ElapsedMilliseconds} ms).");
+        Plugin.Log.Information($"Found {found} of {missing.Count} merchants without a map spot, {unknown.Count} of them looked for in the map files ({started.ElapsedMilliseconds} ms).");
     }
 
-    // Slow, and it makes the game stand still, so it's done once for each version of the game: see MerchantPlaces.
+#if DEV_BUILD || QA_BUILD
+    /// <summary>
+    /// For the list EstateKeeper comes with. When a file called read-merchants.txt lies in the test build's folder, all merchants
+    /// are looked for in the map files again. The log says what differs from the list, and merchant-places-read.json has the new
+    /// one. After an update of the game, copy that over EstateKeeper.Core/Shopping/merchant-places.json.
+    /// </summary>
+    private static void CheckList(string folder, string game, HashSet<uint> missing, MerchantPlaces known)
+    {
+        if (!File.Exists(Path.Combine(folder, "read-merchants.txt")))
+        {
+            return;
+        }
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var read = ReadLayouts(missing, out var complete);
+        var took = started.ElapsedMilliseconds;
+        var kept = known.Spots.Where(s => missing.Contains(s.Npc)).ToHashSet();
+        var wrote = MerchantPlaces.Save(Path.Combine(folder, "merchant-places-read.json"), game, missing, read);
+        Plugin.Log.Information($"[perf] all map files read in {took} ms ({(complete ? "complete" : "not complete")}): {read.Count} places of {read.Select(s => s.Npc).Distinct().Count()} merchants, {read.Count(s => !kept.Contains(s))} not in the list, {kept.Except(read).Count()} only in the list. The new list was {(wrote ? "written" : "not written")}.");
+    }
+#endif
+
+    // Every town's and zone's, so only for merchants that no list has: see MerchantPlaces.
     private static List<MerchantSpot> ReadLayouts(HashSet<uint> missing, out bool complete)
     {
 #if DEV_BUILD || QA_BUILD
@@ -856,6 +887,7 @@ internal sealed class ItemSources
         complete = true;
         var places = new List<MerchantSpot>();
         var layoutsRead = new HashSet<string>(StringComparer.Ordinal);
+        using var files = new MapFiles(Plugin.DataManager.GameData);
         foreach (var territory in Plugin.DataManager.GetExcelSheet<TerritoryType>())
         {
             // Towns (0) and open zones (1) only: quest and cutscene copies of a city (Limsa's e0091) share its layout
@@ -871,36 +903,18 @@ internal sealed class ItemSources
 
             foreach (var file in LayoutFiles)
             {
-                Lumina.Data.Files.LgbFile? layout;
                 try
                 {
-                    layout = Plugin.DataManager.GetFile<Lumina.Data.Files.LgbFile>($"bg/{bg[..(level + 1)]}level/{file}.lgb");
+                    if (files.TryRead($"bg/{bg[..(level + 1)]}level/{file}.lgb", out var layout))
+                    {
+                        MapLayout.Find(layout, missing, (npc, at) => places.Add(new MerchantSpot(npc, territory.RowId, at.X, at.Y, at.Z)));
+                    }
                 }
                 catch (Exception ex)
                 {
                     // A file that can't be opened now may open next time. One that makes no sense won't.
                     complete &= ex is not IOException or FileNotFoundException;
                     Plugin.Log.Debug(ex, $"Couldn't read the {file} layout of territory {territory.RowId}.");
-                    continue;
-                }
-
-                foreach (var layer in layout?.Layers ?? [])
-                {
-                    if (layer.FestivalID != 0)
-                    {
-                        continue;
-                    }
-
-                    foreach (var instance in layer.InstanceObjects)
-                    {
-                        if (instance.AssetType == Lumina.Data.Parsing.Layer.LayerEntryType.EventNPC
-                            && instance.Object is Lumina.Data.Parsing.Layer.LayerCommon.ENPCInstanceObject npc
-                            && missing.Contains(npc.ParentData.ParentData.BaseId))
-                        {
-                            var at = instance.Transform.Translation;
-                            places.Add(new MerchantSpot(npc.ParentData.ParentData.BaseId, territory.RowId, at.X, at.Y, at.Z));
-                        }
-                    }
                 }
             }
         }

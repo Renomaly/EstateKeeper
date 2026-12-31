@@ -42,10 +42,14 @@ internal sealed class BellTrip(IShoppingGame game)
     private Task<List<Vector3>>? path;
     private long pathAskedAt;
     private bool pathKnown;
+    private int unanswered;
     private readonly WalkWatch watch = new();
     private long walkedAt;
     private int walks;
     private readonly WayRoundSearch round = new(game.FindPath, game.WalkAlong, MerchantApproach.Reaches);
+
+    // Used instead of those where the character can look ahead.
+    private readonly LookingWalk looking = new(game, Tag, game.WalkAlong);
 
     private enum Step
     {
@@ -281,7 +285,26 @@ internal sealed class BellTrip(IShoppingGame game)
         if (!pathKnown)
         {
             watch.Wait(now);
-            switch (HasWay(me, bell, now))
+            if (unanswered > 0 && path is null && now - pathAskedAt < 1_000)
+            {
+                return;
+            }
+
+            var found = HasWay(me, bell, now);
+
+            // Without a path there's nothing to look along. No answer isn't the same as no way, so that isn't worth a teleport.
+            if (found == true && game.LooksAhead && path is not { IsCompletedSuccessfully: true })
+            {
+                (path, pathAskedAt) = (null, now);
+                if (++unanswered == 3)
+                {
+                    End("vnavmesh didn't answer when asked for the way to the summoning bell, so the trip stopped. Try again.");
+                }
+
+                return;
+            }
+
+            switch (found)
             {
                 case null:
                     return;
@@ -293,6 +316,16 @@ internal sealed class BellTrip(IShoppingGame game)
                     SayOnce("Walking to the summoning bell.");
                     break;
             }
+        }
+
+        if (game.LooksAhead)
+        {
+            if (!looking.Tick(me, bell, 2.5f, "the summoning bell", path is { IsCompletedSuccessfully: true } known ? known.Result : []))
+            {
+                LeaveOut(bell, $"doesn't go on, {left:0.0} yalms from it");
+            }
+
+            return;
         }
 
         if (round.Looking)
@@ -375,9 +408,10 @@ internal sealed class BellTrip(IShoppingGame game)
     private void ForgetWalk()
     {
         (target, path, pathKnown) = (null, null, false);
-        (walkedAt, walks) = (0, 0);
+        (walkedAt, walks, unanswered) = (0, 0, 0);
         watch.Begin(game.Now);
         round.Forget();
+        looking.Forget();
     }
 
     private void End(string? why, bool problem = true)

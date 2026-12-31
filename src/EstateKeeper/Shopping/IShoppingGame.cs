@@ -157,6 +157,12 @@ internal interface IShoppingGame
     /// <summary>Gets what is solid around the character, or null when that can't be seen, such as outside a housing district.</summary>
     Core.Travel.ISolids? Solids { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether walks here look ahead at <see cref="Solids"/>: in a housing district, where players place
+    /// things vnavmesh doesn't know. MappingTheRealm knows them.
+    /// </summary>
+    bool LooksAhead { get; }
+
     /// <summary>Gets a value indicating whether the plugin that walks knows its way in yards. vnavmesh doesn't.</summary>
     bool KnowsYards { get; }
 

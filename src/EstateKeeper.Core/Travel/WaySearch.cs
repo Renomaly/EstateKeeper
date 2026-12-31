@@ -11,7 +11,8 @@ namespace EstateKeeper.Core.Travel;
 /// <param name="from">Where the character stands.</param>
 /// <param name="to">Where it goes.</param>
 /// <param name="farthest">How long the way may be, in yalms; null for three times the distance and 60 more.</param>
-public sealed class WaySearch(ISolids solids, Vector3 from, Vector3 to, float? farthest = null)
+/// <param name="near">How near to there is enough, when any free place around it will do; null for the very place.</param>
+public sealed class WaySearch(ISolids solids, Vector3 from, Vector3 to, float? farthest = null, float? near = null)
 {
     // The room it would like to keep to both sides, and the least it takes: the body and a little.
     private const float Room = 0.75f;
@@ -137,7 +138,7 @@ public sealed class WaySearch(ISolids solids, Vector3 from, Vector3 to, float? f
             nearest = place.At;
         }
 
-        if (Flat(place.At - to) <= There && MathF.Abs(place.At.Y - to.Y) < 2f)
+        if (near is { } enough ? Vector3.Distance(place.At, to) <= enough : Flat(place.At - to) <= There && MathF.Abs(place.At.Y - to.Y) < 2f)
         {
             found = [];
             for (var on = place; on is not null; on = on.Before)
@@ -148,7 +149,7 @@ public sealed class WaySearch(ISolids solids, Vector3 from, Vector3 to, float? f
             found.Reverse();
 
             // The very place, when it can be stood on.
-            if (Footing.Line(solids, place.At, to, Tight) is { } exact && Turns(place, new Vector2(to.X, to.Z)))
+            if (near is null && Footing.Line(solids, place.At, to, Tight) is { } exact && Turns(place, new Vector2(to.X, to.Z)))
             {
                 found.Add(exact);
             }
