@@ -20,7 +20,8 @@ public sealed record MerchantSpot(uint Npc, uint Territory, float X, float Y, fl
 /// <summary>
 /// Where the merchants stand that only the map files place, kept in a small file until the game is updated. Reading the map
 /// files made .NET clean its memory up seven times, and the game stood still for about 2.5 seconds at every load (DalamudQA on
-/// PR 131).
+/// PR 131). EstateKeeper comes with such a file for the game's version it was released for, so a new install doesn't read them
+/// either (DalamudQA on PR 205: 4.5 seconds).
 /// </summary>
 public sealed class MerchantPlaces
 {
@@ -44,6 +45,20 @@ public sealed class MerchantPlaces
     /// <summary>Gets or sets the places, in the order they were found: the first one of a merchant is the one that's shown.</summary>
     public List<MerchantSpot> Spots { get; set; } = [];
 
+    /// <summary>
+    /// Reads the file EstateKeeper comes with: a copy of the one a test build wrote. After an update of the game, replace it
+    /// with a new one.
+    /// </summary>
+    /// <param name="game">The versions of the game's files now.</param>
+    /// <param name="wanted">The merchants to place.</param>
+    /// <returns>Their places, or null when it's for another version of the game.</returns>
+    public static IReadOnlyList<MerchantSpot>? Shipped(string game, IReadOnlySet<uint> wanted)
+    {
+        using var file = typeof(MerchantPlaces).Assembly.GetManifestResourceStream(FileName);
+        using var text = file is null ? null : new StreamReader(file);
+        return text is null ? null : From(text.ReadToEnd(), game, wanted);
+    }
+
     /// <summary>Reads the file.</summary>
     /// <param name="path">The file.</param>
     /// <param name="game">The versions of the game's files now.</param>
@@ -53,7 +68,19 @@ public sealed class MerchantPlaces
     {
         try
         {
-            if (game.Length == 0 || !File.Exists(path) || JsonSerializer.Deserialize<MerchantPlaces>(File.ReadAllText(path), Options) is not { } saved
+            return File.Exists(path) ? From(File.ReadAllText(path), game, wanted) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static List<MerchantSpot>? From(string text, string game, IReadOnlySet<uint> wanted)
+    {
+        try
+        {
+            if (game.Length == 0 || JsonSerializer.Deserialize<MerchantPlaces>(text, Options) is not { } saved
                 || saved.Reading != CurrentReading || saved.Game != game || saved.LookedFor is null || saved.Spots is not { Count: > 0 }
                 || !wanted.IsSubsetOf(saved.LookedFor) || saved.Spots.Exists(s => s is null || s.Territory == 0 || !float.IsFinite(s.X + s.Y + s.Z)))
             {
@@ -62,7 +89,7 @@ public sealed class MerchantPlaces
 
             return [.. saved.Spots.Where(s => wanted.Contains(s.Npc))];
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
             return null;
         }

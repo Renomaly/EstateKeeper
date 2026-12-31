@@ -807,7 +807,8 @@ internal sealed class ItemSources
         var started = System.Diagnostics.Stopwatch.StartNew();
         var file = Path.Combine(Plugin.PluginInterface.GetPluginConfigDirectory(), MerchantPlaces.FileName);
         var game = string.Join(", ", Plugin.DataManager.GameData.Repositories.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key} {r.Value.Version?.Trim()}"));
-        var kept = MerchantPlaces.Load(file, game, missing);
+        var earlier = MerchantPlaces.Load(file, game, missing);
+        var kept = earlier ?? MerchantPlaces.Shipped(game, missing);
         var complete = false;
         var places = kept ?? ReadLayouts(missing, out complete);
         if (complete && !MerchantPlaces.Save(file, game, missing, places))
@@ -844,10 +845,10 @@ internal sealed class ItemSources
             found++;
         }
 
-        Plugin.Log.Information($"Found {found} of {missing.Count} merchants without a map spot {(kept is null ? "in the layouts" : "in the file from an earlier load")} ({started.ElapsedMilliseconds} ms).");
+        Plugin.Log.Information($"Found {found} of {missing.Count} merchants without a map spot {(kept is null ? "in the layouts" : earlier is null ? "in the file EstateKeeper comes with" : "in the file from an earlier load")} ({started.ElapsedMilliseconds} ms).");
     }
 
-    // Slow, and it makes the game stand still, so it's done once for each version of the game: see MerchantPlaces.
+    // Slow, and it makes the game stand still, so it's done once for each version of the game that EstateKeeper has no file for: see MerchantPlaces.
     private static List<MerchantSpot> ReadLayouts(HashSet<uint> missing, out bool complete)
     {
 #if DEV_BUILD || QA_BUILD

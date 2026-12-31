@@ -61,4 +61,20 @@ public sealed class MerchantPlacesTests : IDisposable
         Assert.False(MerchantPlaces.Save(Path.Combine(folder, "gone", MerchantPlaces.FileName), Game, [1001], Spots));
         Assert.Null(MerchantPlaces.Load(File1, Game, new HashSet<uint> { 1001 }));
     }
+
+    // With the file it comes with, a new install doesn't read the map files. Its version is the one of the game it was made with.
+    [Fact]
+    public void The_file_EstateKeeper_comes_with_is_read_for_its_own_version_of_the_game_only()
+    {
+        using var file = typeof(MerchantPlaces).Assembly.GetManifestResourceStream(MerchantPlaces.FileName)!;
+        using var json = System.Text.Json.JsonDocument.Parse(file);
+        var game = json.RootElement.GetProperty("game").GetString()!;
+        var lookedFor = json.RootElement.GetProperty("lookedFor").EnumerateArray().Select(n => n.GetUInt32()).ToHashSet();
+
+        var spots = MerchantPlaces.Shipped(game, lookedFor);
+        Assert.NotNull(spots);
+        Assert.Equal(json.RootElement.GetProperty("spots").GetArrayLength(), spots.Count);
+        Assert.Null(MerchantPlaces.Shipped(game + ".1", lookedFor));
+        Assert.Null(MerchantPlaces.Shipped(game, new HashSet<uint>(lookedFor) { 1 }));
+    }
 }
