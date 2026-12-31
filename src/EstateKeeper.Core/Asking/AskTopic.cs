@@ -138,6 +138,12 @@ public enum AskTopic
     /// <summary>"Remind me when my onions are ready."</summary>
     Remind,
 
+    /// <summary>"What are my reminders?": those the player asked for, with what they're about in <see cref="Asked.Rest"/> if it was one.</summary>
+    Reminders,
+
+    /// <summary>"Cancel my reminder about the raid."</summary>
+    ForgetReminder,
+
     /// <summary>"Watch this plot."</summary>
     Watch,
 

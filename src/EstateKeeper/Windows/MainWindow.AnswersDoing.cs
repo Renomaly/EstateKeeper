@@ -365,7 +365,7 @@ internal sealed partial class MainWindow
         var what = asked.Rest.Trim().TrimEnd('.', '!', '?');
         var (at, over) = time.At(now, TimeZoneInfo.Local);
         var when = time.Spoken(at, ClockNow(now));
-        var words = what.Length == 0 ? "Something you asked me about" : HeaderWords.Capital(what);
+        var words = HeaderWords.Capital(what);
         var first = time.Again ? "I can only remind you once. For something that comes back, add a chore. " : over ? "That time is over for today. " : string.Empty;
         return new(first + (what.Length == 0 ? $"I can give you a nudge {when}. You'd have to be in the game then." : $"I can remind you {when}: \"{Speech.Plain(what)}\". If you aren't in the game then, I'll tell you when you're back."))
         {
@@ -373,6 +373,69 @@ internal sealed partial class MainWindow
             Main = Reminder(new AskedReminder { Words = words, At = at }, when),
             Other = time.Again ? new("Open chores", FontAwesomeIcon.CalendarCheck, () => plugin.OpenMain(NavTarget.Chores), "chores") : null,
         };
+    }
+
+    // What the player asked to be reminded of, and hasn't been yet.
+    private CaretakerReply RemindersAnswer(DateTimeOffset now)
+    {
+        var kept = AskedReminder.About(plugin.Store.Data.AskedReminders ?? [], string.Empty);
+        return kept.Count switch
+        {
+            0 => new("Nothing written down at the moment. Try \"remind me in 20 minutes\".") { Looks = false },
+            1 => new($"Just the one. {OneReminder(kept[0], now)}") { Looks = false, Other = ForgetButton(kept[0]) },
+            _ => new($"I've {kept.Count} written down for you.") { Looks = false, Rows = ReminderRows(kept, now) },
+        };
+    }
+
+    private CaretakerReply? ForgetReminderAnswer(Asked asked, DateTimeOffset now)
+    {
+        var kept = plugin.Store.Data.AskedReminders ?? [];
+        var meant = AskedReminder.About(kept, asked.Rest);
+        if (meant.Count == 0 && asked.Rest.Length > 0)
+        {
+            // "Remove the harvest reminders" is about the usual ones.
+            return SettingAnswer(asked) ?? RemindersAnswer(now);
+        }
+
+        return meant.Count switch
+        {
+            0 => RemindersAnswer(now),
+            1 => new($"{OneReminder(meant[0], now)} Shall I forget it?") { Looks = false, Main = ForgetButton(meant[0]) },
+            _ => new("Which one shall I forget?") { Looks = false, Rows = ReminderRows(meant, now) },
+        };
+    }
+
+    private string OneReminder(AskedReminder reminder, DateTimeOffset now) =>
+        $"{(reminder.Words.Length > 0 ? $"*{Speech.Plain(reminder.Words)}*" : "A nudge")}, {ReminderTime(reminder, now)}.";
+
+    // Crops can be ready sooner or later than they should be.
+    private string ReminderTime(AskedReminder reminder, DateTimeOffset now) =>
+        reminder.Crop is not null ? $"when they're ready, {ClockNow(now).Spoken(reminder.At)}" : ClockNow(now).Spoken(reminder.At);
+
+    private IReadOnlyList<CaretakerRow> ReminderRows(IReadOnlyList<AskedReminder> kept, DateTimeOffset now) =>
+    [
+        .. kept.Take(5).Select(r => new CaretakerRow(r.Words.Length > 0 ? r.Words : "A nudge", FontAwesomeIcon.Bell)
+        {
+            Value = ClockNow(now).Brief(r.At),
+            Run = () => plugin.Caretaker.Tell(new($"{OneReminder(r, DateTimeOffset.UtcNow)} Shall I forget it?") { Looks = false, Main = ForgetButton(r) }),
+        }),
+    ];
+
+    private CaretakerButton ForgetButton(AskedReminder reminder) => Do("Forget it", FontAwesomeIcon.Times, () => Keep(reminder, false), () => new("All right, I've forgotten it.")
+    {
+        Other = Undo(() => Keep(reminder, true)),
+    });
+
+    private void Keep(AskedReminder reminder, bool keep)
+    {
+        var kept = plugin.Store.Data.AskedReminders ??= [];
+        kept.RemoveAll(r => r.Id == reminder.Id);
+        if (keep)
+        {
+            kept.Add(reminder);
+        }
+
+        plugin.Store.Save();
     }
 
     private CaretakerReply RemindOfPlots(Asked asked)
