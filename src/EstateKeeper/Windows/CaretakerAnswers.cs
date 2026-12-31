@@ -87,7 +87,11 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
     }
 
     /// <summary>Forgets what was asked, once Caretaker has gone back.</summary>
-    public void Forget() => before = null;
+    public void Forget()
+    {
+        before = null;
+        main.ForgetTrip();
+    }
 
     private QuestionReader Reader()
     {
