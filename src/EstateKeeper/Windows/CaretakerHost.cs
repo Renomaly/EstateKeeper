@@ -24,6 +24,9 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
 
     public bool Busy => MainWindow.InDutyOrCombat();
 
+    // The game's own status for "Away from Keyboard".
+    public bool Away => Plugin.ObjectTable.LocalPlayer?.OnlineStatus.RowId == 17;
+
     public bool HasNews => moments.Count > 0;
 
 #if TEST_COMMANDS
