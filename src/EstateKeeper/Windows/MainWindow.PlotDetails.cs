@@ -43,8 +43,7 @@ internal sealed partial class MainWindow
         ImGui.GetWindowDrawList().AddRectFilled(at, at + size with { X = edge }, ImGui.GetColorU32(Theme.Border));
         if (open is not { } plot)
         {
-            // The list says why it's empty.
-            new Lettering(ImGui.GetWindowDrawList(), at).Write(plugin.Fonts.Note, 24, 16, 19, Theme.Muted, "A plot's details show here.");
+            // A filter just closed the plot. The list takes the whole width in the next frame.
             return;
         }
 
@@ -164,14 +163,13 @@ internal sealed partial class MainWindow
         land.KeepClear(pen);
 
         var own = Details.Shows(plot.World, plot.District, plot.Ward, plot.Plot);
-        List<WindowHeader.Button> buttons = [new("window", FontAwesomeIcon.ExternalLinkAlt, own ? "Close its own window" : "Open in a window of its own", 12, own)];
-        if (CurrentPlotsView != PlotsView.Split)
-        {
-            buttons.Add(new WindowHeader.Button("close", FontAwesomeIcon.Times, "Close", 13));
-        }
-
+        WindowHeader.Button[] buttons =
+        [
+            new("window", FontAwesomeIcon.ExternalLinkAlt, own ? "Close its own window" : "Open in a window of its own", 12, own),
+            new("close", FontAwesomeIcon.Times, "Close", 13),
+        ];
         var shape = new WindowHeader.ButtonShape(26, 26, 3);
-        switch (WindowHeader.Buttons(pen, "plots", width - 10 - shape.WidthOf(buttons.Count), 10, shape, ink, night, false, [.. buttons])?.Id)
+        switch (WindowHeader.Buttons(pen, "plots", width - 10 - shape.WidthOf(buttons.Length), 10, shape, ink, night, false, buttons)?.Id)
         {
             case "window":
                 Details.Toggle(plot.World, plot.District, plot.Ward, plot.Plot);

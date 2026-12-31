@@ -89,12 +89,13 @@ internal sealed partial class MainWindow
         var max = viewport.WorkPos + viewport.WorkSize;
         var size = new Vector2(FloatingSide * scale);
 
-        // Always fully on screen, with the number over its corner: the screen may have shrunk since the button was placed.
+        // Always fully on screen: it may have shrunk since the button was placed.
         var over = button.Counts ? 8 * scale : 0;
-        var pos = Vector2.Clamp(button.Place() ?? start, min + new Vector2(0, over), Vector2.Max(min + new Vector2(0, over), max - size - new Vector2(over, 0)));
+        var place = FloatingPlace.Of(button.Place() ?? start, size, over, min, max);
+        var pos = place.Button;
         var buttonHovered = false;
-        ImGui.SetNextWindowPos(pos - new Vector2(0, over), ImGuiCond.Always);
-        ImGui.SetNextWindowSize(size + new Vector2(over), ImGuiCond.Always);
+        ImGui.SetNextWindowPos(place.From, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(place.To - place.From, ImGuiCond.Always);
         using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Vector2.Zero).Push(ImGuiStyleVar.WindowBorderSize, 0f).Push(ImGuiStyleVar.WindowMinSize, Vector2.One))
         {
             if (ImGui.Begin($"##estatekeeper-{button.Id}-button", FloatingFlags | ImGuiWindowFlags.NoBackground))
@@ -102,7 +103,7 @@ internal sealed partial class MainWindow
                 // Its menu has the same space around its words as in EstateKeeper's windows.
                 using var content = Theme.PushContent();
                 ImGui.SetCursorScreenPos(pos);
-                buttonHovered = DrawFloatingButton(button, pos, size, badge, done, menu);
+                buttonHovered = DrawFloatingButton(button, place, size, badge, done, menu);
             }
 
             ImGui.End();
@@ -169,8 +170,9 @@ internal sealed partial class MainWindow
     /// The button itself: drag to move, click to open, right-click for its menu. It has no tooltip (Renomaly, 2026-12-24).
     /// Returns whether it's hovered.
     /// </summary>
-    private bool DrawFloatingButton(Floating button, Vector2 pos, Vector2 size, FloatingBadge? badge, float? done, Action menu)
+    private bool DrawFloatingButton(Floating button, FloatingPlace place, Vector2 size, FloatingBadge? badge, float? done, Action menu)
     {
+        var pos = place.Button;
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.InvisibleButton($"##{button.Id}-button", size);
         var hovered = ImGui.IsItemHovered();
@@ -216,7 +218,9 @@ internal sealed partial class MainWindow
         Widgets.DrawIcon(button.Icon, pos + (size / 2), size.Y * 0.45f, ImGui.GetColorU32(Theme.Accent));
         if (badge is var (words, fill, ink))
         {
-            Widgets.Badge(draw, new Vector2(pos.X + size.X + (8 * scale) - Widgets.BadgeWidth(words), pos.Y + (2.5f * scale)), words, fill, ink);
+            var badgeSize = Widgets.BadgeSize(words);
+            var corner = place.Badge(new Vector2(pos.X + size.X + (8 * scale) - badgeSize.X, pos.Y + (2.5f * scale) - (badgeSize.Y / 2)), badgeSize);
+            Widgets.Badge(draw, corner + new Vector2(0, badgeSize.Y / 2), words, fill, ink);
         }
 
         using (var items = Widgets.Popup(name))
