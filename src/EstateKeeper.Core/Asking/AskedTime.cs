@@ -305,8 +305,8 @@ public sealed partial record AskedTime
 
     private const string Span = @"(?:half an?|(?:(?:a |the )?(?<n>\d{1,6}(?:\.\d+)?|couple(?: of)?|few|fifteen|twenty|thirty|forty ?five|forty|fifty|ninety|one)|(?<n>an?))(?<half> and a half)?)\s*(?<unit>minutes?|mins?|m|hours?|hrs?|h|days?|weeks?|months?)\b(?<half> and a half\b)?(?:\s*(?:and )?(?<more>\d{1,2})\s*(?:minutes?|mins?|m)\b)?";
 
-    // "In two hours", "in an hour and a half", "2 days from now".
-    [GeneratedRegex(@"\b(?:in|after) " + Span + "|(?:\\bin )?\\b" + Span + " from now\\b", RegexOptions.CultureInvariant)]
+    // "In two hours", "in an hour and a half", "2 days from now", "a timer for 20 minutes", "a 20 minute timer".
+    [GeneratedRegex(@"\b(?:in|after) " + Span + @"|(?<=\b(?:timer|alarm) (?:for |of )?)\b" + Span + @"|\b" + Span + @"(?= (?:timer|alarm|reminder|nudge)\b)" + "|(?:\\bin )?\\b" + Span + " from now\\b", RegexOptions.CultureInvariant)]
     private static partial Regex Spans();
 
     [GeneratedRegex(@"\b(?:(?:every|each) (?:single )?(?:day|(?<part>morning|afternoon|evening|night)|week|hour|month|(?<day>(?:sun|mon|tues|wednes|thurs|fri|satur)day))|daily|weekly|hourly|(?:once|twice|\d times) a (?:day|week))\b", RegexOptions.CultureInvariant)]

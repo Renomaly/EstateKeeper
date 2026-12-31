@@ -37,6 +37,19 @@ public class AskedReminderTests
     }
 
     [Theory]
+    [InlineData("", 3)]
+    [InlineData("the raid", 1)]
+    [InlineData("raid tomorrow", 0)]
+    [InlineData("harvest", 0)]
+    public void ItIsFoundByWhatItIsAbout(string about, int count)
+    {
+        AskedReminder[] kept = [new() { Words = "Do my raid!", At = Now.AddHours(2) }, new() { At = Now.AddHours(1) }, new() { Words = "Collect my refund", At = Now.AddHours(3) }];
+        var found = AskedReminder.About(kept, about);
+        Assert.Equal(count, found.Count);
+        Assert.Equal(found.OrderBy(r => r.At), found);
+    }
+
+    [Theory]
     [InlineData(0, 0)]
     [InlineData(2, 2)]
     public void WithoutAnyLeftThatGrowItIsOver(int growing, int ready) =>
