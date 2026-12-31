@@ -32,9 +32,8 @@ internal sealed partial class MainWindow
 
     private static readonly (PlotsView View, FontAwesomeIcon Icon, string Name, string Tip)[] PlotsViews =
     [
-        (PlotsView.Table, FontAwesomeIcon.Table, "Table", "The list over the page's full width. A plot's details open beside it."),
+        (PlotsView.Table, FontAwesomeIcon.Table, "List", "One row per plot over the page's full width. A plot's details open beside it, or on a page of their own in a narrower window."),
         (PlotsView.Comfortable, FontAwesomeIcon.ThLarge, "Cards", "One card per plot, as many side by side as the window fits."),
-        (PlotsView.Split, FontAwesomeIcon.Columns, "Split", "The list with a plot's details always beside it. A narrower window shows the list, and a plot on a page of its own."),
     ];
 
     // Where the search has no room of its own, it opens over the filters while the player types.

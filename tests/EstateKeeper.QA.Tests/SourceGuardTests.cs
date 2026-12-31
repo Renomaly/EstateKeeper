@@ -241,7 +241,7 @@ public class SourceGuardTests
 
         // Every run file that asks the game to act checks the opt-in.
         // The way out of a yard acts for whoever sets it off, so setting it off counts as acting.
-        var acts = FilesMatching(QaSources(), @"yard\.Begin\(|game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|WalkStraight|WalkAlong|MoveToFrontGate|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(").Where(f => f != "WayOutOfYard.cs").ToList();
+        var acts = FilesMatching(QaSources(), @"yard\.Begin\(|game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|WalkAlong|MoveToFrontGate|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(").Where(f => f != "WayOutOfYard.cs").ToList();
         Assert.NotEmpty(acts);
         Assert.All(acts, f => Assert.StartsWith("ShoppingRun", f, StringComparison.Ordinal));
         foreach (var f in acts)

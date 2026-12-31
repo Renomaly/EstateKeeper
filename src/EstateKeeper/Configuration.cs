@@ -665,9 +665,18 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>
     /// Gets or sets how Plots is laid out, as last picked (null: from <see cref="PlotsAsCards"/> for older settings, else
-    /// the list with a plot's details beside it).
+    /// the list).
     /// </summary>
     public PlotsView? PlotsView { get; set; }
+
+    /// <summary>
+    /// Gets how Plots is laid out now. Table and Split are one list since Renomaly's choice of 2026-12-30; a saved Split stays
+    /// as it is until the player picks a layout, for a return to an older version.
+    /// </summary>
+    internal PlotsView PlotsShownAs =>
+        (PlotsView ?? (PlotsAsCards ? EstateKeeper.PlotsView.Comfortable : EstateKeeper.PlotsView.Table)) == EstateKeeper.PlotsView.Comfortable
+            ? EstateKeeper.PlotsView.Comfortable
+            : EstateKeeper.PlotsView.Table;
 
     /// <summary>Gets or sets the watched plots on the Compare page, up to three (null: the first three watched).</summary>
     public List<Guid>? ComparePlots { get; set; }
@@ -754,13 +763,13 @@ public sealed class Configuration : IPluginConfiguration
 /// <summary>The layouts of the Plots page.</summary>
 public enum PlotsView
 {
-    /// <summary>Compact table: one short row per plot, maximum density.</summary>
+    /// <summary>The list: one row per plot over the full width, with the open plot's details beside it.</summary>
     Table = 0,
 
     /// <summary>Cards view: plot cards in as many columns as fit.</summary>
     Comfortable = 1,
 
-    /// <summary>Split view: the plot list with the selected plot's details beside it (larger windows).</summary>
+    /// <summary>The list with a plot's details always beside it, until 2026-12-30. Only in older settings; shown as the list.</summary>
     Split = 2,
 }
 

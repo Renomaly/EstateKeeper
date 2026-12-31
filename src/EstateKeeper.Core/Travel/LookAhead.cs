@@ -75,8 +75,9 @@ public static class LookAhead
     /// <param name="solids">What is solid.</param>
     /// <param name="strides">The way, from <see cref="Strides"/>.</param>
     /// <param name="yalms">How far to look.</param>
+    /// <param name="least">The room to each side that is enough; null when nothing may be touched.</param>
     /// <returns>What it saw, and the number of the stride where that is.</returns>
-    public static (Sight Seen, int At) Look(ISolids solids, IReadOnlyList<Vector3> strides, float yalms)
+    public static (Sight Seen, int At) Look(ISolids solids, IReadOnlyList<Vector3> strides, float yalms, float? least = null)
     {
         ArgumentNullException.ThrowIfNull(solids);
         ArgumentNullException.ThrowIfNull(strides);
@@ -89,7 +90,7 @@ public static class LookAhead
                 return (Sight.Unknown, i);
             }
 
-            if (solids.Touches(feet with { Y = feet.Y + Middle }, next with { Y = next.Y + Middle }, Radius))
+            if (least is { } enough ? Room(solids, feet, next) < enough : solids.Touches(feet with { Y = feet.Y + Middle }, next with { Y = next.Y + Middle }, Radius))
             {
                 return (Sight.Blocked, i);
             }
@@ -156,7 +157,9 @@ public static class LookAhead
         var free = Radius;
         foreach (var size in Slimmer.Prepend(Radius))
         {
-            if (solids.Touches(from, to, size))
+            // A slim ball at the middle would pass over a low fence, which the body meets with its lower side.
+            var low = Footing.StepUp + size + 0.02f;
+            if (solids.Touches(from, to, size) || (low < Middle - 0.1f && solids.Touches(feet with { Y = feet.Y + low }, next with { Y = next.Y + low }, size)))
             {
                 free = Array.Find(Slimmer, s => s < size);
             }

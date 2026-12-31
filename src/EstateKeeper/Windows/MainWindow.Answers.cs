@@ -132,10 +132,19 @@ internal sealed partial class MainWindow
     private CaretakerButton? TravelTo(TravelPlace place, string name) =>
         TravelBlocked() is not null || LifestreamTravel.IsTravellingTo(place) ? null : new($"Travel to {name}", TravelIcon, () => SetOff(place, name), "travel");
 
+    // The trip Caretaker speaks of, and what he says about it.
+    private (TravelPlace Place, CaretakerReply Says)? underWay;
+
     private void SetOff(TravelPlace place, string name)
     {
         LifestreamTravel.Start(place, name);
-        plugin.Caretaker.Tell(new($"Off we go to {Speech.Name(name)}!")
+        if (!LifestreamTravel.IsTravellingTo(place))
+        {
+            // It couldn't start, and the chat says why.
+            return;
+        }
+
+        plugin.Caretaker.Tell(OnTheWay(place, new($"Off we go to {Speech.Name(name)}!")
         {
             Looks = false,
             Glad = true,
@@ -145,8 +154,38 @@ internal sealed partial class MainWindow
                 plugin.Gardener.ForgetTravel();
             },
             "stop") { Ends = true },
-        });
+        }));
     }
+
+    private CaretakerReply OnTheWay(TravelPlace place, CaretakerReply says)
+    {
+        underWay = (place, says);
+        return says;
+    }
+
+    /// <summary>
+    /// Has Caretaker go back to his question once the trip he speaks of is over: there, stopped from any button, or given up.
+    /// Called every frame, because he can stand there while the window is closed (DalamudQA on PR 192, 2026-12-31: he still
+    /// said "Off we go" with a Stop button after arriving).
+    /// </summary>
+    internal void FollowTrip()
+    {
+        if (underWay is not { } trip || LifestreamTravel.IsTravellingTo(trip.Place))
+        {
+            return;
+        }
+
+        underWay = null;
+
+        // Only while he still says that, so nothing the player has asked since goes away, and he isn't called out again.
+        if (plugin.Caretaker.Says(trip.Says))
+        {
+            plugin.Caretaker.Tell(plugin.Answers.Greeting());
+        }
+    }
+
+    /// <summary>Forgets the trip Caretaker spoke of, because he goes back into the window.</summary>
+    internal void ForgetTrip() => underWay = null;
 
     /// <summary>Gets a choice that asks another question.</summary>
     private CaretakerButton Ask(string words, string? question = null, FontAwesomeIcon icon = FontAwesomeIcon.Question) => new(words, icon, () => plugin.Caretaker.Ask(question ?? words), Id: $"ask.{words}");
