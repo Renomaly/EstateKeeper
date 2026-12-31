@@ -139,6 +139,17 @@ internal sealed class CodeWarmup : IDisposable
             var on = wanted.IsSet && Helpers > 0 ? $"{Helpers + 1} threads" : "one thread";
             Plugin.Log.Information($"[perf] code warm-up {verb} {warmer.Count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms on {on}");
 #endif
+
+            // The windows needn't wait for this. The first question held the game up for 334 to 388 ms (DalamudQA on PR 205):
+            // what Caretaker needs to understand one is only made when it's first used, which compiling doesn't do.
+            ready = true;
+            if (!stop.IsCancellationRequested)
+            {
+                Core.Asking.QuestionReader.Practise();
+#if DEV_BUILD || QA_BUILD
+                Plugin.Log.Information($"[perf] questions practised, {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms after the warm-up began");
+#endif
+            }
         }
         catch (Exception ex)
         {
