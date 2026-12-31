@@ -151,13 +151,13 @@ internal sealed class FakeGame : IShoppingGame
 
     public Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => Task.FromResult<List<Vector3>>([from, PathEnds(to), to]);
 
-    public bool WalkStraight(Vector3 target) => false;
-
     public bool WalkAlong(List<Vector3> points) => false;
 
     public Vector3? PlotGate => null;
 
-    public Vector2? PlotMiddle => null;
+    public Core.Travel.ISolids? Solids => null;
+
+    public bool KnowsYards => false;
 
     public bool MoveToFrontGate() => false;
 

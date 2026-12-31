@@ -333,7 +333,7 @@ def retire_testing(delete):
 
 
 def audit():
-    """Read-only: who can see the testers' and staff channels. Prints IDs and counts, no names."""
+    """Read-only: who can see the staff channels and other plugins' channels (ChromaLink). Prints IDs and counts, no names."""
     guild = discord("GET", f"/guilds/{GUILD}")
     roles = {r["id"]: r for r in discord("GET", f"/guilds/{GUILD}/roles")}
     rname = lambda i: "@everyone" if i == GUILD else roles.get(i, {}).get("name", f"member {i}")
@@ -357,7 +357,8 @@ def audit():
     by_id = {c["id"]: c for c in chans}
     for c in sorted(chans, key=lambda c: (c.get("parent_id") or c["id"], c["position"])):
         parent = by_id.get(c.get("parent_id"), {}).get("name", "-")
-        if c["type"] != 4 and "TESTING" not in parent.upper() and parent != "STAFF":
+        if c["type"] != 4 and "TESTING" not in parent.upper() and parent != "STAFF" \
+                and "CHROMALINK" not in parent.upper() and not c["name"].startswith("chromalink"):
             continue
         ows = "; ".join(f"{rname(o['id'])} allow {o['allow']} deny {o['deny']}"
                         for o in c.get("permission_overwrites", []))
