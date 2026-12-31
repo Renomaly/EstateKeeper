@@ -228,6 +228,7 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine(0, 18 * ImGuiHelpers.GlobalScale);
         var paste = Widgets.LinkText("Paste a list");
+        LightAct("paste-list");
 #if TEST_COMMANDS
         Qa.TestHook.Press("side-list.paste-list", ref paste);
 #endif
