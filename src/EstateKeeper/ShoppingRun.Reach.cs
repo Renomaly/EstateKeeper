@@ -16,7 +16,7 @@ internal sealed partial class ShoppingRun
     private const int MostShardHops = 4;
 
     // How close to a plot's gate counts as standing at it.
-    private const float GateRange = YardExit.GateRange;
+    private const float GateRange = WayOutOfYard.GateRange;
 
     // The last question asked of vnavmesh, and its answer once it came.
     private (Vector3 From, Vector3 Goal, long AskedAt, Task<List<Vector3>> Path)? reachAsked;
@@ -51,6 +51,11 @@ internal sealed partial class ShoppingRun
     /// <summary>Whether vnavmesh knows a way from where the player stands to a point. Ask again each tick while waiting.</summary>
     private WayThere CanReach(Vector3 me, Vector3 goal)
     {
+        if (yard.ShutIn(me))
+        {
+            return WayThere.No;
+        }
+
         if (!game.CanWalk)
         {
             return WayThere.Unknown;
@@ -125,6 +130,12 @@ internal sealed partial class ShoppingRun
     private bool PickShardToWalkTo(Vector3 me)
     {
         noWayToAnyShard = false;
+        if (yard.ShutIn(me))
+        {
+            (noWayToAnyShard, shardToWalkTo, shardPaths) = (true, null, null);
+            return true;
+        }
+
         var places = AetheryteObjects()
             .Where(p => !blockedShards.Any(b => Vector3.Distance(b, p) < 1f))
             .OrderBy(p => Vector3.Distance(me, p))
