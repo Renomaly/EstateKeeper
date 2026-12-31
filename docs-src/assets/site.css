@@ -149,21 +149,19 @@ b, strong { font-weight: 600; }
 .head .isle { width: var(--isle); margin-inline: -8px; }
 .head > .sea { height: 46px; }
 
-/* The three places: a picture of each, chosen by its name */
+/* The four places: a picture of each, chosen by its name */
 .vh { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pick { position: relative; }
 .pick > input { position: absolute; opacity: 0; pointer-events: none; }
 .stage .shot { display: none; }
-#pick-hunt:checked ~ .stage .shot:nth-of-type(1), #pick-homes:checked ~ .stage .shot:nth-of-type(2), #pick-shopping:checked ~ .stage .shot:nth-of-type(3) { display: block; }
-.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 34px; }
-.stage { position: relative; }
-.stage label { position: absolute; top: 1%; height: 6%; cursor: pointer; }
+#pick-hunt:checked ~ .stage .shot:nth-of-type(1), #pick-homes:checked ~ .stage .shot:nth-of-type(2), #pick-garden:checked ~ .stage .shot:nth-of-type(3), #pick-shopping:checked ~ .stage .shot:nth-of-type(4) { display: block; }
+.three { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; margin-top: 34px; }
 .three label { cursor: pointer; }
 .three b { display: inline-block; font: 600 27px/1.2 var(--title); padding-bottom: 5px; margin-bottom: 8px; border-bottom: 3px solid transparent; }
 .three span { display: block; color: var(--soft); }
 .three label:hover b { border-color: var(--line); }
-#pick-hunt:checked ~ .three [for=pick-hunt] b, #pick-homes:checked ~ .three [for=pick-homes] b, #pick-shopping:checked ~ .three [for=pick-shopping] b { border-color: var(--ink); }
-#pick-hunt:focus-visible ~ .three [for=pick-hunt], #pick-homes:focus-visible ~ .three [for=pick-homes], #pick-shopping:focus-visible ~ .three [for=pick-shopping] { outline: 3px solid var(--mark); outline-offset: 8px; border-radius: 6px; }
+#pick-hunt:checked ~ .three [for=pick-hunt] b, #pick-homes:checked ~ .three [for=pick-homes] b, #pick-garden:checked ~ .three [for=pick-garden] b, #pick-shopping:checked ~ .three [for=pick-shopping] b { border-color: var(--ink); }
+#pick-hunt:focus-visible ~ .three [for=pick-hunt], #pick-homes:focus-visible ~ .three [for=pick-homes], #pick-garden:focus-visible ~ .three [for=pick-garden], #pick-shopping:focus-visible ~ .three [for=pick-shopping] { outline: 3px solid var(--mark); outline-offset: 8px; border-radius: 6px; }
 
 /* Bands */
 .band { background: var(--bg); color: var(--ink); padding: clamp(48px, 5.6vw, 80px) 0; }
@@ -201,10 +199,11 @@ b, strong { font-weight: 600; }
 .s-lavender { --s1: #8f86c6; --s2: #c0a6d2; --s3: #f2d9c6; --art: url(img/scenery/home-lavender.webp); color: #211c33; }
 .s-project { --s1: #86c3cf; --s2: #cfe5da; --s3: #f1e6cc; --art: url(img/scenery/home-plot.webp); color: #2b251d; }
 .s-market { --s1: #5fa8d0; --s2: #a3d2e0; --s3: #f0eada; --art: url(img/scenery/place-market.webp); color: #0f2a37; }
+.s-garden { --s1: #8f86c6; --s2: #c0a6d2; --s3: #f2d9c6; --art: url(img/scenery/place-garden.webp); color: #211c33; }
 @media (prefers-color-scheme: dark) {
-  .s-shirogane, .s-lavender, .s-project, .s-market { --s1: #0c1b33; --s2: #1d3d5c; --s3: #4a7088; color: #f6f1ea; }
+  .s-shirogane, .s-lavender, .s-project, .s-market, .s-garden { --s1: #0c1b33; --s2: #1d3d5c; --s3: #4a7088; color: #f6f1ea; }
   .s-project::after, .s-market::after { filter: brightness(.5) saturate(.85); }
-  .s-shirogane { --art: url(img/scenery/home-shirogane-night.webp); } .s-lavender { --art: url(img/scenery/home-lavender-night.webp); }
+  .s-shirogane { --art: url(img/scenery/home-shirogane-night.webp); } .s-lavender { --art: url(img/scenery/home-lavender-night.webp); } .s-garden { --art: url(img/scenery/place-garden-night.webp); }
 }
 
 /* A place's name over a shallower painting, on the features page */
@@ -216,7 +215,7 @@ b, strong { font-weight: 600; }
 .shot a { display: block; border-radius: var(--round); cursor: zoom-in; }
 .shot img { display: block; width: 100%; height: auto; border-radius: var(--round); box-shadow: var(--shadow); }
 .shot.plain img { box-shadow: none; }
-.night .shot img { box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+.night .shot:not(.plain) img { box-shadow: 0 0 0 1px var(--line), var(--shadow); }
 .shot figcaption, .caption { font-size: 14px; color: var(--soft); margin-top: 14px; }
 .shot.slim { width: min(100%, 460px); }
 .shot .ph { aspect-ratio: 3 / 2; display: grid; place-items: center; text-align: center; padding: 20px; border: 2px dashed var(--line); border-radius: 12px; color: var(--soft); font-size: 14px; }
@@ -384,9 +383,8 @@ footer .brand { color: #f2f8f7; }
   .points, .links, .guide-list { grid-template-columns: minmax(0, 1fr); }
   .short { display: inline; } .long { display: none; } .shot.two { --round: var(--round-narrow) !important; }
   .hero { --isle: 176px; --under: 104px; } .hero .wrap { padding-top: 124px; } .hero .arc { inset: 34px -5% auto; height: 80px; } .arc b { width: 44px; height: 44px; }
-  .three { grid-template-columns: auto auto auto; justify-content: start; gap: 6px 22px; margin-top: 22px; } .three label { display: contents; } .three b { font-size: 21px; } .three span { display: none; grid-area: 2 / 1 / 2 / -1; }
-  #pick-hunt:checked ~ .three [for=pick-hunt] span, #pick-homes:checked ~ .three [for=pick-homes] span, #pick-shopping:checked ~ .three [for=pick-shopping] span { display: block; }
-  .stage label { display: none; }
+  .three { grid-template-columns: repeat(4, auto); justify-content: start; gap: 6px clamp(12px, 4.4vw, 22px); margin-top: 22px; } .three label { display: contents; } .three b { font-size: clamp(15px, 4.6vw, 21px); white-space: nowrap; } .three span { display: none; grid-area: 2 / 1 / 2 / -1; }
+  #pick-hunt:checked ~ .three [for=pick-hunt] span, #pick-homes:checked ~ .three [for=pick-homes] span, #pick-garden:checked ~ .three [for=pick-garden] span, #pick-shopping:checked ~ .three [for=pick-shopping] span { display: block; }
   .stack thead { display: none; } .stack tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); } .stack td { display: block; padding: 0 0 4px; border: 0; } .stack td:last-child::before { content: "Without it: "; font-weight: 600; }
   .demo-nav { gap: 16px; font-size: 16px; } .demo-name { font-size: 32px; left: 18px; } .demo-at { left: 18px; font-size: 14px; } .demo-sky, .demo-page { padding-inline: 18px; } .discs { gap: 4px; }
   .demo-sky::after { background-size: auto 158px; mask-image: linear-gradient(90deg, transparent 36%, #000 76%); }

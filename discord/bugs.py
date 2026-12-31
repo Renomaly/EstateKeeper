@@ -242,32 +242,6 @@ def do_tags():
               + (f"; {moved} posts got the tag that took its place" if moved else ""))
 
 
-def testers_category():
-    """Moves the testing channels into their own category without touching permissions.
-
-    The category itself has no overwrites (that would need Manage Roles); each channel keeps its
-    testers-only permissions, so people who can't see any of them don't see the category either.
-    """
-    name = "ESTATEKEEPER TESTING"
-    chans = discord("GET", f"/guilds/{GUILD}/channels")
-    cat = next((c for c in chans if c["type"] == 4 and c["name"].upper() == name), None)
-    if cat is None:
-        old = next(c for c in chans if c["type"] == 4 and c["name"].upper() == "ESTATEKEEPER")
-        cat = discord("POST", f"/guilds/{GUILD}/channels",
-                      {"name": name, "type": 4, "position": old["position"] + 1})
-        print(f"Created the {name} category.")
-    spec = next(c for c in kit.CATEGORIES if c["name"] == name)
-    for i, ch_spec in enumerate(spec["channels"]):
-        ch = next((c for c in chans if c["type"] != 4 and c["name"] == ch_spec["name"]), None)
-        if ch is None:
-            print(f"::warning::#{ch_spec['name']} doesn't exist")
-            continue
-        if ch.get("parent_id") != cat["id"]:
-            discord("PATCH", f"/channels/{ch['id']}",
-                    {"parent_id": cat["id"], "lock_permissions": False, "position": i})
-            print(f"Moved #{ch_spec['name']} into {name}.")
-
-
 def apply_defaults():
     """Puts the forum's default status (Reported / Submitted) on posts that have no status yet."""
     fs = forums(set(kit.FORUM_STATUS))
@@ -316,8 +290,50 @@ def grant_bot(bot):
     print(f"Copied access on {copied} channel(s); {same} already the same.")
 
 
+def retire_testing(delete):
+    """The testers' channels: count posts by people (not bots), and with delete, remove the
+    channels and their category, but only if nobody but bots ever posted there."""
+    chans = discord("GET", f"/guilds/{GUILD}/channels")
+    cat = next((c for c in chans if c["type"] == 4 and c["name"].upper() == "ESTATEKEEPER TESTING"), None)
+    names = ("testing-updates", "testing-bug-reports", "testing-feedback")
+    found = [c for c in chans if c["type"] != 4 and c["name"] in names]
+    people_total = 0
+    for c in found:
+        if c["type"] == 15:
+            threads = threads_in({c["id"]: c}, archived_limit=100)
+            msgs = [m for t in threads for m in messages(t)]
+            extra = f", {len(threads)} post(s)"
+        else:
+            msgs, before = [], None
+            while True:
+                q = f"?limit=100" + (f"&before={before}" if before else "")
+                batch = discord("GET", f"/channels/{c['id']}/messages{q}") or []
+                msgs += batch
+                if len(batch) < 100:
+                    break
+                before = batch[-1]["id"]
+            extra = ""
+        people = sum(1 for m in msgs if not m["author"].get("bot"))
+        people_total += people
+        print(f"#{c['name']}: {len(msgs)} message(s){extra}, {people} by people")
+    if not delete:
+        return
+    if people_total:
+        raise RuntimeError("People have posted in these channels; nothing deleted.")
+    for c in found:
+        discord("DELETE", f"/channels/{c['id']}")
+        print(f"Deleted #{c['name']}")
+    if cat:
+        left = [c for c in discord("GET", f"/guilds/{GUILD}/channels") if c.get("parent_id") == cat["id"]]
+        if left:
+            print(f"Kept the category: {len(left)} other channel(s) in it")
+        else:
+            discord("DELETE", f"/channels/{cat['id']}")
+            print("Deleted the ESTATEKEEPER TESTING category")
+
+
 def audit():
-    """Read-only: who can see the testers' and staff channels. Prints IDs and counts, no names."""
+    """Read-only: who can see the staff channels and other plugins' channels (ChromaLink). Prints IDs and counts, no names."""
     guild = discord("GET", f"/guilds/{GUILD}")
     roles = {r["id"]: r for r in discord("GET", f"/guilds/{GUILD}/roles")}
     rname = lambda i: "@everyone" if i == GUILD else roles.get(i, {}).get("name", f"member {i}")
@@ -341,7 +357,8 @@ def audit():
     by_id = {c["id"]: c for c in chans}
     for c in sorted(chans, key=lambda c: (c.get("parent_id") or c["id"], c["position"])):
         parent = by_id.get(c.get("parent_id"), {}).get("name", "-")
-        if c["type"] != 4 and "TESTING" not in parent.upper() and parent != "STAFF":
+        if c["type"] != 4 and "TESTING" not in parent.upper() and parent != "STAFF" \
+                and "CHROMALINK" not in parent.upper() and not c["name"].startswith("chromalink"):
             continue
         ows = "; ".join(f"{rname(o['id'])} allow {o['allow']} deny {o['deny']}"
                         for o in c.get("permission_overwrites", []))
@@ -361,8 +378,9 @@ def main():
     try:
         if action == "tags":
             do_tags()
-        if action == "testers-category":
-            testers_category()
+        if action == "retire-testing":
+            retire_testing(message == "delete")
+            return 0
         if action == "audit":
             audit()
             return 0
@@ -378,7 +396,7 @@ def main():
             if not thread.isdigit():
                 raise RuntimeError("Give the post's ID.")
             do_reply(thread, message if action == "reply" else "", tag)
-        elif action not in ("tags", "testers-category", "grant-bot", "audit"):
+        elif action not in ("tags", "grant-bot", "audit", "retire-testing"):
             raise RuntimeError(f"Unknown action {action!r}")
     except RuntimeError as e:
         print(f"::error::{e}")

@@ -4,7 +4,7 @@ The site at https://renomaly.github.io/EstateKeeper/ is built from this folder b
 
 - `pages/`: one HTML fragment per page, with a `<!--meta {...} -->` header (title, description, nav). A `heading` and a `lead` there make the band of sky at the top. Guides have a group, a short name, an order and a summary instead. The list of guides and the links between them follow from those.
 - `faq.json`: every question with its answer, for the FAQ page, the front page and Google's FAQ data. A question's address comes from its words, so changing a question changes its link.
-- `screenshots/`: the pictures, named as in the `{{shot:name|alt text|caption|kind}}` tokens. The kind is `wide`, `slim` or empty for a column. `<name>-narrow.webp`, where there is one, is the same page in a small window, for phones. A page leaves a picture out until its file is there.
+- `screenshots/`: the pictures, named as in the `{{shot:name|alt text|caption|kind}}` tokens. The kind is `wide`, `slim` or empty for a column. `<name>-narrow.webp`, where there is one, is the same page in a small window, for phones. `<name>-moving.webp` is the same picture as it moves, for the pop-up cards; visitors who asked for less motion see the still one. A page leaves a picture out until its file is there.
 - `assets/`: the styles, the script, the fonts and the painted landscapes. Colours follow the plugin's `Palette.cs` and `Sky.cs`, with a palette for each district.
 - `sky.js`: day while lottery entries are open and night while results are out, worked out in the browser from the lottery's real days.
 

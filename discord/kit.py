@@ -8,7 +8,7 @@ GUILD_ID = "1581548127507456152"
 BUG_FORUM_ID = "1581567629238468669"  # #bug-reports, made by setup_server.py
 
 # Bug forums Caretaker reads for triage.
-BUG_FORUMS = {"bug-reports": {}, "testing-bug-reports": {}}
+BUG_FORUMS = {"bug-reports": {}}
 
 # Forum tags (owner's scheme, 2026-12-14). Status tags are moderator-only; Caretaker puts the
 # default one on any post that has no status yet (Discord has no default tags of its own).
@@ -18,16 +18,17 @@ BUG_STATUS = ["Reported", "Investigating", "More info needed", "Confirmed", "Fix
 IDEA_STATUS = ["Submitted", "Planned", "In development", "Implemented", "On hold", "Not planned"]
 CATEGORY_TAGS = ["This cycle", "Plots", "Plan", "Homes", "Decorating", "Shopping", "Address Book",
                  "Alerts", "Settings", "Other"]
-FORUM_STATUS = {"bug-reports": BUG_STATUS, "testing-bug-reports": BUG_STATUS,
-                "suggestions": IDEA_STATUS}
-DEFAULT_STATUS = {"bug-reports": "Reported", "testing-bug-reports": "Reported",
-                  "suggestions": "Submitted"}
+FORUM_STATUS = {"bug-reports": BUG_STATUS, "suggestions": IDEA_STATUS}
+DEFAULT_STATUS = {"bug-reports": "Reported", "suggestions": "Submitted"}
 STATUS_TAGS = sorted(set(BUG_STATUS) | set(IDEA_STATUS))
 # Old tag -> new tag, so posts keep their tag when it's renamed.
 TAG_RENAMES = {"New": None, "Awaiting review": None,  # -> the forum's default status
                "Can't reproduce": "Unable to reproduce", "Fixed": "Resolved",
                "Fixed in testing": "Resolved", "Fixed in stable": "Resolved", "Done": "Implemented"}
 # The same for the pages Release 17 renamed. Two became one, so posts with either get that tag.
+# Testers report in #bug-reports too (owner 2026-12-30: no separate tester channels); players add
+# this tag when the bug is in a testing build. Forums allow 20 tags, and #bug-reports has 20.
+TESTING_TAG = "Testing version"
 CATEGORY_RENAMES = {"Overview": "This cycle", "Lottery": "This cycle", "Estates": "Homes",
                     "Planner": "Plan", "Decorate": "Decorating"}
 
@@ -35,8 +36,8 @@ CATEGORY_RENAMES = {"Overview": "This cycle", "Lottery": "This cycle", "Estates"
 # bot isn't allowed to grant is reported so it can be set by hand.
 ROLES = [
     {"name": "Developer", "color": 0x8E9BFF, "hoist": True, "perms": ["ADMINISTRATOR"]},
-    # Testers also get Member from onboarding; this role only opens the testing channels,
-    # but carries Member's posting rights too in case it's given on its own.
+    # Testers also get Member from onboarding. The testers' channels were removed 2026-12-30, so
+    # this role now only marks testers; it carries Member's posting rights in case it's given alone.
     {"name": "EstateKeeper Tester", "color": 0x3DDC97, "hoist": True,
      "perms": ["VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS",
                "CREATE_PUBLIC_THREADS", "ADD_REACTIONS", "ATTACH_FILES", "EMBED_LINKS",
@@ -56,7 +57,7 @@ TAG_EMOJI = {
     # categories (also #help)
     "Install": "\U0001F4E6", "This cycle": "\U0001F39F", "Plots": "\U0001F5FA", "Plan": "\U0001F4B0",
     "Homes": "\U0001F3E0", "Decorating": "\U0001F6CB", "Shopping": "\U0001F6D2", "Address Book": "\U0001F4D2",
-    "Alerts": "\U0001F514", "Settings": "\u2699", "Other": "\U0001F9E9", "Solved": "\u2705",
+    "Testing version": "\U0001F9EA", "Alerts": "\U0001F514", "Settings": "\u2699", "Other": "\U0001F9E9", "Solved": "\u2705",
     # bug status
     "Reported": "\U0001F4E5", "Investigating": "\U0001F50D", "More info needed": "\u2753",
     "Confirmed": "\U0001F41B", "Fix in progress": "\U0001F6E0", "Resolved": "\u2705",
@@ -90,8 +91,9 @@ CATEGORIES = [
                   "you're on stable or testing, and add a screenshot if you can. When it's answered, "
                   "add the Solved tag."},
         {"name": "bug-reports", "type": "forum", "access": "public",
-         "tags": BUG_STATUS + CATEGORY_TAGS,
-         "topic": "Bugs in the stable version, one per post. Pick the part of EstateKeeper it's about. "
+         "tags": BUG_STATUS + CATEGORY_TAGS + [TESTING_TAG],
+         "topic": "Bugs, one per post. Pick the part of EstateKeeper it's about, and add the Testing "
+                  "version tag if you're on a testing build. "
                   "Include: EstateKeeper version (from /xlplugins), what you did, what you expected, "
                   "what happened, and any red EstateKeeper lines from /xllog. The developer replies "
                   "here, and the status tag shows where it's up to."},
@@ -104,18 +106,6 @@ CATEGORIES = [
          "topic": "Lottery cycles, results and good luck wishes."},
         {"name": "show-your-house", "type": "text", "access": "public",
          "topic": "Share your plot, your build and your new keys."},
-    ]},
-    {"name": "ESTATEKEEPER TESTING", "access": "testers", "channels": [
-        {"name": "testing-updates", "type": "text", "access": "testers-readonly",
-         "topic": "A daily summary of what's new in EstateKeeper testing builds. Caretaker posts here."},
-        {"name": "testing-bug-reports", "type": "forum", "access": "testers",
-         "tags": BUG_STATUS + CATEGORY_TAGS,
-         "topic": "Bugs in testing builds, one per post. Pick the part of EstateKeeper it's about. "
-                  "Include the testing version (from /xlplugins), what you did, what you expected, "
-                  "what happened, and any red EstateKeeper lines from /xllog. The developer replies "
-                  "here, and the status tag shows where it's up to."},
-        {"name": "testing-feedback", "type": "text", "access": "testers",
-         "topic": "Feedback on EstateKeeper testing builds before they reach stable."},
     ]},
     {"name": "STAFF", "access": "staff", "channels": [
         {"name": "mod-log", "type": "text", "access": "staff",
@@ -139,6 +129,9 @@ Never miss a housing opportunity. Never forget a lottery entry. Never accidental
 Plot browsing and comparison, lottery deadlines, entries across all your characters, winning chances, claim and demolition reminders, budgets, furnishing wishlists and relocation planning.
 Website: <https://renomaly.github.io/EstateKeeper/>
 
+**ChromaLink**
+Make the people you care about stand out. Sort players into groups and give each group its own nameplate colours, titles, chat style and alerts.
+
 **Start here**
 - Read #rules
 - News for every plugin is in #announcements
@@ -146,7 +139,8 @@ Website: <https://renomaly.github.io/EstateKeeper/>
 - Stuck? Make a post in #help
 - Found a bug? Make a post in #bug-reports
 - Got an idea? Make a post in #suggestions
-- Moved in? Show it off in #show-your-house"""),
+- Moved in? Show it off in #show-your-house
+- Using ChromaLink? Start in #chromalink-faq"""),
     ("RENOMALY PLUGINS", "rules", """# Rules
 
 1. **Be kind.** No harassment, hate, slurs or personal attacks. Everyone was new to housing once.
@@ -172,7 +166,7 @@ EstateKeeper is in a custom plugin repository, not Dalamud's official list.
 5. Type `/estate` to open it. The setup asks what you're doing with housing.
 
 **How do I try testing builds?**
-Turn on **Get plugin testing builds** in the same Experimental tab, then right-click EstateKeeper in the plugin installer and choose **Receive plugin testing versions**. Testing builds get new features first and may have rough edges. Feedback goes in #testing-feedback.
+Turn on **Get plugin testing builds** in the same Experimental tab, then right-click EstateKeeper in the plugin installer and choose **Receive plugin testing versions**. Testing builds get new features first and may have rough edges. Report bugs in #bug-reports with the Testing version tag, and share other feedback in #suggestions.
 
 **Does EstateKeeper update PaissaDB?**
 **EstateKeeper never updates PaissaDB.** It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date.
@@ -193,9 +187,6 @@ Your EstateKeeper version (shown in `/xlplugins`), whether you're on stable or t
 
 **Something else?**
 Make a post in #help."""),
-    ("ESTATEKEEPER TESTING", "testing-feedback", """# EstateKeeper testing feedback
-
-Thanks for testing! This channel is for feedback on EstateKeeper testing builds before they reach stable. Tell us your testing version (from /xlplugins), what you tried and how it went, good or bad. Proper bugs go in #testing-bug-reports so they don't get lost."""),
     ("RENOMALY PLUGINS", "announcements", """# The Renomaly Plugins Discord is open
 
 This is the new home for help, bug reports, ideas and chat for Renomaly's plugins, starting with EstateKeeper.
@@ -203,7 +194,7 @@ This is the new home for help, bug reports, ideas and chat for Renomaly's plugin
 **What's here**
 - Each plugin has its own category with #faq, #help, #bug-reports and #suggestions
 - EstateKeeper also has #lottery-talk and #show-your-house
-- Testers get #testing-bug-reports and #testing-feedback (pick "EstateKeeper testing builds" when you join)
+- On a testing build? Report bugs in #bug-reports with the Testing version tag
 
 **EstateKeeper now:** Release 12, "Notes, photos, Address Book and sounds": plot notes and photos, a custom viewing checklist, the Address Book for friends' houses, and EstateKeeper's own alert sounds.
 
