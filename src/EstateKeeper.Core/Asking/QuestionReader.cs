@@ -40,6 +40,19 @@ public sealed partial class QuestionReader
         nameWords = [.. crops.SelectMany(c => c.Words).Where(w => w.Length > 3), .. homes.SelectMany(h => h.Names).SelectMany(n => n).Where(w => w.Length > 3), .. projects.SelectMany(p => p.Words).Where(w => w.Length > 3 && !AskWords.Knows(w)), .. LongJobNames(names.Jobs), .. OwnWords];
     }
 
+    /// <summary>
+    /// Reads a few made-up questions, so that what every question needs is there before the player asks the first one: the
+    /// first took about 170 ms, and any after it a few. It keeps nothing of them, and can run on any thread.
+    /// </summary>
+    public static void Practise()
+    {
+        var reader = new QuestionReader(new AskNames([], []));
+        foreach (var question in (string[])["What should I do now?", "How do I import a layout?", "Show me plots with fewer than 3 entries", "Hello there"])
+        {
+            reader.Read(question);
+        }
+    }
+
     /// <summary>Gets what questions can be about.</summary>
     public AskNames Names => names;
 

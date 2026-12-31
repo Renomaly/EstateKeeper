@@ -1,0 +1,3 @@
+[submodule "shared/Caretaker"]
+	path = shared/Caretaker
+	url = https://github.com/Renomaly/Caretaker
