@@ -17,6 +17,8 @@
 
     <!-- Which crops give which when crossed, with who found it out and the licence it's under (see CrossTable). -->
     <EmbeddedResource Include="Gardening\Crosses.txt" LogicalName="Crosses.txt" />
+    <!-- Where merchants stand, for the game's version at the release (see MerchantPlaces). -->
+    <EmbeddedResource Include="Shopping\merchant-places.json" LogicalName="merchant-places.json" />
   </ItemGroup>
 
   <!--

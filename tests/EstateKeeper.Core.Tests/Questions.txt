@@ -211,6 +211,7 @@ What do I still need to buy? | ToBuy
 what's on my shopping list | ToBuy
 how much will my shopping cost | ToBuy
 what is left to buy | ToBuy
+how much gil will my shopping list cost | ToBuy
 How much is a Glade Mansion Wall? | Price | rest=glade mansion wall
 price of Oriental Round Table | Price | rest=oriental round table
 what does a wooden loft cost | Price | rest=wooden loft
@@ -360,6 +361,81 @@ how do i open the mini window | HowTo | guide=mini
 how do i start a growing plan | HowTo | guide=plan
 how do i add my house | HowTo | guide=home
 how do i record my bid | HowTo | guide=entry
+how do i paste a shopping list | HowTo | guide=paste
+How do I paste a list? | HowTo | guide=paste
+paste a shopping list | HowTo | guide=paste
+can i paste a list from teamcraft | HowTo | guide=paste
+how do i import a shopping list | HowTo | guide=paste
+where do i paste my shopping list | HowTo | guide=paste
+import a list from teamcraft | HowTo | guide=paste
+how do i set a gil limit | HowTo | guide=limit
+How do I set a spending limit? | HowTo | guide=limit
+can i set a gil limit for shopping | HowTo | guide=limit
+where do i set the gil limit | HowTo | guide=limit
+is there a spending limit | HowTo | guide=limit
+set a gil limit | HowTo | guide=limit
+how do i limit how much gil you spend | HowTo | guide=limit
+how do i change the price limit for a shopping run | HowTo | guide=limit
+how do i set a limit of 500k gil | HowTo | guide=limit
+how do i stop you spending all my gil | HowTo | guide=limit
+how do i set a budget for my shopping run | HowTo | guide=limit
+how do i set a savings goal | HowTo | guide=goal
+what did i do in the past week | Foreign
+# --- How shopping is done
+how do i stop a shopping run | HowTo | guide=stop
+stop the run | HowTo | guide=stop
+can i pause a shopping run | HowTo | guide=stop
+how do i cancel the trip | HowTo | guide=stop
+how do i continue a shopping run | HowTo | guide=continue
+how do i resume my run | HowTo | guide=continue
+how do i retry a shopping run | HowTo | guide=continue
+how do i see past shopping runs | HowTo | guide=past
+where can i see my old shopping runs | HowTo | guide=past
+how do i open the shopping history | HowTo | guide=past
+how do i skip a world | HowTo | guide=skip
+can i exclude a server | HowTo | guide=skip
+how do i stop you going to a world | HowTo | guide=skip
+how do i shop only on my home world | HowTo | guide=stay
+can i only buy on my data centre | HowTo | guide=stay
+how do i stay on my home world | HowTo | guide=stay
+how do i shop for several lists at once | HowTo | guide=several
+can i shop for two projects at the same time | HowTo | guide=several
+how do i combine my shopping lists | HowTo | guide=several
+how do i buy hq items | HowTo | guide=quality
+how do i buy only hq | HowTo | guide=quality
+can i choose high quality | HowTo | guide=quality
+how do i pay with poetics | HowTo | guide=paywith
+can i buy things with scrips | HowTo | guide=paywith
+how do i use tomestones for shopping | HowTo | guide=paywith
+how do i add an item to my shopping list | HowTo | guide=additem
+how do i add things to a list | HowTo | guide=additem
+can i add several items to my list | HowTo | guide=additem
+how do i remove an item from my list | HowTo | guide=removeitem
+how do i take something off my shopping list | HowTo | guide=removeitem
+how do i mark something as bought | HowTo | guide=bought
+how do i tick off an item | HowTo | guide=bought
+how do i rename a shopping list | HowTo | guide=editlist
+how do i delete a shopping list | HowTo | guide=editlist
+can i delete a list | HowTo | guide=editlist
+how do i send my list to artisan | HowTo | guide=artisan
+how do i copy a list for artisan | HowTo | guide=artisan
+how do i copy my shopping list | HowTo | guide=copylist
+how do i export my shopping list | HowTo | guide=copylist
+how do i refresh prices | HowTo | guide=refresh
+can you update the prices | HowTo | guide=refresh
+how do i get price drop alerts | HowTo | guide=drops
+how do i set a price alert | HowTo | guide=drops
+how do i use my retainers when my bags are full | HowTo | guide=retainers
+how do i stop my bags getting full on a shopping run | HowTo | guide=retainers
+how do i set a spending limit for a growing plan | HowTo | guide=planlimit
+how do i change my plan limits | HowTo | guide=planlimit
+how do i set a gil limit for my onions | HowTo | guide=planlimit crop=50
+turn off price drop alerts | Setting
+how did the last shopping run go | LastRun
+how do i tick off a chore | ChoresTracked
+can you put 5 maple lumber on my list | AddToList
+can you add a maple lumber to my shopping list | AddToList
+how do i add 5 maple lumber to my shopping list | HowTo | guide=additem
 Why can't I travel? | Why | about=Travel
 why cant i teleport | Why | about=Travel
 why is the travel button greyed out | Why | about=Travel
@@ -690,6 +766,30 @@ every day at 9am | Remind
 Every day at 9am. | Remind
 at 9pm | Remind
 in 2 hours | Remind
+set a timer for 20 minutes | Remind
+start a timer for half an hour | Remind
+set a 20 minute timer | Remind
+20 minute timer | Remind
+timer 20 minutes | Remind
+set a timer for 20 minutes for the pasta | Remind | rest=the pasta
+what are my reminders | Reminders
+What reminders do I have? | Reminders
+my reminders | Reminders
+show me my reminders | Reminders
+list my reminders | Reminders
+do I have any reminders? | Reminders
+what did I ask you to remind me of? | Reminders
+when is my reminder? | Reminders
+how long is left on my timer | Reminders
+cancel my reminder | ForgetReminder
+cancel all my reminders | ForgetReminder
+forget the reminder about the raid | ForgetReminder | rest=the raid
+cancel the raid reminder | ForgetReminder | rest=raid
+delete my reminders | ForgetReminder
+stop the timer | ForgetReminder
+never mind the reminder | ForgetReminder
+turn off reminders | Setting
+stop the harvest reminders | Setting
 Every day at 9am water the garden | Remind
 at 9pm check the placard | Remind
 water my plants every day at 9 pm | Remind

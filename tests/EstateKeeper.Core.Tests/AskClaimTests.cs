@@ -18,6 +18,8 @@ public class AskClaimTests
     [InlineData("What can you do?", CaretakerClaim.Everyone)]
     [InlineData("How much is a Fenrir Horn?", CaretakerClaim.Maybe)]
     [InlineData("Open the settings", CaretakerClaim.Maybe)]
+    [InlineData("What are my reminders?", CaretakerClaim.Maybe)]
+    [InlineData("Cancel my reminder", CaretakerClaim.Maybe)]
     public void Says_whether_a_question_is_its_own(string words, CaretakerClaim claim) => Assert.Equal(claim, AskClaim.Of(Reader.Read(words)));
 
     [Theory]

@@ -672,7 +672,10 @@ internal sealed class SimulatedShopping : IShoppingGame
     public Vector3? PlotGate => Scenario?.District is { Gate: { } gate } district && Vector3.Distance(Where(), district.Start.At) < 20f ? gate.At : null;
 
     /// <inheritdoc/>
-    public ISolids? Solids => Scenario is { District.Sees: true } ? new SimulatedSolids(this) : null;
+    public ISolids? Solids => Scenario?.District is { } district && (district.Sees || PlotGate is null) ? new SimulatedSolids(this) : null;
+
+    /// <inheritdoc/>
+    public bool LooksAhead => Scenario?.District is { } district && CurrentTerritory == district.Territory;
 
     /// <inheritdoc/>
     public bool KnowsYards => false;
@@ -1211,7 +1214,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         public bool Touches(Vector3 from, Vector3 to, float radius) =>
             game.Scenario is { } scenario && game.CurrentTerritory == game.MerchantTerritory
             && (scenario.InTheWay.Exists(t => t.Reaches(from, to, radius - Body))
-                || (scenario.District is { GateBlocked: true, Gate: { } gate } && Vector3.Distance(gate.At, to) < 2));
+                || (scenario.District is { GateBlocked: true, Gate: { } gate } && Vector3.Distance(gate.At, to) < 2 && Vector3.Distance(gate.At, from) >= 2));
     }
 
     // The part of a way that can be walked: up to the first thing standing in it, where the character then pushes on.

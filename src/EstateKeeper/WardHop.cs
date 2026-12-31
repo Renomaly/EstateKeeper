@@ -47,8 +47,7 @@ internal static class WardHop
     private static readonly WayRoundSearch round = new(NavmeshWalker.FindPath, NavmeshWalker.MoveAlong, WardFerry.LeadsTo);
 
     // Looks ahead on vnavmesh's path and goes round what vnavmesh doesn't know. MappingTheRealm does that by itself.
-    private const double LookMs = 3;
-    private static StreetWalk? street;
+    private static LookingWalk? looking;
 
     // vnavmesh's path to where the walk goes, asked for before it sets off, and whether that has been settled.
     private static Task<List<Vector3>>? way;
@@ -122,6 +121,7 @@ internal static class WardHop
     {
         game = gameSeam;
         yard = new WayOutOfYard(gameSeam, Tag);
+        looking = new LookingWalk(gameSeam, Tag, gameSeam.WalkAlong);
         shardsOf = shards;
     }
 
@@ -132,6 +132,7 @@ internal static class WardHop
         game?.Dispose();
         game = null;
         yard = null;
+        looking = null;
         shardsOf = _ => [];
     }
 
@@ -653,9 +654,15 @@ internal static class WardHop
             return left;
         }
 
-        if (!game.KnowsYards)
+        if (game.LooksAhead)
         {
-            return WalkLooking(me, target, range, left, what, now);
+            if (looking!.Tick(me, target, range, what, way is { IsCompletedSuccessfully: true } known ? known.Result : []))
+            {
+                return left;
+            }
+
+            GiveUpWalking(me, what);
+            return null;
         }
 
         // vnavmesh pushes on against what's in the way, or ends its path there (PR 72 QA: a fence corner beside a shard).
@@ -687,65 +694,6 @@ internal static class WardHop
         {
             GiveUpWalking(me, what);
             return null;
-        }
-
-        return left;
-    }
-
-    /// <summary>
-    /// Walks vnavmesh's path and stops before the character touches something (Renomaly, 2026-12-28: "Ryo is running into too
-    /// many obstacles"). Returns how far it still is, or null when it gave up.
-    /// </summary>
-    private static float? WalkLooking(Vector3 me, Vector3 target, float range, float left, string what, long now)
-    {
-        if (street is null)
-        {
-            if (way is not { IsCompletedSuccessfully: true } known)
-            {
-                Plugin.Log.Information($"{Tag} no path to {what} to look along");
-                NoWay(me, what);
-                return null;
-            }
-
-            street = new StreetWalk(known.Result, target, range);
-        }
-
-        if (!street.Walking)
-        {
-            watch.Wait(now);
-        }
-
-        var stuckHere = street.Walking && (game!.NavHeld || !game.NavMoving || watch.Stuck(me, left, now, game.NavSearching));
-        var (rounds, standing) = (street.Rounds, !street.Walking);
-        switch (street.Tick(me, now, game!.Solids, stuckHere, GameSolids.ThisFrame(LookMs)))
-        {
-            case StreetWalk.Do.Go:
-                if (!game.WalkAlong([.. street.Way]))
-                {
-                    game.StopWalking();
-                    GiveUpWalking(me, what);
-                    return null;
-                }
-
-                watch.Begin(now);
-                Plugin.Log.Information($"{Tag} sets off to {what}, {left:0.0} yalms, by {string.Join(" ", street.Way.Select(w => $"{w.X:0.0},{w.Z:0.0}"))}");
-                break;
-            case StreetWalk.Do.Stop:
-                game.StopWalking();
-                Plugin.Log.Information($"{Tag} stops at {me}, {left:0.0} yalms from {what}: {street.Why}");
-                break;
-            case StreetWalk.Do.GiveUp:
-                game.StopWalking();
-                Plugin.Log.Information($"{Tag} doesn't go on at {me}, {left:0.0} yalms from {what}: {street.Why}");
-                GiveUpWalking(me, what);
-                return null;
-            default:
-                if (standing && street.Rounds > rounds)
-                {
-                    Plugin.Log.Information($"{Tag} goes {street.Why}");
-                }
-
-                break;
         }
 
         return left;
@@ -1080,7 +1028,8 @@ internal static class WardHop
         stuck = 0;
         watch.Begin(stepAt);
         round.Forget();
-        (way, wayKnown, street, unanswered) = (null, false, null, 0);
+        (way, wayKnown, unanswered) = (null, false, 0);
+        looking?.Forget();
         lastPoke = 0;
         mountTried = false;
         walkStarted = false;

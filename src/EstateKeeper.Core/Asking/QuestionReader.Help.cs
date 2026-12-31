@@ -77,8 +77,16 @@ public sealed partial class QuestionReader
         }
 
         // How something is done, and "import a layout" too: a file has to be picked for that.
-        if (w.Says(@"\bhow (do|can|could|should|would|to|does|must)\b|\b(show|teach|tell|help|guide) me (how )?(to |with )?|\bwhere (do|can) i (import|make|create|add|set|turn)\b|^(please |i want to |i would like to |let us |lets )*(import|set ?up)\b|^(can|could) (i|you) (import|set up)\b") && HelpGuide.Of(w.Text) is { } guide
-            && !(crop && guide is HelpGuide.Plan))
+        var steps = HelpGuide.Of(w.Text);
+        if (crop && steps == HelpGuide.Limit)
+        {
+            steps = HelpGuide.PlanLimit;
+        }
+
+        if ((w.Says(@"\bhow (do|can|could|should|would|to|does|must)\b|\b(show|teach|tell|help|guide) me (how )?(to |with )?|\bwhere (do|can) i (import|paste|make|create|add|set|turn)\b|^(please |i want to |i would like to |let us |lets )*(import|paste|set ?up|(set|limit|cap)\b.*\b(limit|cap|spend|spending))\b|^(can|could) (i|you) (import|paste|set up|(set|limit|cap)\b.*\b(limit|cap|spend|spending))\b|^is there (a|any)\b.*\b(limit|cap)\b")
+                || (steps is not null && HelpGuide.IsShopping(steps) && (w.Says(@"^(so |and |but |please )*((can|could|may) i|where (can|do) i)\b|^(please )?(stop|pause|cancel|continue|resume) ((the|my|this|a) )?(shopping )?(run|trip)( please| now)?$")
+                    || (steps is not (HelpGuide.AddItem or HelpGuide.Quality or HelpGuide.PayWith) && w.Says(@"^(so |and |but |please )*(can|could) you\b")))))
+            && steps is { } guide && !(crop && guide is HelpGuide.Plan))
         {
             q = q with { Guide = guide };
             return AskTopic.HowTo;

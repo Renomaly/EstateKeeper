@@ -110,6 +110,7 @@ internal sealed partial class MainWindow
                 : wanted.Count == 0 ? "Nothing is ticked to buy"
                 : wanted.TrueForAll(i => plugin.Plans.Line(i).Unresolved?.Reason == UnresolvedReason.OnlyLargerStacks) ? "For sale only in bigger stacks"
                 : view.PricesFrom is null ? "Waiting for prices"
+                : wanted.TrueForAll(i => view.SkippedOld.ContainsKey(i.ItemId)) ? "Only old prices right now"
                 : "None of it is for sale now";
             return [MiniLink(words, "shopping", () => OpenPage(MainTab.Shopping), quiet: true)];
         }

@@ -38,7 +38,9 @@ internal sealed partial class MainWindow
     private string newListName = string.Empty;
     private string renameListName = string.Empty;
     private string pastedList = string.Empty;
-    private string? pasteMessage;
+
+    // What a paste left to say, and the list it's about: it doesn't show on any other (DalamudQA, 2026-12-31).
+    private (ShoppingSource? List, string Text)? pasteMessage;
 
     /// <summary>
     /// Opens the Shopping tab on a source (a list, a Decorate project or the unsorted wishlist), on a view when given
@@ -275,6 +277,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(0, ((tall * scale) - ImGui.GetFrameHeight()) / 2));
         var more = Widgets.IconButton("##shopping-more", FontAwesomeIcon.EllipsisH);
+        LightAct("shopping-more");
 #if TEST_COMMANDS
         Qa.TestHook.Press("shopping.more", ref more);
 #endif
@@ -378,6 +381,13 @@ internal sealed partial class MainWindow
                 && line.Unresolved is { Reason: not UnresolvedReason.Excluded })
             {
                 return ($"None listed in {label}", "Shop in more places under Plan to buy it elsewhere.");
+            }
+
+            // Listed where the list shops, but longer ago than it goes by: that isn't "No listings yet" either.
+            if (market is not null && line.Unresolved is { Reason: UnresolvedReason.Unpriced }
+                && PriceAge.OnlyOld(market, plugin.Planner.RulesFor(list), DateTimeOffset.UtcNow, l => item.Quality.Accepts(l.Hq) && worlds?.Contains(l.World) != false) is { } old)
+            {
+                return ("Only old prices", $"Last seen at {Figure(MarketRun.WithTax(old.Unit))}{Lettering.Coin} on {old.World}, {PriceAge.Ago(old.Uploaded, DateTimeOffset.UtcNow)}. Prices this old are often gone. To use older ones, raise \"Ignore market prices older than\" under Plan, More.");
             }
 
             // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra

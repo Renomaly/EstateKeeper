@@ -28,15 +28,18 @@ public sealed class FollowedWay(ISolids solids, Vector3 from, IReadOnlyList<Vect
     /// <summary>Looks at the next few yalms.</summary>
     /// <param name="me">Where the character is.</param>
     /// <param name="ahead">How far to look, in yalms.</param>
-    /// <param name="least">The room to each side that is enough; null when nothing may be touched.</param>
+    /// <param name="least">The room to each side that is enough at a place; null when nothing may be touched.</param>
     /// <returns>Whether they are still free.</returns>
-    public LookAhead.Sight Look(Vector3 me, float ahead = Ahead, float? least = null)
+    public LookAhead.Sight Look(Vector3 me, float ahead = Ahead, Func<Vector3, float>? least = null)
     {
         // It's on the leg nearest to it. At a corner that is the later one.
         var last = Math.Min(way.Count - 1, next + MostTurns);
         next = Enumerable.Range(next, last - next + 1).OrderBy(i => MathF.Round(Beside(me, i == 0 ? from : way[i - 1], way[i]), 1)).ThenByDescending(i => i).First();
-        return Flat(me - from) < SettingOff ? LookAhead.Sight.Clear : LookAhead.Look(solids, LookAhead.Strides(me, Left), ahead, least).Seen;
+        return Flat(me - from) < SettingOff ? LookAhead.Sight.Clear : LookAhead.Look(solids, LookAhead.Strides(OnGround(me), Left), ahead, least).Seen;
     }
+
+    // On a slope the character is a little above or below the ground while it moves, and from there none would be in reach.
+    private Vector3 OnGround(Vector3 me) => solids.Ground(me with { Y = me.Y + 1.2f }, 3) ?? me;
 
     // How far a place is from a leg, on the ground plane.
     private static float Beside(Vector3 me, Vector3 start, Vector3 end)

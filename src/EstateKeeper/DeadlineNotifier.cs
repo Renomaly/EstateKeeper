@@ -392,7 +392,7 @@ internal sealed class DeadlineNotifier
         var crops = reminder.Crop is not null && home is not null;
         var target = crops ? NavTarget.GardenOf(home!.Id) : NavTarget.Open(MainTab.Overview);
         var when = IsMissed(reminder.At, now) && !crops ? $"You asked me to remind you {new GardenClock(now, TimeZoneInfo.Local).Past(reminder.At)}." : "You asked me to remind you.";
-        return new AlertToast(crops ? AlertTone.Ready : AlertTone.Info, crops ? FontAwesomeIcon.Check : FontAwesomeIcon.Bell, "Caretaker", reminder.Words, when, target)
+        return new AlertToast(crops ? AlertTone.Ready : AlertTone.Info, crops ? FontAwesomeIcon.Check : FontAwesomeIcon.Bell, "Caretaker", reminder.Words.Length > 0 ? reminder.Words : "Time's up", when, target)
         {
             Buttons = crops ? WithTravel(plugin, new AlertButton("Open garden", () => open(target), Primary: true, Closes: false), Trip.For(home!)) : [new AlertButton("Got it", () => { }, Primary: true)],
             Duration = null,

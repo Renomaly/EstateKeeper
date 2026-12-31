@@ -136,7 +136,10 @@ internal sealed partial class ConfigWindow : FoldingWindow
     internal void OpenWorlds() => Open(Page.Housing, 0, "Add a world");
 
     /// <summary>Opens Settings on the Shopping page, from "Turn it on in Settings".</summary>
-    internal void OpenShopping() => Open(Page.Shopping, 0, "Automatic shopping");
+    internal void OpenShopping() => OpenShopping(0, "Automatic shopping");
+
+    /// <summary>Opens Settings on one of the tabs of Shopping, at a row.</summary>
+    internal void OpenShopping(int tab, string row) => Open(Page.Shopping, tab, row);
 
     /// <summary>Opens Settings on the Appearance page, from "More in Settings" behind the picture button.</summary>
     internal void OpenAppearance() => Open(Page.Appearance);

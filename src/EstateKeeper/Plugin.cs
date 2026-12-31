@@ -1185,6 +1185,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens Settings on the Shopping page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenShoppingSettings() => configWindow.OpenShopping();
 
+    /// <summary>Opens Settings on one of the tabs of Shopping, at a row.</summary>
+    internal void OpenShoppingSetting(int tab, string row) => configWindow.OpenShopping(tab, row);
+
     /// <summary>Opens Settings on the Appearance page.</summary>
     internal void OpenAppearance() => configWindow.OpenAppearance();
 
@@ -1232,6 +1235,10 @@ public sealed class Plugin : IDisposable
         else if (arg.Equals(Dev.WalkCheck.Argument, StringComparison.OrdinalIgnoreCase))
         {
             ChatGui.Print((walkCheck ??= new Dev.WalkCheck()).Toggle(), "EstateKeeper Dev");
+        }
+        else if (arg.Equals(Dev.FrontGate.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print(Dev.FrontGate.Toggle(), "EstateKeeper Dev");
         }
         else if (arg.Equals(Dev.WalkTrail.Argument, StringComparison.OrdinalIgnoreCase))
         {

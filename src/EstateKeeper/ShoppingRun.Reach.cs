@@ -109,6 +109,7 @@ internal sealed partial class ShoppingRun
 
     // Getting onto the road from ground vnavmesh's mesh doesn't cover: first the plot's gate, then a trip by Lifestream.
     private readonly WayOutOfYard yard;
+    private readonly LookingWalk looking;
     private bool yardLooked;
 
     // Whether the way to the ward's own market board leads on from here, so it isn't asked again on the way.
