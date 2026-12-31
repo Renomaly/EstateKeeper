@@ -304,7 +304,7 @@ public sealed class MerchantRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
-        Assert.Equal("to -729.7,-24.0,-644.3", Assert.Single(t.Sim.Actions, a => a.What == "walk straight").Detail);
+        Assert.EndsWith("points to -729.7,-23.7,-644.3", Assert.Single(t.Sim.Actions, a => a.What == "walk along").Detail, StringComparison.Ordinal);
         Assert.StartsWith("to -713.5,", t.Sim.Actions.First(a => a.What == "walk").Detail, StringComparison.Ordinal);
         Assert.Equal(["Goblet Exchange"], Hops(t));
         Assert.DoesNotContain(t.Sim.Actions, a => a.What == "ward");
@@ -319,7 +319,7 @@ public sealed class MerchantRunTests
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
         Assert.Single(t.Sim.Actions, a => a.What == "front gate");
-        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "walk straight" or "walk along" or "ward" or "teleport");
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "walk along" or "ward" or "teleport");
     }
 
     [Fact]
@@ -330,18 +330,20 @@ public sealed class MerchantRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
-        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 3, 5);
+        Assert.Single(t.Sim.Actions, a => a.What == "walk along");
         Assert.DoesNotContain(t.Sim.Actions, a => a.What is "ward" or "teleport");
     }
 
-    [Fact]
-    public void From_a_yard_with_the_gate_blocked_Lifestream_takes_the_trip_once()
+    [Theory]
+    [InlineData("merchant-goblet-from-fenced-yard")]
+    [InlineData("merchant-goblet-yard-unseen")]
+    public void Without_a_way_out_of_a_yard_it_does_not_take_a_step_and_Lifestream_takes_the_trip_once(string scenario)
     {
-        var t = Run("merchant-goblet-from-fenced-yard", (Ingot, 3));
+        var t = Run(scenario, (Ingot, 3));
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Ingot));
-        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 2, 4);
+        Assert.DoesNotContain(t.Sim.Actions.TakeWhile(a => a.What != "ward"), a => a.What.StartsWith("walk", StringComparison.Ordinal));
         Assert.Single(t.Sim.Actions, a => a.What == "ward");
         Assert.True(t.Elapsed < 90_000, $"took {t.Elapsed} ms");
     }
@@ -354,7 +356,7 @@ public sealed class MerchantRunTests
         Assert.False(t.Run.Running);
         Assert.Empty(t.Buys);
         Assert.Empty(Hops(t));
-        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "walk");
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What.StartsWith("walk", StringComparison.Ordinal));
         Assert.Contains("Go to an aethernet shard", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
     }
 
