@@ -21,7 +21,8 @@ public static class AskClaim
 
             // These could be about anything: a mount has a price as well, and every plugin has settings.
             AskTopic.Unknown or AskTopic.Why or AskTopic.Setting or AskTopic.Open or AskTopic.Bug or AskTopic.HowTo or AskTopic.Colours or AskTopic.Symbols
-                or AskTopic.Price or AskTopic.Owned or AskTopic.FromMerchant or AskTopic.WithRetainers or AskTopic.AddToList or AskTopic.DataCentres => CaretakerClaim.Maybe,
+                or AskTopic.Price or AskTopic.Owned or AskTopic.FromMerchant or AskTopic.WithRetainers or AskTopic.AddToList or AskTopic.DataCentres
+                or AskTopic.Reminders or AskTopic.ForgetReminder => CaretakerClaim.Maybe,
             AskTopic.HowToGet or AskTopic.AboutCrop or AskTopic.Remind when asked.Crops.Count == 0 => CaretakerClaim.Maybe,
             AskTopic.Travel when asked is { Homes.Count: 0, Districts.Count: 0, PlotNumber: null } => CaretakerClaim.Maybe,
             _ => CaretakerClaim.Sure,
