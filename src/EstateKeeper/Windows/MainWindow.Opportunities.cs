@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Performance;
 using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Windows;
@@ -10,9 +11,9 @@ namespace EstateKeeper.Windows;
 /// <summary>What is known about the plots for sale on a world, and the icons its tags are shown with.</summary>
 internal sealed partial class MainWindow
 {
-    private readonly Dictionary<string, (DateTimeOffset At, DateTimeOffset Fetched, int Revision, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (DateTimeOffset Until, DateTimeOffset Fetched, int Revision, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Gets a world's opportunities, rebuilt at most every 20 seconds or when its data changes.</summary>
+    /// <summary>Gets a world's opportunities, rebuilt every 20 seconds, when its data changes, or soon again while some plots still wait for their turn.</summary>
     private IReadOnlyList<Opportunity> OpportunitiesOf(string world, DateTimeOffset now)
     {
         var data = plugin.Store.LiveWorld(world);
@@ -21,13 +22,14 @@ internal sealed partial class MainWindow
             return [];
         }
 
-        if (opportunityCache.TryGetValue(world, out var cached) && cached.Fetched == data.FetchedAt && cached.Revision == data.Revision && now - cached.At < TimeSpan.FromSeconds(20))
+        if (opportunityCache.TryGetValue(world, out var cached) && cached.Fetched == data.FetchedAt && cached.Revision == data.Revision && now < cached.Until)
         {
             return cached.List;
         }
 
+        var waiting = outlookBudget.HeldBack;
         var list = plugin.Store.Opportunities(world, now, plugin.Store.Profile(), live => OutlookOf(live, now));
-        opportunityCache[world] = (now, data.FetchedAt, data.Revision, list);
+        opportunityCache[world] = (now + (outlookBudget.HeldBack == waiting ? TimeSpan.FromSeconds(20) : RefreshBudget.Retry), data.FetchedAt, data.Revision, list);
         return list;
     }
 
