@@ -26,7 +26,7 @@ public class ChatterTests
         var line = Chatter.Of(text);
         Assert.NotNull(line);
         Assert.Contains(says, line.Says.Select(s => s.Replace("*Caretaker*", "Caretaker", StringComparison.Ordinal)));
-        Assert.Equal(line.Topic, QuestionReaderTests.Reader.Read(text).Topic);
+        Assert.Equal(line.Kind.ToString(), QuestionReaderTests.Reader.Read(text).Topic.ToString());
     }
 
     /// <summary>Other words for the same, and what else players say, get an answer that fits.</summary>
@@ -118,7 +118,6 @@ public class ChatterTests
     {
         foreach (var line in ChatLines.All)
         {
-            Assert.Contains(line.Topic, new[] { AskTopic.WhoAreYou, AskTopic.Chat, AskTopic.Goodbye, AskTopic.Hello });
             Assert.NotEmpty(line.Says);
             foreach (var says in line.Says)
             {

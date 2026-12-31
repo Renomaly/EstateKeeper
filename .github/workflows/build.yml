@@ -30,6 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
@@ -53,6 +55,8 @@ jobs:
       sha256: ${{ steps.provenance.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
@@ -215,6 +219,8 @@ jobs:
       DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
@@ -278,6 +284,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x

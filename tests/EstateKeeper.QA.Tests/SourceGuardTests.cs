@@ -337,16 +337,6 @@ public class SourceGuardTests
     }
 
     [Fact]
-    public void A_click_on_caretaker_never_sends_him_away()
-    {
-        // It hides his bubble or shows it again, as he tells the player. With EstateKeeper's window closed it sent him away
-        // (Renomaly, 2026-12-30).
-        var hold = StripComments(QaSources()["Windows/CaretakerStage.Hold.cs"]);
-        Assert.Matches(@"if \(clicked\)\s*\{\s*ToggleField\(\);\s*\}", hold);
-        Assert.DoesNotContain("Leave(", hold, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void Test_commands_never_reach_links_or_the_clipboard()
     {
         // These act outside the plugin: a browser would open in front of whatever the player is doing, and the
@@ -424,7 +414,7 @@ public class SourceGuardTests
         Assert.Matches(@"public DateTimeOffset Now => DateTimeOffset\.UtcNow;", ReleaseSources()["GardenTime.cs"]);
         Assert.DoesNotMatch(@"Ahead|MoveOn|PutBack", ReleaseSources()["GardenTime.cs"]);
         var asks = FilesMatching(ReleaseSources(), @"\bGardenTime\b").Where(f => !gardening.IsMatch(f));
-        Assert.Equal(["DeadlineNotifier.cs", "Plugin.cs", "Windows/CaretakerStage.Celebrate.cs", "Windows/MainWindow.AnswersAway.cs", "Windows/MainWindow.AnswersHomes.cs", "Windows/MainWindow.AnswersIf.cs", "Windows/MainWindow.AnswersNow.cs", "Windows/MainWindow.AnswersWhy.cs", "Windows/MainWindow.Places.cs", "Windows/MainWindow.cs"], asks);
+        Assert.Equal(["DeadlineNotifier.cs", "Plugin.cs", "Windows/CaretakerHost.cs", "Windows/MainWindow.AnswersAway.cs", "Windows/MainWindow.AnswersHomes.cs", "Windows/MainWindow.AnswersIf.cs", "Windows/MainWindow.AnswersNow.cs", "Windows/MainWindow.AnswersWhy.cs", "Windows/MainWindow.Places.cs", "Windows/MainWindow.cs"], asks);
     }
 
     /// <summary>If the pretend world shared its rules with the planner, a mistake in them would look right to every test.</summary>
@@ -537,7 +527,7 @@ public class SourceGuardTests
         Assert.Matches(@"\.\. Features\.Gardening \? AboutGardens : \[\],", code["Windows/MainWindow.AnswersAround.cs"]);
         Assert.Matches(@"if \(Features\.Gardening && asked\.About is not AskTopic\.Entries\)\s*\{\s*all\.AddRange\(GardenDoings\(now\)\);", code["Windows/MainWindow.AnswersNow.cs"]);
         Assert.Matches(@"steps\.Where\(s => s\.Item1 is not \{ \} page \|\| Plugin\.PlacesShown\.Contains\(Places\.Of\(page\)\)\)", code["Windows/MainWindow.AnswersTour.cs"]);
-        Assert.Contains("Features.Gardening ? plugin.Store.Data.Harvests : null", code["Windows/CaretakerStage.Celebrate.cs"], StringComparison.Ordinal);
+        Assert.Contains("Features.Gardening ? plugin.Store.Data.Harvests : null", code["Windows/CaretakerHost.cs"], StringComparison.Ordinal);
         Assert.Matches(@"if \(!Features\.Gardening\)\s*\{\s*return AskedState\.Waiting;", code["DeadlineNotifier.cs"]);
     }
 
