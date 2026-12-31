@@ -88,7 +88,7 @@ internal sealed class LookingWalk(IShoppingGame game, string tag, Func<List<Vect
                 }
 
                 watch.Begin(now);
-                Plugin.Log.Information($"{tag} sets off to {what}, {left:0.0} yalms, {street.Rounds} ways round so far, by {string.Join(" ", street.Way.Select(w => $"{w.X:0.0},{w.Z:0.0}"))}");
+                Plugin.Log.Information($"{tag} sets off to {what}, {left:0.0} yalms, {street.Rounds} ways round and {street.Squeezes} tight places so far, by {string.Join(" ", street.Way.Select(w => $"{w.X:0.0},{w.Z:0.0}"))}");
                 break;
             case StreetWalk.Do.Stop:
                 game.StopWalking();
@@ -105,9 +105,10 @@ internal sealed class LookingWalk(IShoppingGame game, string tag, Func<List<Vect
     private static string Beside(Vector3 me)
     {
 #if !QA_BUILD
-        var middle = me with { Y = me.Y + LookAhead.Middle };
-        for (var turn = 0; turn < 8; turn++)
+        // Many garden pieces are lower than its middle, so it looks just above a step first.
+        for (var turn = 0; turn < 16; turn++)
         {
+            var middle = me with { Y = me.Y + (turn < 8 ? Footing.StepUp + 0.22f : LookAhead.Middle) };
             var (sin, cos) = MathF.SinCos(turn * MathF.PI / 4);
             if (GameSolids.WhatIs(middle, middle + new Vector3(sin, 0, cos), 0.2f) is { } thing)
             {

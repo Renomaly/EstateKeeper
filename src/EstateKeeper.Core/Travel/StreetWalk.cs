@@ -49,10 +49,11 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
 
     // How much longer than the straight line a way round may be, each time it looks. A small one is found quickly, and that
     // there is none too.
-    private static readonly float[] Detours = [6, 8, 12, 20, 30];
+    private static readonly float[] Detours = [6, 6, 8, 12, 20, 30];
 
-    // After so many of them it takes the little room there is.
-    private const int BeforeSqueezing = 2;
+    // After so many of them it takes the little room there is. Each looks for a place to join the path a little farther along,
+    // and with only two it squeezed past a garden piece and caught on it, though there was a way round (DalamudQA, 2026-12-31).
+    private const int BeforeSqueezing = 4;
     private const int MostRounds = 12;
     // So often it stops at one place before it leaves it.
     private const int MostStops = 4;
@@ -117,6 +118,9 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
 
     /// <summary>Gets how many ways round it has found.</summary>
     public int Rounds => rounds;
+
+    /// <summary>Gets how many tight places it goes through, for want of a better way.</summary>
+    public int Squeezes { get; private set; }
 
     /// <summary>Goes on. Called every frame.</summary>
     /// <param name="me">Where the character is.</param>
@@ -245,6 +249,7 @@ public sealed class StreetWalk(IReadOnlyList<Vector3> path, Vector3 goal, float 
                 else if (squeezes && (toGoal || searches + 1 >= BeforeSqueezing))
                 {
                     // Nothing better, but there's some room, as beside a wall it brushes.
+                    Squeezes++;
                     squeezed.AddRange(strides!.Skip(met!.Value).Take(at - met.Value + 1).Select(s => s.At));
                     Again();
                     Cut(me);

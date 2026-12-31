@@ -99,6 +99,7 @@ public class StreetWalkTests
 
         Assert.True(walk.Arrived, walk.ToString());
         Assert.Equal(1, walk.Goes);
+        Assert.True(walk.Looked < 2_000, $"stood {walk.Looked} ms");
     }
 
     [Theory]
@@ -116,6 +117,26 @@ public class StreetWalkTests
         Assert.Equal(1, walk.Goes);
         Assert.InRange(walk.Closest, 0.42f, 5);
         Assert.True(walk.Looked < 1_000, $"stood {walk.Looked} ms");
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(12)]
+    public void Between_things_on_both_sides_it_does_not_squeeze_when_there_is_a_way_round_all_of_them(float speed)
+    {
+        // Two garden pieces at one side and something at the other between them: there's no place to join the path again until
+        // all of it is behind, and the character caught on the first piece when it took the little room (DalamudQA, 2026-12-31).
+        var world = new MadeUpWorld();
+        world.Things.Add(new(0.93f, -15, 0.6f, 0.4f, 1.9f, Name: "garden piece"));
+        world.Things.Add(new(-1, -17.2f, 0.5f, 1.4f, 1.9f, Name: "hedge"));
+        world.Things.Add(new(1.05f, -17.2f, 0.5f, 1.4f, 1.9f, Name: "hedge"));
+        world.Things.Add(new(0.93f, -19.5f, 0.6f, 0.4f, 1.9f, Name: "garden piece"));
+        var walk = Walk(world, [Goal], speed);
+
+        Assert.True(walk.Arrived, walk.ToString());
+        Assert.Equal(1, walk.Goes);
+        Assert.InRange(walk.Closest, 0.42f, 5);
+        Assert.True(walk.Looked < 1_500, $"stood {walk.Looked} ms");
     }
 
     [Fact]
