@@ -3,7 +3,7 @@ using Xunit;
 
 namespace EstateKeeper.Core.Tests;
 
-/// <summary>The merchants' places from the map files are read once for each version of the game.</summary>
+/// <summary>Where merchants stand comes from a list, and only those no list knows are looked for in the map files.</summary>
 public sealed class MerchantPlacesTests : IDisposable
 {
     private const string Game = "ffxiv 2026.12.01.0000.0000, ex1 2026.11.01.0000.0000";
@@ -19,23 +19,27 @@ public sealed class MerchantPlacesTests : IDisposable
     public void They_come_back_as_they_were_and_in_their_order()
     {
         Assert.True(MerchantPlaces.Save(File1, Game, [1003, 1001, 1002], Spots));
-        Assert.Equal(Spots, MerchantPlaces.Load(File1, Game, new HashSet<uint> { 1001, 1002, 1003 }));
+        var saved = MerchantPlaces.Load(File1)!;
+        Assert.Equal(Spots, saved.Spots);
+        Assert.Equal([1001, 1002, 1003], saved.LookedFor);
+        Assert.Equal(Game, saved.Game);
         Assert.Single(Directory.GetFiles(folder));
     }
 
+    // Merchants don't move (Renomaly, 2026-12-31), so the version of the game the list was made with doesn't matter.
     [Fact]
-    public void A_merchant_no_longer_wanted_is_left_out()
+    public void Two_lists_together_know_everyone_and_the_first_one_counts()
     {
-        MerchantPlaces.Save(File1, Game, [1001, 1002], Spots);
-        Assert.Equal([Spots[1]], MerchantPlaces.Load(File1, Game, new HashSet<uint> { 1001 }));
-    }
+        var shipped = new MerchantPlaces { LookedFor = [1001, 1002, 1003], Spots = [.. Spots] };
+        var own = new MerchantPlaces { LookedFor = [1002, 1003, 1004], Spots = [new(1002, 130, 0, 0, 0), new(1003, 131, 1, 1, 1), new(1004, 132, 2, 2, 2)] };
 
-    [Fact]
-    public void A_game_update_or_a_merchant_never_looked_for_reads_the_map_files_again()
-    {
-        MerchantPlaces.Save(File1, Game, [1001, 1002], Spots);
-        Assert.Null(MerchantPlaces.Load(File1, Game + ".1", new HashSet<uint> { 1001 }));
-        Assert.Null(MerchantPlaces.Load(File1, Game, new HashSet<uint> { 1001, 1003 }));
+        var both = MerchantPlaces.Together(shipped, own);
+
+        Assert.Equal([1001u, 1002u, 1003u, 1004u], both.LookedFor.Order());
+        Assert.Equal([.. Spots, own.Spots[1], own.Spots[2]], both.Spots);
+        Assert.Equal(Spots, MerchantPlaces.Together(shipped, null).Spots);
+        Assert.Equal(own.Spots, MerchantPlaces.Together(null, own).Spots);
+        Assert.Empty(MerchantPlaces.Together(null, null).LookedFor);
     }
 
     [Theory]
@@ -47,10 +51,10 @@ public sealed class MerchantPlacesTests : IDisposable
     [InlineData("{\"reading\":1,\"game\":\"g\",\"lookedFor\":null,\"spots\":[{\"npc\":1,\"territory\":129}]}")]
     [InlineData("{\"reading\":0,\"game\":\"g\",\"lookedFor\":[1],\"spots\":[{\"npc\":1,\"territory\":129}]}")]
     [InlineData("{\"reading\":1,\"game\":\"g\",\"lookedFor\":[1],\"spots\":[{\"npc\":1,\"territory\":0}]}")]
-    public void A_damaged_file_reads_the_map_files_again(string text)
+    public void A_damaged_file_or_one_from_another_way_of_reading_counts_for_nothing(string text)
     {
         File.WriteAllText(File1, text);
-        Assert.Null(MerchantPlaces.Load(File1, "g", new HashSet<uint> { 1 }));
+        Assert.Null(MerchantPlaces.Load(File1));
     }
 
     [Fact]
@@ -59,22 +63,16 @@ public sealed class MerchantPlacesTests : IDisposable
         Assert.False(MerchantPlaces.Save(File1, string.Empty, [1001], Spots));
         Assert.False(MerchantPlaces.Save(File1, Game, [1001], []));
         Assert.False(MerchantPlaces.Save(Path.Combine(folder, "gone", MerchantPlaces.FileName), Game, [1001], Spots));
-        Assert.Null(MerchantPlaces.Load(File1, Game, new HashSet<uint> { 1001 }));
+        Assert.Null(MerchantPlaces.Load(File1));
     }
 
-    // With the file it comes with, a new install doesn't read the map files. Its version is the one of the game it was made with.
     [Fact]
-    public void The_file_EstateKeeper_comes_with_is_read_for_its_own_version_of_the_game_only()
+    public void EstateKeeper_comes_with_a_list()
     {
-        using var file = typeof(MerchantPlaces).Assembly.GetManifestResourceStream(MerchantPlaces.FileName)!;
-        using var json = System.Text.Json.JsonDocument.Parse(file);
-        var game = json.RootElement.GetProperty("game").GetString()!;
-        var lookedFor = json.RootElement.GetProperty("lookedFor").EnumerateArray().Select(n => n.GetUInt32()).ToHashSet();
-
-        var spots = MerchantPlaces.Shipped(game, lookedFor);
-        Assert.NotNull(spots);
-        Assert.Equal(json.RootElement.GetProperty("spots").GetArrayLength(), spots.Count);
-        Assert.Null(MerchantPlaces.Shipped(game + ".1", lookedFor));
-        Assert.Null(MerchantPlaces.Shipped(game, new HashSet<uint>(lookedFor) { 1 }));
+        var list = MerchantPlaces.Shipped()!;
+        Assert.InRange(list.LookedFor.Count, 500, 5_000);
+        Assert.True(list.Spots.Select(s => s.Npc).Distinct().Count() > 200);
+        Assert.Subset(list.LookedFor.ToHashSet(), list.Spots.Select(s => s.Npc).ToHashSet());
+        Assert.NotEmpty(list.Game);
     }
 }

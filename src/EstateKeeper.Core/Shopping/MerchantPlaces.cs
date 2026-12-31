@@ -18,10 +18,10 @@ public sealed record MerchantSpot(uint Npc, uint Territory, float X, float Y, fl
 }
 
 /// <summary>
-/// Where the merchants stand that only the map files place, kept in a small file until the game is updated. Reading the map
-/// files made .NET clean its memory up seven times, and the game stood still for about 2.5 seconds at every load (DalamudQA on
-/// PR 131). EstateKeeper comes with such a file for the game's version it was released for, so a new install doesn't read them
-/// either (DalamudQA on PR 205: 4.5 seconds).
+/// Where the merchants stand that only the map files place. EstateKeeper comes with a list of them, and keeps in a small file
+/// whoever it had to look for itself. Merchants don't move (Renomaly, 2026-12-31), so an update of the game doesn't make the
+/// list useless: only merchants that were never looked for are. Reading the map files at every load, and later once for each
+/// version of the game, had the game stand still for 2.5 to 4.5 seconds (DalamudQA on PRs 131 and 205).
 /// </summary>
 public sealed class MerchantPlaces
 {
@@ -36,7 +36,7 @@ public sealed class MerchantPlaces
     /// <summary>Gets or sets which way of reading found them.</summary>
     public int Reading { get; set; }
 
-    /// <summary>Gets or sets the versions of the game's files they were read from.</summary>
+    /// <summary>Gets or sets the versions of the game's files they were read from, for whoever looks into the file.</summary>
     public string Game { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the merchants that were looked for, whether they were found or not.</summary>
@@ -46,29 +46,25 @@ public sealed class MerchantPlaces
     public List<MerchantSpot> Spots { get; set; } = [];
 
     /// <summary>
-    /// Reads the file EstateKeeper comes with: a copy of the one a test build wrote. After an update of the game, replace it
-    /// with a new one.
+    /// Reads the list EstateKeeper comes with: a copy of the file a test build wrote when it had read all of the map files
+    /// (see the note about it in ItemSources).
     /// </summary>
-    /// <param name="game">The versions of the game's files now.</param>
-    /// <param name="wanted">The merchants to place.</param>
-    /// <returns>Their places, or null when it's for another version of the game.</returns>
-    public static IReadOnlyList<MerchantSpot>? Shipped(string game, IReadOnlySet<uint> wanted)
+    /// <returns>The list, or null when it can't be read.</returns>
+    public static MerchantPlaces? Shipped()
     {
         using var file = typeof(MerchantPlaces).Assembly.GetManifestResourceStream(FileName);
         using var text = file is null ? null : new StreamReader(file);
-        return text is null ? null : From(text.ReadToEnd(), game, wanted);
+        return text is null ? null : From(text.ReadToEnd());
     }
 
-    /// <summary>Reads the file.</summary>
+    /// <summary>Reads a file that <see cref="Save"/> wrote.</summary>
     /// <param name="path">The file.</param>
-    /// <param name="game">The versions of the game's files now.</param>
-    /// <param name="wanted">The merchants to place.</param>
-    /// <returns>Their places, or null when the map files have to be read (no file, a damaged one, or one for something else).</returns>
-    public static IReadOnlyList<MerchantSpot>? Load(string path, string game, IReadOnlySet<uint> wanted)
+    /// <returns>What's in it, or null (no file, a damaged one, or one from another way of reading).</returns>
+    public static MerchantPlaces? Load(string path)
     {
         try
         {
-            return File.Exists(path) ? From(File.ReadAllText(path), game, wanted) : null;
+            return File.Exists(path) ? From(File.ReadAllText(path)) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -76,18 +72,28 @@ public sealed class MerchantPlaces
         }
     }
 
-    private static List<MerchantSpot>? From(string text, string game, IReadOnlySet<uint> wanted)
+    /// <summary>Puts two lists together. A merchant whose place both of them have stands where the first one says.</summary>
+    /// <param name="first">The one that counts, or null.</param>
+    /// <param name="second">The one that adds to it, or null.</param>
+    /// <returns>Both.</returns>
+    public static MerchantPlaces Together(MerchantPlaces? first, MerchantPlaces? second)
+    {
+        var (one, two) = (first ?? new MerchantPlaces(), second ?? new MerchantPlaces());
+        var placed = one.Spots.Select(s => s.Npc).ToHashSet();
+        return new MerchantPlaces
+        {
+            Reading = CurrentReading,
+            LookedFor = [.. one.LookedFor.Union(two.LookedFor)],
+            Spots = [.. one.Spots, .. two.Spots.Where(s => !placed.Contains(s.Npc))],
+        };
+    }
+
+    private static MerchantPlaces? From(string text)
     {
         try
         {
-            if (game.Length == 0 || JsonSerializer.Deserialize<MerchantPlaces>(text, Options) is not { } saved
-                || saved.Reading != CurrentReading || saved.Game != game || saved.LookedFor is null || saved.Spots is not { Count: > 0 }
-                || !wanted.IsSubsetOf(saved.LookedFor) || saved.Spots.Exists(s => s is null || s.Territory == 0 || !float.IsFinite(s.X + s.Y + s.Z)))
-            {
-                return null;
-            }
-
-            return [.. saved.Spots.Where(s => wanted.Contains(s.Npc))];
+            return JsonSerializer.Deserialize<MerchantPlaces>(text, Options) is { Reading: CurrentReading, LookedFor: not null, Spots.Count: > 0 } saved
+                && !saved.Spots.Exists(s => s is null || s.Territory == 0 || !float.IsFinite(s.X + s.Y + s.Z)) ? saved : null;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
