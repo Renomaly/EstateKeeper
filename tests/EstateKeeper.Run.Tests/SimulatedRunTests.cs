@@ -125,7 +125,7 @@ public sealed class SimulatedRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Camise));
-        Assert.Single(t.Sim.Actions, a => a.What == "walk straight");
+        Assert.Single(t.Sim.Actions, a => a.What == "walk along");
         Assert.StartsWith("to -719.0,", t.Sim.Actions.First(a => a.What == "walk").Detail, StringComparison.Ordinal);
         Assert.DoesNotContain(t.Sim.Actions, a => a.What == "teleport");
     }
@@ -137,7 +137,7 @@ public sealed class SimulatedRunTests
 
         Assert.Equal(3, t.Sim.Held(Camise));
         Assert.Single(t.Sim.Actions, a => a.What == "front gate");
-        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "walk straight" or "walk along" or "teleport");
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "walk along" or "teleport");
     }
 
     [Fact]
@@ -147,17 +147,20 @@ public sealed class SimulatedRunTests
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Single(t.Sim.Actions, a => a.What == "walk along");
         Assert.DoesNotContain(t.Sim.Actions, a => a.What == "teleport");
     }
 
-    [Fact]
-    public void From_a_yard_with_no_way_out_the_run_takes_the_market_board_in_Limsa()
+    [Theory]
+    [InlineData("market-from-fenced-yard")]
+    [InlineData("market-yard-unseen")]
+    public void From_a_yard_with_no_way_out_the_run_takes_the_market_board_in_Limsa_without_a_step(string scenario)
     {
-        var t = Run("market-from-fenced-yard");
+        var t = Run(scenario);
 
         Assert.False(t.Run.Running);
         Assert.Equal(3, t.Sim.Held(Camise));
-        Assert.InRange(t.Sim.Actions.Count(a => a.What == "walk straight"), 2, 4);
+        Assert.DoesNotContain(t.Sim.Actions.TakeWhile(a => a.What != "teleport"), a => a.What.StartsWith("walk", StringComparison.Ordinal));
         Assert.Single(t.Sim.Actions, a => a.What == "teleport");
         Assert.Single(t.Sim.Chat, c => c.Contains("Limsa Lominsa", StringComparison.Ordinal));
         Assert.True(t.Sim.Actions[^1].AtMs < 90_000, $"took {t.Sim.Actions[^1].AtMs} ms");

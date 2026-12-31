@@ -260,14 +260,17 @@ internal sealed class SimulatedDistrict
     /// <summary>Gets or sets the road in front of the plot the character starts on; null when they aren't on one.</summary>
     public SimulatedPlace? Gate { get; set; }
 
-    /// <summary>Gets or sets the middle of that plot, where its house stands; null when it isn't known.</summary>
-    public SimulatedPlace? Middle { get; set; }
-
     /// <summary>
     /// Gets or sets a value indicating whether the game puts the character at the gate when asked (Move to Front Gate).
     /// Never on a mount.
     /// </summary>
     public bool MoveToGate { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the character sees what stands around it. When it doesn't, it doesn't walk out of
+    /// a yard.
+    /// </summary>
+    public bool Sees { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether a fence stops the way straight from the start to the gate.</summary>
     public bool GateBlocked { get; set; }
@@ -326,6 +329,17 @@ internal sealed class SimulatedObstacle
 
     /// <summary>Gets or sets how far it reaches from there, in yalms.</summary>
     public float Radius { get; set; } = 1.5f;
+
+    /// <summary>Whether something that wide on its way from one place to another touches it.</summary>
+    /// <param name="from">Where it starts.</param>
+    /// <param name="to">Where it goes.</param>
+    /// <param name="room">Its room to both sides.</param>
+    public bool Reaches(Vector3 from, Vector3 to, float room)
+    {
+        var (way, off) = (new Vector2(to.X - from.X, to.Z - from.Z), new Vector2(X - from.X, Z - from.Z));
+        var part = way.LengthSquared() > 0 ? Math.Clamp(Vector2.Dot(off, way) / way.LengthSquared(), 0, 1) : 0;
+        return Vector2.Distance(off, way * part) < Radius + Math.Max(room, 0) + 0.05f;
+    }
 
     /// <summary>Gets how much of a straight walk leads up to it: 1 when the walk goes past.</summary>
     /// <param name="from">Where the walk begins.</param>

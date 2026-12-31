@@ -24,6 +24,9 @@ internal sealed class WalkCheck
     private const float Loaded = 85f;
     private const float StreetReach = 60f;
 
+    // How long looking may take in one frame.
+    private const double FrameMs = 4;
+
     // The slimmest ball LookAhead asks with.
     private const float Thin = 0.1f;
 
@@ -150,7 +153,7 @@ internal sealed class WalkCheck
         unreadable.Read();
         if (yards.TryPeek(out var yard))
         {
-            if (yard.Check.Tick(GameSolids.ThisFrame()))
+            if (yard.Check.Tick(GameSolids.ThisFrame(FrameMs)))
             {
                 yards.Dequeue();
                 Yard(yard.Plot, yard.Check.Result!);

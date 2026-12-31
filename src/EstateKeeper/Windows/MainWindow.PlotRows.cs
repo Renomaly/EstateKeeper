@@ -181,7 +181,8 @@ internal sealed partial class MainWindow
             }
         }
 
-        Heading("Plot", shape.Name, false, PlotHeading.Plot);
+        // The address doesn't sort: a click there would undo the sort the player picked (Renomaly, 2026-12-30).
+        Heading("Plot", shape.Name, false, null);
         if (shape.Size is { } size)
         {
             Heading("Size", size, false, null);
@@ -565,8 +566,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        // Beside its details a click anywhere on the row opens it there, where the address copies itself.
-        if (CurrentPlotsView == PlotsView.Split || !OnRow(pen.At(x, top), pen.At(addressEnd, top + line)))
+        if (!OnRow(pen.At(x, top), pen.At(addressEnd, top + line)))
         {
             return false;
         }
