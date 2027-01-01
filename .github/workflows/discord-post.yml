@@ -13,6 +13,10 @@ on:
       message:
         description: 'Message (Discord markdown, up to 2000 characters)'
         required: false
+      icon_last:
+        description: 'Instead of posting, add the EstateKeeper icon to the newest update announcement'
+        type: boolean
+        default: false
       convert:
         description: 'Instead of posting, turn Caretaker''s earlier plain-text posts into embeds'
         type: boolean
@@ -43,4 +47,5 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           MESSAGE: ${{ inputs.message }}
           CONVERT: ${{ inputs.convert }}
+          ICON_LAST: ${{ inputs.icon_last }}
         run: python post.py

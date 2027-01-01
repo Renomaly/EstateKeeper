@@ -16,6 +16,8 @@ VIEW, SEND, HISTORY = 1 << 10, 1 << 11, 1 << 16
 EMBED, ATTACH = 1 << 14, 1 << 15
 # Brand colour: periwinkle.
 COLOUR = {"announcements": 0x8E9BFF}
+# Update announcements show the EstateKeeper icon (owner 2027-01-01), the same one the plugin list uses.
+ICON = "https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/icons/estatekeeper.png"
 
 
 def embed(name, message):
@@ -26,7 +28,7 @@ def embed(name, message):
         title = title[2:-2].strip()
     if not rest.strip() or len(title) > 256:
         title, rest = "", message
-    e = {"description": rest.strip(), "color": COLOUR[name]}
+    e = {"description": rest.strip(), "color": COLOUR[name], "thumbnail": {"url": ICON}}
     if title:
         e["title"] = title
     return e
@@ -51,10 +53,36 @@ def convert(chans):
     return 0
 
 
+def icon_last(chans):
+    """Add the icon to the newest update announcement Caretaker posted, keeping everything else."""
+    me = discord("GET", "/users/@me")["id"]
+    ch = next(c for c in chans if c["type"] in (0, 5) and c["name"] == "announcements")
+    for m in discord("GET", f"/channels/{ch['id']}/messages?limit=50"):
+        if m["author"]["id"] != me or not m.get("embeds"):
+            continue
+        e = m["embeds"][0]
+        if e.get("title", "").startswith("The Renomaly Plugins Discord"):
+            continue
+        keep = {k: e[k] for k in ("title", "description", "color", "url", "footer", "fields") if k in e}
+        keep["thumbnail"] = {"url": ICON}
+        discord("PATCH", f"/channels/{ch['id']}/messages/{m['id']}",
+                {"embeds": [keep], "allowed_mentions": {"parse": []}})
+        print(f"Added the icon to \"{e.get('title', '')[:60]}\".")
+        return 0
+    print("::error::No update announcement from Caretaker found.")
+    return 1
+
+
 def main():
     if not DTOKEN:
         print("::error::The DISCORD_BOT_TOKEN secret is missing.")
         return 1
+    if os.environ.get("ICON_LAST", "").lower() == "true":
+        try:
+            return icon_last(discord("GET", f"/guilds/{GUILD}/channels"))
+        except RuntimeError as e:
+            print(f"::error::{e}")
+            return 1
     if os.environ.get("CONVERT", "").lower() == "true":
         try:
             return convert(discord("GET", f"/guilds/{GUILD}/channels"))
