@@ -14,7 +14,7 @@ namespace EstateKeeper;
 /// </param>
 internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenPrices
 {
-    private const int RestMs = 500, KeptMs = 3_600_000, AgainMs = 60_000;
+    private const int RestMs = 500, KeptMs = 3_600_000, AgainMs = 60_000, QuestionMs = 250;
 
     // Three requests' worth: enough for what a screenful is made of.
     private const int MostAtOnce = 3 * UniversalisPrices.MaxIdsPerRequest;
@@ -28,6 +28,9 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
     // What the materials for one of each furnishing cost, until more prices are in.
     private readonly Dictionary<uint, long?> crafted = [];
 
+    // Whether the price of everything that a furnishing is made of was looked up, until more prices are in.
+    private readonly Dictionary<uint, bool> complete = [];
+
     // What is on screen and since when, and whether everything about it is known.
     private IReadOnlyList<uint> shown = [];
     private long shownSince;
@@ -36,6 +39,9 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
     // Whether a request is under way, and when the next one may follow one that failed.
     private bool busy;
     private long notBefore;
+
+    // Until when a question of Caretaker's goes before what's on screen. Both ask in every frame, and neither would get anywhere.
+    private long questionUntil;
 
     // The player's home world, and what Universalis is asked about: the region it's in, where they can buy, or the world itself.
     private uint homeWorld;
@@ -49,11 +55,32 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
         return new BrowsePrice(known, entry.Offer is { } offer ? MarketRun.WithTax(offer.Price) : null, ToCraft(itemId), world, entry.SoldADay, soldFor.TryGetValue(itemId, out var sold) ? sold : null);
     }
 
+    /// <summary>Gets what a furnishing costs, without a cost to craft it while the price of one of its materials is still missing.</summary>
+    public BrowsePrice Sure(uint itemId) => HasMaterials(itemId) ? Of(itemId) : Of(itemId) with { ToCraft = null };
+
+    /// <summary>Looks up what a question is about, in every frame until it's answered. Framework thread only.</summary>
+    /// <param name="items">What it's about.</param>
+    /// <param name="late">Whether it has taken as long as it may.</param>
+    /// <returns>Whether it can be answered.</returns>
+    public PriceWait Ask(IReadOnlyList<uint> items, bool late)
+    {
+        questionUntil = 0;
+        Want(items);
+        var now = Environment.TickCount64;
+        questionUntil = now + QuestionMs;
+        return PriceWaits.For(items, IsKnown, HasMaterials, late || (!busy && now < notBefore));
+    }
+
     /// <summary>Says which furnishings are on screen, in every frame they are. Framework thread only.</summary>
     public void Want(IReadOnlyList<uint> items)
     {
         FollowHome();
         var now = Environment.TickCount64;
+        if (now < questionUntil)
+        {
+            return;
+        }
+
         if (!shown.SequenceEqual(items))
         {
             (shown, shownSince, settled) = (items, now, false);
@@ -66,7 +93,7 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
 
         // The furnishings first, then what they're made of.
         var ask = NotKnown(items, now);
-        ask = ask.Count > 0 ? ask : NotKnown(MaterialsOf(items), now);
+        ask = ask.Count > 0 ? ask : NotKnown(CraftingMaterials.AllOf(items, plugin.Sources.Recipe), now);
         if (ask.Count == 0)
         {
             settled = true;
@@ -109,6 +136,7 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
         {
             market.Clear();
             crafted.Clear();
+            complete.Clear();
             (asked, settled) = (here, false);
         }
     }
@@ -134,28 +162,22 @@ internal sealed class BrowsePrices(Plugin plugin, bool trips = false) : IGardenP
         }
 
         crafted.Clear();
+        complete.Clear();
     }
 
     private List<uint> NotKnown(IEnumerable<uint> items, long now) =>
         [.. items.Where(id => !(market.TryGetValue(id, out var known) && now < known.Until) && plugin.Furniture.IsMarketable(id)).Distinct().Take(MostAtOnce)];
 
-    // Everything that goes into them, and into that.
-    private HashSet<uint> MaterialsOf(IEnumerable<uint> items)
+    private bool IsKnown(uint id) => market.ContainsKey(id) || !plugin.Furniture.IsMarketable(id);
+
+    private bool HasMaterials(uint id)
     {
-        HashSet<uint> materials = [];
-        var open = new Queue<uint>(items);
-        while (open.TryDequeue(out var id))
+        if (!complete.TryGetValue(id, out var all))
         {
-            foreach (var (material, _) in plugin.Sources.Recipe(id)?.Ingredients ?? [])
-            {
-                if (materials.Add(material))
-                {
-                    open.Enqueue(material);
-                }
-            }
+            complete[id] = all = CraftingMaterials.AllOf([id], plugin.Sources.Recipe).All(IsKnown);
         }
 
-        return materials;
+        return all;
     }
 
     private long? ToCraft(uint itemId)
