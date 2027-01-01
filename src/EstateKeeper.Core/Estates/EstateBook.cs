@@ -437,6 +437,13 @@ public sealed class EstateBook
         }
     }
 
+    /// <summary>
+    /// Gets what the game's lists say about the homes, as text to compare before and after a scan. When they were last
+    /// listed isn't in it, because every scan changes that.
+    /// </summary>
+    public string Listing() => string.Join('\n', estates.Concat(shared).Select(e => FormattableString.Invariant(
+        $"{e.Id} {e.Kind} {e.Shared} {e.OwnerCharacterId} {string.Join(',', e.Members)} {e.World}/{e.DataCentre} {e.District} {e.Ward} {e.Plot} {e.Room} {e.LastVisitAt.UtcTicks} {e.LastVisitSource} {e.NotListedSince?.UtcTicks}")));
+
     /// <summary>Removes a home, one of the player's or one that's shared with them.</summary>
     public bool Remove(Guid id) => estates.RemoveAll(e => e.Id == id) + shared.RemoveAll(e => e.Id == id) > 0;
 

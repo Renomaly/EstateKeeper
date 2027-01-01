@@ -241,6 +241,8 @@ internal sealed unsafe class EstateTracker
 
         var estates = plugin.Store.Estates;
         var atHome = AtHome;
+        var before = estates.Listing();
+        var claimed = false;
         foreach (var estate in estates.Reconcile(characterId, listings, now, atHome))
         {
             // Only houses have a demolition timer; apartments and private chambers never get one.
@@ -259,6 +261,7 @@ internal sealed unsafe class EstateTracker
         foreach (var entry in plugin.Store.Entries.ClaimOwned(estates.All))
         {
             Plugin.Log.Information($"Marked the win for {entry.PlotLabel} claimed: the game lists it as your home.");
+            claimed = true;
         }
 
         // Refreshed every time: builds before 0.1.0.316 saved the region's first data centre instead of the world's own.
@@ -270,7 +273,16 @@ internal sealed unsafe class EstateTracker
             }
         }
 
-        plugin.Store.Save();
+        // A save holds the game up for a moment, so one only for when the homes were last listed waits. It can't wait for
+        // good: when the player was last here is saved along with it.
+        if (claimed || before != estates.Listing())
+        {
+            plugin.Store.Save();
+        }
+        else
+        {
+            plugin.Store.SaveRoutinely(now);
+        }
     }
 
     /// <summary>Gets the houses other people share with the character, or null when one of them can't be read.</summary>

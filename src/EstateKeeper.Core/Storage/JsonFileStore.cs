@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -44,6 +45,10 @@ public sealed class JsonFileStore<T>
     private readonly JsonSerializerOptions options;
     private readonly bool keepUnknown;
     private readonly string? savedBy;
+
+    // How long the save being made has spent on its files, and how much of that was waiting for another program.
+    private TimeSpan written;
+    private TimeSpan waited;
     private readonly Func<IEnumerable<string>>? olderCopies;
     private JsonNode? unknownSource;
 
@@ -362,6 +367,9 @@ public sealed class JsonFileStore<T>
         return ex.Data[FailedFileKey] is string file ? $"{ex.GetType().Name} ({file})" : ex.GetType().Name;
     }
 
+    /// <summary>Gets where the time of the last save went, whether it worked or not.</summary>
+    public SaveTimes LastSave { get; private set; }
+
     /// <summary>Saves the document by writing a temporary file and replacing the original (the safety copy first, when there is one).</summary>
     /// <param name="value">The document.</param>
     /// <param name="patient">Wait a moment, up to about a tenth of a second, for a file another program holds.</param>
@@ -369,7 +377,20 @@ public sealed class JsonFileStore<T>
     {
         ArgumentNullException.ThrowIfNull(value);
         var attempts = patient ? BusyFile.Attempts : 1;
+        var started = Stopwatch.GetTimestamp();
+        (written, waited) = (TimeSpan.Zero, TimeSpan.Zero);
+        try
+        {
+            SaveNow(value, attempts);
+        }
+        finally
+        {
+            LastSave = new SaveTimes(Stopwatch.GetElapsedTime(started) - written, written - waited, waited);
+        }
+    }
 
+    private void SaveNow(T value, int attempts)
+    {
         var directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path));
         if (!string.IsNullOrEmpty(directory))
         {
@@ -484,9 +505,10 @@ public sealed class JsonFileStore<T>
         node.WriteTo(writer);
     }
 
-    private static void WriteAtomically(string path, int attempts, Action<Stream> write)
+    private void WriteAtomically(string path, int attempts, Action<Stream> write)
     {
         var temp = path + TemporarySuffix;
+        var started = Stopwatch.GetTimestamp();
         try
         {
             BusyFile.Retry(() =>
@@ -496,9 +518,9 @@ public sealed class JsonFileStore<T>
 
                 // On the disk before the rename: a power cut in between could otherwise leave a file of zeros.
                 stream.Flush(flushToDisk: true);
-            }, attempts: attempts);
+            }, Wait, attempts);
 
-            BusyFile.Retry(() => File.Move(temp, path, overwrite: true), attempts: attempts);
+            BusyFile.Retry(() => File.Move(temp, path, overwrite: true), Wait, attempts);
         }
         catch (Exception ex)
         {
@@ -506,6 +528,17 @@ public sealed class JsonFileStore<T>
             ex.Data[FailedFileKey] = System.IO.Path.GetFileName(path);
             throw;
         }
+        finally
+        {
+            written += Stopwatch.GetElapsedTime(started);
+        }
+    }
+
+    private void Wait(TimeSpan wait)
+    {
+        var started = Stopwatch.GetTimestamp();
+        Thread.Sleep(wait);
+        waited += Stopwatch.GetElapsedTime(started);
     }
 
     private string MoveAside()

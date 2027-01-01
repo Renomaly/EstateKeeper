@@ -240,6 +240,10 @@ internal sealed class LivePlotService : IDisposable
         if (pending.Count > 0 && now - lastFlush >= FlushEvery)
         {
             Flush(now);
+
+            // The history has a save of its own, and counts are downloaded anew after a crash. Saving each time was a save
+            // every two minutes for as long as entries came in.
+            plugin.Store.SaveRoutinely(now);
         }
     }
 
@@ -249,6 +253,7 @@ internal sealed class LivePlotService : IDisposable
         if (pending.Count > 0)
         {
             Flush(DateTimeOffset.UtcNow);
+            plugin.Store.Save();
         }
 
         Disconnect();
@@ -601,9 +606,10 @@ internal sealed class LivePlotService : IDisposable
 
         pending.AddRange(world.Plots);
         Flush(now);
+        plugin.Store.Save();
     }
 
-    // Keeps validated entry counts so projected odds can learn, and saves, so the history survives restarts.
+    // Keeps validated entry counts so projected odds can learn. Whoever calls this saves.
     private void Flush(DateTimeOffset now)
     {
         lastFlush = now;
@@ -612,7 +618,6 @@ internal sealed class LivePlotService : IDisposable
         var report = plugin.Store.History.Record(plots, plugin.Store.Clock, now, plugin.Worlds.DataCenterOf);
         LastRecord = report;
         RecordPredictions(report, now);
-        plugin.Store.Save();
     }
 
     // Keeps the projection shown for each plot once per stage of the entry period, so it can be checked later.
