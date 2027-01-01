@@ -1231,6 +1231,10 @@ public sealed class Plugin : IDisposable
         {
             ChatGui.Print((walkCheck ??= new Dev.WalkCheck()).Toggle(), "EstateKeeper Dev");
         }
+        else if (arg.Equals(Dev.FrontGate.Argument, StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print(Dev.FrontGate.Toggle(), "EstateKeeper Dev");
+        }
         else if (arg.Equals(Dev.WalkTrail.Argument, StringComparison.OrdinalIgnoreCase))
         {
             ChatGui.Print((walkTrail ??= new Dev.WalkTrail(() => walkCheck?.Spots ?? [])).Toggle(), "EstateKeeper Dev");

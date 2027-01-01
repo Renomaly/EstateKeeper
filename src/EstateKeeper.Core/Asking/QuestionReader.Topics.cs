@@ -28,6 +28,11 @@ public sealed partial class QuestionReader
             return AskTopic.Remind;
         }
 
+        if (Kept(w, ref q) is { } kept)
+        {
+            return kept;
+        }
+
         if (Help(w, ref q) is { } help)
         {
             return help;
@@ -215,7 +220,7 @@ public sealed partial class QuestionReader
 
         // What's left without the time is what it's about, as the player wrote it.
         var left = RemindNoise().Replace(w.Without(q.Text, words), " ").Trim();
-        if (!Reminds().IsMatch(w.Text)
+        if (!(Reminds().IsMatch(w.Text) || (time.In is not null && Timer().IsMatch(w.Text)))
             && !(!left.Any(char.IsLetterOrDigit) && (time.Clock is not null || time.In is not null || time.Again))
             && !(!asks && time.Clock is not null && (time.Again || words[0].From == 0)))
         {
@@ -224,6 +229,23 @@ public sealed partial class QuestionReader
 
         q = q with { About = AskTopic.Unknown, When = time, Rest = left };
         return true;
+    }
+
+    // What was asked for before: "what are my reminders", "cancel the one about the raid". Turning the usual ones off is a setting.
+    private static AskTopic? Kept(AskWords w, ref Asked q)
+    {
+        if (ListsReminders().IsMatch(w.Text))
+        {
+            return AskTopic.Reminders;
+        }
+
+        if (ForgetsReminder().Match(w.Text) is { Success: true } forget)
+        {
+            q = q with { Rest = Original(q.Text, forget.Groups["about"].Value.Trim()) };
+            return AskTopic.ForgetReminder;
+        }
+
+        return null;
     }
 
     private AskTopic? Reminder(AskWords w, ref Asked q)
@@ -328,6 +350,11 @@ public sealed partial class QuestionReader
     {
         var mine = w.Says(@"\b(my|mine|our|i|we)\b") || home;
         var gardening = w.Has("garden", "patch", "pot", "plant", "grow", "seed", "soil", "fertiliser", "water", "harvest", "cross", "growplan", "flower") || crop;
+        if (gardening && !crop && !home && ToSleepIn(w))
+        {
+            gardening = false;
+        }
+
         if (!gardening || w.Has("lottery", "sale") || q.Districts.Count > 0 || (w.Has("plot") && !w.Has("water", "harvest", "growing")))
         {
             // "What's ready?" says nothing about gardens, but nothing else gets ready.
@@ -614,6 +641,11 @@ public sealed partial class QuestionReader
     private static string ItemIn(AskWords w) =>
         ListEnd().Replace(ListStart().Replace(PriceNoise().Replace($" {w.Typed} ", " ").Trim(), string.Empty), string.Empty).Trim();
 
+    /// <summary>Whether its bed is a furnishing, such as a Riviera Bed, and not one in a garden (DalamudQA, 2026-12-31).</summary>
+    private static bool ToSleepIn(AskWords w) =>
+        !w.Has("garden", "pot", "plant", "grow", "seed", "soil", "fertiliser", "water", "harvest", "cross", "growplan", "flower", "empty", "free")
+        && (NamedBed().IsMatch(w.Typed) || (w.Says(@"\b(how much|prices?|costs?|cheapest|worth|sells?|sold|going for|buy)\b") && PricedBed().IsMatch(ItemIn(w))));
+
     /// <summary>"How much is a Glade Mansion Wall?" is about an item, and "How much is a small plot?" isn't.</summary>
     private static bool Costs(AskWords w, ref Asked q)
     {
@@ -667,12 +699,29 @@ public sealed partial class QuestionReader
         return at >= 0 ? text.Substring(at, words.Length) : words;
     }
 
+    // "A riviera bed", but not "a deluxe bed" or "a bed".
+    [GeneratedRegex(@"\ban? (?:(?!(?:garden|patch|patches|deluxe|oblong|round|raised|vegetable|crop|small|medium|large|big|bigger|new|single|whole|full|spare|open|unused|ready|dry|wilting|dead|dying|next|last|first|second|third|other|another|different|extra|more|each|every|one|of|in|for|to|per|my|the|and|or|with|is|are|do|does|\d+ beds?)\b)[a-z0-9'-]+ ){1,3}beds?\b", RegexOptions.CultureInvariant)]
+    private static partial Regex NamedBed();
+
+    [GeneratedRegex(@"^(?:(?!(?:garden|patch|patches|deluxe|oblong|round|raised|vegetable|crop|small|medium|large|big|bigger|new|single|whole|full|spare|open|unused|ready|dry|wilting|dead|dying|next|last|first|second|third|other|another|different|extra|more|each|every|one|of|in|for|to|per|my|the|and|or|with|is|are|do|does|\d+ beds?)\b)[a-z0-9'-]+ ){1,3}beds?$", RegexOptions.CultureInvariant)]
+    private static partial Regex PricedBed();
+
     // "Tell me tomorrow what my onions cost" is a question, and "don't remind me" none at all.
-    [GeneratedRegex(@"^(?:(?:hey|hi|hello|ok|okay|please|caretaker|can you|could you|would you|will you|i want you to|i would like you to) )*(?:(?:remind|notify|alert|warn|ping|nudge|wake) (?:me|us)\b(?! (?:when|once|if|as soon as) (?!(?:it is|its|it s) ))|(?:set|add|create|make|give me|i want|i need|i would like) (?:up )?(?:an? |me an? |another )?(?:remind|reminder|alert|notification|alarm|timer|nudge|shout)\b|(?:tell me|let me know) (?:when|once) (?:it is|its|it s) )")]
+    [GeneratedRegex(@"^(?:(?:hey|hi|hello|ok|okay|please|caretaker|can you|could you|would you|will you|i want you to|i would like you to) )*(?:(?:remind|notify|alert|warn|ping|nudge|wake) (?:me|us)\b(?! (?:when|once|if|as soon as) (?!(?:it is|its|it s) ))|(?:set|add|create|make|start|give me|i want|i need|i would like) (?:up )?(?:an? |me an? |another )?(?:remind|reminder|alert|notification|alarm|timer|nudge|shout)\b|(?:tell me|let me know) (?:when|once) (?:it is|its|it s) )")]
     private static partial Regex Reminds();
 
-    [GeneratedRegex(@"^\s*(?:hey|hi|hello|ok|okay|please|caretaker|can you|could you|would you|will you|i want you to|i would like you to|i'd like you to|(?:remind|notify|alert|warn|ping|nudge|wake|tell) (?:me|us)|up|let me know|(?:set|add|create|make|give me|i want|i need|i would like|i'd like)(?: up)? (?:an? |me an? |another )?(?:reminder|alert|notification|alarm|timer|nudge|shout)|(?:when|once) it(?:'s| is)|[\s,.:;!-])*(?:(?:to|about|of|for|that|when)\b)?[\s,:]*|\s*\bplease\b[\s.!]*$|\s{2,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*(?:hey|hi|hello|ok|okay|please|caretaker|can you|could you|would you|will you|i want you to|i would like you to|i'd like you to|(?:remind|notify|alert|warn|ping|nudge|wake|tell) (?:me|us)|up|let me know|(?:set|add|create|make|start|give me|i want|i need|i would like|i'd like)(?: up)?\s+(?:an? |me an? |another )?\s*(?:reminder|alert|notification|alarm|timer|nudge|shout)|(?:an? )?timer\b|(?:when|once) it(?:'s| is)|[\s,.:;!-])*(?:for\s+(?=(?:to|about|for)\b))?(?:(?:to|about|of|for|that|when)\b)?[\s,:]*|\s*\bplease\b[\s.!]*$|\s{2,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RemindNoise();
+
+    // "Set a 20 minute timer", "20 minute timer for the pasta", "timer 20 minutes".
+    [GeneratedRegex(@"^(?:(?:please|caretaker|can you|could you|set|start|make|give me|i want|i need|i would like|an?|me) )*(?:[\w.]+ (?:and a half )?(?:minutes?|mins?|m|hours?|hrs?|h) )?(?:timer|alarm|reminder)\b")]
+    private static partial Regex Timer();
+
+    [GeneratedRegex(@"^(?:(?:please|caretaker|can you|could you) )*(?:(?:(?:what|which) (?:are|is) |show (?:me )?|list |see |view |check |read (?:me )?|tell me )?(?:all )?(?:of )?my (?:next |other )?(?:reminders?|timers?)|(?:what|which|how many|any) (?:reminders?|timers?)(?: (?:do i have|have i|are (?:there|set|on|running|left)|did i|have you)\b.*)?|(?:do i have|have i got|have i set|are there|is there) (?:any |an? )?(?:reminders?|timers?)\b.*|what (?:did i (?:ask|tell) you|have i (?:asked|told) you|are you|have you got|do you have) .*\bremind\b.*|(?:when is|when are|how long (?:is left |left |have i got |do i have )?(?:until|till|on|for)|how much longer (?:until|till|on|for)|how much time (?:is )?(?:left )?on) (?:my|the) (?:next )?(?:reminders?|timers?))$")]
+    private static partial Regex ListsReminders();
+
+    [GeneratedRegex(@"^(?:(?:please|caretaker|can you|could you|i want to|can i|how do i|ok|okay) )*(?:(?:cancel|forget|delete|remove|clear|scrap|drop|never ?mind)(?: about)? (?:all |both )?(?:of )?(?:(?:my|the|that|this|those|these|every|all) )*(?:next |last |other )?(?:reminders?|timers?|alarms?)\b(?: (?:about|to|for|that|of))?(?<about>.*)|(?:cancel|forget|delete|scrap)(?: about)? (?:my |the |that )(?<about>.+) (?:reminders?|timers?|alarms?)|stop (?:my |the |that )?(?:timers?|alarms?)|(?:cancel|forget|delete|scrap) (?:the |that )?one (?:about|to|for) (?<about>.+))$")]
+    private static partial Regex ForgetsReminder();
 
     [GeneratedRegex(@"\b(?:when|once|if|before|as soon as|to|about|for|at)\b\s*(?<about>.+)$")]
     private static partial Regex QuestionAfterRemind();

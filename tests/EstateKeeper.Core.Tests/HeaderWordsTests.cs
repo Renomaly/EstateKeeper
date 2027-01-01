@@ -110,4 +110,11 @@ public sealed class HeaderWordsTests
     [InlineData(13, "13")]
     [InlineData(1204, "1,204")]
     public void Small_numbers_are_words(int number, string words) => Assert.Equal(words, HeaderWords.Spelled(number));
+
+    /// <summary>"Set a timer for 2 minutes" says nothing it's about, and that's no fault (DalamudQA on PR 208).</summary>
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("d", "D")]
+    [InlineData("do my raid", "Do my raid")]
+    public void ACapitalComesFirstWhenThereIsAnything(string text, string says) => Assert.Equal(says, HeaderWords.Capital(text));
 }

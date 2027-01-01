@@ -228,7 +228,7 @@ internal sealed partial class MainWindow
         var lines = ShoppingLists.Parse(pastedList);
         if (lines.Count == 0)
         {
-            pasteMessage = "Nothing to add: paste one item per line, such as \"3x Hi-Cordial\".";
+            pasteMessage = (into is null ? shoppingOpen : ShoppingSource.Of(into), "Nothing to add: paste one item per line, such as \"3x Hi-Cordial\".");
             return;
         }
 
@@ -257,7 +257,7 @@ internal sealed partial class MainWindow
 
         pastedList = string.Empty;
         pasteMessage = unknown.Count == 0 ? null
-            : $"Added {added} of {lines.Count}. Not sold on the market board or by a merchant: {string.Join(", ", unknown.Take(12))}{(unknown.Count > 12 ? $" and {unknown.Count - 12} more" : string.Empty)}.";
+            : (ShoppingSource.Of(into), $"Added {added} of {lines.Count}. Not sold on the market board or by a merchant: {string.Join(", ", unknown.Take(12))}{(unknown.Count > 12 ? $" and {unknown.Count - 12} more" : string.Empty)}.");
     }
 
     // Adds without saving, for adding several at once; SaveListChange follows.
@@ -280,17 +280,17 @@ internal sealed partial class MainWindow
         plugin.Planner.Invalidate();
     }
 
-    /// <summary>What a pasted list held that nothing sells, until the player has seen it.</summary>
-    private void DrawPasteMessage()
+    /// <summary>What a pasted list held that nothing sells, until the player has seen it. Only on the list it was pasted into.</summary>
+    private void DrawPasteMessage(List<SourceItems> sources)
     {
-        if (pasteMessage is not { } message)
+        if (pasteMessage is not { } message || !sources.Exists(s => s.Source == message.List))
         {
             return;
         }
 
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.Dummy(new Vector2(0, 4 * scale));
-        Widgets.WrappedText(Theme.Attention, message);
+        Widgets.WrappedText(Theme.Attention, message.Text);
         if (Widgets.LinkText("Got it"))
         {
             pasteMessage = null;

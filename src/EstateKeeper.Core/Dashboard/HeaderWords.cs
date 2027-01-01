@@ -219,6 +219,6 @@ public sealed record HeaderWords(string Title, string Line, string Short)
     /// <summary>Gets a number with what it counts, such as "1 crop" or "1,204 pieces".</summary>
     public static string Counted(int number, string what) => $"{number.ToString("N0", CultureInfo.InvariantCulture)} {what}{(number == 1 ? string.Empty : "s")}";
 
-    /// <summary>Gets words with a capital at their start.</summary>
-    public static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
+    /// <summary>Gets words with a capital at their start. No words stay none: a reminder can be about nothing.</summary>
+    public static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

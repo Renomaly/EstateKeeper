@@ -149,13 +149,22 @@ internal sealed class FakeGame : IShoppingGame
     /// <summary>Gets or sets where a path really ends when vnavmesh is asked for one; the goal itself by default.</summary>
     public Func<Vector3, Vector3> PathEnds { get; set; } = goal => goal;
 
-    public Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => Task.FromResult<List<Vector3>>([from, PathEnds(to), to]);
+    /// <summary>Gets or sets whether vnavmesh doesn't answer when it's asked for a path.</summary>
+    public bool NoAnswer { get; set; }
 
-    public bool WalkAlong(List<Vector3> points) => false;
+    public Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => NoAnswer ? null : Task.FromResult<List<Vector3>>([from, PathEnds(to), to]);
+
+    public bool WalkAlong(List<Vector3> points)
+    {
+        NavMoving = SetsOff && LooksAhead;
+        return LooksAhead && Act("walk along") == 0;
+    }
 
     public Vector3? PlotGate => null;
 
-    public Core.Travel.ISolids? Solids => null;
+    public Core.Travel.ISolids? Solids { get; set; }
+
+    public bool LooksAhead { get; set; }
 
     public bool KnowsYards => false;
 

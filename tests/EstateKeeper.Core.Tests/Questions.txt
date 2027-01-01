@@ -575,6 +575,18 @@ what am i missing for my shopping list | ToBuy
 how much does a flame vault cost on the marketboard | Price | rest=flame vault
 cheapest stage panel | Price | rest=stage panel
 how much for a riviera wall | Price | rest=riviera wall
+How much is a riviera bed? | Price | rest=riviera bed
+price of a riviera bed | Price | rest=riviera bed
+how much is a wooden bed | Price | rest=wooden bed
+riviera bed price | Price | rest=riviera bed
+where can i buy a glade four-poster bed | Price
+do i own a riviera bed | Owned
+how much is a bed | GardenHow | guide=patches
+how much is a deluxe bed | GardenHow | guide=patches
+how much is a garden bed | GardenHow | guide=patches
+how much are 8 beds | GardenHow | guide=patches
+where can i buy a flower bed | GardenHow
+how are my beds | Growing
 am i saving enough | Goal
 how long until i can afford a house | Goal
 how much more gil for a medium | Goal
@@ -766,6 +778,30 @@ every day at 9am | Remind
 Every day at 9am. | Remind
 at 9pm | Remind
 in 2 hours | Remind
+set a timer for 20 minutes | Remind
+start a timer for half an hour | Remind
+set a 20 minute timer | Remind
+20 minute timer | Remind
+timer 20 minutes | Remind
+set a timer for 20 minutes for the pasta | Remind | rest=the pasta
+what are my reminders | Reminders
+What reminders do I have? | Reminders
+my reminders | Reminders
+show me my reminders | Reminders
+list my reminders | Reminders
+do I have any reminders? | Reminders
+what did I ask you to remind me of? | Reminders
+when is my reminder? | Reminders
+how long is left on my timer | Reminders
+cancel my reminder | ForgetReminder
+cancel all my reminders | ForgetReminder
+forget the reminder about the raid | ForgetReminder | rest=the raid
+cancel the raid reminder | ForgetReminder | rest=raid
+delete my reminders | ForgetReminder
+stop the timer | ForgetReminder
+never mind the reminder | ForgetReminder
+turn off reminders | Setting
+stop the harvest reminders | Setting
 Every day at 9am water the garden | Remind
 at 9pm check the placard | Remind
 water my plants every day at 9 pm | Remind

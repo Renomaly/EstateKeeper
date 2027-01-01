@@ -74,6 +74,8 @@ internal sealed partial class MainWindow
             AskTopic.Watch => WatchAnswer(asked, now),
             AskTopic.AddToList => AddAnswer(asked),
             AskTopic.Remind => RemindAnswer(asked, now),
+            AskTopic.Reminders => RemindersAnswer(now),
+            AskTopic.ForgetReminder => ForgetReminderAnswer(asked, now),
             AskTopic.Setting => SettingAnswer(asked),
             AskTopic.WhatNow => NowAnswer(asked, now),
             AskTopic.Away => AwayAnswer(now),

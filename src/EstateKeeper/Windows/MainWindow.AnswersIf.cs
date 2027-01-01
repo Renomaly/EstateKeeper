@@ -438,20 +438,20 @@ internal sealed partial class MainWindow
         return missing.Count == 0 ? new("There's nothing left on your lists to craft.") { Opens = () => ShowPage(MainTab.Shopping) } : Priced([.. missing.Select(m => m.Id)], () => CraftAll(missing));
     }
 
-    // Prices that have to be looked up first.
-    private CaretakerReply Priced(uint[] ids, Func<CaretakerReply> says) => says() with
+    // Prices that have to be looked up first, for so many seconds at most. Shortly before that it does without what it costs to craft.
+    private CaretakerReply Priced(uint[] ids, Func<CaretakerReply> says, float patience = 12, bool crafts = true)
     {
-        Patience = 12,
-        Once = () =>
+        var late = Environment.TickCount64 + (long)((patience - 0.5f) * 1000);
+        return says() with
         {
-            browsePrices.Want(ids);
-            return Array.TrueForAll(ids, i => browsePrices.Of(i).Known || plugin.Market.Find(i) is not { Marketable: true }) ? says() : null;
-        },
-    };
+            Patience = patience,
+            Once = () => browsePrices.Ask(ids, !crafts || Environment.TickCount64 >= late) == PriceWait.Wait ? null : says(),
+        };
+    }
 
     private CaretakerReply CraftOne(MarketCatalog.MarketItem item)
     {
-        var price = browsePrices.Of(item.ItemId);
+        var price = browsePrices.Sure(item.ItemId);
         var (cost, from) = OfferOf(item);
         var name = Speech.Name(item.Name);
         List<CaretakerRow> rows = [];
@@ -478,7 +478,7 @@ internal sealed partial class MainWindow
 
     private CaretakerReply CraftAll(List<(uint Id, string Name, int Count)> missing)
     {
-        var both = missing.Select(m => (m.Id, m.Name, m.Count, Price: browsePrices.Of(m.Id))).Where(m => m.Price is { ToBuy: not null, ToCraft: not null }).Select(m => (m.Id, m.Name, m.Count, Buy: m.Price.ToBuy!.Value * m.Count, Craft: m.Price.ToCraft!.Value * m.Count)).ToList();
+        var both = missing.Select(m => (m.Id, m.Name, m.Count, Price: browsePrices.Sure(m.Id))).Where(m => m.Price is { ToBuy: not null, ToCraft: not null }).Select(m => (m.Id, m.Name, m.Count, Buy: m.Price.ToBuy!.Value * m.Count, Craft: m.Price.ToCraft!.Value * m.Count)).ToList();
         if (both.Count == 0)
         {
             return new("None of what's left on your lists has a price both ways, crafted and bought. So I can't hold them against each other.") { Unsure = true, Opens = () => ShowPage(MainTab.Shopping) };

@@ -38,7 +38,9 @@ internal sealed partial class MainWindow
     private string newListName = string.Empty;
     private string renameListName = string.Empty;
     private string pastedList = string.Empty;
-    private string? pasteMessage;
+
+    // What a paste left to say, and the list it's about: it doesn't show on any other (DalamudQA, 2026-12-31).
+    private (ShoppingSource? List, string Text)? pasteMessage;
 
     /// <summary>
     /// Opens the Shopping tab on a source (a list, a Decorate project or the unsorted wishlist), on a view when given
