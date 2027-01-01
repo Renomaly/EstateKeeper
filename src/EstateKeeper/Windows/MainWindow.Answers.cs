@@ -180,7 +180,7 @@ internal sealed partial class MainWindow
         underWay = null;
 
         // Only while he still says that, so nothing the player has asked since goes away, and he isn't called out again.
-        if (plugin.Caretaker.IsOut && ReferenceEquals(plugin.Caretaker.Reply, trip.Says))
+        if (plugin.Caretaker.Says(trip.Says))
         {
             plugin.Caretaker.Tell(plugin.Answers.Greeting());
         }

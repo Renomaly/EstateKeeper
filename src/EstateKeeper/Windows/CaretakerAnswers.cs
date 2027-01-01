@@ -60,6 +60,24 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
         }
     }
 
+    /// <summary>Says whether a question is one for EstateKeeper, when another plugin with Caretaker runs too. It changes nothing.</summary>
+    /// <param name="words">The question, as the player wrote it.</param>
+    public CaretakerClaim Claim(string words)
+    {
+        if ((main.Talk.GoesOn(words) ?? main.Talk.Tells(words)) is not null)
+        {
+            return CaretakerClaim.Follows;
+        }
+
+        var asked = Reader().Read(words, before);
+        if (asked.Topic is AskTopic.Unknown or AskTopic.Foreign && main.Talk.Hears(words) is not null)
+        {
+            return CaretakerClaim.Follows;
+        }
+
+        return !Features.Gardening && GardenAsk.Is(asked, plugin.Crops.Names) ? CaretakerClaim.Maybe : AskClaim.Of(asked);
+    }
+
     /// <summary>Gets what it says when something went wrong while it looked something up or did what it was asked.</summary>
     /// <param name="error">What went wrong.</param>
     public CaretakerReply Failed(Exception error)
@@ -132,6 +150,18 @@ internal sealed class CaretakerAnswers(Plugin plugin, MainWindow main)
 
         return answer;
     }
+
+    /// <summary>The player spoke with Caretaker about itself or themselves, so "yes" and "why?" no longer go on from the small talk before.</summary>
+    public void Interrupt()
+    {
+        chat = null;
+        main.Talk.Leaves();
+    }
+
+    /// <summary>Finds a crop for the player's favourite one, as a question about it would.</summary>
+    /// <param name="name">What the player wrote.</param>
+    /// <returns>Its name in the plural, or null when there's no such crop.</returns>
+    public string? CropCalled(string name) => Reader().Read(name, null).Crop is { } id && Crops.Find(id) is { } crop ? plugin.Crops.Names.Many(crop) : null;
 
     /// <summary>Forgets what was asked, once Caretaker has gone back.</summary>
     public void Forget()
