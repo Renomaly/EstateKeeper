@@ -184,6 +184,9 @@ public sealed class Plugin : IDisposable
 #endif
         GearSets = new GearSets(DataManager, PlayerState, Condition, () => LifestreamTravel.Occupied);
         Answers = new CaretakerAnswers(this, mainWindow);
+
+        // Before Caretaker: without other plugins to ask, he looks at both of his windows as soon as he's made.
+        setup = new SetupWindow(this);
 #if QA_BUILD
         // The QA build talks to no other plugin, so it keeps Caretaker to itself.
         Caretaker = new CaretakerShare(new CaretakerHost(this, mainWindow), TextureProvider, Log, null);
@@ -201,7 +204,6 @@ public sealed class Plugin : IDisposable
         windowSystem.AddWindow(whatsNew);
         shoppingWindow = new ShoppingWindow(this);
         windowSystem.AddWindow(shoppingWindow);
-        setup = new SetupWindow(this);
         windowSystem.AddWindow(setup);
         shoppingBeta = new ShoppingBetaWindow(this);
         windowSystem.AddWindow(shoppingBeta);
