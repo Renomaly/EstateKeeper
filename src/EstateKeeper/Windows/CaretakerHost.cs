@@ -1,7 +1,4 @@
 using System.Numerics;
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
-using Dalamud.Interface.ManagedFontAtlas;
 using EstateKeeper.Core.Dashboard;
 
 namespace EstateKeeper.Windows;
@@ -16,7 +13,7 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
 
     public ICaretakerSettings Settings => this;
 
-    public ICaretakerLook Look { get; } = new HostLook(main);
+    public ICaretakerLook Look { get; } = new HostLook();
 
     public ICaretakerWindow Window { get; } = new Page(plugin, main);
 
@@ -42,6 +39,8 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
     public long ChangedAt { get => plugin.Configuration.CaretakerChangedAt; set => plugin.Configuration.CaretakerChangedAt = value; }
 
     public int Size { get => plugin.Configuration.CaretakerSize; set => plugin.Configuration.CaretakerSize = value; }
+
+    public CaretakerColour Colour { get => plugin.Configuration.CaretakerColour; set => plugin.Configuration.CaretakerColour = value; }
 
     public bool Met { get => plugin.Configuration.CaretakerMet; set => plugin.Configuration.CaretakerMet = value; }
 
@@ -118,58 +117,12 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
         public bool IsFocused => plugin.Setup.IsFocused;
     }
 
-    private sealed class HostLook(MainWindow main) : ICaretakerLook
+    // His look is the shared code's. EstateKeeper has his typefaces already, in the same sizes, so they aren't loaded twice.
+    private sealed class HostLook : ICaretakerLook
     {
         public bool Moving => Theme.Moving;
 
-        public Vector4 Surface => Theme.Surface;
-
-        public Vector4 Surface2 => Theme.Surface2;
-
-        public Vector4 Surface3 => Theme.Surface3;
-
-        public Vector4 Border => Theme.Border;
-
-        public Vector4 Text => Theme.Text;
-
-        public Vector4 Muted => Theme.Muted;
-
-        public Vector4 Faint => Theme.Faint;
-
-        public Vector4 Accent => Theme.Accent;
-
-        public Vector4 AccentHover => Theme.AccentHover;
-
-        public Vector4 OnAccent => Theme.OnAccent;
-
-        public Vector4 Of(Tone tone) => Theme.Of(tone);
-
-        public IDisposable Push() => Theme.Push(main.PageLook);
-
-        public IDisposable PushContent() => Theme.PushContent();
-
-        public ICaretakerPen Pen(ImDrawListPtr draw, Vector2 origin) => new Pen(new Lettering(draw, origin));
-
-        public bool Chip(string label) => Widgets.Chip(label, false, tick: false);
-
-        public void DrawPicture(uint icon, Vector2 at, float side) => Widgets.PiecePicture(icon, at, side);
-    }
-
-    private sealed class Pen(Lettering pen) : ICaretakerPen
-    {
-        public Vector2 At(float x, float y) => pen.At(x, y);
-
-        public float Width(CaretakerFace face, string text) => pen.Width(Of(face), text);
-
-        public float Write(CaretakerFace face, float x, float top, float line, Vector4 ink, string text) => pen.Write(Of(face), x, top, line, ink, text);
-
-        public string Fit(CaretakerFace face, string text, float width) => pen.Fit(Of(face), text, width);
-
-        public IReadOnlyList<string> Wrap(CaretakerFace face, string text, float width) => pen.Wrap(Of(face), text, width);
-
-        public void Icon(FontAwesomeIcon icon, float x, float y, float size, Vector4 ink) => pen.Icon(icon, x, y, size, ink);
-
-        private static IFontHandle Of(CaretakerFace face) => face switch
+        public IDisposable Push(CaretakerFace face) => (face switch
         {
             CaretakerFace.Strong => Theme.Fonts.Strong,
             CaretakerFace.Note => Theme.Fonts.Note,
@@ -177,7 +130,7 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
             CaretakerFace.Speech => Theme.Fonts.Speech,
             CaretakerFace.SpeechStrong => Theme.Fonts.SpeechStrong,
             _ => Theme.Fonts.Body,
-        };
+        }).Push();
     }
 
 #if TEST_COMMANDS
