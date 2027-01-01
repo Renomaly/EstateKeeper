@@ -139,19 +139,14 @@ internal sealed partial class MainWindow
         var items = like.OrderByDescending(i => plugin.Furniture.Find(i.ItemId) is not null).Take(AnswerLines).ToList();
 
         uint[] ids = [.. items.Select(i => i.ItemId)];
-        return PricesOf(items) with
-        {
-            Once = () =>
-            {
-                browsePrices.Want(ids);
-                return items.TrueForAll(i => !i.Marketable || browsePrices.Of(i.ItemId).Known) ? PricesOf(items) : null;
-            },
-        };
+
+        // Of several he only says what they cost, so there are no materials to wait for.
+        return Priced(ids, () => PricesOf(items), patience: 6, crafts: items.Count == 1);
     }
 
     private CaretakerReply PricesOf(List<MarketCatalog.MarketItem> items)
     {
-        var rows = items.Select(i => (Item: i, Offer: OfferOf(i), Price: browsePrices.Of(i.ItemId))).ToList();
+        var rows = items.Select(i => (Item: i, Offer: OfferOf(i), Price: browsePrices.Sure(i.ItemId))).ToList();
         if (rows.Count > 1)
         {
             return new($"I know {(rows.Count == AnswerLines ? "several" : HeaderWords.Spelled(rows.Count))} that fit. Which one do you mean?")

@@ -105,6 +105,29 @@ public static class CraftingMaterials
         return new CraftPlan(final.Values.ToList(), precrafts.Values.ToList(), raw);
     }
 
+    /// <summary>Gets everything that goes into some items, and into that.</summary>
+    /// <param name="items">The items.</param>
+    /// <param name="recipeFor">Gets an item's recipe, or null when it isn't crafted.</param>
+    public static HashSet<uint> AllOf(IEnumerable<uint> items, Func<uint, CraftRecipe?> recipeFor)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(recipeFor);
+        HashSet<uint> materials = [];
+        var open = new Queue<uint>(items);
+        while (open.TryDequeue(out var id))
+        {
+            foreach (var (material, _) in recipeFor(id)?.Ingredients ?? [])
+            {
+                if (materials.Add(material))
+                {
+                    open.Enqueue(material);
+                }
+            }
+        }
+
+        return materials;
+    }
+
     /// <summary>
     /// Estimates what the materials for one piece cost: each material where it's cheapest, or made from its own materials
     /// when that costs less. What the player already has isn't taken off.
