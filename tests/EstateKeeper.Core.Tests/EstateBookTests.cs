@@ -20,6 +20,60 @@ public class EstateBookTests
     };
 
     [Fact]
+    public void AScanThatFindsTheSameHomesChangesNothingWorthSaving()
+    {
+        var address = new HouseAddress(73, ResidentialDistrict.Mist, 12, 19, 0, false, false);
+        var theirs = new HouseAddress(73, ResidentialDistrict.Goblet, 3, 4, 0, false, false);
+        var book = new EstateBook([]);
+        void Scan(DateTimeOffset now, OwnedListing home, bool sharing = true)
+        {
+            book.Reconcile(1, [home], now);
+            book.ReconcileShared(1, sharing ? [("Adamantoise", theirs)] : [], now);
+        }
+
+        var listed = new OwnedListing(EstateKind.PersonalHouse, "Adamantoise", address);
+        Assert.Empty(book.Listing());
+        Scan(Now, listed);
+        var first = book.Listing();
+        Assert.NotEmpty(first);
+
+        Scan(Now.AddMinutes(2), listed);
+        Assert.Equal(first, book.Listing());
+
+        // Somewhere else, then missing for long enough, then no longer shared.
+        Scan(Now.AddMinutes(4), listed with { Address = address with { Plot = 20 } });
+        var moved = book.Listing();
+        Assert.NotEqual(first, moved);
+        for (var i = 0; i < EstateBook.MissesBeforeGone; i++)
+        {
+            Assert.Equal(moved, book.Listing());
+            Scan(Now.AddMinutes(6 + (2 * i)), new OwnedListing(EstateKind.PersonalHouse, null, null));
+        }
+
+        var gone = book.Listing();
+        Assert.NotEqual(moved, gone);
+        for (var i = 0; i < EstateBook.MissesBeforeGone; i++)
+        {
+            Assert.Equal(gone, book.Listing());
+            Scan(Now.AddMinutes(12 + (2 * i)), new OwnedListing(EstateKind.PersonalHouse, null, null), sharing: false);
+        }
+
+        Assert.NotEqual(gone, book.Listing());
+    }
+
+    [Fact]
+    public void AVisitIsWorthSaving()
+    {
+        var book = new EstateBook([]);
+        var house = book.Add(House(), Now);
+        var before = book.Listing();
+
+        book.RecordVisit(new HouseVisit(1, house.World, house.District, house.Ward, house.Plot), Now.AddMinutes(1));
+
+        Assert.NotEqual(before, book.Listing());
+    }
+
+    [Fact]
     public void AddingStartsTheVisitClock()
     {
         var book = new EstateBook([]);

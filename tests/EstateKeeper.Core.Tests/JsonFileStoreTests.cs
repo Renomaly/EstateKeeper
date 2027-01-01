@@ -10,6 +10,28 @@ public sealed class JsonFileStoreTests : IDisposable
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
     [Fact]
+    public void A_save_tells_where_its_time_went()
+    {
+        var path = Path.Combine(directory, "data.json");
+        var store = new JsonFileStore<EstateData>(path, safetyCopy: Path.Combine(directory, "copy.json"));
+
+        store.Save(new EstateData());
+        var usual = store.LastSave;
+
+        Assert.True(usual.Preparing > TimeSpan.Zero);
+        Assert.True(usual.Writing > TimeSpan.Zero);
+        Assert.Equal(TimeSpan.Zero, usual.Waiting);
+
+        // A folder in its place can't be replaced: on Windows that's "access denied", which is waited for.
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+        var failure = Assert.ThrowsAny<Exception>(() => store.Save(new EstateData()));
+
+        Assert.Equal(BusyFile.MayPass(failure), store.LastSave.Waiting >= BusyFile.Wait);
+        Assert.Equal(store.LastSave.Preparing + store.LastSave.Writing + store.LastSave.Waiting, store.LastSave.Total);
+    }
+
+    [Fact]
     public void Missing_file_loads_a_new_document()
     {
         var store = new JsonFileStore<EstateData>(Path.Combine(directory, "data.json"));

@@ -19,6 +19,9 @@ namespace EstateKeeper;
 internal sealed class EstateStore : IDisposable
 {
     private static readonly TimeSpan HistorySaveEvery = TimeSpan.FromMinutes(5);
+#if DEV_BUILD || QA_BUILD
+    private static readonly TimeSpan SlowSave = TimeSpan.FromMilliseconds(30);
+#endif
 
     private readonly JsonFileStore<EstateData> file;
     private readonly JsonFileStore<LotteryHistoryData> historyFile;
@@ -657,6 +660,9 @@ internal sealed class EstateStore : IDisposable
         return true;
     }
 
+    /// <summary>Gets when the main data was last saved.</summary>
+    public DateTimeOffset SavedAt { get; private set; } = DateTimeOffset.MinValue;
+
     /// <summary>Saves the main data. Returns false (and warns the player through <see cref="SaveHealth"/>) when it fails.</summary>
     /// <param name="patient">
     /// Always wait a moment for a file another program holds. Otherwise only the first failed save waits: it holds the game
@@ -669,6 +675,7 @@ internal sealed class EstateStore : IDisposable
         {
             file.Save(Data, patient || !SaveHealth.IsFailing(SavedFile.Main));
             SaveHealth.Succeeded(SavedFile.Main);
+            SavedAt = DateTimeOffset.UtcNow;
             return true;
         }
         catch (Exception ex)
@@ -679,6 +686,16 @@ internal sealed class EstateStore : IDisposable
                 $"Could not save EstateKeeper data: {JsonFileStore<EstateData>.Describe(ex)}");
             return false;
         }
+#if DEV_BUILD || QA_BUILD
+        finally
+        {
+            // Dev and QA builds only: one save held the game up for about 116 ms, and nothing said why (DalamudQA, 2027-01-01).
+            if (file.LastSave is var times && times.Total >= SlowSave)
+            {
+                Plugin.Log.Information($"[perf] a save took {times.Total.TotalMilliseconds:F0} ms: preparing {times.Preparing.TotalMilliseconds:F0}, writing {times.Writing.TotalMilliseconds:F0}, waiting for a busy file {times.Waiting.TotalMilliseconds:F0}");
+            }
+        }
+#endif
     }
 
     // An error only when the player is told: Dalamud reports a dev plugin's errors, and a file that is busy for a moment
