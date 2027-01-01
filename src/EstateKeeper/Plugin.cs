@@ -2407,5 +2407,12 @@ public sealed class Plugin : IDisposable
         estates.Reset();
         notifier.LoggedOut();
         priceDrops.LoggedOut();
+
+        // His answers are about the character who left, and where the player put him he'd stay without a window (DalamudQA on
+        // PR 213, 2026-12-31: still out on the title screen). A trip to another data centre goes on, and so does he.
+        if (shopping is not { TravelLogout: true } && !LifestreamTravel.Travelling)
+        {
+            Caretaker.Leave();
+        }
     }
 }
