@@ -35,6 +35,23 @@ public sealed class AskedReminder
         static string[] Words(string text) => Regex.Split(text.ToLowerInvariant(), @"[^\p{L}\p{Nd}']+").Where(w => w.Length > 0).ToArray();
     }
 
+    /// <summary>Whether the time of one of the reminders has come. Those about crops aren't due by the clock alone.</summary>
+    /// <param name="kept">The reminders, or null for none.</param>
+    /// <param name="now">The time.</param>
+    public static bool TimeIsUp(List<AskedReminder>? kept, DateTimeOffset now)
+    {
+        // This is asked all the time, so it makes nothing anew.
+        for (var i = 0; i < (kept?.Count ?? 0); i++)
+        {
+            if (kept![i] is { Crop: null } reminder && reminder.StateAt(now) == AskedState.Due)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Says what becomes of a reminder about a time.</summary>
     /// <param name="now">The time.</param>
     public AskedState StateAt(DateTimeOffset now) => now >= At ? AskedState.Due : AskedState.Waiting;
