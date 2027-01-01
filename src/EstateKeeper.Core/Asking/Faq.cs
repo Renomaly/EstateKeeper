@@ -35,6 +35,9 @@ public static class Faq
 
     private const string WhatPays = "Which crops make the most money?", Onions = "I want 10 Thavnairian Onions";
 
+    // Who else might water, and what: "Can friends water my garden?" and "Can anyone water my plants?" ask the same.
+    private static readonly string[] Others = ["friends", "a friend", "somebody else", "other people", "anyone", "strangers", "my free company"], Grown = ["garden", "crops", "plants"];
+
     /// <summary>Finds the answer to a question, or gives null when it isn't one of these.</summary>
     /// <param name="question">What the player wrote.</param>
     /// <param name="lines">The answers to choose from.</param>
@@ -64,7 +67,7 @@ public static class Faq
             {
                 Guide = "first", Then = ["Which soil should I use?", "What should I grow?"],
             },
-            new("Click the crop and choose *Tend Crop*. That's the game's word for watering.", "how do i water my crops", "how to water a plant", "how do i tend a crop")
+            new("Click the crop and choose *Tend Crop*. That's the game's word for watering.", "how do i water my crops", "how do i water", "how to water a plant", "how do i tend a crop")
             {
                 Guide = "first", Then = ["How often do I need to water?"],
             },
@@ -106,7 +109,7 @@ public static class Faq
             {
                 Guide = "watering", Then = ["What does fertiliser do?"],
             },
-            new("Yes, anyone can water the crops in anyone's yard. That's handy when you're away.", "can a friend water my plants", "can somebody else water my garden", "can other people water my crops")
+            new("Yes, anyone can water the crops in anyone's yard. That's handy when you're away.", ["can a friend water my plants", "can i water a friend's garden", "can i water somebody else's crops", .. Others.SelectMany(o => Grown.Select(g => $"can {o} water my {g}"))])
             {
                 Guide = "watering", Then = ["What needs water?"],
             },

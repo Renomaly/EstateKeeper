@@ -255,12 +255,12 @@ public class GardenReminderTests
         var bed = Patch(home)[0];
         bed.See(BedLook.Well, Crops.Find(ThavnairianOnion), Evening);
         var came = Run(home, Evening, TimeSpan.FromHours(24), Usual);
-        Assert.Equal([(Evening.AddHours(12), "Bed 1 needs water by 7:20 PM"), (Evening.AddHours(21), "Bed 1 needs water by 7:20 PM")], came.Select(c => (c.At, c.Reminder.Note.Words)));
+        Assert.Equal([(Evening.AddHours(12) - Bed.GameUpdate, "Bed 1 needs water by 6:17 PM"), (Evening.AddHours(21) - Bed.GameUpdate, "Bed 1 needs water by 6:17 PM")], came.Select(c => (c.At, c.Reminder.Note.Words)));
 
         // It's told too when the player only wants to hear of wilting, because that may have begun.
         var only = Home();
         Patch(only)[0].See(BedLook.Well, Crops.Find(ThavnairianOnion), Evening);
-        Assert.Equal(Evening.AddHours(12), Assert.Single(Run(only, Evening, TimeSpan.FromHours(24), Usual with { BeforeDying = false })).At);
+        Assert.Equal(Evening.AddHours(12) - Bed.GameUpdate, Assert.Single(Run(only, Evening, TimeSpan.FromHours(24), Usual with { BeforeDying = false })).At);
     }
 
     [Fact]

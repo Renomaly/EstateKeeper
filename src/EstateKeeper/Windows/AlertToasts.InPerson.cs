@@ -1,6 +1,5 @@
 using System.Numerics;
 using Dalamud.Interface;
-using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Asking;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
@@ -146,15 +145,7 @@ internal sealed partial class AlertToasts
         _ => FontAwesomeIcon.Check,
     };
 
-    // The cards stay clear of Caretaker, which can stand in their corner.
-    private float Clear(float y, bool bottom, float left, float width)
-    {
-        if (plugin.Caretaker.Covers is not var (from, to) || to.X < left || from.X > left + width)
-        {
-            return y;
-        }
-
-        var gap = 10 * ImGuiHelpers.GlobalScale;
-        return bottom ? y > from.Y ? Math.Min(y, from.Y - gap) : y : y < to.Y ? Math.Max(y, to.Y + gap) : y;
-    }
+    // What Caretaker covers of a card's column. The cards stay clear of that.
+    private (float From, float To)? Taken(float left, float width) =>
+        plugin.Caretaker.Covers is var (from, to) && to.X >= left && from.X <= left + width ? (from.Y, to.Y) : null;
 }

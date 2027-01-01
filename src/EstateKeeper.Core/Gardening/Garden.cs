@@ -635,6 +635,9 @@ public sealed class Bed
         return true;
     }
 
+    /// <summary>Whether it's known to have been watered less than this long ago.</summary>
+    internal bool WateredWithin(TimeSpan? time, DateTimeOffset now) => now - WateredAt < time || now - WateredSince < time;
+
     /// <summary>It was taken for ripe, and the game says that it still grows.</summary>
     internal void NotRipe() => (Look, RipeSeenAt) = (Look == BedLook.Ready ? BedLook.Well : Look, null);
 
@@ -675,12 +678,12 @@ public sealed class Bed
     // What grew in it is gone, whoever took it.
     private void Leaves(DateTimeOffset now) => Had = Growing is null || Look is BedLook.Empty or BedLook.Dead ? Had : new(Crop, Soil, Beside, PlantedAt, now);
 
-    // It did well when it was last seen, and for its hours after a watering. Neither can be later than now. Seen well a little after
-    // its time, the game only hadn't come to it yet.
+    // It did well at the game's last update before it was last seen, and for its hours after a watering. Neither can be later than now.
+    // Seen well a little after its time, the game only hadn't come to it yet.
     private DateTimeOffset EarliestWilt(DateTimeOffset now)
     {
         var dry = LastWatered + Growing?.Wilts;
-        var well = Look == BedLook.Well && !(LookedAt <= dry + GameUpdate) ? LookedAt : null;
+        var well = Look == BedLook.Well && !(LookedAt <= dry + GameUpdate) ? LookedAt - GameUpdate : null;
         var latest = new[] { well, dry, WateredSince + Growing?.Wilts }.Max();
         return Earlier(latest, now) ?? now - BedReading.DiesAfter;
     }
