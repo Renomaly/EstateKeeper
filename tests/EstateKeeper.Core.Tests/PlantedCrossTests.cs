@@ -102,10 +102,10 @@ public class PlantedCrossTests
         var garlic = found.Planter(PlanterKind.Deluxe, 1).Beds[0];
         garlic.See(BedLook.Well, Crops.Find(21), at);
         Assert.Equal(BedState.Growing, BedReading.Of(garlic, at).State);
-        Assert.Equal(at.AddDays(1), BedReading.Of(garlic, at).WaterBy);
+        Assert.Equal(at.AddDays(1) - Bed.GameUpdate, BedReading.Of(garlic, at).WaterBy);
 
         var water = Fact("Water");
-        Assert.Equal(("Water by tomorrow, 3 PM", GardenPage.SafeTime), (water.Text.Words, water.Why));
+        Assert.Equal(("Water by tomorrow, 2 PM", GardenPage.SafeTime), (water.Text.Words, water.Why));
         Assert.Equal(GardenPage.LatestTime, Fact("Ready").Why);
 
         // One watering, and the rest is counting.

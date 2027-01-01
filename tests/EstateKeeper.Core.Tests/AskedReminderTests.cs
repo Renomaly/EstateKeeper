@@ -36,6 +36,16 @@ public class AskedReminderTests
         Assert.Equal(AskedState.Due, reminder.StateOf(6, 1));
     }
 
+    /// <summary>One about a time is told as soon as that comes. One about crops waits until they're looked at.</summary>
+    [Fact]
+    public void ItSaysWhenATimeIsUp()
+    {
+        List<AskedReminder> kept = [new() { Crop = 50, Home = Guid.NewGuid(), At = Now }, new() { At = Now.AddMinutes(1) }];
+        Assert.False(AskedReminder.TimeIsUp(null, Now));
+        Assert.False(AskedReminder.TimeIsUp(kept, Now.AddSeconds(59)));
+        Assert.True(AskedReminder.TimeIsUp(kept, Now.AddMinutes(1)));
+    }
+
     [Theory]
     [InlineData("", 3)]
     [InlineData("the raid", 1)]

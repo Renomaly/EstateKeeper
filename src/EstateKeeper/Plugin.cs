@@ -184,7 +184,15 @@ public sealed class Plugin : IDisposable
 #endif
         GearSets = new GearSets(DataManager, PlayerState, Condition, () => LifestreamTravel.Occupied);
         Answers = new CaretakerAnswers(this, mainWindow);
-        Caretaker = new CaretakerStage(new CaretakerHost(this, mainWindow), TextureProvider, Log);
+
+        // Before Caretaker: without other plugins to ask, he looks at both of his windows as soon as he's made.
+        setup = new SetupWindow(this);
+#if QA_BUILD
+        // The QA build talks to no other plugin, so it keeps Caretaker to itself.
+        Caretaker = new CaretakerShare(new CaretakerHost(this, mainWindow), TextureProvider, Log, null);
+#else
+        Caretaker = new CaretakerShare(new CaretakerHost(this, mainWindow), TextureProvider, Log, new DalamudWire(PluginInterface, Framework));
+#endif
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
@@ -196,7 +204,6 @@ public sealed class Plugin : IDisposable
         windowSystem.AddWindow(whatsNew);
         shoppingWindow = new ShoppingWindow(this);
         windowSystem.AddWindow(shoppingWindow);
-        setup = new SetupWindow(this);
         windowSystem.AddWindow(setup);
         shoppingBeta = new ShoppingBetaWindow(this);
         windowSystem.AddWindow(shoppingBeta);
@@ -343,7 +350,7 @@ public sealed class Plugin : IDisposable
     internal Fonts Fonts { get; }
 
     /// <summary>Gets Caretaker, who answers questions beside the window.</summary>
-    internal CaretakerStage Caretaker { get; }
+    internal CaretakerShare Caretaker { get; }
 
     /// <summary>Gets what Caretaker knows.</summary>
     internal CaretakerAnswers Answers { get; }
@@ -2402,5 +2409,12 @@ public sealed class Plugin : IDisposable
         estates.Reset();
         notifier.LoggedOut();
         priceDrops.LoggedOut();
+
+        // His answers are about the character who left, and where the player put him he'd stay without a window (DalamudQA on
+        // PR 213, 2026-12-31: still out on the title screen). A trip to another data centre goes on, and so does he.
+        if (shopping is not { TravelLogout: true } && !LifestreamTravel.Travelling)
+        {
+            Caretaker.Leave();
+        }
     }
 }

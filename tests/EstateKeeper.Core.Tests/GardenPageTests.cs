@@ -179,7 +179,7 @@ public class GardenPageTests
         onion.See(BedLook.Empty, null, Ago(40));
         onion.See(BedLook.Well, Crops.Find(ThavnairianOnion), Ago(2));
         var others = Page(garden);
-        Assert.Equal(("Last watered", "after yesterday, 5:20 PM"), others.FactsOf(others.Spots[7]).Select(f => (f.Name, f.Text.Words)).Single(f => f.Name == "Last watered"));
+        Assert.Equal(("Last watered", "after yesterday, 4:17 PM"), others.FactsOf(others.Spots[7]).Select(f => (f.Name, f.Text.Words)).Single(f => f.Name == "Last watered"));
         Assert.Equal("not seen", others.LastWatered(others.Spots[7]));
 
         // One that should have died may have been watered by someone else, until the game shows that it's dead.

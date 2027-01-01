@@ -184,6 +184,29 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void Qa_build_keeps_caretaker_to_itself()
+    {
+        // The other builds share him with Renomaly's other plugins, through Dalamud (see DalamudWire in shared/Caretaker).
+        Assert.Empty(FilesMatching(QaSources(), @"\bDalamudWire\b"));
+        Assert.Matches(@"new CaretakerShare\([^;]*, null\);", StripComments(QaSources()["Plugin.cs"]));
+        Assert.Equal(["Plugin.cs"], FilesMatching(ReleaseSources(), @"new DalamudWire\("));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Caretakers_windows_are_made_before_he_is(bool qaBuild)
+    {
+        // Without a wire he reads the names of both windows (CaretakerHost) while he's being made. The QA build stopped
+        // loading when the set-up window came after him.
+        var plugin = StripComments((qaBuild ? QaSources() : ReleaseSources())["Plugin.cs"]);
+        var caretaker = plugin.IndexOf("new CaretakerShare(", StringComparison.Ordinal);
+        Assert.True(caretaker > 0);
+        Assert.InRange(plugin.IndexOf("mainWindow = new MainWindow(this);", StringComparison.Ordinal), 0, caretaker);
+        Assert.InRange(plugin.IndexOf("setup = new SetupWindow(this);", StringComparison.Ordinal), 0, caretaker);
+    }
+
+    [Fact]
     public void Automatic_shopping_in_the_qa_build_only_follows_the_simulation()
     {
         // Never the player's settings: on only while a simulated shopping scenario is loaded, and then the run only has

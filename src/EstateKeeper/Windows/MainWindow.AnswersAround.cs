@@ -90,7 +90,7 @@ internal sealed partial class MainWindow
         {
             Looks = false,
             Glad = line.Mood == ChatMood.Glad,
-            Mood = line.Mood switch { ChatMood.Dance => CaretakerAct.Dance, ChatMood.Comfort => CaretakerAct.Comfort, _ => null },
+            Mood = CaretakerActs.Of(line.Mood),
             Rows = line.Kind == ChatKind.Hello ? Greeting().Rows : [],
             Main = line.Kind == ChatKind.Goodbye ? CloseButton : null,
             Chips = [.. line.Then.Select(t => t.Split('|') is [var chip, var question] ? Ask(chip, question) : Ask(t))],

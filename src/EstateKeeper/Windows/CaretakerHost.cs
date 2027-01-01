@@ -24,17 +24,22 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
 
     public bool Busy => MainWindow.InDutyOrCombat();
 
+    // The game's own status for "Away from Keyboard".
+    public bool Away => Plugin.ObjectTable.LocalPlayer?.OnlineStatus.RowId == 17;
+
     public bool HasNews => moments.Count > 0;
 
 #if TEST_COMMANDS
     public ICaretakerTests? Tests { get; } = new Hooks();
 
 #endif
-    public bool Shown => plugin.Configuration.Caretaker;
+    public bool Shown { get => plugin.Configuration.Caretaker; set => plugin.Configuration.Caretaker = value; }
 
-    public bool Brings => plugin.Configuration.CaretakerBrings;
+    public bool Brings { get => plugin.Configuration.CaretakerBrings; set => plugin.Configuration.CaretakerBrings = value; }
 
-    public bool Outfits => plugin.Configuration.CaretakerOutfits;
+    public bool Outfits { get => plugin.Configuration.CaretakerOutfits; set => plugin.Configuration.CaretakerOutfits = value; }
+
+    public long ChangedAt { get => plugin.Configuration.CaretakerChangedAt; set => plugin.Configuration.CaretakerChangedAt = value; }
 
     public int Size { get => plugin.Configuration.CaretakerSize; set => plugin.Configuration.CaretakerSize = value; }
 
@@ -44,9 +49,21 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
 
     public Vector2? At { get => plugin.Configuration.CaretakerAt; set => plugin.Configuration.CaretakerAt = value; }
 
+    public Vector2? Corner { get => plugin.Configuration.CaretakerCorner; set => plugin.Configuration.CaretakerCorner = value; }
+
+    public string? CalledBy { get => plugin.Configuration.CaretakerCallsYou; set => plugin.Configuration.CaretakerCallsYou = value; }
+
+    public string? FavouriteCrop { get => plugin.Configuration.CaretakerFavouriteCrop; set => plugin.Configuration.CaretakerFavouriteCrop = value; }
+
     public void Save() => plugin.SaveConfiguration();
 
+    public CaretakerClaim Claim(string words) => plugin.Answers.Claim(words);
+
     public CaretakerReply To(string words) => plugin.Answers.To(words);
+
+    public void Interrupt() => plugin.Answers.Interrupt();
+
+    public string? CropCalled(string name) => plugin.Answers.CropCalled(name);
 
     public CaretakerReply Greeting() => plugin.Answers.Greeting();
 

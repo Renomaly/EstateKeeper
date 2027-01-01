@@ -126,6 +126,12 @@ internal sealed class DeadlineNotifier
         TickSummary(now);
         if (now < nextCheck)
         {
+            // A timer of a minute came up to a minute late (DalamudQA on PR 223). Everything else can wait for the next check.
+            if (AskedReminder.TimeIsUp(store.Data.AskedReminders, now) && RemindOfAsked(now, plugin.GardenTime.Now))
+            {
+                store.Save();
+            }
+
             return;
         }
 
