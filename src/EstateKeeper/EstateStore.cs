@@ -19,6 +19,7 @@ namespace EstateKeeper;
 internal sealed class EstateStore : IDisposable
 {
     private static readonly TimeSpan HistorySaveEvery = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan RoutineSaveEvery = TimeSpan.FromMinutes(5);
 #if DEV_BUILD || QA_BUILD
     private static readonly TimeSpan SlowSave = TimeSpan.FromMilliseconds(30);
 #endif
@@ -660,22 +661,37 @@ internal sealed class EstateStore : IDisposable
         return true;
     }
 
-    /// <summary>Gets when the main data was last saved.</summary>
-    public DateTimeOffset SavedAt { get; private set; } = DateTimeOffset.MinValue;
+    // When the main data was last saved.
+    private DateTimeOffset savedAt = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// Saves the main data unless it was saved in the last five minutes. For what comes in all the time and can be had
+    /// again, because a save holds the game up for a moment.
+    /// </summary>
+    /// <param name="now">The time now.</param>
+    /// <param name="by">What asks for it; the caller when left out.</param>
+    public void SaveRoutinely(DateTimeOffset now, [System.Runtime.CompilerServices.CallerMemberName] string by = "")
+    {
+        if ((now - savedAt).Duration() >= RoutineSaveEvery)
+        {
+            Save(by: by);
+        }
+    }
 
     /// <summary>Saves the main data. Returns false (and warns the player through <see cref="SaveHealth"/>) when it fails.</summary>
     /// <param name="patient">
     /// Always wait a moment for a file another program holds. Otherwise only the first failed save waits: it holds the game
     /// for about a tenth of a second, which loses clicks when it happens at every try.
     /// </param>
-    public bool Save(bool patient = false)
+    /// <param name="by">What asks for it, for the log of Dev and QA builds; the caller when left out.</param>
+    public bool Save(bool patient = false, [System.Runtime.CompilerServices.CallerMemberName] string by = "")
     {
         Data.LotteryAnchor = Clock.Anchor == LotteryClock.DefaultAnchor ? null : Clock.Anchor;
         try
         {
             file.Save(Data, patient || !SaveHealth.IsFailing(SavedFile.Main));
             SaveHealth.Succeeded(SavedFile.Main);
-            SavedAt = DateTimeOffset.UtcNow;
+            savedAt = DateTimeOffset.UtcNow;
             return true;
         }
         catch (Exception ex)
@@ -690,7 +706,9 @@ internal sealed class EstateStore : IDisposable
         finally
         {
             // Dev and QA builds only: one save held the game up for about 116 ms, and nothing said why (DalamudQA, 2027-01-01).
-            if (file.LastSave is var times && times.Total >= SlowSave)
+            var times = file.LastSave;
+            Plugin.Log.Information($"[save] for {by}, {times.Total.TotalMilliseconds:F0} ms");
+            if (times.Total >= SlowSave)
             {
                 Plugin.Log.Information($"[perf] a save took {times.Total.TotalMilliseconds:F0} ms: preparing {times.Preparing.TotalMilliseconds:F0}, writing {times.Writing.TotalMilliseconds:F0}, waiting for a busy file {times.Waiting.TotalMilliseconds:F0}");
             }

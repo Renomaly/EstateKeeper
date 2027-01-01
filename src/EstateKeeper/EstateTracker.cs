@@ -17,7 +17,6 @@ internal sealed unsafe class EstateTracker
     private static readonly TimeSpan ScanInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OwnedInterval = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan SaveVisitEvery = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan SaveAnywayAfter = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan BoughtInterval = TimeSpan.FromMinutes(1);
 
     // How many homes the game lets other people share with one character.
@@ -276,9 +275,13 @@ internal sealed unsafe class EstateTracker
 
         // A save holds the game up for a moment, so one only for when the homes were last listed waits. It can't wait for
         // good: when the player was last here is saved along with it.
-        if (claimed || before != estates.Listing() || (now - plugin.Store.SavedAt).Duration() >= SaveAnywayAfter)
+        if (claimed || before != estates.Listing())
         {
             plugin.Store.Save();
+        }
+        else
+        {
+            plugin.Store.SaveRoutinely(now);
         }
     }
 
