@@ -17,7 +17,9 @@ EMBED, ATTACH = 1 << 14, 1 << 15
 # Brand colour: periwinkle.
 COLOUR = {"announcements": 0x8E9BFF}
 # Update announcements show the EstateKeeper icon (owner 2027-01-01), the same one the plugin list uses.
+# It sits small beside the name above the title; a thumbnail would narrow the text below it.
 ICON = "https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/icons/estatekeeper.png"
+AUTHOR = {"name": "EstateKeeper", "icon_url": ICON}
 
 
 def embed(name, message):
@@ -28,7 +30,7 @@ def embed(name, message):
         title = title[2:-2].strip()
     if not rest.strip() or len(title) > 256:
         title, rest = "", message
-    e = {"description": rest.strip(), "color": COLOUR[name], "thumbnail": {"url": ICON}}
+    e = {"description": rest.strip(), "color": COLOUR[name], "author": AUTHOR}
     if title:
         e["title"] = title
     return e
@@ -64,7 +66,7 @@ def icon_last(chans):
         if e.get("title", "").startswith("The Renomaly Plugins Discord"):
             continue
         keep = {k: e[k] for k in ("title", "description", "color", "url", "footer", "fields") if k in e}
-        keep["thumbnail"] = {"url": ICON}
+        keep["author"] = AUTHOR
         discord("PATCH", f"/channels/{ch['id']}/messages/{m['id']}",
                 {"embeds": [keep], "allowed_mentions": {"parse": []}})
         print(f"Added the icon to \"{e.get('title', '')[:60]}\".")
