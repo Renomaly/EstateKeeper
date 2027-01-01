@@ -758,7 +758,8 @@ internal sealed partial class MainWindow
     {
         List<WindowHeader.Button> buttons =
         [
-            plugin.Configuration.Caretaker ? new(CaretakerFace, FontAwesomeIcon.QuestionCircle, plugin.Caretaker.IsOut ? "Send Caretaker back" : "Ask Caretaker") { Face = !plugin.Caretaker.IsOut }
+            plugin.Caretaker.Standing == CaretakerStanding.UpdateThis ? new(CaretakerFace, FontAwesomeIcon.QuestionCircle, "Update EstateKeeper to ask Caretaker") { Face = plugin.Configuration.Caretaker }
+                : plugin.Configuration.Caretaker ? new(CaretakerFace, FontAwesomeIcon.QuestionCircle, plugin.Caretaker.IsOut ? "Send Caretaker back" : "Ask Caretaker") { Face = !plugin.Caretaker.IsOut }
                 : new(CaretakerFace, FontAwesomeIcon.QuestionCircle, plugin.Caretaker.IsOut ? "Close the question field" : "Ask a question", narrow ? 14 : 15),
             new("picture", FontAwesomeIcon.Image, page == MainTab.Decorate && homePage.Home is not null ? "This home's picture, light and name" : "How much picture to show", narrow ? 13 : 15),
             new("settings", FontAwesomeIcon.Cog, "Settings", narrow ? 14 : 15),

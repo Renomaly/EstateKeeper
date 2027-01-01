@@ -621,11 +621,23 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets where the player put Caretaker's feet on the screen, or null for beside the window.</summary>
     public System.Numerics.Vector2? CaretakerAt { get; set; }
 
+    /// <summary>Gets or sets where Caretaker's own corner is on the screen, or null while it has none.</summary>
+    public System.Numerics.Vector2? CaretakerCorner { get; set; }
+
+    /// <summary>Gets or sets what the player told Caretaker to call them, or null. It never belongs in a log or a bug report.</summary>
+    public string? CaretakerCallsYou { get; set; }
+
+    /// <summary>Gets or sets the favourite crop the player told Caretaker, or null. It never belongs in a log or a bug report.</summary>
+    public string? CaretakerFavouriteCrop { get; set; }
+
     /// <summary>Gets or sets a value indicating whether Caretaker brings reminders itself, in place of the pop-ups.</summary>
     public bool CaretakerBrings { get; set; }
 
     /// <summary>Gets or sets a value indicating whether Caretaker dresses up while one of the game's yearly events runs.</summary>
     public bool CaretakerOutfits { get; set; } = true;
+
+    /// <summary>Gets or sets when one of Caretaker's settings last changed, in milliseconds since 1970. The last change counts in every plugin that shares it.</summary>
+    public long CaretakerChangedAt { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the main window hides while a shopping run goes.</summary>
     public bool ShoppingHideMain { get; set; } = true;
