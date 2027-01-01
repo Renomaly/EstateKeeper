@@ -301,13 +301,13 @@ internal sealed partial class AlertToasts
         // Only as many as fit on the screen (DalamudQA on PR 151): the top one of three had its title above the edge.
         // Those that wait keep all of their time.
         // They have the room that Caretaker leaves them.
-        var widest = cards.Take(AlertStack.Most).Max(l => l.Toast.Width) * scale;
-        var from = Clear(y, bottom, right ? x - widest : x, widest);
-        var showing = AlertStack.Showing(cards.Select(l => l.HeightAt(scale)), viewport.WorkSize.Y - (2 * margin) - Math.Abs(from - y), gap);
+        var screen = new AlertScreen(viewport.WorkPos.Y + margin, viewport.WorkPos.Y + viewport.WorkSize.Y - margin, bottom);
+        (float, float)? TakenOf(Live live) => Taken(right ? x - (live.Toast.Width * scale) : x, live.Toast.Width * scale);
+        var showing = AlertStack.Showing(cards.Select(l => (l.HeightAt(scale), TakenOf(l))), screen, gap);
         foreach (var live in cards.Take(showing))
         {
             var width = live.Toast.Width * scale;
-            y = Clear(y, bottom, right ? x - width : x, width);
+            y = AlertStack.Place(y, live.HeightAt(scale) ?? 0, screen, TakenOf(live), gap);
             ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, viewport.WorkSize.Y));
             var height = live.Toast switch

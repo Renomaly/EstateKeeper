@@ -8,7 +8,7 @@ namespace EstateKeeper.Core.Gardening;
 /// <param name="First">The crop (<see cref="Crop.Id"/>).</param>
 /// <param name="Second">How far the crop has grown: 1 once it's planted, and <see cref="Grown"/> when it's ripe.</param>
 /// <param name="Third">Not known.</param>
-/// <param name="Fourth">Not known.</param>
+/// <param name="Fourth">Whether the crop wilts: <see cref="Dry"/> while it does, and 0 before that and once it has been watered.</param>
 /// <param name="Fifth">
 /// Not the bed's own: every patch there has the same one for that bed, 0 for some of them, and it changes by itself (DalamudQA at a
 /// real garden, 2026-12-27).
@@ -20,6 +20,12 @@ public readonly record struct BedNumbers(int First, int Second = 0, int Third = 
     /// harvested (DalamudQA, 2026-12-29). Aetherphone's developers found the same.
     /// </summary>
     public const int Grown = 4;
+
+    /// <summary>
+    /// The fourth number of a wilting crop. In two beds it went from 0 to 1 when they began to wilt, and back to 0 when they were
+    /// watered (DalamudQA, 2026-12-30).
+    /// </summary>
+    public const int Dry = 1;
 
     /// <summary>Gets a value indicating whether something grows in the bed, or grew there and wasn't removed.</summary>
     public bool Holds => (First, Second, Third, Fourth) != (0, 0, 0, 0);
@@ -42,6 +48,9 @@ public sealed class CropNumber
 
     /// <summary>Gets a value indicating whether the second number doesn't tell a ripe crop after all.</summary>
     public bool RipeWrong { get; private set; }
+
+    /// <summary>Gets a value indicating whether the fourth number doesn't tell a wilting crop after all.</summary>
+    public bool WiltWrong { get; private set; }
 
     /// <summary>Gets the crop that a bed's numbers name, or null when that can't be told.</summary>
     /// <param name="numbers">The numbers.</param>
@@ -72,6 +81,23 @@ public sealed class CropNumber
         RipeWrong |= ripe;
         return ripe;
     }
+
+    /// <summary>Whether a bed's numbers show that its crop is wilting.</summary>
+    /// <param name="numbers">The numbers.</param>
+    public bool Wilts(BedNumbers numbers) =>
+        !WiltWrong && numbers is { Second: > 0 and < BedNumbers.Grown, Third: 0, Fourth: BedNumbers.Dry } && Of(numbers) is { Wilts: not null };
+
+    /// <summary>
+    /// Whether a bed's numbers are those of a growing crop that doesn't wilt. What a dead crop's are hasn't been recorded yet, so this
+    /// only counts for one that can't be dead.
+    /// </summary>
+    /// <param name="numbers">The numbers.</param>
+    public bool Thrives(BedNumbers numbers) => !WiltWrong && numbers is { Second: > 0 and < BedNumbers.Grown, Third: 0, Fourth: 0 } && Of(numbers) is not null;
+
+    /// <summary>The game says how this bed's crop does. Numbers that say otherwise can't be trusted from then on.</summary>
+    /// <param name="numbers">Its numbers.</param>
+    /// <param name="look">What the game says.</param>
+    public void Says(BedNumbers numbers, BedLook look) => WiltWrong |= look == BedLook.Well ? Wilts(numbers) : look == BedLook.Wilting && Thrives(numbers);
 }
 
 /// <summary>
