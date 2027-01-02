@@ -38,9 +38,6 @@ internal sealed class PartnerIpc : IDisposable
         Take(pi, "Stop", trips.Stop);
     }
 
-    /// <summary>Gets a value indicating whether the player has Relicarium, so the setting for it means something.</summary>
-    public static bool Installed => Plugin.PluginInterface.InstalledPlugins.Any(p => IsPartner(p.InternalName));
-
     public void Dispose()
     {
         foreach (var unregister in undo)
@@ -105,9 +102,6 @@ internal sealed class PartnerShop(Plugin plugin) : IPartnerShop
 {
     /// <inheritdoc/>
     public string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? string.Empty;
-
-    /// <inheritdoc/>
-    public bool Allowed => plugin.Configuration.RelicariumShopping;
 
     /// <inheritdoc/>
     public string? Away => Plugin.PlayerState.IsLoaded && Plugin.ObjectTable.LocalPlayer is not null ? null : "No character is logged in.";

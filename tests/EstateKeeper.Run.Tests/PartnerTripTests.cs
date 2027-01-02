@@ -85,7 +85,6 @@ public sealed class PartnerTripTests
     [InlineData("old")]
     [InlineData("character")]
     [InlineData("balance")]
-    [InlineData("switch")]
     [InlineData("beta")]
     [InlineData("logout")]
     [InlineData("garden")]
@@ -103,7 +102,6 @@ public sealed class PartnerTripTests
             case "old": t.Now += PartnerTrips.CheckLasts + TimeSpan.FromSeconds(1); break;
             case "character": t.Shop.Character++; break;
             case "balance": t.Shop.Poor = true; break;
-            case "switch": t.Shop.Allowed = false; break;
             case "beta": t.Beta = false; break;
             case "logout": t.Shop.Away = "No character is logged in."; break;
             case "garden": t.Shop.Busy = "EstateKeeper is busy in the garden."; break;
@@ -282,8 +280,6 @@ public sealed class PartnerTripTests
     private sealed class FakeShop(ShoppingScenario scenario, SimulatedShopping sim) : IPartnerShop
     {
         public string Version => "1.2.3.4";
-
-        public bool Allowed { get; set; } = true;
 
         public string? Away { get; set; }
 

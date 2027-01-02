@@ -16,9 +16,6 @@ internal interface IPartnerShop
     /// <summary>Gets EstateKeeper's version.</summary>
     string Version { get; }
 
-    /// <summary>Gets a value indicating whether the settings let the other plugin start trips.</summary>
-    bool Allowed { get; }
-
     /// <summary>Gets why no list can be read or started now, whatever is on it, or null.</summary>
     string? Away { get; }
 
@@ -76,8 +73,6 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
     /// </summary>
     public static readonly Guid ListId = new("5e11ca41-0000-4000-8000-000000000001");
 
-    private const string NotAllowed = "EstateKeeper's settings don't let Relicarium shop. Turn on Shopping for Relicarium in EstateKeeper, under Settings › Shopping.";
-
     private Checked? last;
 
     private sealed record Checked(string Id, DateTimeOffset At, ulong Character, IReadOnlyList<PartnerLine> Lines, IReadOnlyDictionary<uint, long> Limits, string Terms, TeleportFees Fees);
@@ -86,7 +81,7 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
     public PartnerReady Ready()
     {
         var reason = NotNow();
-        return new PartnerReady(Api, shop.Version, reason is null, reason, gate.Enabled, shop.Allowed);
+        return new PartnerReady(Api, shop.Version, reason is null, reason, gate.Enabled);
     }
 
     /// <summary>Plans a list and says what it would cost. Nothing moves, and nothing is bought.</summary>
@@ -94,11 +89,6 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
     {
         // A new check replaces the one before it, also when it fails: what the player sees last is what can start.
         last = null;
-        if (!shop.Allowed)
-        {
-            return Refused(NotAllowed);
-        }
-
         if (shop.Away is { } away)
         {
             return Refused(away);
@@ -280,8 +270,7 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
 
     // What stands in the way of any trip.
     private string? NotNow() =>
-        !shop.Allowed ? NotAllowed
-        : gate.Refuse(AutomatedAction.StartRun) is not null ? "Automatic shopping is off. Turn it on in EstateKeeper, under Settings › Shopping."
+        gate.Refuse(AutomatedAction.StartRun) is not null ? "Automatic shopping is off. Turn it on in EstateKeeper, under Settings › Shopping."
         : shop.Away is { } away ? away
         : run().Running ? "A shopping run is under way in EstateKeeper."
         : host.Data.ActiveRun is { Blocked: true } open && open.ContentId == shop.Character ? "EstateKeeper can't tell whether an earlier purchase went through. Answer in its shopping run window first."

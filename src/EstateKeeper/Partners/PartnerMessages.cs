@@ -20,8 +20,7 @@ internal sealed record PartnerList(IReadOnlyList<PartnerLine>? Lines, IReadOnlyL
 /// <param name="Ready">Whether a checked list could be started now.</param>
 /// <param name="Reason">Why not.</param>
 /// <param name="AutomaticShopping">Whether automatic shopping is on and its warning accepted.</param>
-/// <param name="Allowed">Whether EstateKeeper's settings let the other plugin start trips.</param>
-internal sealed record PartnerReady(int Api, string Version, bool Ready, string? Reason, bool AutomaticShopping, bool Allowed);
+internal sealed record PartnerReady(int Api, string Version, bool Ready, string? Reason, bool AutomaticShopping);
 
 /// <summary>A line of a checked list: where it's bought and for how much, or why it isn't.</summary>
 internal sealed record PartnerPrice(uint Item, string Name, int Amount, uint Currency, string? Seller, string? Place, long Each, long Total, string? Reason);
