@@ -144,6 +144,61 @@ public class QuestionReaderTests
     [InlineData("pizza", null)]
     public void A_crop_is_found_by_its_name_alone(string name, int? crop) => Assert.Equal(crop, Reader.Read(name, null).Crop);
 
+    /// <summary>
+    /// What his rows and buttons ask about an item is about that, whatever its name has in it. "Chocobo Mansion Walls" from a list
+    /// was answered with "That's beyond me" (DalamudQA, 2027-01-02).
+    /// </summary>
+    [Theory]
+    [InlineData("Chocobo Mansion Walls")]
+    [InlineData("Country Mansion Wall")]
+    [InlineData("Astrologicum Star Map")]
+    [InlineData("Aery Painting")]
+    [InlineData("Dandelion Plot")]
+    [InlineData("Glade Hanging Placard")]
+    [InlineData("Company Chest")]
+    [InlineData("Camping Furniture")]
+    [InlineData("Potion Rack")]
+    [InlineData("Onion Prince Flower Vase")]
+    [InlineData("Classical Water Jug")]
+    [InlineData("Wakesoul Buggy")]
+    [InlineData("A Knight to Remember")]
+    [InlineData("Adventurers' Guild Aduyses")]
+    [InlineData("The Lover")]
+    [InlineData("Ala Mhigan Quarter #2 Oil Painting")]
+    public void A_question_with_an_items_whole_name_is_about_the_item(string name)
+    {
+        var reader = new QuestionReader(Names with { IsItem = n => n.Equals(name, StringComparison.OrdinalIgnoreCase) });
+        foreach (var before in new[] { null, reader.Read("When are my onions ready?"), reader.Read("how much is a Glade Mansion Wall") })
+        {
+            Is($"how much is a {name}", AskTopic.Price);
+            Is($"How much is the {name}?", AskTopic.Price);
+            Is($"do i have a {name}", AskTopic.Owned);
+            Is($"does a merchant sell {name}", AskTopic.FromMerchant);
+            Is($"add a {name} to my shopping list", AskTopic.AddToList);
+            Is($"add 12 {name} to my shopping list", AskTopic.AddToList, 12);
+
+            void Is(string text, AskTopic topic, int? count = null)
+            {
+                var read = reader.Read(text, before);
+                Assert.Equal((topic, name, count, text), (read.Topic, read.Rest, read.Count, read.Text));
+            }
+        }
+    }
+
+    /// <summary>What a garden needs keeps its own answers, and a name that isn't an item's is read as before.</summary>
+    [Theory]
+    [InlineData("how much is a Thavnairian Onion")]
+    [InlineData("how much is a Deluxe Garden Patch")]
+    [InlineData("how much are Thavnairian Onion Seeds")]
+    [InlineData("do i have any Grade 3 Thanalan Topsoil")]
+    [InlineData("add 5 Thavnairian Onion to my shopping list")]
+    public void Garden_things_are_read_as_before(string text)
+    {
+        var (with, without) = (new QuestionReader(Names with { IsItem = _ => true }).Read(text), Reader.Read(text));
+        Assert.Equal((without.Topic, without.Rest, without.Crop, without.Count), (with.Topic, with.Rest, with.Crop, with.Count));
+        Assert.Equal(AskTopic.Foreign, Reader.Read("how much is a chocobo").Topic);
+    }
+
     /// <summary>Without the game's jobs there's nothing to switch to.</summary>
     [Fact]
     public void Three_letters_are_only_a_job_when_the_game_has_it()
