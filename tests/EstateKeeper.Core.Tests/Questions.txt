@@ -556,7 +556,7 @@ got any medium houses for my fc | Plots | size=Medium company
 where can i buy a house | Plots
 is ward 3 plot 12 in lavender beds still available | Plot | ward=3 plot=12 district=LavenderBeds
 how much is plot 5 in ward 2 of the mist | Plot | ward=2 plot=5 district=Mist
-how many people bid on goblet w20 p48 | Plot | ward=20 plot=48 district=Goblet
+how many people bid on goblet w7 p31 | Plot | ward=7 plot=31 district=Goblet
 what time does the lottery finish | LotteryDates
 how many days until results | LotteryDates
 when do i find out if i won | LotteryDates

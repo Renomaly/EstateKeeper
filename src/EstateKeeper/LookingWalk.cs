@@ -8,8 +8,8 @@ namespace EstateKeeper;
 
 /// <summary>
 /// Walks through a housing district with <see cref="StreetWalk"/>, which stops before the character touches something
-/// (Renomaly, 2026-12-28: "Ryo is running into too many obstacles"). Plot travel, the trip to a bell and shopping runs all walk
-/// with it. Only for where <see cref="IShoppingGame.LooksAhead"/> says so.
+/// (Renomaly, 2026-12-28: the second test character ran into too many obstacles). Plot travel, the trip to a bell and shopping
+/// runs all walk with it. Only for where <see cref="IShoppingGame.LooksAhead"/> says so.
 /// </summary>
 /// <param name="game">The game.</param>
 /// <param name="tag">What the log lines begin with.</param>

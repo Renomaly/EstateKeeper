@@ -9,7 +9,7 @@ public class TipWordsTests
     [InlineData("Likely 25 to 50%\n1 to 3 entries expected at close\nA rough estimate, little data so far", "This is your chance to win the plot. It's likely 25 to 50%. I expect 1 to 3 entries by the time it closes. The wave before it means that I can only guess so far, as few entries have been counted.")]
     [InlineData("Likely 25 to 50%\n1 to 3 entries expected at close", "This is your chance to win the plot. It's likely 25 to 50%. I expect 1 to 3 entries by the time it closes.")]
     [InlineData("A rough estimate, little data so far", "This is your chance to win the plot. The wave before it means that I can only guess so far, as few entries have been counted.")]
-    [InlineData("Goal match\nFits your goal: A house for Ren", "Goal match means that this plot fits a goal you've set. Fits your goal: A house for Ren.")]
+    [InlineData("Goal match\nFits your goal: A house for Nia", "Goal match means that this plot fits a goal you've set. Fits your goal: A house for Nia.")]
     [InlineData("Low competition\nFewer entries expected than for other plots of its size and buyers.", "Low competition means that fewer players are likely to enter here than for other plots like it.")]
     [InlineData("Personal only", "Only players can buy this plot, not Free Companies.")]
     [InlineData("Add to watchlist", "A click here does this: Add to watchlist.")]

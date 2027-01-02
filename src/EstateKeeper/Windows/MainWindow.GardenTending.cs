@@ -56,6 +56,26 @@ internal sealed partial class MainWindow
         return known.Way;
     }
 
+    // What waits on the other side of the door at the home whose page is open.
+    private (Guid Home, long At, IReadOnlyList<TendStep> Steps)? otherSide;
+
+    /// <summary>Gets what automatic gardening would do at a home on the other side of its door, while there's nothing for it where the player stands.</summary>
+    private IReadOnlyList<TendStep> OtherSideAt(Estate home, DateTimeOffset now)
+    {
+        if (!plugin.Gardener.On || plugin.Gardener.Working || plugin.Gathering.Going || GardenStanding() is not { } at || at.Home.Id != home.Id)
+        {
+            return [];
+        }
+
+        var ticks = Environment.TickCount64;
+        if (otherSide is not { } known || known.Home != home.Id || ticks - known.At >= StandingAgainMs)
+        {
+            otherSide = known = (home.Id, ticks, plugin.Gardener.ToDo(home, at.Outside, now));
+        }
+
+        return known.Steps;
+    }
+
     // What the player does themselves at the home whose page is open.
     private (Guid Home, long At, IReadOnlyList<TendStep> Steps)? ownTasks;
 
