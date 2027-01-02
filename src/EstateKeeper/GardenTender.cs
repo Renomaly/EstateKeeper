@@ -157,13 +157,16 @@ internal sealed class GardenTender(GardenWork work)
                 // What has just been planted still gets its first Fish Meal.
                 steps.AddRange(there.Where(s => s.Job == TendJob.Fertilize));
             }
-            else if (TendPlan.Due(there, now) || (!Working && (LeftOver(there) || WaitsForLooks(inside))))
+            else if (TendPlan.Due(there, now) || (!Working && (LeftOver(there) || Asked(inside) || WaitsForLooks(inside))))
             {
                 steps.AddRange([.. Working ? [] : Firsts(garden, inside).Where(l => there.All(s => (s.Bed, s.Job) != (l.Bed, l.Job))), .. there]);
             }
         }
 
         return Mine(home, plans, steps);
+
+        // The player asked to have the garden checked, so looking at its beds is reason enough, with nothing else to do there.
+        bool Asked(bool inside) => garden.Rule != TendRule.LeaveAlone && Firsts(garden, inside).Any(l => garden.Checks(l.Bed));
 
         // What a round that broke off still had to do is finished, also when nothing would have started a round for it: the
         // first Fish Meal of a crop that was just planted.
