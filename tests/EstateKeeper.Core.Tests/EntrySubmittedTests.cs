@@ -41,7 +41,7 @@ public class LotteryResultTests
     [InlineData("You obtain a potion.", null)]
     public void ReadsTheRefundedAmount(string message, long? gil) => Assert.Equal(gil, PlacardReader.ParseGilObtained(message));
 
-    // Renomaly's win, 2026-12-21 (Plot 48, 20th Ward, The Goblet).
+    // A real win, as the game words it.
     private const string WinPrompt = "The winning number is...4!\n\nCongratulations! You are the winner of this lottery. Finalize your purchase and claim your plot of land?\n※Plot available until 1:59 a.m. 26/12/2026.";
 
     [Fact]
@@ -64,7 +64,7 @@ public class LotteryResultTests
 
     [Fact]
     public void ReadsTheDeedPurchase() =>
-        Assert.Equal((ResidentialDistrict.Goblet, 20, 48), PlacardReader.ParseDeedPurchased("You purchase the deed to plot 48, ward 20, the Goblet."));
+        Assert.Equal((ResidentialDistrict.Goblet, 7, 31), PlacardReader.ParseDeedPurchased("You purchase the deed to plot 31, ward 7, the Goblet."));
 
     [Fact]
     public void ReadsTheDeedPurchaseWithoutThe() =>
