@@ -297,6 +297,14 @@ public sealed class RoundCheck
     public IReadOnlyList<TendStep> Looks(bool indoors) =>
         [.. Beds.Where(b => b.Fate == RoundFate.Unseen && b.Planter.Kind == PlanterKind.Flowerpot == indoors).Select(b => new TendStep(b.Planter, b.Bed, TendJob.Look, b.Bed.Growing))];
 
+    /// <summary>Gets whether any of the work that is to be done is what this round left over.</summary>
+    /// <param name="steps">What there is to do.</param>
+    public bool Leaves(IReadOnlyList<TendStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        return Beds.Any(b => b.Fate == RoundFate.Open && steps.Any(s => s.Bed == b.Bed && s.Job == b.Step.Job));
+    }
+
     /// <summary>Gets whether no seed, soil or fertilizer may be used in a bed: it isn't settled, or it was left alone in this round.</summary>
     /// <param name="bed">The bed.</param>
     public bool Holds(Bed bed) =>

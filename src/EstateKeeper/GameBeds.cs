@@ -37,7 +37,7 @@ internal sealed unsafe class GameBeds(GardenWatcher watcher, GameShopping game) 
     private static readonly InputId[] Steps =
         [InputId.MOVE_FORE, InputId.MOVE_BACK, InputId.MOVE_LEFT, InputId.MOVE_RIGHT, InputId.MOVE_STRIFE_L, InputId.MOVE_STRIFE_R, InputId.MOVE_AND_STEER];
 
-    private readonly PlantingWindow window = new(game);
+    private readonly PlantingHands window = new(new PlantingWindow(game), () => Environment.TickCount64);
     private readonly WalkWatch stuck = new();
     private Dictionary<string, BedLine>? lines;
     private string asks = string.Empty;

@@ -157,13 +157,17 @@ internal sealed class GardenTender(GardenWork work)
                 // What has just been planted still gets its first Fish Meal.
                 steps.AddRange(there.Where(s => s.Job == TendJob.Fertilize));
             }
-            else if (TendPlan.Due(there, now) || (!Working && WaitsForLooks(inside)))
+            else if (TendPlan.Due(there, now) || (!Working && (LeftOver(there) || WaitsForLooks(inside))))
             {
                 steps.AddRange([.. Working ? [] : Firsts(garden, inside).Where(l => there.All(s => (s.Bed, s.Job) != (l.Bed, l.Job))), .. there]);
             }
         }
 
         return Mine(home, plans, steps);
+
+        // What a round that broke off still had to do is finished, also when nothing would have started a round for it: the
+        // first Fish Meal of a crop that was just planted.
+        bool LeftOver(IReadOnlyList<TendStep> there) => check?.Leaves(there) == true && RoundAt(home) is { Ended: false };
 
         // Whether there's something to do as soon as its beds have been looked at, such as planting in empty ones.
         bool WaitsForLooks(bool inside)
