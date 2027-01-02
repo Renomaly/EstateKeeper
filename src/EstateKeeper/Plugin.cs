@@ -38,6 +38,7 @@ public sealed class Plugin : IDisposable
 #endif
 #if DEV_BUILD
     private readonly Dev.DevIpc? devIpc;
+    private readonly Dev.DevRecord? devRecord;
     private readonly Dev.RealRunLimit realRunLimit = new(() => PlayerState.IsLoaded
         ? new Dev.RealRunLimit.Character(PlayerState.CharacterName, PlayerState.HomeWorld.ValueNullable?.Name.ToString() ?? string.Empty)
         : null);
@@ -262,6 +263,9 @@ public sealed class Plugin : IDisposable
         if (Features.AutomaticGardening && gardenWatcher is { } beds)
         {
             Gardener.Hands = new Core.Gardening.BedHands(new GameBeds(beds, travelGame), () => GardenTime.Now);
+#if DEV_BUILD
+            devRecord = new Dev.DevRecord(PluginInterface, new Dev.GardenTap(Gardener, () => new GameBeds(beds, travelGame), () => new PlantingWindow(travelGame), () => GardenTime.Now));
+#endif
         }
         LifestreamTravel.SharedHouse = new SharedHouseTrip(travelGame, travelGame.TeleportToShared, () => travelGame.Leaving);
 #endif
@@ -934,6 +938,7 @@ public sealed class Plugin : IDisposable
 #endif
 #if DEV_BUILD
             PluginInterface.UiBuilder.Draw -= DrawDevMode;
+            devRecord?.Dispose();
             devIpc?.Dispose();
 #endif
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;

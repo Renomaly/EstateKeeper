@@ -170,14 +170,17 @@ public class SourceGuardTests
         // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's
         // test hooks, which no published build has: the read-only snapshot and fixture reload (Phase 3b), and loading
         // a simulated shopping scenario (Phase 3c), which only changes the simulated game, and using this build's own
-        // controls without the mouse, which can do nothing a click in this build can't.
+        // controls without the mouse, which can do nothing a click in this build can't, and working through a recording of
+        // the game (phase 4 of testing with the game closed), which reaches nothing but what answers for the game.
         Assert.Equal(new[] { "EntryPoint.cs", "Qa/QaIpc.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
         var hooks = StripComments(QaSources()["Qa/QaIpc.cs"]);
-        Assert.Equal(4, Regex.Matches(hooks, @"GetIpcProvider").Count);
+        Assert.Equal(5, Regex.Matches(hooks, @"GetIpcProvider").Count);
         Assert.Contains("pi.InternalName + QaCommandDesk.SnapshotSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + ReloadFixturesSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + SimulateShoppingSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + QaCommandDesk.CommandSuffix", hooks, StringComparison.Ordinal);
+        Assert.Contains("pi.InternalName + ReplaySuffix", hooks, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"Plugin\.|GameBeds|PlantingWindow\b|GardenWatcher|Gardener|FFXIVClientStructs|Dalamud", StripComments(QaSources()["Qa/GardenReplay.cs"]));
         var lifestream = StripComments(QaSources()["LifestreamTravel.cs"]);
         var abort = lifestream[lifestream.IndexOf("public static void Abort()", StringComparison.Ordinal)..];
         Assert.Matches(@"^\s*\{\s*destination = null;\s*return;", abort[abort.IndexOf('{')..]);
@@ -466,7 +469,7 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|QaLottery|QaGarden|QaWorld|GardenWorld|GardenRules|GardenLuck|GardenBooks|QaStanding|QaPretend|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|QaLottery|QaGarden|QaWorld|GardenWorld|GardenRules|GardenLuck|GardenBooks|QaStanding|QaPretend|GardenReplay|IBedNotes|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevRecord|GardenTap|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
@@ -486,7 +489,7 @@ public class SourceGuardTests
     {
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
         var taken = Regex.Match(project, @"<Compile Include=""(Qa\\[^""]*)"" />").Groups[1].Value.Split(';');
-        Assert.Equal(["Qa\\QaCommands.cs", "Qa\\QaCommandDesk.cs", "Qa\\QaProbe.cs", "Qa\\QaWindows.cs", "Qa\\TestHook.cs"], taken);
+        Assert.Equal(["Qa\\QaCommands.cs", "Qa\\QaCommandDesk.cs", "Qa\\QaProbe.cs", "Qa\\QaWindows.cs", "Qa\\TestHook.cs", "Qa\\GardenReplay.cs"], taken);
         foreach (var file in taken)
         {
             Assert.DoesNotMatch(@"Simulat|QaMode\b|HttpClient", StripComments(File.ReadAllText(Path.Combine(PluginDir, file.Replace('\\', '/')))));
@@ -603,7 +606,7 @@ public class SourceGuardTests
         Assert.Contains("<Compile Remove=\"Dev\\**\" />", project, StringComparison.Ordinal);
         foreach (var (file, code) in QaSources())
         {
-            Assert.DoesNotMatch(@"\bDev\.|DevDataCopy|DevIpc|RealRunLimit|TestLimit|DEV_BUILD", StripComments(code));
+            Assert.DoesNotMatch(@"\bDev\.|DevDataCopy|DevIpc|DevRecord|GardenTap|RealRunLimit|TestLimit|DEV_BUILD", StripComments(code));
         }
     }
 }
