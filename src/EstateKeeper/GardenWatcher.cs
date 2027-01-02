@@ -29,8 +29,12 @@ internal sealed unsafe class GardenWatcher : IDisposable
     private const uint IndoorRows = 0x30000;
     private const long EveryMs = 250;
 
-    // What a garden bed is in the game's tables (EObj). It has no name.
+    // What a garden bed is in the game's tables (EObj). Its name is only a symbol.
     private const uint BedThing = 2003757;
+
+    // "You cannot plant any more seeds. Perhaps it is time for a break.", and the same for harvests.
+    private const uint NoMorePlanting = 4023;
+    private const uint NoMoreHarvests = 4024;
 
     // How far from the patch its beds can still be reached.
     private const float Reach = 10f;
@@ -41,8 +45,11 @@ internal sealed unsafe class GardenWatcher : IDisposable
     // The windows that a bed can speak through.
     private static readonly string[] Speaks = ["Talk", "SelectString", "SelectIconString"];
 
-    // What the game writes about beds and about flowerpots.
-    private static readonly string[] Texts = ["custom/001/CmnDefHousingGardeningPlant_00151", "custom/003/HouFurPlantPot_00331"];
+    /// <summary>What the game writes about garden beds and about flowerpots.</summary>
+    internal static readonly string[] Texts = ["custom/001/CmnDefHousingGardeningPlant_00151", "custom/003/HouFurPlantPot_00331"];
+
+    // Something is missing, already done or not allowed.
+    private static readonly HashSet<uint> Refuses = [3441, 3442, 3443, 3444, 3445, 3446, 3447, 3453, 4005, 4006, 4007, 4008, 4009, 4010, 4011, 4012, 4013, 4014, 4026];
 
     // Where a harvest lands. Shards and crystals have a place of their own.
     private static readonly InventoryType[] Bags = [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4, InventoryType.Crystals];
@@ -83,6 +90,38 @@ internal sealed unsafe class GardenWatcher : IDisposable
 
     /// <summary>Gets a value indicating whether gardens aren't read, because a pretend one stands in for them.</summary>
     public Func<bool> Off { get; init; } = () => false;
+
+    /// <summary>Gets when the game last said that it won't do something to a bed, and whether that's for the rest of the day.</summary>
+    public (DateTimeOffset At, bool ForToday)? Refusal { get; private set; }
+
+    /// <summary>Gets whether a patch or flowerpot belongs to the garden the player is at.</summary>
+    /// <param name="planter">The patch or flowerpot.</param>
+    public bool Has(Planter planter) => sight is not null && garden?.Planters.Contains(planter) == true && sight.Pots == (planter.Kind == PlanterKind.Flowerpot);
+
+    /// <summary>Gets where a patch or flowerpot stands, or null when it doesn't stand here.</summary>
+    /// <param name="planter">The patch or flowerpot.</param>
+    public Vector3? PlaceOf(Planter planter) => Has(planter) && planter.Slot is { } slot && places.TryGetValue(slot, out var place) ? place : null;
+
+    /// <summary>Gets the thing in the game that's a bed, or null when it isn't here or the game hasn't brought it yet.</summary>
+    /// <param name="planter">The patch or flowerpot.</param>
+    /// <param name="bed">The bed, from 1.</param>
+    public GameObject* ThingOf(Planter planter, int bed)
+    {
+        if (!Has(planter) || planter.Slot is not { } slot)
+        {
+            return null;
+        }
+
+        foreach (var thing in Plugin.ObjectTable)
+        {
+            if (MarkOf((GameObject*)thing.Address) == new BedMark(plot, slot, bed))
+            {
+                return (GameObject*)thing.Address;
+            }
+        }
+
+        return null;
+    }
 
     public void Dispose()
     {
@@ -293,21 +332,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
     // Which bed or flowerpot the player has as their target.
     private bool ReadTarget(DateTimeOffset now)
     {
-        if (sight is null || Plugin.TargetManager.Target is not { } target)
-        {
-            return false;
-        }
-
-        var thing = (GameObject*)target.Address;
-        BedMark? mark = thing->ObjectKind switch
-        {
-            // A patch's beds are things of their own, and a flowerpot is its only bed itself.
-            ObjectKind.EventObj when !sight.Pots && thing->BaseId == BedThing => BedMark.Of(thing->GimmickId),
-            ObjectKind.HousingEventObject when sight.Pots => new(plot, ((HousingObject*)thing)->HousingFurnitureIndex, 1),
-            _ => null,
-        };
-
-        if (mark is not { } bed || bed.Plot != plot || !places.ContainsKey(bed.Slot))
+        if (sight is null || Plugin.TargetManager.Target is not { } target || MarkOf((GameObject*)target.Address) is not { } bed || bed.Plot != plot || !places.ContainsKey(bed.Slot))
         {
             return false;
         }
@@ -315,6 +340,14 @@ internal sealed unsafe class GardenWatcher : IDisposable
         sight.Open(bed.Slot, bed.Bed, now);
         return true;
     }
+
+    // A patch's beds are things of their own, and a flowerpot is its only bed itself.
+    private BedMark? MarkOf(GameObject* thing) => thing->ObjectKind switch
+    {
+        ObjectKind.EventObj when sight is { Pots: false } && thing->BaseId == BedThing => BedMark.Of(thing->GimmickId),
+        ObjectKind.HousingEventObject when sight is { Pots: true } => new(plot, ((HousingObject*)thing)->HousingFurnitureIndex, 1),
+        _ => null,
+    };
 
     // What the player has put into the planting window.
     private void ReadPicks(DateTimeOffset now)
@@ -391,6 +424,11 @@ internal sealed unsafe class GardenWatcher : IDisposable
 
     private void OnLogMessage(ILogMessage message)
     {
+        if (message.LogMessageId is NoMorePlanting or NoMoreHarvests || Refuses.Contains(message.LogMessageId))
+        {
+            Refusal = (plugin.GardenTime.Now, message.LogMessageId is NoMorePlanting or NoMoreHarvests);
+        }
+
         if (sight is null || Said(message.LogMessageId) is not { } said)
         {
             return;

@@ -28,8 +28,8 @@ internal sealed class GardenTender(GardenWork work)
     /// <summary>Gets or sets how many of an item are in the player's bags. A test has pretend bags.</summary>
     public Func<uint, int> Held { get; set; } = InBags;
 
-    /// <summary>Gets a value indicating whether it can garden at all.</summary>
-    public bool Possible => Hands is not null;
+    /// <summary>Gets a value indicating whether it can garden at all. Stable can't for now (<see cref="Features.AutomaticGardening"/>).</summary>
+    public bool Possible => Features.AutomaticGardening && Hands is not null;
 
     /// <summary>Gets a value indicating whether it can, and the player lets it.</summary>
     public bool On => Possible && work.Host.Configuration.AutomaticGardening;

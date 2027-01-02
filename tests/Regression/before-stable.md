@@ -1,8 +1,8 @@
 # Before a stable release: in-game checks
 
-The testing and stable builds ship the same features. `TestingFeatures` in `build.yml` only tells the two apart. Nothing is held back from stable by itself, so go through this list before publishing stable.
+The testing and stable builds ship the same features, except automatic gardening: it's released on its own, later than the rest of Gardening (`Features.AutomaticGardening`). `TestingFeatures` in `build.yml` tells the two apart. Nothing else is held back from stable by itself, so go through this list before publishing stable.
 
-A QA or Dev build made with `-p:AsStable=true` leaves out Gardening (`Features.Gardening`), as stable did until it had been tested, so it can be held back again if it has to be.
+A QA or Dev build made with `-p:AsStable=true` leaves out all of Gardening (`Features.Gardening`), as stable did until it had been tested, so it can be held back again if it has to be.
 
 This file is test documentation only. It doesn't ship.
 

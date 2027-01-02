@@ -102,7 +102,7 @@ public sealed class GardenTour(IReadOnlyList<Guid> homes)
         }
 
         // The player stopped it, moved or was attacked: then it's theirs to go on.
-        if (end is not (TendEnd.Done or TendEnd.BagsFull or TendEnd.NoAnswer))
+        if (end is TendEnd.Stopped or TendEnd.Moved or TendEnd.Fight or TendEnd.Left)
         {
             Move(TourPhase.Over);
             return;

@@ -28,6 +28,29 @@ public sealed class BedWords(IReadOnlyCollection<(string Words, BedLook Look)> s
         : key.EndsWith("_FLOWERED", StringComparison.Ordinal) ? BedLook.Ready : null;
     }
 
+    /// <summary>Gets what a key of those texts offers in the menu, or null when it's no line of it.</summary>
+    /// <param name="key">The key, such as "TEXT_CMNDEFHOUSINGGARDENINGPLANT_00151_CARE".</param>
+    public static BedLine? ChoiceOf(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+
+        // What comes before is the name of the texts, and ends in their number.
+        var parts = key.Split('_');
+        var number = Array.FindIndex(parts, p => p.Length == 5 && p.All(char.IsAsciiDigit));
+        return string.Join('_', parts[(number + 1)..]) switch
+        {
+            "SET_SEED" => BedLine.Plant,
+            "SET_FERTILIZER" => BedLine.Fertilize,
+            "CARE" => BedLine.Tend,
+            "DISPOSE" => BedLine.Remove,
+            "HARVEST" => BedLine.Harvest,
+            "END_EVENT" => BedLine.Quit,
+            "ASK_DISPOSE_YES" => BedLine.Yes,
+            "ASK_DISPOSE_NO" => BedLine.No,
+            _ => null,
+        };
+    }
+
     /// <summary>Reads what a window says.</summary>
     /// <param name="text">All of its words.</param>
     /// <returns>How the crop does and which it is, as far as the game names it, or null when it isn't about a bed.</returns>

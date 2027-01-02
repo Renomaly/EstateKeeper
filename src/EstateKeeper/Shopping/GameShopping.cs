@@ -467,6 +467,34 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
         list->FireCallback(4, values, true);
     }
 
+    /// <summary>Gets the number the game gave an open window, or null when it isn't open.</summary>
+    /// <param name="addon">The window.</param>
+    public uint? IdOf(string addon)
+    {
+        var unit = Visible(addon);
+        return unit == null ? null : unit->Id;
+    }
+
+    /// <summary>Chooses a line of the menu that a right-click on an item opens.</summary>
+    /// <param name="line">The line, from 0.</param>
+    public void ChooseFromItemMenu(int line)
+    {
+        var menu = Visible("ContextMenu");
+        if (menu == null)
+        {
+            return;
+        }
+
+        var values = stackalloc AtkValue[5];
+        for (var i = 0; i < 5; i++)
+        {
+            values[i].Type = AtkValueType.Int;
+            values[i].Int = i == 1 ? line : 0;
+        }
+
+        menu->FireCallback(5, values, true);
+    }
+
     /// <inheritdoc/>
     public bool AdvanceTalk()
     {

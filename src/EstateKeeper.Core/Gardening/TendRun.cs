@@ -26,6 +26,15 @@ public enum TendEnd
 
     /// <summary>The game didn't answer.</summary>
     NoAnswer,
+
+    /// <summary>There's no way to the next bed.</summary>
+    TooFar,
+
+    /// <summary>The next bed is too far away, and there's no plugin that walks for EstateKeeper.</summary>
+    CantWalk,
+
+    /// <summary>The game allows no more planting or harvesting for today.</summary>
+    EnoughToday,
 }
 
 /// <summary>How far one step is.</summary>
