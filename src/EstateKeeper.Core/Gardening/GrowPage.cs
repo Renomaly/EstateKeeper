@@ -421,7 +421,7 @@ public static class GrowPage
             : ($"{HeaderWords.Capital(HeaderWords.Spelled(kinds.Count))} {(kinds.Count == 1 ? "kind" : "kinds")} can be gathered",
                 gathers && forMe is not null ? string.Join(" ", new[] { saves > 0 ? $"Saves about {CrossPage.Nearly(saves)} gil{month}." : string.Empty, $"{GatherPage.Name} gathers for one {(keeps ? "week" : "stage")} at a time.", GatherTime.Say(forMe) }.Where(s => s.Length > 0))
                 : gathers ? $"{(saves > 0 ? $"{(kinds.Count == 1 ? "It's" : "They're")} worth about {CrossPage.Nearly(saves)} gil{month}. " : string.Empty)}The plan says what, where and how many."
-                : saves > 0 ? $"Gathering {(kinds.Count == 1 ? "it" : "them")} saves about {CrossPage.Nearly(saves)} gil{month}." : "Not on the market board right now.");
+                : saves > 0 ? $"{(kinds.Count == 1 ? "It counts" : "They count")} at the price to buy {(kinds.Count == 1 ? "it" : "them")}. Gathering {(kinds.Count == 1 ? "it" : "them")} saves about {CrossPage.Nearly(saves)} gil{month}, and may change what the plan crosses." : "Not on the market board right now.");
     }
 
     /// <summary>

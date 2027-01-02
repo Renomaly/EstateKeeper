@@ -78,7 +78,7 @@ public partial class CrossWaysTests
         Assert.All(kinds, n => Assert.Equal(n.Offer.Price, n.Offer.Costs));
         var (title, about) = GrowPage.Gathering(bought, bought.Best, gathers: false);
         Assert.Matches("^(One kind|Two kinds|Three kinds) can be gathered$", title);
-        Assert.Matches("^Gathering (it|them) saves about [\\d,]+ gil\\.$", about);
+        Assert.Matches("^(It counts at the price to buy it\\. Gathering it|They count at the price to buy them\\. Gathering them) saves about [\\d,]+ gil, and may change what the plan crosses\\.$", about);
 
         foreach (var (item, offer) in offers.ToList())
         {
