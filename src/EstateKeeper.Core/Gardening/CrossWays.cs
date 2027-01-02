@@ -267,7 +267,9 @@ public static class CrossWays
         var day = Day(cheapest, buy);
         double Weighed(CrossRated way) => Score(way.Spend, way.Days, way.Visits, day);
         static double Days(CrossRated way) => way.Days + (way.Spend * 1e-9);
-        static double Costs(CrossRated way) => Cheap(way.Spend, way.Days);
+
+        // What a day is worth to the balanced way follows from the one that spends the least, however long that takes.
+        static double Costs(CrossRated way) => (way.Spend * (1 + (way.Days / 250))) + (way.Days * 0.01);
         search.Best(Days);
         var balanced = search.Best(Weighed) ?? cheapest;
 
@@ -285,7 +287,11 @@ public static class CrossWays
 
         // Of ways that are about as good, each is the one that grows from what the player has.
         balanced = search.FromBags(balanced, Weighed, w => Payable(w) || !Payable(balanced));
-        cheapest = search.FromBags(cheapest, Costs);
+
+        // The cheapest way that's shown doesn't take weeks longer for a few gil, though.
+        static double Cheaper(CrossRated way) => Cheap(way.Spend, way.Days);
+        search.Best(Cheaper);
+        cheapest = search.FromBags(search.Among(Cheaper) ?? cheapest, Cheaper);
         fastest = search.FromBags(fastest, Days);
         var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced);
         var best = buy.Works && buy.Spend <= asking.Gil && !(Payable(balanced) && Weighed(balanced) < buy.Spend) ? buy : Payable(balanced) ? grown : null;
