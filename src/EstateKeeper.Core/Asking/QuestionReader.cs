@@ -62,11 +62,11 @@ public sealed partial class QuestionReader
     public Asked Read(string text, Asked? before = null)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (AboutItem(text) is { } item)
-        {
-            return item;
-        }
+        return AboutItem(text, before) ?? ReadWords(text, before);
+    }
 
+    private Asked ReadWords(string text, Asked? before)
+    {
         var words = AskWords.Of(text, nameWords);
         var facts = Facts(words, text);
         var topic = TopicOf(words, ref facts);
