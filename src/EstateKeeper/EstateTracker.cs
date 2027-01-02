@@ -2,7 +2,7 @@ using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Travel;
-using FFXIVClientStructs.FFXIV.Client.Game;
+using EstateKeeper.Reading;
 using Lumina.Excel.Sheets;
 
 namespace EstateKeeper;
@@ -12,7 +12,7 @@ namespace EstateKeeper;
 /// Free Company house, notices when the game stops listing a home, and resets a house's demolition timer when a
 /// character whose visit counts is inside it. Read-only: it never moves the player or changes anything.
 /// </summary>
-internal sealed unsafe class EstateTracker
+internal sealed class EstateTracker
 {
     private static readonly TimeSpan ScanInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OwnedInterval = TimeSpan.FromMinutes(2);
@@ -22,15 +22,16 @@ internal sealed unsafe class EstateTracker
     // How many homes the game lets other people share with one character.
     private const int SharedSlots = 2;
 
-    private static readonly (EstateType Type, EstateKind Kind)[] OwnedKinds =
+    private static readonly (OwnedHome Type, EstateKind Kind)[] OwnedKinds =
     [
-        (EstateType.PersonalEstate, EstateKind.PersonalHouse),
-        (EstateType.FreeCompanyEstate, EstateKind.FreeCompanyHouse),
-        (EstateType.PersonalChambers, EstateKind.PrivateChamber),
-        (EstateType.ApartmentRoom, EstateKind.Apartment),
+        (OwnedHome.Personal, EstateKind.PersonalHouse),
+        (OwnedHome.Company, EstateKind.FreeCompanyHouse),
+        (OwnedHome.Chamber, EstateKind.PrivateChamber),
+        (OwnedHome.Apartment, EstateKind.Apartment),
     ];
 
     private readonly Plugin plugin;
+    private readonly IDayGame day;
     private DateTimeOffset nextScan = DateTimeOffset.MinValue;
     private DateTimeOffset nextOwnedScan = DateTimeOffset.MinValue;
     private ulong ownedScannedFor;
@@ -39,12 +40,15 @@ internal sealed unsafe class EstateTracker
 
     private DateTimeOffset lastVisitSave = DateTimeOffset.MinValue;
     private DateTimeOffset nextGameTimerRead = DateTimeOffset.MinValue;
-    private GameTimerReader? gameTimers;
 
-    public EstateTracker(Plugin plugin)
+    public EstateTracker(Plugin plugin, IDayGame day)
     {
         this.plugin = plugin;
+        this.day = day;
     }
+
+    /// <summary>Gets or sets what says where the player is. Only the QA build ever puts another one here.</summary>
+    internal static IPlaceGame Place { get; set; } = new PlaceReader();
 
     public void Tick(DateTimeOffset now)
     {
@@ -77,7 +81,7 @@ internal sealed unsafe class EstateTracker
     }
 
     /// <summary>Describes what the game's Timers data holds, for /estate timers.</summary>
-    public string DescribeGameTimers() => (gameTimers ??= new GameTimerReader()).Describe();
+    public string DescribeGameTimers() => day.DescribeNotices();
 
     /// <summary>Forgets the character, so the next tick rescans after a character switch.</summary>
     public void Reset()
@@ -96,55 +100,45 @@ internal sealed unsafe class EstateTracker
     /// <summary>Gets the indoor address the player is standing in (a house, apartment or chamber), or null outside.</summary>
     internal static (string World, HouseAddress Address)? HomeInside()
     {
-        var housing = HousingManager.Instance();
-        if (housing == null || !housing->IsInside())
+        if (!Place.Inside)
         {
             return null;
         }
 
-        return HouseAddress.Decode((ulong)housing->GetCurrentIndoorHouseId()) is { } a ? (WorldName(a.WorldId), a) : null;
+        return HouseAddress.Decode(Place.IndoorHouse) is { } a ? (WorldName(a.WorldId), a) : null;
     }
 
     /// <summary>Gets the address of the plot the player is standing on in a ward, or null elsewhere.</summary>
     internal static (string World, HouseAddress Address)? PlotOutside()
     {
-        var housing = HousingManager.Instance();
-        if (housing == null || !housing->IsOutside()
-            || PaissaMapping.DistrictWithId((int)Plugin.ClientState.TerritoryType) is not { } district
-            || Plugin.ObjectTable.LocalPlayer is not { } player || !player.CurrentWorld.IsValid)
+        if (!Place.Outside || PaissaMapping.DistrictWithId((int)Place.Territory) is not { } district || Place.World is not { } world)
         {
             return null;
         }
 
         // Both count from 0; the plot is negative off a plot and at an apartment building.
-        var ward = housing->GetCurrentWard() + 1;
-        var plot = housing->GetCurrentPlot() + 1;
+        var ward = Place.Ward + 1;
+        var plot = Place.Plot + 1;
         return ward is < 1 or > HousingInfo.Wards || plot is < 1 or > HousingInfo.PlotsPerWard
             ? null
-            : (player.CurrentWorld.Value.Name.ToString(), new HouseAddress(player.CurrentWorld.RowId, district, ward, plot, 0, false, false));
+            : (world.Name, new HouseAddress(world.Id, district, ward, plot, 0, false, false));
     }
 
     /// <summary>Gets the ward the player is standing in, on a plot or not, or null elsewhere.</summary>
-    internal static (string World, ResidentialDistrict District, int Ward)? WardOutside()
-    {
-        var housing = HousingManager.Instance();
-        return housing != null && housing->IsOutside()
-            && PaissaMapping.DistrictWithId((int)Plugin.ClientState.TerritoryType) is { } district
-            && housing->GetCurrentWard() + 1 is >= 1 and <= HousingInfo.Wards and var ward
-            && Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid
-                ? (player.CurrentWorld.Value.Name.ToString(), district, ward)
+    internal static (string World, ResidentialDistrict District, int Ward)? WardOutside() =>
+        Place.Outside
+            && PaissaMapping.DistrictWithId((int)Place.Territory) is { } district
+            && Place.Ward + 1 is >= 1 and <= HousingInfo.Wards and var ward
+            && Place.World is { } world
+                ? (world.Name, district, ward)
                 : null;
-    }
 
     /// <summary>Gets whether the player is standing outside in a place's ward.</summary>
-    internal static bool InWardOf(TravelPlace place)
-    {
-        var housing = HousingManager.Instance();
-        return housing != null && housing->IsOutside() && housing->GetCurrentWard() + 1 == place.Ward
-            && PaissaMapping.DistrictWithId((int)Plugin.ClientState.TerritoryType) == place.District
-            && Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid
-            && string.Equals(player.CurrentWorld.Value.Name.ToString(), place.World, StringComparison.OrdinalIgnoreCase);
-    }
+    internal static bool InWardOf(TravelPlace place) =>
+        Place.Outside && Place.Ward + 1 == place.Ward
+            && PaissaMapping.DistrictWithId((int)Place.Territory) == place.District
+            && Place.World is { } world
+            && string.Equals(world.Name, place.World, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Gets which kind of house of the character's own stands at a place: their personal house or their Free Company's,
@@ -166,7 +160,7 @@ internal sealed unsafe class EstateTracker
         foreach (var (type, kind) in OwnedKinds)
         {
             if (kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse
-                && HouseAddress.Decode((ulong)HousingManager.GetOwnedHouseId(type)) is { IsApartment: false } a
+                && HouseAddress.Decode(Place.Owned(type)) is { IsApartment: false } a
                 && (a.District, a.Ward, (int?)a.Plot) == (place.District, place.Ward, place.Plot)
                 && string.Equals(WorldName(a.WorldId), place.World, StringComparison.OrdinalIgnoreCase))
             {
@@ -207,7 +201,7 @@ internal sealed unsafe class EstateTracker
         var listings = new List<OwnedListing>();
         foreach (var (type, kind) in OwnedKinds)
         {
-            var raw = (ulong)HousingManager.GetOwnedHouseId(type);
+            var raw = Place.Owned(type);
             if (raw == 0 || raw == ulong.MaxValue)
             {
                 // The game lists none of this kind. EstateBook only believes it after several scans in a row, and those
@@ -291,7 +285,7 @@ internal sealed unsafe class EstateTracker
         var homes = new List<(string World, HouseAddress Address)>();
         for (var slot = 0; slot < SharedSlots; slot++)
         {
-            var raw = (ulong)HousingManager.GetOwnedHouseId(EstateType.SharedEstate, slot);
+            var raw = Place.Owned(OwnedHome.Shared, slot);
             if (raw == 0 || raw == ulong.MaxValue)
             {
                 continue;
@@ -335,16 +329,15 @@ internal sealed unsafe class EstateTracker
     {
         // Every 30 seconds, and on every scan while the Timers window is open (the game refreshes it then).
         // Not abroad: an open Timers window without the notice would count as a visit.
-        var open = GameTimerReader.WindowOpen;
+        var open = day.TimersOpen;
         if (!AtHome || (!open && now < nextGameTimerRead))
         {
             return;
         }
 
         nextGameTimerRead = now + GameTimerInterval;
-        gameTimers ??= new GameTimerReader();
         var changed = false;
-        foreach (var notice in gameTimers.Read())
+        foreach (var notice in day.Notices is { } raw ? GameNoticeDecoder.Decode(raw.Statuses, raw.Deadlines, day.TimersOpen) : [])
         {
             var before = Snapshot(plugin.Store.Estates, characterId, notice.Kind);
             plugin.Store.Estates.ApplyGameNotice(characterId, notice, now);
@@ -364,13 +357,12 @@ internal sealed unsafe class EstateTracker
 
     private void CheckVisit(ulong characterId, DateTimeOffset now)
     {
-        var housing = HousingManager.Instance();
-        if (housing == null || !housing->IsInside())
+        if (!Place.Inside)
         {
             return;
         }
 
-        var address = HouseAddress.Decode((ulong)housing->GetCurrentIndoorHouseId());
+        var address = HouseAddress.Decode(Place.IndoorHouse);
         if (address is null || address.IsApartment)
         {
             return;

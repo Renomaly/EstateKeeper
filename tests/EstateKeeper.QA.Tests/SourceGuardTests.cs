@@ -443,6 +443,31 @@ public class SourceGuardTests
         Assert.Equal(["DeadlineNotifier.cs", "Plugin.cs", "Windows/CaretakerHost.cs", "Windows/MainWindow.AnswersAway.cs", "Windows/MainWindow.AnswersHomes.cs", "Windows/MainWindow.AnswersIf.cs", "Windows/MainWindow.AnswersNow.cs", "Windows/MainWindow.AnswersWhy.cs", "Windows/MainWindow.Places.cs", "Windows/MainWindow.cs"], asks);
     }
 
+    /// <summary>
+    /// What decides about the homes, the furnishings, the garden, the gil and the day asks for the game's own facts through the
+    /// interfaces in Reading, so a test can give others. Only the classes there read the game for it, and only the QA build puts
+    /// something else in their place.
+    /// </summary>
+    [Fact]
+    public void What_reads_the_game_for_the_watchers_stays_in_reading()
+    {
+        string[] watchers = ["EstateTracker.cs", "FurnishingWatcher.cs", "GardenWatcher.cs", "GilWatcher.cs", "HouseworkWatcher.cs"];
+        foreach (var build in new[] { ReleaseSources(), QaSources() })
+        {
+            var deciding = build.Where(s => watchers.Contains(s.Key)).ToDictionary(s => s.Key, s => s.Value);
+            Assert.Equal(watchers, deciding.Keys.Order(StringComparer.Ordinal));
+            Assert.Empty(FilesMatching(deciding, @"\.Instance\(\)|->|\b(HousingManager|InventoryManager|RetainerManager|QuestManager|UIState|AgentModule|AtkUnitBase)\b|Plugin\.(TargetManager|AddonLifecycle|GameGui|SigScanner)\b"));
+
+            // What's in Reading has no opinion: it knows nothing of what EstateKeeper keeps.
+            var reading = build.Where(s => s.Key.StartsWith("Reading/", StringComparison.Ordinal)).ToDictionary(s => s.Key, s => s.Value);
+            Assert.True(reading.Count >= 9, $"only {reading.Count} files of Reading were found");
+            Assert.Empty(FilesMatching(reading, @"\bplugin\b|\bStore\b|\bEstateBook\b|\bGardenSight\b"));
+        }
+
+        Assert.Empty(FilesMatching(ReleaseSources(), @"EstateTracker\.Place = "));
+        Assert.Equal(["Plugin.cs"], FilesMatching(QaSources(), @"EstateTracker\.Place = "));
+    }
+
     /// <summary>If the pretend world shared its rules with the planner, a mistake in them would look right to every test.</summary>
     [Fact]
     public void The_pretend_world_shares_nothing_with_the_planner_it_tests()
@@ -469,7 +494,7 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|QaLottery|QaGarden|QaWorld|GardenWorld|GardenRules|GardenLuck|GardenBooks|QaStanding|QaPretend|GardenReplay|IBedNotes|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevRecord|GardenTap|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|QaLottery|QaGarden|QaWorld|GardenWorld|GardenRules|GardenLuck|GardenBooks|QaStanding|QaHome|qaHome|qaSeen|QaPretend|GardenReplay|IBedNotes|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevRecord|GardenTap|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
@@ -528,7 +553,7 @@ public class SourceGuardTests
         // What runs by itself: reading gardens, the plans and rounds, the button on the game screen, and the shopping lists.
         var plugin = code["Plugin.cs"];
         Assert.Equal(["Plugin.cs"], code.Where(f => Regex.IsMatch(f.Value, @"new GardenWatcher\(")).Select(f => f.Key));
-        Assert.Matches(@"gardenWatcher = Features\.Gardening \? new GardenWatcher\(this\) : null;", plugin);
+        Assert.Matches(@"gardenWatcher = Features\.Gardening \? new GardenWatcher\(this, new GardenReader\(\), belongings\) : null;", plugin);
         Assert.Matches(@"if \(Features\.Gardening && codeWarmup\.Done\)\s*\{\s*gardenWatcher\?\.Tick\(\);\s*gardens\.Tick\(\);", plugin);
         Assert.Single(Regex.Matches(plugin, @"gardens\.Tick\("));
         Assert.Matches(@"if \(Features\.Gardening\)\s*\{\s*mainWindow\.DrawGardenButton\(\);", plugin);

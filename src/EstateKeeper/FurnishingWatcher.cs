@@ -1,8 +1,7 @@
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Reading;
 using FFXIVClientStructs.FFXIV.Client.Game;
-using FFXIVClientStructs.FFXIV.Client.Game.Object;
-using FFXIVClientStructs.FFXIV.Client.LayoutEngine;
 using Lumina.Excel.Sheets;
 using Vector2 = System.Numerics.Vector2;
 
@@ -14,16 +13,13 @@ namespace EstateKeeper;
 /// houses or in its yard, what's placed there and in its storeroom. A place is only replaced when the game has it loaded, so a
 /// storeroom isn't forgotten because it wasn't opened. Kept on this computer only.
 /// </summary>
-internal sealed unsafe class FurnishingWatcher
+internal sealed class FurnishingWatcher
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Often = TimeSpan.FromSeconds(1);
 
     // How long the bags are read often after a shopping run, for purchases the game brings a little later.
     private static readonly TimeSpan AfterRun = TimeSpan.FromSeconds(10);
-
-    // Where a placed piece's SharedGroupStainInfo (0xE0 bytes) keeps the key of the design applied to it.
-    private const int DecorationKeyOffset = 0xCC;
 
     // Craft materials of wishlist items, remembered alongside furnishings (plan: material snapshots).
     private HashSet<uint> materials = [];
@@ -75,6 +71,8 @@ internal sealed unsafe class FurnishingWatcher
     private static readonly InventoryType[] YardStoreroom = [InventoryType.HousingExteriorStoreroom, InventoryType.HousingExteriorStoreroom2];
 
     private readonly Plugin plugin;
+    private readonly IBelongingsGame belongings;
+    private readonly List<HeldPiece> held = [];
     private readonly PlaceReadGate homeGate = new();
     private DateTimeOffset next = DateTimeOffset.MinValue;
     private DateTimeOffset? countedFor;
@@ -108,9 +106,10 @@ internal sealed unsafe class FurnishingWatcher
     // Exterior fixtures: they are installed rather than placed, so no container lists them.
     private InstalledFixtures? fixtures;
 
-    public FurnishingWatcher(Plugin plugin)
+    public FurnishingWatcher(Plugin plugin, IBelongingsGame belongings)
     {
         this.plugin = plugin;
+        this.belongings = belongings;
     }
 
     public void Tick(DateTimeOffset now)
@@ -128,7 +127,7 @@ internal sealed unsafe class FurnishingWatcher
         // While a retainer is called, read often: a collection run takes pieces and dismisses the retainer within a
         // few seconds, and a slower read could keep the retainer's old contents, so those pieces would count twice and then
         // stay "with the retainer" after they were placed.
-        var retainerOpen = RetainerManager.Instance() is var rm && rm != null && rm->IsReady && rm->GetActiveRetainer() is var a && a != null && a->RetainerId != 0;
+        var retainerOpen = belongings.Retainer is not null;
         next = now + (retainerOpen || plugin.ShoppingBusy || now - ended < AfterRun ? Often : Interval);
 #if QA_BUILD
         // A loaded scenario replaces every real place: remember only its own bags and retainers, and read nothing from the
@@ -147,8 +146,7 @@ internal sealed unsafe class FurnishingWatcher
         }
 
 #endif
-        var inventory = InventoryManager.Instance();
-        if (inventory == null)
+        if (!belongings.Ready)
         {
             return;
         }
@@ -165,7 +163,7 @@ internal sealed unsafe class FurnishingWatcher
         // partition, and a house comes with a set nobody bought (check of PR 89, 2026-12-22).
         var changed = stocks.RemoveAll(s => s.Key.StartsWith("estate:", StringComparison.Ordinal) && s.Key.EndsWith(":fixtures", StringComparison.Ordinal)) > 0;
 
-        if (Read(inventory, Bags) is { } bags)
+        if (Read(Bags) is { } bags)
         {
             changed |= FurnishingInventory.Record(stocks, new FurnishingStock
             {
@@ -173,14 +171,11 @@ internal sealed unsafe class FurnishingWatcher
             });
         }
 
-        var retainers = RetainerManager.Instance();
-        if (retainers != null && retainers->IsReady && retainers->GetActiveRetainer() is var active && active != null && active->RetainerId != 0
-            && Read(inventory, RetainerPages) is { } retainerItems)
+        if (belongings.Retainer is var (retainerId, name) && Read(RetainerPages) is { } retainerItems)
         {
-            var name = active->NameString;
             changed |= FurnishingInventory.Record(stocks, new FurnishingStock
             {
-                Key = $"retainer:{active->RetainerId}", Place = StockPlace.Retainer, Label = name.Length > 0 ? name : "a retainer", CharacterId = characterId, SeenAt = now, Items = retainerItems.Items, Dyed = retainerItems.Dyed,
+                Key = $"retainer:{retainerId}", Place = StockPlace.Retainer, Label = name.Length > 0 ? name : "a retainer", CharacterId = characterId, SeenAt = now, Items = retainerItems.Items, Dyed = retainerItems.Dyed,
             });
         }
 
@@ -215,8 +210,8 @@ internal sealed unsafe class FurnishingWatcher
         {
             var label = HouseLabel(yard);
             var yards = stocks.Concat(theirs).ToList();
-            changed |= RecordYard(inventory, here, yards, yard, $"{label}'s yard", now);
-            changed |= RecordYardStoreroom(inventory, here, yards, yard, now);
+            changed |= RecordYard(here, yards, yard, $"{label}'s yard", now);
+            changed |= RecordYardStoreroom(here, yards, yard, now);
             changed |= RecordExterior(here, ReadExterior(), $"estate:{yard.Id}:exterior", $"{label} (exterior)", yard.Id, now);
         }
 
@@ -227,17 +222,17 @@ internal sealed unsafe class FurnishingWatcher
 
         if (home is not null && homeGate.Settled(now))
         {
-            changed |= RecordHome(inventory, here, IndoorPlaced, $"estate:{home.Id}:placed", StockPlace.PlacedIndoors, HouseLabel(home), home.Id, now);
+            changed |= RecordHome(here, IndoorPlaced, $"estate:{home.Id}:placed", StockPlace.PlacedIndoors, HouseLabel(home), home.Id, now);
 
             // Storerooms belong to houses only; a chamber's storeroom is its company house's.
             if (home.IsHouse)
             {
-                changed |= RecordHome(inventory, here, Storeroom, $"estate:{home.Id}:storeroom", StockPlace.Storeroom, HouseLabel(home), home.Id, now);
+                changed |= RecordHome(here, Storeroom, $"estate:{home.Id}:storeroom", StockPlace.Storeroom, HouseLabel(home), home.Id, now);
             }
         }
 
         plugin.Store.Data.SharedFurnishings = theirs.Count > 0 ? theirs : null;
-        NoteSkippedHome(inventory, here, home, homeGate.Settled(now));
+        NoteSkippedHome(here, home, homeGate.Settled(now));
         if (changed)
         {
             Keep();
@@ -272,9 +267,9 @@ internal sealed unsafe class FurnishingWatcher
     /// Records what's placed in a yard, from the ward's table, and from the outdoor furnishing list for what the table leaves
     /// out. The list doesn't count while the game still holds that of another home the player goes to.
     /// </summary>
-    private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, List<FurnishingStock> yards, Estate yard, string label, DateTimeOffset now)
+    private bool RecordYard(List<FurnishingStock> stocks, List<FurnishingStock> yards, Estate yard, string label, DateTimeOffset now)
     {
-        var list = Read(inventory, YardPlaced, inHome: true);
+        var list = Read(YardPlaced, inHome: true);
         if (list is not null && YardStock.IsAnotherYard(yards, yard.Id, StockPlace.PlacedOutdoors, list.Items))
         {
             list = null;
@@ -292,13 +287,13 @@ internal sealed unsafe class FurnishingWatcher
         return Remember(stocks, read, sure, key, StockPlace.PlacedOutdoors, label, yard.Id, now);
     }
 
-    private bool RecordYardStoreroom(InventoryManager* inventory, List<FurnishingStock> stocks, List<FurnishingStock> yards, Estate yard, DateTimeOffset now) =>
-        Read(inventory, YardStoreroom, inHome: true) is { } items && !YardStock.IsAnotherYard(yards, yard.Id, StockPlace.Storeroom, items.Items)
-            && RecordHome(inventory, stocks, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
+    private bool RecordYardStoreroom(List<FurnishingStock> stocks, List<FurnishingStock> yards, Estate yard, DateTimeOffset now) =>
+        Read(YardStoreroom, inHome: true) is { } items && !YardStock.IsAnotherYard(yards, yard.Id, StockPlace.Storeroom, items.Items)
+            && RecordHome(stocks, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
 
-    private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
+    private bool RecordHome(List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
     {
-        var list = Read(inventory, types, inHome: true);
+        var list = Read(types, inHome: true);
         FurnishingCount read;
         bool sure;
         if (place == StockPlace.PlacedIndoors)
@@ -345,8 +340,7 @@ internal sealed unsafe class FurnishingWatcher
     private FurnishingCount? ReadRooms(out int standing)
     {
         standing = 0;
-        var housing = HousingManager.Instance();
-        if (housing == null || !housing->IsInside() || housing->IndoorTerritory == null || housing->IndoorTerritory->HouseId.Id != housing->GetCurrentIndoorHouseId().Id)
+        if (!EstateTracker.Place.InRooms || EstateTracker.Place.Rooms is not { } table)
         {
             return null;
         }
@@ -354,10 +348,9 @@ internal sealed unsafe class FurnishingWatcher
         indoorItems ??= Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.HousingFurniture>()
             .Where(r => r.Item.RowId != 0)
             .ToDictionary(r => r.RowId & 0xFFFF, r => r.Item.RowId);
-        ref var manager = ref housing->IndoorTerritory->FurnitureManager;
 
         // The last row is the piece the player is placing.
-        return Count(ref manager, HousingObjectType.Furniture, indoorItems, 0, manager.FurnitureMemory.Length - 1, out standing);
+        return Count(table, DrawnKind.Room, indoorItems, 0, table.Rows - 1, out standing);
     }
 
     /// <summary>
@@ -369,8 +362,7 @@ internal sealed unsafe class FurnishingWatcher
     private FurnishingCount? ReadPlot(Estate yard, out int standing)
     {
         standing = 0;
-        var housing = HousingManager.Instance();
-        if (housing == null || !housing->IsOutside() || housing->OutdoorTerritory == null
+        if (EstateTracker.Place.Yards is not { } table
             || YardBlocks.Of(yard.District, yard.Plot) is not var (start, length)
             || PlotMap.PlaceOf(yard.District, yard.Plot) is not { } here
             || PlotMap.PlaceOf(yard.District, YardSlots.Across(yard.Plot)) is not { } across)
@@ -381,15 +373,16 @@ internal sealed unsafe class FurnishingWatcher
         yardItems ??= Plugin.DataManager.GetExcelSheet<HousingYardObject>()
             .Where(r => r.Item.RowId != 0)
             .ToDictionary(r => r.RowId & 0xFFFF, r => r.Item.RowId);
-        ref var manager = ref housing->OutdoorTerritory->FurnitureManager;
-        if (start + length >= manager.FurnitureMemory.Length)
+        if (start + length >= table.Rows)
         {
             return null;
         }
 
         var places = new List<Vector2>();
-        foreach (ref var row in manager.FurnitureMemory.Slice(start, length))
+        for (var i = start; i < start + length; i++)
         {
+            var row = table.Row(i);
+
             // Only pieces the count knows. After a removal the whole table was passed over in game (DalamudQA, 2026-12-28), most
             // likely because the slot it left isn't 0 again and has no place, which looked like a piece on another plot.
             if (row.Id != 0 && yardItems.ContainsKey(row.Id & 0xFFFF))
@@ -405,17 +398,16 @@ internal sealed unsafe class FurnishingWatcher
             Plugin.Log.Debug($"Furnishings: the pieces in this plot's part of the table {(ours ? "stand on it" : "don't all stand on it, so they aren't counted")}.");
         }
 
-        return ours ? Count(ref manager, HousingObjectType.YardObject, yardItems, start, length, out standing) : null;
+        return ours ? Count(table, DrawnKind.Yard, yardItems, start, length, out standing) : null;
     }
 
-    private FurnishingCount Count(ref HousingFurnitureManager manager, HousingObjectType kind, Dictionary<uint, uint> rows, int start, int length, out int standing)
+    private FurnishingCount Count(IPieceTable table, DrawnKind kind, Dictionary<uint, uint> rows, int start, int length, out int standing)
     {
         standing = 0;
-        foreach (var pointer in manager.ObjectManager.ObjectArray.Objects)
+        for (var i = 0; i < table.Drawn; i++)
         {
-            var piece = (HousingObject*)pointer.Value;
-            if (piece != null && piece->HousingObjectId.Type == kind && piece->HousingFurnitureIndex >= start && piece->HousingFurnitureIndex < start + length
-                && rows.TryGetValue(piece->HousingObjectId.EntryId, out var drawn) && furnishingIds!.Contains(drawn))
+            if (table.Piece(i) is { } piece && piece.Kind == kind && piece.Row >= start && piece.Row < start + length
+                && rows.TryGetValue(piece.Entry, out var drawn) && furnishingIds!.Contains(drawn))
             {
                 standing++;
             }
@@ -423,8 +415,9 @@ internal sealed unsafe class FurnishingWatcher
 
         var items = new Dictionary<uint, int>();
         var dyed = new Dictionary<ulong, int>();
-        foreach (ref var row in manager.FurnitureMemory.Slice(start, length))
+        for (var i = start; i < start + length; i++)
         {
+            var row = table.Row(i);
             if (row.Id == 0 || !rows.TryGetValue(row.Id & 0xFFFF, out var id) || !furnishingIds!.Contains(id))
             {
                 continue;
@@ -486,31 +479,7 @@ internal sealed unsafe class FurnishingWatcher
     }
 
     /// <summary>Reads the outside of the house on the plot the player stands on, or null while it loads.</summary>
-    private Dictionary<uint, int>? ReadExterior()
-    {
-        var world = LayoutWorld.Instance();
-        var layout = world == null ? null : world->ActiveLayout;
-        var housing = HousingManager.Instance();
-        if (layout == null || layout->InitState != 7 || layout->HousingLayoutDataUpdatePending || layout->OutdoorExteriorData == null || housing == null)
-        {
-            return null;
-        }
-
-        var plots = layout->OutdoorExteriorData->Plots;
-        var plot = (int)housing->GetCurrentPlot();
-        if (plot < 0 || plot >= plots.Length)
-        {
-            return null;
-        }
-
-        var parts = new List<int>();
-        foreach (var id in plots[plot].HousingExteriorIds)
-        {
-            parts.Add(id);
-        }
-
-        return Fixtures().Outside(parts);
-    }
+    private Dictionary<uint, int>? ReadExterior() => EstateTracker.Place.ExteriorParts is { } parts ? Fixtures().Outside(parts) : null;
 
     private InstalledFixtures Fixtures() => fixtures ??= new InstalledFixtures(
         plugin.Furniture.FixtureRows(),
@@ -525,23 +494,16 @@ internal sealed unsafe class FurnishingWatcher
         LoadDecorations();
         var applied = new Dictionary<uint, int>();
         var read = 0;
-        var housing = HousingManager.Instance();
-        if (housing != null && housing->IndoorTerritory != null)
+        if (EstateTracker.Place.Rooms is { } table)
         {
-            foreach (var pointer in housing->IndoorTerritory->FurnitureManager.ObjectManager.ObjectArray.Objects)
+            for (var i = 0; i < table.Drawn; i++)
             {
-                var piece = (HousingObject*)pointer.Value;
-                if (piece == null || piece->HousingObjectId.Type != HousingObjectType.Furniture
-                    || !holders.TryGetValue(piece->HousingObjectId.Id, out var holder)
-                    || piece->SharedGroupLayoutInstance == null || piece->SharedGroupLayoutInstance->StainInfo == null)
+                if (table.Piece(i) is not { Kind: DrawnKind.Room } piece || !holders.TryGetValue(piece.Id, out var holder) || table.DesignOn(i) is not { } key)
                 {
                     continue;
                 }
 
                 read++;
-
-                // FFXIVClientStructs has no name for this field; Re:MakePlace reads the same one for its layouts.
-                var key = *(ushort*)((byte*)piece->SharedGroupLayoutInstance->StainInfo + DecorationKeyOffset);
                 if (decorations!.ItemFor(holder, key) is { } item && (furnishingIds!.Contains(item) || listed.Contains(item)))
                 {
                     applied[item] = applied.GetValueOrDefault(item) + 1;
@@ -557,10 +519,9 @@ internal sealed unsafe class FurnishingWatcher
     /// Logs why the inside of a home isn't being read, once per reason (in-game check of PR 85, 2026-12-22: nothing was
     /// recorded inside a company house, and nothing said why). The log never names the home.
     /// </summary>
-    private void NoteSkippedHome(InventoryManager* inventory, List<FurnishingStock> stocks, Estate? home, bool settled)
+    private void NoteSkippedHome(List<FurnishingStock> stocks, Estate? home, bool settled)
     {
-        var housing = HousingManager.Instance();
-        if (housing == null || housing->IndoorTerritory == null)
+        if (EstateTracker.Place.Rooms is null)
         {
             homeSkipped = null;
             countedFrom = null;
@@ -570,7 +531,7 @@ internal sealed unsafe class FurnishingWatcher
         string? reason = null;
         if (home is null)
         {
-            reason = !housing->IsInside() ? "the game doesn't say the player is inside"
+            reason = !EstateTracker.Place.Inside ? "the game doesn't say the player is inside"
                 : EstateTracker.HomeInside() is not { } inside ? "the game's house id couldn't be read"
                 : $"it isn't one of the {plugin.Store.Estates.All.Count} saved homes ({(inside.Address.IsApartment ? "an apartment" : inside.Address.Room == 0 ? "a house" : "a room in a house")})";
         }
@@ -583,8 +544,7 @@ internal sealed unsafe class FurnishingWatcher
             var loaded = 0;
             foreach (var type in IndoorPlaced)
             {
-                var container = inventory->GetInventoryContainer(type);
-                loaded += container != null && container->IsLoaded ? 1 : 0;
+                loaded += belongings.Loaded(type) ? 1 : 0;
             }
 
             if (loaded == 0 && countedFrom is null)
@@ -627,44 +587,37 @@ internal sealed unsafe class FurnishingWatcher
     /// <summary>
     /// Counts the furnishings in the containers, and the dyed ones by colour, or null when none of them is loaded.
     /// </summary>
-    /// <param name="inventory">The game's containers.</param>
     /// <param name="types">Which to read.</param>
     /// <param name="inHome">
     /// Whether they are a home's. Only furnishings count there: a home's containers were once seen holding ingots and
     /// rivets while its list wasn't open (2026-12-24), so anything else says the list isn't there yet.
     /// </param>
-    private FurnishingCount? Read(InventoryManager* inventory, InventoryType[] types, bool inHome = false)
+    private FurnishingCount? Read(InventoryType[] types, bool inHome = false)
     {
         Dictionary<uint, int>? items = null;
         var dyed = new Dictionary<ulong, int>();
         foreach (var type in types)
         {
-            var container = inventory->GetInventoryContainer(type);
-            if (container == null || !container->IsLoaded)
+            held.Clear();
+            if (!belongings.Read(type, held))
             {
                 continue;
             }
 
             items ??= [];
-            for (var i = 0; i < container->Size; i++)
+            foreach (var piece in held)
             {
-                var slot = container->GetInventorySlot(i);
-                if (slot == null)
+                var id = piece.Item;
+                if (!furnishingIds!.Contains(id) && (inHome || (!materials.Contains(id) && !listed.Contains(id) && !(gardening && CropBook.Everything.Contains(id)))))
                 {
                     continue;
                 }
 
-                var id = slot->GetBaseItemId();
-                if (id == 0 || (!furnishingIds!.Contains(id) && (inHome || (!materials.Contains(id) && !listed.Contains(id) && !(gardening && CropBook.Everything.Contains(id))))))
-                {
-                    continue;
-                }
-
-                var quantity = Math.Max(1, (int)slot->GetQuantity());
+                var quantity = Math.Max(1, piece.Count);
                 items[id] = items.GetValueOrDefault(id) + quantity;
 
                 // A dyed furnishing needs no dye for a layout that wants it that colour (Renomaly, 2026-12-21).
-                if (furnishingIds!.Contains(id) && slot->GetStain(0) is var stain and not 0)
+                if (furnishingIds!.Contains(id) && piece.Stain is var stain and not 0)
                 {
                     var key = FurnishingInventory.DyedKey(id, stain);
                     dyed[key] = dyed.GetValueOrDefault(key) + quantity;
@@ -672,7 +625,7 @@ internal sealed unsafe class FurnishingWatcher
 
                 // Shopping tab items also keep their HQ pieces apart, under the game's HQ id (id + 1,000,000), so a
                 // line can count only the quality it asks for. The total under the plain id stays as it was.
-                if (listed.Contains(id) && slot->IsHighQuality())
+                if (listed.Contains(id) && piece.Hq)
                 {
                     var hq = id + Core.Decorating.HeldQuality.HqOffset;
                     items[hq] = items.GetValueOrDefault(hq) + quantity;

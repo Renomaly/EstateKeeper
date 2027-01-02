@@ -2,7 +2,7 @@ using EstateKeeper.Core.Estates;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
-namespace EstateKeeper;
+namespace EstateKeeper.Reading;
 
 /// <summary>
 /// Reads the estate demolition notice the game keeps for its Timers window (Duty > Timers), so EstateKeeper can use the
@@ -95,10 +95,6 @@ internal sealed unsafe class GameTimerReader
 
         return (statuses, deadlines);
     }
-
-    /// <summary>Reads the personal and Free Company notices for the logged-in character.</summary>
-    public IReadOnlyList<GameNotice> Read() =>
-        ReadRaw() is { } raw ? GameNoticeDecoder.Decode(raw.Statuses, raw.Deadlines, WindowOpen) : [];
 
     /// <summary>Describes the raw data for the /estate timers check.</summary>
     public string Describe()
