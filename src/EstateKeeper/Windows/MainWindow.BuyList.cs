@@ -51,8 +51,11 @@ internal sealed partial class MainWindow
     /// Where a row's parts go, at 100% UI scale and counted from the row's left. Amounts stand against their right edge,
     /// words start at their left one. A part without a place isn't shown.
     /// </summary>
-    private readonly record struct BuyShape(bool Narrow, bool TwoLines, float Width, float Height, float Picture, float PictureAt, float Name, float NameEnd, float Amount, float Place, float PlaceEnd, float? Each, float? AtHome)
+    internal readonly record struct BuyShape(bool Narrow, bool TwoLines, float Width, float Height, float Picture, float PictureAt, float Name, float NameEnd, float Amount, float Place, float PlaceEnd, float? Each, float? AtHome, float Total)
     {
+        /// <summary>The room a total in gil takes, and every total when none of them needs more.</summary>
+        public const float UsualTotal = 106;
+
         /// <summary>Gets whether it's one of a few rows that have more room.</summary>
         public bool Tall => !Narrow && Height >= TallRow;
 
@@ -60,23 +63,24 @@ internal sealed partial class MainWindow
         /// <param name="width">The row's width.</param>
         /// <param name="narrow">Whether the window is a small one.</param>
         /// <param name="places">The room the longest name of a world needs.</param>
+        /// <param name="total">The room the longest total needs: a currency's name takes more than gil's coin.</param>
         /// <param name="tall">Whether there are so few rows that each has more room (HasTallRows).</param>
-        public static BuyShape For(float width, bool narrow, float places, bool tall)
+        public static BuyShape For(float width, bool narrow, float places, float total, bool tall)
         {
             const float Gap = 12;
             if (narrow)
             {
                 var (row, side) = Theme.Display switch { DisplayOption.Immersive => (50f, 36f), DisplayOption.Compact => (42f, 28f), _ => (34f, 22f) };
-                return new BuyShape(true, row >= 50, width, row, side, 28, 28 + side + 10, width - 106, 0, 0, 0, null, null);
+                return new BuyShape(true, row >= 50, width, row, side, 28, 28 + side + 10, width - total, 0, 0, 0, null, null, total);
             }
 
             var (height, picture) = Theme.Display switch { _ when tall => (TallRow, TallPicture), DisplayOption.Immersive => (42f, 34f), DisplayOption.Compact => (36f, 28f), _ => (28f, 22f) };
             var name = 30 + picture + Gap;
 
-            // The total takes 106 px at the right, and the two prices 88 each. They give way before the names do.
+            // The total stands at the right, and the two prices before it take 88 px each. They give way before the names do.
             foreach (var (each, home) in new[] { (true, true), (true, false), (false, false) })
             {
-                var right = width - 106 - Gap;
+                var right = width - total - Gap;
                 float? homeAt = home ? right : null;
                 right -= home ? 88 + Gap : 0;
                 float? eachAt = each ? right : null;
@@ -86,7 +90,7 @@ internal sealed partial class MainWindow
                 var end = amount - 62 - Gap;
                 if (end - name >= 170 || !each)
                 {
-                    return new BuyShape(false, false, width, height, picture, 30, name, end, amount, place, right, eachAt, homeAt);
+                    return new BuyShape(false, false, width, height, picture, 30, name, end, amount, place, right, eachAt, homeAt, total);
                 }
             }
 
@@ -145,7 +149,7 @@ internal sealed partial class MainWindow
 
         // Under the rows is room for a line about what the trip leaves out.
         const float Headings = 26, Notes = 40;
-        var shape = BuyShape.For(width, SmallPage, PlacesWidth(rows), HasTallRows(buyRows.Count, RoomBelow() - Headings - Notes - PageFootHeight));
+        var shape = BuyShape.For(width, SmallPage, PlacesWidth(rows), TotalsWidth(rows), HasTallRows(buyRows.Count, RoomBelow() - Headings - Notes - PageFootHeight));
         var ruler = new Lettering(ImGui.GetWindowDrawList(), Vector2.Zero);
         buyAmountWide = Math.Max(40, 18 + rows.Select(r => ruler.Width(shape.Height < 30 ? plugin.Fonts.Note : plugin.Fonts.Body, Figure(r.Amount))).DefaultIfEmpty(0).Max());
         if (rows.Count > 0 && !shape.Narrow)
@@ -179,6 +183,16 @@ internal sealed partial class MainWindow
         var font = Theme.Display == DisplayOption.Minimal ? plugin.Fonts.Note : plugin.Fonts.Body;
         var longest = rows.Where(r => r.Place is BuyPlace.Market or BuyPlace.Merchant or BuyPlace.Exchange).Select(WhereOf).Distinct().Select(w => pen.Width(font, w)).DefaultIfEmpty(0).Max();
         return Math.Clamp(longest + 4, 96, 124);
+    }
+
+    // As much room as the longest total in a currency needs: "20 Mathematics" was cut short at the usual width (DalamudQA on
+    // PR 239). Past the most it's given, an amount in millions is shortened as gil is.
+    private float TotalsWidth(List<BuyRow> rows)
+    {
+        var pen = new Lettering(ImGui.GetWindowDrawList(), Vector2.Zero);
+        var font = !SmallPage && Theme.Display == DisplayOption.Minimal ? plugin.Fonts.NoteStrong : plugin.Fonts.Strong;
+        var longest = rows.Where(r => r is { Currency: not null, Total: not null }).Select(r => pen.Width(font, $"{Figure(r.Total!.Value)} {r.Currency}")).DefaultIfEmpty(0).Max();
+        return Math.Clamp(MathF.Ceiling(longest) + 1, BuyShape.UsualTotal, 172);
     }
 
     // "Siren", or "Siren +2" when the rest comes from two more places.
@@ -455,7 +469,7 @@ internal sealed partial class MainWindow
             pen.Right(body, home, 0, tall, Theme.Muted, Priced(pen, body, there, null, 88));
         }
 
-        pen.Right(strong, shape.Width, 0, tall, ink, Priced(pen, strong, total, row.Currency, 106));
+        pen.Right(strong, shape.Width, 0, tall, ink, Priced(pen, strong, total, row.Currency, shape.Total));
     }
 
     // The item's name, then a few words about it as long as they fit. What doesn't is said while the pointer is on it.
@@ -532,7 +546,7 @@ internal sealed partial class MainWindow
         var end = shape.Width;
         if (row.Total is { } total)
         {
-            end = pen.Right(fonts.Strong, end, 0, tall, row.Currency is null ? Theme.Text : CurrencyBlue, Priced(pen, fonts.Strong, total, row.Currency, 106)) - 10;
+            end = pen.Right(fonts.Strong, end, 0, tall, row.Currency is null ? Theme.Text : CurrencyBlue, Priced(pen, fonts.Strong, total, row.Currency, shape.Total)) - 10;
         }
 
         var ink = row.Place == BuyPlace.Done || row.Cheaper is not null ? Theme.Good : Theme.Muted;

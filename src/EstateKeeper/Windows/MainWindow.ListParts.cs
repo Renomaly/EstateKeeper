@@ -342,7 +342,7 @@ internal sealed partial class MainWindow
     {
         if (currency is not null)
         {
-            return pen.Fit(font, $"{Figure(amount)} {currency}", room);
+            return pen.Fit(font, [$"{Figure(amount)} {currency}", $"{Core.Housing.Gil.Short(amount)} {currency}"], room);
         }
 
         var full = Figure(amount) + Lettering.Coin;
