@@ -32,6 +32,12 @@ internal sealed partial class ShoppingRun
 
         /// <summary>Gets the lists with a spending limit of their own.</summary>
         public IReadOnlyList<RunCap> Caps { get; init; } = [];
+
+        /// <summary>Gets the most the run may pay in each currency, or null when only the balance limits it.</summary>
+        public IReadOnlyDictionary<uint, long>? CurrencyLimits { get; init; }
+
+        /// <summary>Gets a value indicating whether the run leaves the retainers alone, whatever the settings say.</summary>
+        public bool NoRetainers { get; init; }
     }
 
     /// <summary>One list of a run that shops for several.</summary>
@@ -143,7 +149,11 @@ internal sealed partial class ShoppingRun
             })],
         };
         ShoppingHistory.Add(host.Data.ShoppingHistory, record);
+#if PARTNER_TRIPS
+        ShoppingHistory.Prune(host.Data.ShoppingHistory, [.. host.Data.DecorProjects.Select(p => p.Id), Partners.PartnerTrips.ListId]);
+#else
         ShoppingHistory.Prune(host.Data.ShoppingHistory, [.. host.Data.DecorProjects.Select(p => p.Id)]);
+#endif
         LastRecord = record;
         Plugin.Log.Information($"{Tag} record: {record.Bought} of {record.Wanted} pieces, {record.Spent:N0} gil of {record.Limit:N0} allowed, {record.Worlds.Count} worlds, {record.Elapsed.TotalMinutes:N0} min; {host.Data.ShoppingHistory.Count} runs kept");
     }
@@ -382,6 +392,12 @@ internal sealed partial class ShoppingRun
         var boughtLines = book.Entries.Where(e => e.State == PurchaseState.Confirmed).ToList();
         var pieces = boughtLines.Sum(e => e.Got);
         var paid = boughtLines.Where(e => e.Currency == 0).Sum(e => e.Paid);
+
+        // Another plugin's list isn't here to continue: its next trip is started there.
+        string? again = null;
+#if PARTNER_TRIPS
+        again = book.ProjectId == Partners.PartnerTrips.ListId ? book.ProjectName : null;
+#endif
         if (cutOff)
         {
             ReportAt = now;
@@ -392,7 +408,7 @@ internal sealed partial class ShoppingRun
             Report = [.. LastRecord.Lines.Where(l => l.Bought > 0).Select(l => new ShoppingResult(l.Name, l.Wanted, l.Bought, l.Spent, l.Where, null) { Currency = l.Currency })];
             ShoppingHistory.Add(host.Data.ShoppingHistory, LastRecord);
             SaveLedger();
-            Status = "The run was interrupted. This is what it had bought. Continue run buys the rest.";
+            Status = $"The run was interrupted. This is what it had bought. {(again is null ? "Continue run buys the rest." : $"Start it again in {again}.")}";
         }
 
         Plugin.Log.Information($"{Tag} ledger: recovered a run that was interrupted; {changed} in flight, {settled} confirmed from the bags, {open} uncertain");
@@ -404,7 +420,7 @@ internal sealed partial class ShoppingRun
         }
         else if (cutOff)
         {
-            game.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
+            game.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop){(again is null ? "; Continue run there buys what is still missing." : $". Start a new trip in {again} for the rest.")}", "EstateKeeper");
         }
 
         if (open > 0 || cutOff)
@@ -481,6 +497,7 @@ internal sealed partial class ShoppingRun
             SpentBefore = spentBefore,
             LimitRaised = limitRaised,
             Caps = context is { Caps.Count: > 0 } capped ? [.. capped.Caps] : null,
+            CurrencyLimits = context?.CurrencyLimits is { } most ? new(most) : null,
             KeepGil = keepGil,
             TolerancePercent = capPercent,
             Needed = haveBefore?.Needed ?? 0,
@@ -607,6 +624,11 @@ internal sealed partial class ShoppingRun
         if (ledger.Blocked)
         {
             return "an earlier purchase is still in doubt";
+        }
+
+        if (ledger.OverCurrencyLimit(currency, price))
+        {
+            return $"it would take the run over its limit of {ledger.CurrencyLimits!.GetValueOrDefault(currency):N0} {currencyName}";
         }
 
         var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now, currency, currencyName, hq);

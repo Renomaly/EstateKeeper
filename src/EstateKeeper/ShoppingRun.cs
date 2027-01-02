@@ -451,20 +451,7 @@ internal sealed partial class ShoppingRun
         }
 
         var merchants = MerchantStops(needs);
-        var exchanges = ShoppingPlan.Plan(
-            exchangeNeeds,
-            id => exchangeOf.TryGetValue(id, out var offer)
-                ? sources.CurrencyVendors(offer.ShopId).Select(o => new Merchant(o.Vendor, o.ShopId, offer.Currency, offer.Short, sources.ExchangePage(o.ShopId, o.Vendor.NpcId)))
-                : [],
-            stop => Reach(stop.Vendor));
-        exchanges = exchanges with
-        {
-            Stops = exchanges.Stops
-                .OrderBy(st => Reach(st.Vendor.Vendor) ?? int.MaxValue)
-                .ThenBy(st => st.Vendor.Vendor.Label, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(st => st.Vendor.ShopId)
-                .ToList(),
-        };
+        var exchanges = ExchangeStops(exchangeNeeds, exchangeOf);
 
         var world = CurrentWorld();
         var stops = MarketRun.ByWorld(marketNeeds, world, w => plugin.Worlds.DataCenterOf(w));
@@ -525,6 +512,25 @@ internal sealed partial class ShoppingRun
         return merchants with
         {
             Stops = merchants.Stops
+                .OrderBy(st => Reach(st.Vendor.Vendor) ?? int.MaxValue)
+                .ThenBy(st => st.Vendor.Vendor.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(st => st.Vendor.ShopId)
+                .ToList(),
+        };
+    }
+
+    private ShoppingRoute<Merchant> ExchangeStops(IReadOnlyList<ShoppingNeed> needs, IReadOnlyDictionary<uint, ItemSources.CurrencyOffer> offers)
+    {
+        var sources = plugin.Sources;
+        var exchanges = ShoppingPlan.Plan(
+            needs,
+            id => offers.TryGetValue(id, out var offer)
+                ? sources.CurrencyVendors(offer.ShopId).Select(o => new Merchant(o.Vendor, o.ShopId, offer.Currency, offer.Short, sources.ExchangePage(o.ShopId, o.Vendor.NpcId)))
+                : [],
+            stop => Reach(stop.Vendor));
+        return exchanges with
+        {
+            Stops = exchanges.Stops
                 .OrderBy(st => Reach(st.Vendor.Vendor) ?? int.MaxValue)
                 .ThenBy(st => st.Vendor.Vendor.Label, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(st => st.Vendor.ShopId)

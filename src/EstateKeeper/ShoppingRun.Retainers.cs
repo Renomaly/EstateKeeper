@@ -58,11 +58,14 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    // The player's setting, unless the run was started to leave the retainers alone.
+    private bool UsesRetainers => host.Configuration.ShoppingUseRetainers && context is not { NoRetainers: true };
+
     private long lastBoughtAt;
 
     /// <summary>Why a full inventory stops the run, saying so when the retainer option had nothing of the run's to hand over.</summary>
     private string FullReason() =>
-        host.Configuration.ShoppingUseRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
+        UsesRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
             ? "your inventory is full, and none of it is something this run bought, so there is nothing to hand to your retainers. Make some room and start again."
             : "your inventory is full.";
 
@@ -85,7 +88,7 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool TryDropOff(bool fromMerchant)
     {
-        if (!host.Configuration.ShoppingUseRetainers || dropGaveUp || !runBought.Values.Any(v => v > 0) || homeWorld.Length == 0)
+        if (!UsesRetainers || dropGaveUp || !runBought.Values.Any(v => v > 0) || homeWorld.Length == 0)
         {
             return false;
         }
@@ -635,7 +638,7 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool DropOffBeforeLeaving()
     {
-        if (!host.Configuration.ShoppingUseRetainers || dropGaveUp || marketIndex >= market.Count || homeWorld.Length == 0)
+        if (!UsesRetainers || dropGaveUp || marketIndex >= market.Count || homeWorld.Length == 0)
         {
             return false;
         }

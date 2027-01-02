@@ -70,6 +70,9 @@ internal sealed partial class ConfigWindow
     private (bool Changed, bool Replan) DrawPurchasing()
     {
         DrawAutomaticShopping();
+#if PARTNER_TRIPS
+        DrawRelicarium();
+#endif
         var changed = NumberRow(
             "##decorate-tolerance",
             "Pay up to",
@@ -330,4 +333,22 @@ internal sealed partial class ConfigWindow
             ImGuiHelpers.ScaledDummy(2f);
         }
     }
+
+#if PARTNER_TRIPS
+    private const string RelicariumRow = "Shopping for Relicarium";
+
+    /// <summary>Only for players who have Relicarium: nobody else has a use for it.</summary>
+    private void DrawRelicarium()
+    {
+        if (Partners.PartnerIpc.Installed && SwitchRow(
+            RelicariumRow,
+            "Lets Relicarium start a shopping trip for a list you confirm in its window. EstateKeeper checks the prices and your limit again, buys only from merchants and exchanges, and stops if anything has changed. No other plugin can start one. Needs automatic shopping.",
+            Config.RelicariumShopping,
+            value => Config.RelicariumShopping = value,
+            note: "starts trips you confirm there"))
+        {
+            plugin.SaveConfiguration();
+        }
+    }
+#endif
 }

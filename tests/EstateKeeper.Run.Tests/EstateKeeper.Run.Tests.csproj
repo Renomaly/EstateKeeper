@@ -32,6 +32,11 @@
     <DefineConstants>$(DefineConstants);AS_STABLE</DefineConstants>
   </PropertyGroup>
 
+  <!-- The same condition as in the plugin's project. -->
+  <PropertyGroup Condition="('$(Configuration)' == 'Dev' Or '$(Configuration)' == 'QA') And '$(AsStable)' != 'true'">
+    <DefineConstants>$(DefineConstants);PARTNER_TRIPS</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(Configuration)' == 'QA'">
     <None Include="Scenarios\*.shopping.json" CopyToOutputDirectory="PreserveNewest" LinkBase="Scenarios" />
   </ItemGroup>

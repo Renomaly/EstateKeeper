@@ -547,6 +547,14 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets when the player accepted the one-time automatic shopping warning, or null if they never have.</summary>
     public DateTimeOffset? AutomaticShoppingAcknowledgedAt { get; set; }
 
+#if PARTNER_TRIPS
+    /// <summary>
+    /// Gets or sets a value indicating whether Relicarium may start shopping trips (<see cref="Partners.PartnerTrips"/>).
+    /// On from the start (Renomaly, 2027-01-02): a trip still needs automatic shopping, and the player confirms it in Relicarium.
+    /// </summary>
+    public bool RelicariumShopping { get; set; } = true;
+
+#endif
     /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
     public bool ShoppingReturnHome { get; set; } = true;
 

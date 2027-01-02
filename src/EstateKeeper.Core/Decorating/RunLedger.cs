@@ -219,6 +219,13 @@ public sealed class RunLedger
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<RunCap>? Caps { get; set; }
 
+    /// <summary>
+    /// Gets or sets the most the run may pay in each currency, by its item, or null when only the balance limits it. A
+    /// currency that isn't named may then not be spent at all.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<uint, long>? CurrencyLimits { get; set; }
+
     /// <summary>Gets or sets what the run's teleports cost, which isn't in what it spent; null when it wasn't counted, as in older saves.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? TeleportFees { get; set; }
@@ -287,7 +294,12 @@ public sealed class RunLedger
 
     /// <summary>Gets what counts against the limit: gil that left, plus what planned, in-flight and uncertain purchases may cost.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public long Committed => Entries.Where(e => e.Currency == 0).Sum(e => e.State switch
+    public long Committed => CommittedIn(0);
+
+    /// <summary>Gets what the same purchases come to in one currency.</summary>
+    /// <param name="currency">The currency's item, or 0 for gil.</param>
+    /// <returns>The sum, in that currency.</returns>
+    public long CommittedIn(uint currency) => Entries.Where(e => e.Currency == currency).Sum(e => e.State switch
     {
         PurchaseState.Confirmed => e.Paid,
         PurchaseState.Planned or PurchaseState.Sent or PurchaseState.Uncertain => e.Price,
@@ -396,6 +408,13 @@ public sealed class RunLedger
             : PurchaseEvidence.Unclear;
     }
 
+    /// <summary>Gets whether a purchase would take the run over what it may pay in a currency.</summary>
+    /// <param name="currency">The currency's item; gil has <see cref="Limit"/>.</param>
+    /// <param name="price">What the purchase costs in it.</param>
+    /// <returns>True when it may not be made.</returns>
+    public bool OverCurrencyLimit(uint currency, long price) =>
+        currency != 0 && CurrencyLimits is { } limits && CommittedIn(currency) + price > limits.GetValueOrDefault(currency);
+
     /// <summary>Records a purchase the run has decided on.</summary>
     /// <param name="itemId">The item.</param>
     /// <param name="name">Its name.</param>
@@ -406,10 +425,10 @@ public sealed class RunLedger
     /// <param name="now">The time.</param>
     /// <param name="currency">The currency item an exchange is paid in, or 0 for gil (the only one the limit counts).</param>
     /// <param name="currencyName">The currency's short name, for the report.</param>
-    /// <returns>The entry, or null when the run may not spend: an uncertain purchase is open, or it's over the limit of the run or of the list it's for.</returns>
+    /// <returns>The entry, or null when the run may not spend: an uncertain purchase is open, or it's over the limit of the run, of its currency or of the list it's for.</returns>
     public LedgerEntry? Plan(uint itemId, string name, string where, bool market, int quantity, long price, DateTimeOffset now, uint currency = 0, string? currencyName = null, bool hq = false)
     {
-        if (Closed || Blocked || quantity <= 0 || price < 0 || (currency == 0 && (Committed + price > Limit || OverCap(itemId, hq, quantity, price) is not null)))
+        if (Closed || Blocked || quantity <= 0 || price < 0 || OverCurrencyLimit(currency, price) || (currency == 0 && (Committed + price > Limit || OverCap(itemId, hq, quantity, price) is not null)))
         {
             return null;
         }

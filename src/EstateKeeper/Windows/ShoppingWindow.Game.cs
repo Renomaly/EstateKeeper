@@ -34,7 +34,7 @@ internal sealed partial class ShoppingWindow
     private static string? InventoryCapacityText(int needed, int free) => InventoryCapacity.Shortfall(needed, free);
 
     /// <summary>Gets the bag slots the run's purchases need and how many are free, or no free count when it can't be read.</summary>
-    private static unsafe (int Needed, int? Free) InventorySpace(ShoppingRun.RunPlan plan)
+    internal static unsafe (int Needed, int? Free) InventorySpace(ShoppingRun.RunPlan plan)
     {
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
         var bought = plan.Merchants.Stops.Concat(plan.Exchanges.Stops).SelectMany(st => st.Items).Select(i => (i.ItemId, i.Quantity))

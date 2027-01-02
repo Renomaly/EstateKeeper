@@ -43,6 +43,9 @@ public sealed class Plugin : IDisposable
         ? new Dev.RealRunLimit.Character(PlayerState.CharacterName, PlayerState.HomeWorld.ValueNullable?.Name.ToString() ?? string.Empty)
         : null);
 #endif
+#if PARTNER_TRIPS
+    private readonly Partners.PartnerIpc partnerIpc;
+#endif
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
     private readonly ShoppingWindow shoppingWindow;
@@ -240,6 +243,9 @@ public sealed class Plugin : IDisposable
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
         devIpc = new Dev.DevIpc(PluginInterface, realRunLimit, DevState, id => id switch { "main" => mainWindow, "mini" => miniWindow, "run" => shoppingWindow, _ => null }, () => shopping?.Running == true, why => shopping?.Stop(why));
+#endif
+#if PARTNER_TRIPS
+        partnerIpc = new Partners.PartnerIpc(PluginInterface, new Partners.PartnerTrips(() => Shopping, new Shopping.PluginShoppingHost(this), Features.Shopping, new Partners.PartnerShop(this), () => DateTimeOffset.UtcNow));
 #endif
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
@@ -940,6 +946,9 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= DrawDevMode;
             devRecord?.Dispose();
             devIpc?.Dispose();
+#endif
+#if PARTNER_TRIPS
+            partnerIpc.Dispose();
 #endif
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
             PluginInterface.UiBuilder.Draw -= toasts.Draw;

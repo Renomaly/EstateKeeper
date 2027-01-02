@@ -1,0 +1,52 @@
+{
+  "name": "partner-trip",
+  "description": "A list Relicarium sends: two items from an exchange for Poetics and one from a merchant for gil, in one trip.",
+  "currencies": {
+    "28": 2000
+  },
+  "merchants": [
+    {
+      "name": "Tomestone Exchange",
+      "npcId": 1001300,
+      "shopId": 1769500,
+      "currency": 28,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "entries": [
+            "Allagan Tomestones of Poetics",
+            "Cancel"
+          ],
+          "opens": "Allagan Tomestones of Poetics"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 23000,
+          "price": 250
+        },
+        {
+          "itemId": 23001,
+          "price": 500
+        }
+      ]
+    },
+    {
+      "name": "Material Supplier",
+      "npcId": 1001301,
+      "shopId": 262200,
+      "x": -45.0,
+      "y": 20.0,
+      "z": -12.0,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 23002,
+          "price": 120
+        }
+      ]
+    }
+  ]
+}

@@ -69,6 +69,9 @@ internal sealed partial class ConfigWindow
         new("Ask before using soil worth more than", Page.Gardening, 0, "garden tend topsoil gil limit protection", Tends: true),
         new("Garden button", Page.Gardening, 0, "garden game screen disable always visible estate floating", Garden: true),
         new("Automatic shopping", Page.Shopping, 0, "beta buy travel retainers automation"),
+#if PARTNER_TRIPS
+        new(RelicariumRow, Page.Shopping, 0, "relic weapon plugin trips poetics automatic"),
+#endif
         new("Pay up to", Page.Shopping, 0, "price tolerance cap over planned tax purchasing"),
         new("When a planned listing is gone", Page.Shopping, 0, "fallback price increase seller world purchasing"),
         new("Always keep", Page.Shopping, 0, "gil reserve minimum keep purchasing"),
@@ -155,13 +158,26 @@ internal sealed partial class ConfigWindow
         var gardens = HasGardens;
         var tends = gardens && plugin.Gardener.Possible;
         return SearchIndex
-            .Where(e => (gardens || !e.Garden) && (tends || !e.Tends))
+            .Where(e => IsThere(e, gardens, tends))
             .Select(e => (Entry: e, Text: $"{e.Label} {Pages[(int)e.Page].Name} {TabName(e)} {e.Words}".ToLowerInvariant()))
             .Where(e => words.All(w => e.Text.Contains(w, StringComparison.Ordinal)))
             .OrderByDescending(e => e.Entry.Label.Contains(words[0], StringComparison.OrdinalIgnoreCase))
             .Select(e => e.Entry)
             .Take(12)
             .ToList();
+    }
+
+    // Whether this player has the row at all.
+    private static bool IsThere(SearchEntry entry, bool gardens, bool tends)
+    {
+#if PARTNER_TRIPS
+        if (entry.Label == RelicariumRow && !Partners.PartnerIpc.Installed)
+        {
+            return false;
+        }
+
+#endif
+        return (gardens || !entry.Garden) && (tends || !entry.Tends);
     }
 
     /// <summary>Gets the settings that a question may be about, the likeliest first: their names, where they are, and how to open them.</summary>
@@ -173,7 +189,7 @@ internal sealed partial class ConfigWindow
         var tends = gardens && plugin.Gardener.Possible;
         List<SearchEntry> all =
         [
-            .. SearchIndex.Where(e => (gardens || !e.Garden) && (tends || !e.Tends)),
+            .. SearchIndex.Where(e => IsThere(e, gardens, tends)),
 
             // A page or a tab is an answer as well: "Where are the notification settings?".
             .. Enumerable.Range(0, Pages.Length).Where(i => (Page)i != Page.Gardening || gardens).SelectMany(i => Pages[i].Tabs is { Length: > 0 } tabs
