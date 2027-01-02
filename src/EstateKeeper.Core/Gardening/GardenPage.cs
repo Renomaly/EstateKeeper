@@ -172,7 +172,7 @@ public sealed class GardenPage
 
             var water = next.Min(s => s.Reading.WaterBy);
             var ripe = next.Min(s => s.Reading.ReadyAt);
-            var words = water is { } by && !(ripe < by) ? $"Water {clock.By(clock.Due(by))}" : ripe is { } at ? $"Ready {clock.When(clock.Ripe(at))}" : HeaderWords.Counted(next.Count, "crop") + " growing";
+            var words = water is { } by && !(ripe < by) ? $"Water {clock.By(clock.Due(by))}" : ripe is { } at ? $"Ready {ReadyWhen(at)}" : HeaderWords.Counted(next.Count, "crop") + " growing";
             return (BedState.Growing, new StatusText(words, Tone.Plain));
         }
     }
@@ -227,8 +227,28 @@ public sealed class GardenPage
         }
 
         DateTimeOffset? water = bed.WaterBy is { } by ? clock.Due(by) : null, ripe = bed.ReadyAt is { } ready ? clock.Ripe(ready) : null;
+        if (AnyMinute(bed) && !(water < ripe))
+        {
+            return new(Soon, Tone.Plain);
+        }
+
         return new((water < ripe || ripe is null ? water : ripe) is { } next ? clock.Shortest(next) : "Growing", Tone.Plain);
     }
+
+    /// <summary>What a tile says of a crop that can be ripe any minute (<see cref="AnyMinute"/>).</summary>
+    public const string Soon = "Soon";
+
+    /// <summary>
+    /// Gets whether a crop has had its own time, and only waits for the game's next update to show it as ripe. That can be any
+    /// minute: <see cref="BedReading.ReadyAt"/> is the latest then, not the time that's left.
+    /// </summary>
+    /// <param name="bed">How the bed is doing.</param>
+    public bool AnyMinute(BedReading bed) =>
+        bed is { State: BedState.Growing or BedState.WaterSoon or BedState.Wilting, ReadyByThen: false, ReadyAt: { } at } && at > clock.Now && at - Bed.GameUpdate <= clock.Now;
+
+    /// <summary>Gets whether the time a crop is ready at is told as the latest it can be: "by 1 PM", and not "at 1 PM".</summary>
+    /// <param name="bed">How the bed is doing.</param>
+    public bool AtLatest(BedReading bed) => bed.ReadyByThen || AnyMinute(bed);
 
     /// <summary>Gets how long a growing crop still needs until its harvest, as short as it can be, or null when it doesn't grow or that can't be told.</summary>
     /// <param name="spot">The bed.</param>
@@ -238,6 +258,11 @@ public sealed class GardenPage
         if (bed.State is not (BedState.Growing or BedState.WaterSoon or BedState.Wilting) || bed.ReadyAt - clock.Now is not { Ticks: > 0 } left)
         {
             return null;
+        }
+
+        if (AnyMinute(bed))
+        {
+            return Soon;
         }
 
         // Rounded up like the words in the bed's window (LeftOf): whoever comes back then finds it ripe.
@@ -334,7 +359,7 @@ public sealed class GardenPage
 
         if (reading.State is BedState.Growing or BedState.WaterSoon or BedState.Wilting or BedState.Ready or BedState.Stays)
         {
-            Add("Ready", reading.State is BedState.Ready or BedState.Stays ? "now" : reading.ReadyAt is { } ready ? (reading.ReadyByThen ? clock.By(clock.Ripe(ready)) : clock.About(clock.Ripe(ready))) : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain, reading.ReadyByThen && reading.State is not (BedState.Ready or BedState.Stays) && reading.ReadyAt is not null ? LatestTime : null);
+            Add("Ready", reading.State is BedState.Ready or BedState.Stays ? "now" : reading.ReadyAt is { } ready ? (AtLatest(reading) ? clock.By(clock.Ripe(ready)) : clock.About(clock.Ripe(ready))) : "not known", reading.State == BedState.Ready ? Tone.Good : Tone.Plain, reading.ReadyByThen && reading.State is not (BedState.Ready or BedState.Stays) && reading.ReadyAt is not null ? LatestTime : null);
             var last = LastWatering.Of(bed);
             facts.Add(new("Last watered", new(Really(spot, last.At) is { } watered ? last.How == Certainty.Seen ? clock.Past(watered) : $"after {clock.Past(watered)}" : "not known", Tone.Plain), last.How));
             Add("Planted", Really(spot, bed.PlantedAt) is { } planted ? clock.Past(planted) : "not seen");
@@ -369,6 +394,11 @@ public sealed class GardenPage
         if (spot is not { Bed.Growing: { } crop, Reading: { Grown: not null, ReadyAt: { } ready } } || ready <= clock.Now)
         {
             return string.Empty;
+        }
+
+        if (AnyMinute(spot.Reading))
+        {
+            return "ready any minute";
         }
 
         var (left, whole) = (ready - clock.Now, crop.Grows);
@@ -481,9 +511,12 @@ public sealed class GardenPage
     private string WaterOf(BedReading bed) =>
         bed.WiltsAt is { } wilts ? $"Wilts {clock.Wilts(wilts)}" : bed.DiesAt is { } dies ? $"Water {clock.By(clock.Due(dies))}" : string.Empty;
 
+    // When the first crop is ready, after "next" or "Ready".
+    private string ReadyWhen(DateTimeOffset at) => Spots.Any(s => s.Reading.ReadyAt == at && AnyMinute(s.Reading)) ? clock.By(clock.Ripe(at)) : clock.When(clock.Ripe(at));
+
     private List<GardenCell> CountCells()
     {
-        var ripe = Counts.NextReadyAt is { } ready ? $"next {clock.When(clock.Ripe(ready))}" : string.Empty;
+        var ripe = Counts.NextReadyAt is { } ready ? $"next {ReadyWhen(ready)}" : string.Empty;
         var harvest = Spots.Where(s => s.Reading.State == BedState.Ready).ToList();
         var crops = harvest.Select(CropOf).Distinct().ToList();
         List<GardenCell> cells =
@@ -573,7 +606,7 @@ public sealed class GardenPage
         foreach (var (day, rank, at, verb, spot) in jobs)
         {
             // Later is told by its day. Beds whose times are certain and those that aren't stay apart.
-            var limit = verb == "Harvest" ? spot.Reading.ReadyByThen : spot.Reading.WiltsAt is null;
+            var limit = verb == "Harvest" ? AtLatest(spot.Reading) : spot.Reading.WiltsAt is null;
             var known = bundles.FindIndex(b => b.Rank == rank && b.Verb == verb && b.Limit == limit && (day == 2 ? clock.Days(b.At) == clock.Days(at) : at - b.At <= Together));
             if (known >= 0)
             {
@@ -638,8 +671,8 @@ public sealed class GardenPage
         { State: BedState.Ready } => new("Ready", Tone.Good),
         { State: BedState.Stays } => new("Kept for crossing", Tone.Plain),
         { State: BedState.Dead } or { ReadyAt: null } => new(string.Empty, Tone.Plain),
-        { ReadyAt: { } at, ReadyByThen: var limit } when clock.Ripe(at) is var ripe =>
-            new(HeaderWords.Capital(limit ? clock.By(ripe) : clock.Days(ripe) <= 0 ? $"{clock.Today}, {clock.Time(ripe)}" : clock.When(ripe)), Tone.Plain),
+        { ReadyAt: { } at } when clock.Ripe(at) is var ripe =>
+            new(HeaderWords.Capital(AtLatest(spot.Reading) ? clock.By(ripe) : clock.Days(ripe) <= 0 ? $"{clock.Today}, {clock.Time(ripe)}" : clock.When(ripe)), Tone.Plain),
         _ => new(string.Empty, Tone.Plain),
     };
 }

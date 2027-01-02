@@ -197,6 +197,35 @@ public class GardenPageTests
     }
 
     // "Also show time left until harvest on crops" (Renomaly, 2026-12-27).
+    // Both were ripe seven minutes after the page had said "50m" and "1 PM" (DalamudQA, 2027-01-02): that was the latest they could be.
+    [Theory]
+    [InlineData(-5, false)]
+    [InlineData(5, true)]
+    [InlineData(55, true)]
+    public void ACropThatHadItsTimeCanBeRipeAnyMinute(int minutes, bool any)
+    {
+        var garden = Planted(PlanterKind.Round, KrakkaRoot, 1, 1);
+        var bed = garden.Planters[0].Beds[0];
+        garden.Planters[0].Beds.ForEach(b => b.Water(b.ReadyAt!.Value.AddHours(-2)));
+        var page = Page(garden, bed.ReadyAt!.Value.AddMinutes(minutes));
+        var spot = page.Spots[0];
+        var at = page.Clock.Ripe(spot.Reading.ReadyAt!.Value);
+        Assert.Equal(BedState.Growing, spot.Reading.State);
+        Assert.Equal(any, page.AnyMinute(spot.Reading));
+        Assert.Equal(any, page.AtLatest(spot.Reading));
+        Assert.Equal(any ? "Soon" : "2h", page.HarvestIn(spot));
+        Assert.Equal(any ? "ready any minute" : "2 hours left", page.LeftOf(spot));
+        Assert.Equal(any ? page.Clock.By(at) : page.Clock.About(at), page.FactsOf(spot).Single(f => f.Name == "Ready").Text.Words);
+        Assert.Equal(any ? page.Clock.By(at) : page.Clock.Time(at), page.Days[0].Jobs.Single(j => j.Title.StartsWith("Harvest", StringComparison.Ordinal)).When.Words);
+        Assert.Contains(any ? $"Ready {page.Clock.By(at)}" : $"Ready {page.Clock.When(at)}", page.Line.Text.Words, StringComparison.Ordinal);
+
+        // Once the game shows it, it's simply ready.
+        bed.See(BedLook.Ready, Crops.Find(KrakkaRoot), page.Clock.Now);
+        var ripe = Page(garden, page.Clock.Now);
+        Assert.False(ripe.AnyMinute(ripe.Spots[0].Reading));
+        Assert.Null(ripe.HarvestIn(ripe.Spots[0]));
+    }
+
     [Fact]
     public void ATileSaysHowLongUntilTheHarvest()
     {
