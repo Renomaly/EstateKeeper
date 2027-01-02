@@ -7,7 +7,7 @@ namespace EstateKeeper.Core.Tests;
 /// <summary>Plans grow from the seeds that the player has, where that's as good (Renomaly asked why theirs didn't, 2027-01-02).</summary>
 public class CrossBagsTests
 {
-    private const int Popoto = 6, Mandrake = 29, Almonds = 30, Lemon = 14, Kukuru = 36, Apricot = 37, Nymeia = 33, Glazenut = 42, Curiel = 44, Onion = 50, Greens = 57, Fig = 65;
+    private const int Popoto = 6, Mandrake = 29, Almonds = 30, Lemon = 14, Kukuru = 36, Apricot = 37, Nymeia = 33, Glazenut = 42, Curiel = 44, Mimett = 46, Apple = 17, Onion = 50, Greens = 57, Fig = 65;
 
     private static readonly DateTimeOffset Now = new(2027, 1, 2, 11, 0, 0, TimeSpan.FromHours(11));
 
@@ -20,6 +20,7 @@ public class CrossBagsTests
         [Seed(Almonds)] = new(0, 300, true, CanGather: true),
         [Seed(Lemon)] = new(0, 90, true, CanGather: true),
         [Seed(Fig)] = new(0, 4_194, true, CanGather: true),
+        [Seed(Apple)] = new(0, 8_400, true, CanGather: true),
         [Seed(Apricot)] = new(0, 42),
         [Seed(Greens)] = new(0, 421),
         [Seed(Onion)] = new(0, 150_000),
@@ -54,6 +55,21 @@ public class CrossBagsTests
             Has(one, 0);
             Has(other, 0);
         }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public void TwoCrossesThatShareASeedAreChangedTogether(int figs)
+    {
+        // Mirror Apples go with Old World Figs and with Gysahl Greens, as Mandrakes do with Almonds and with Greens. Changing
+        // only one of the two crosses needs more kinds of seeds, and more beds for them, than changing both.
+        CrossTable table = new([(Nymeia, Mandrake, Almonds), (Kukuru, Apple, Fig), (Mimett, Mandrake, Greens), (Curiel, Apple, Greens), (Onion, Nymeia, Mimett), (Onion, Nymeia, Curiel), (Onion, Kukuru, Mimett), (Onion, Kukuru, Curiel)]);
+        Has(Mandrake, 2);
+        Has(Apple, 5);
+        Has(Fig, figs);
+        var ways = Ways(table, new CrossAim(Onion, 0, Crops: true) { Keeps = true }, gathers: true);
+        Assert.Equal([Kukuru, Curiel, Onion], ways[CrossWayKind.Cheapest].Strategy.Crosses.Keys.Order());
     }
 
     [Fact]

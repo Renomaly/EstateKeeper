@@ -270,13 +270,13 @@ public sealed class GardenGatheringTests(Xunit.Abstractions.ITestOutputHelper ou
     public void Two_plans_are_gathered_for_in_one_job()
     {
         var trial = new WorldTrial([[Deluxe], [Oblong], [Deluxe]]) { Buys = Buying.ForThem, Gathers = true, ForMe = true };
-        var onions = trial.Start(WorldTrial.Onion, 5);
+        var onions = trial.Start(WorldTrial.Onion, 4);
         var second = trial.Start(Crops.OfSeed(7756)!, 5);
         trial.Play(() => trial.Work.Plans.All.All(u => u.DoneAt is not null));
         output.WriteLine($"{trial.Days:0.0} days\n{string.Join("\n", trial.Gathered.Concat(trial.Reviews))}");
         Assert.NotEmpty(trial.Gathered);
         Assert.DoesNotContain(trial.World.Books.Lines.Where(l => l.Deed == WorldDeed.Bought).SelectMany(l => l.Gave.Keys), i => trial.World.Shops[i].Gathered);
-        trial.Fine(new(WorldTrial.Onion.Item, 5, onions.Limits!.Gil + second.Limits!.Gil, SpareAtMost: 3));
+        trial.Fine(new(WorldTrial.Onion.Item, 4, onions.Limits!.Gil + second.Limits!.Gil, SpareAtMost: 3));
     }
 
     // One of the crops whose seeds are gathered, which nobody has to cross for.

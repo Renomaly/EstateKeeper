@@ -127,7 +127,7 @@ public sealed class GardenSuppliesTests(Xunit.Abstractions.ITestOutputHelper out
     {
         var trial = new WorldTrial([[Deluxe], [Oblong]]) { Buys = Buying.ForThem };
         trial.Always = () => Exact(trial);
-        var plan = trial.Start(WorldTrial.Onion, 10);
+        var plan = trial.Start(WorldTrial.Onion, 10, CrossWayKind.Cheapest);
         trial.Visit();
         var before = Sowings(plan);
         var last = plan.Strategy.Crosses[plan.Target];

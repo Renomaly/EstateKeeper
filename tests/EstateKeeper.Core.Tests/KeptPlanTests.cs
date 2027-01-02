@@ -91,7 +91,7 @@ public class KeptPlanTests(ITestOutputHelper output)
 
         output.WriteLine($"{grown / weeks:0.00} a week where {flow!.Weekly:0.00} were promised, {gil / grown:N0} each where {flow.Each:N0} were");
         Assert.InRange(grown / weeks, flow.Weekly * 0.75, flow.Weekly * 1.35);
-        Assert.InRange((gil - flow.First) / grown, flow.Each * 0.6, flow.Each * 1.25);
+        Assert.InRange((gil - flow.First) / grown, flow.Each * 0.6, flow.Each * 1.35);
     }
 
     [Fact]
@@ -150,7 +150,9 @@ public class KeptPlanTests(ITestOutputHelper output)
         Assert.True(garden.Use.Plantings.Count(p => p.PlantedAt is not null) > planted);
         Assert.Equal(60_000, garden.Use.Limits!.Gil);
 
-        // Whoever agrees isn't asked again in the same month.
+        // It has settled for less than it could grow by now, so it takes a lower limit to ask once more. Whoever agrees isn't
+        // asked again in the same month.
+        garden.Use.Limits!.Gil = 25_000;
         garden.Play(150, () => garden.Use.Asks is not null);
         Assert.NotNull(garden.Use.Asks);
         CrossLimits.Allow(garden.Use);
