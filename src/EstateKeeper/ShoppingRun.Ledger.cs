@@ -32,6 +32,15 @@ internal sealed partial class ShoppingRun
 
         /// <summary>Gets the lists with a spending limit of their own.</summary>
         public IReadOnlyList<RunCap> Caps { get; init; } = [];
+
+        /// <summary>Gets the most the run may pay in each currency, or null when only the balance limits it.</summary>
+        public IReadOnlyDictionary<uint, long>? CurrencyLimits { get; init; }
+
+        /// <summary>Gets a value indicating whether the run leaves the retainers alone, whatever the settings say.</summary>
+        public bool NoRetainers { get; init; }
+
+        /// <summary>Gets a value indicating whether the run is shown elsewhere: it opens no window and says nothing in the chat.</summary>
+        public bool Quiet { get; init; }
     }
 
     /// <summary>One list of a run that shops for several.</summary>
@@ -143,7 +152,11 @@ internal sealed partial class ShoppingRun
             })],
         };
         ShoppingHistory.Add(host.Data.ShoppingHistory, record);
+#if PARTNER_TRIPS
+        ShoppingHistory.Prune(host.Data.ShoppingHistory, [.. host.Data.DecorProjects.Select(p => p.Id), Partners.PartnerTrips.ListId]);
+#else
         ShoppingHistory.Prune(host.Data.ShoppingHistory, [.. host.Data.DecorProjects.Select(p => p.Id)]);
+#endif
         LastRecord = record;
         Plugin.Log.Information($"{Tag} record: {record.Bought} of {record.Wanted} pieces, {record.Spent:N0} gil of {record.Limit:N0} allowed, {record.Worlds.Count} worlds, {record.Elapsed.TotalMinutes:N0} min; {host.Data.ShoppingHistory.Count} runs kept");
     }
@@ -211,7 +224,7 @@ internal sealed partial class ShoppingRun
         // The saved report of a run that is over catches up with the answer (follow-up review, 2026-12-15).
         if (book != ledger && UpdateRecord(book, entry))
         {
-            game.Print($"{entry.Name} counts as bought now ({entry.Got} for {entry.Paid:N0} {entry.CurrencyName ?? "gil"}). The run's report has it.", "EstateKeeper");
+            Tell($"{entry.Name} counts as bought now ({entry.Got} for {entry.Paid:N0} {entry.CurrencyName ?? "gil"}). The run's report has it.", "EstateKeeper");
         }
 
         RunLedgers.DropSettled(host.Data);
@@ -291,12 +304,12 @@ internal sealed partial class ShoppingRun
         if (late.State == PurchaseState.Confirmed)
         {
             UpdateRecord(book, late);
-            game.Print($"{late.Name} arrived after the run had finished, so it was bought after all ({late.Got} for {late.Paid:N0} gil). The report now counts it.", "EstateKeeper");
+            Tell($"{late.Name} arrived after the run had finished, so it was bought after all ({late.Got} for {late.Paid:N0} gil). The report now counts it.", "EstateKeeper");
         }
         else
         {
             UpdateRecord(book, late);
-            game.PrintError($"EstateKeeper can't tell whether {late.Name} was bought: your bags or gil changed after the run finished. Check your bags, then answer in the shopping run window.", "EstateKeeper");
+            TellError($"EstateKeeper can't tell whether {late.Name} was bought: your bags or gil changed after the run finished. Check your bags, then answer in the shopping run window.", "EstateKeeper");
         }
 
         SaveLedger();
@@ -351,6 +364,12 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // Another plugin's list isn't here to continue, and its trip is that plugin's to report.
+        string? again = null;
+#if PARTNER_TRIPS
+        again = book.ProjectId == Partners.PartnerTrips.ListId ? book.ProjectName : null;
+#endif
+        Quiet = again is not null;
         var now = DateTimeOffset.UtcNow;
         var cutOff = !book.Closed;
         var changed = book.Recover(now);
@@ -364,7 +383,7 @@ internal sealed partial class ShoppingRun
                 // A run that had ended is saved already. One that was cut off is saved below, from the ledger.
                 if (!cutOff && UpdateRecord(book, entry))
                 {
-                    game.Print($"{entry.Name} was bought after all ({entry.Got} for {entry.Paid:N0} {entry.CurrencyName ?? "gil"}). The run's report now counts it.", "EstateKeeper");
+                    Tell($"{entry.Name} was bought after all ({entry.Got} for {entry.Paid:N0} {entry.CurrencyName ?? "gil"}). The run's report now counts it.", "EstateKeeper");
                 }
             }
         }
@@ -382,6 +401,7 @@ internal sealed partial class ShoppingRun
         var boughtLines = book.Entries.Where(e => e.State == PurchaseState.Confirmed).ToList();
         var pieces = boughtLines.Sum(e => e.Got);
         var paid = boughtLines.Where(e => e.Currency == 0).Sum(e => e.Paid);
+
         if (cutOff)
         {
             ReportAt = now;
@@ -392,22 +412,22 @@ internal sealed partial class ShoppingRun
             Report = [.. LastRecord.Lines.Where(l => l.Bought > 0).Select(l => new ShoppingResult(l.Name, l.Wanted, l.Bought, l.Spent, l.Where, null) { Currency = l.Currency })];
             ShoppingHistory.Add(host.Data.ShoppingHistory, LastRecord);
             SaveLedger();
-            Status = "The run was interrupted. This is what it had bought. Continue run buys the rest.";
+            Status = $"The run was interrupted. This is what it had bought. {(again is null ? "Continue run buys the rest." : $"Start it again in {again}.")}";
         }
 
         Plugin.Log.Information($"{Tag} ledger: recovered a run that was interrupted; {changed} in flight, {settled} confirmed from the bags, {open} uncertain");
         if (open > 0)
         {
-            game.PrintError(
+            TellError(
                 $"Your shopping run was interrupted while {open} purchase{(open == 1 ? " was" : "s were")} being made. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought. Nothing more is bought until then.",
                 "EstateKeeper");
         }
         else if (cutOff)
         {
-            game.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
+            Tell($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
         }
 
-        if (open > 0 || cutOff)
+        if ((open > 0 || cutOff) && !Quiet)
         {
             // The report (or the question about a purchase in doubt) opens by itself, so Continue run is one click
             // away after a reload (Renomaly, 2026-12-15).
@@ -481,6 +501,7 @@ internal sealed partial class ShoppingRun
             SpentBefore = spentBefore,
             LimitRaised = limitRaised,
             Caps = context is { Caps.Count: > 0 } capped ? [.. capped.Caps] : null,
+            CurrencyLimits = context?.CurrencyLimits is { } most ? new(most) : null,
             KeepGil = keepGil,
             TolerancePercent = capPercent,
             Needed = haveBefore?.Needed ?? 0,
@@ -601,12 +622,17 @@ internal sealed partial class ShoppingRun
                 return $"an earlier purchase of {late.Name} arrived late, after EstateKeeper had counted it as failed. Start the run again and it will plan only what is still missing";
             }
 
-            return $"an earlier purchase of {late.Name} may have arrived late. Check your bags and answer in the shopping run window, then start the run again";
+            return $"an earlier purchase of {late.Name} may have arrived late. Check your bags and {(Quiet ? "say whether it arrived" : "answer in the shopping run window")}, then start the run again";
         }
 
         if (ledger.Blocked)
         {
             return "an earlier purchase is still in doubt";
+        }
+
+        if (ledger.OverCurrencyLimit(currency, price))
+        {
+            return $"it would take the run over its limit of {ledger.CurrencyLimits!.GetValueOrDefault(currency):N0} {currencyName}";
         }
 
         var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now, currency, currencyName, hq);
@@ -664,6 +690,46 @@ internal sealed partial class ShoppingRun
         return state;
     }
 
+    /// <summary>Gets a value indicating whether the run, or the last one, is shown by the plugin that asked for it and not here.</summary>
+    public bool Quiet { get; private set; }
+
+    /// <summary>Gets what the run last had to say while it was quiet, or null.</summary>
+    public string? Unsaid { get; private set; }
+
+    /// <summary>Gets what a quiet run waits for the player to do by hand, such as walking to a merchant, or null.</summary>
+    public string? Asks { get; private set; }
+
+    /// <summary>Has a quiet run talk to the player after all, when nobody else does any more.</summary>
+    public void SpeakUp() => Quiet = false;
+
+    private void Tell(string words, string from)
+    {
+        Unsaid = words;
+        if (!Quiet)
+        {
+            game.Print(words, from);
+        }
+    }
+
+    private void TellError(string words, string from)
+    {
+        Unsaid = words;
+        if (!Quiet)
+        {
+            game.PrintError(words, from);
+        }
+    }
+
+    // Something only the player can do. The run goes on by itself once it's done.
+    private void AskFor(string words)
+    {
+        Asks = words;
+        Tell(words, "EstateKeeper");
+    }
+
+    private string DoubtWords(string name) =>
+        $"EstateKeeper can't tell whether {name} was bought. Check your bags, then {(Quiet ? "say whether it arrived" : "answer in the shopping run window")}.";
+
     /// <summary>Holds the run with an explanation the player sees, until they press Resume.</summary>
     private void Hold(string why)
     {
@@ -678,7 +744,7 @@ internal sealed partial class ShoppingRun
         Status = $"Paused · {Status}";
         Note(why, sticky: true);
         Plugin.Log.Information($"{Tag} paused: {why}");
-        game.PrintError($"Shopping run paused: {why}", "EstateKeeper");
+        TellError($"Shopping run paused: {why}", "EstateKeeper");
     }
 
     /// <summary>Pauses for combat or a duty; never in the middle of a purchase.</summary>

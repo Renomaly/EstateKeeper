@@ -172,7 +172,11 @@ public class SourceGuardTests
         // a simulated shopping scenario (Phase 3c), which only changes the simulated game, and using this build's own
         // controls without the mouse, which can do nothing a click in this build can't, and working through a recording of
         // the game (phase 4 of testing with the game closed), which reaches nothing but what answers for the game.
-        Assert.Equal(new[] { "EntryPoint.cs", "Qa/QaIpc.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
+        // And Relicarium's shopping calls, a trial in the Dev and QA builds: here the run they start only has the simulated
+        // game, and a caller that isn't Relicarium gets no answer. Testing and stable have none of it.
+        Assert.Equal(new[] { "EntryPoint.cs", "Partners/PartnerIpc.cs", "Qa/QaIpc.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
+        Assert.Equal(2, Regex.Matches(StripComments(QaSources()["Partners/PartnerIpc.cs"]), @"GetIpcProvider").Count);
+        Assert.Empty(FilesMatching(ReleaseSources(), @"Partner(Trips|Ipc|Shop|Plan)|Relicarium"));
         var hooks = StripComments(QaSources()["Qa/QaIpc.cs"]);
         Assert.Equal(5, Regex.Matches(hooks, @"GetIpcProvider").Count);
         Assert.Contains("pi.InternalName + QaCommandDesk.SnapshotSuffix", hooks, StringComparison.Ordinal);
@@ -612,7 +616,7 @@ public class SourceGuardTests
 }
 
 /// <summary>
-/// Resolves #if / #elif / #else / #endif for QA_BUILD, DEV_BUILD and TEST_COMMANDS, which both define (each optionally negated). Any other condition keeps
+/// Resolves #if / #elif / #else / #endif for QA_BUILD, DEV_BUILD, and TEST_COMMANDS and PARTNER_TRIPS, which both define (each optionally negated). Any other condition keeps
 /// its code (the conservative choice).
 /// </summary>
 internal static class QaPreprocessor
@@ -623,7 +627,7 @@ internal static class QaPreprocessor
         {
             var negate = cond.StartsWith('!');
             var symbol = cond.TrimStart('!').Trim();
-            bool? value = symbol switch { "QA_BUILD" => qaBuild, "DEV_BUILD" => devBuild, "TEST_COMMANDS" => qaBuild || devBuild, _ => null };
+            bool? value = symbol switch { "QA_BUILD" => qaBuild, "DEV_BUILD" => devBuild, "TEST_COMMANDS" or "PARTNER_TRIPS" => qaBuild || devBuild, _ => null };
             return value is null ? null : value.Value != negate;
         }
 

@@ -40,7 +40,7 @@ internal sealed partial class ShoppingRun
         }
 
         Plugin.Log.Information($"{Tag} trip not started: {refused}");
-        game.PrintError($"Trip not started: {refused}.", "EstateKeeper");
+        TellError($"Trip not started: {refused}.", "EstateKeeper");
         return true;
     }
 

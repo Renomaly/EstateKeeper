@@ -43,6 +43,10 @@ public sealed class Plugin : IDisposable
         ? new Dev.RealRunLimit.Character(PlayerState.CharacterName, PlayerState.HomeWorld.ValueNullable?.Name.ToString() ?? string.Empty)
         : null);
 #endif
+#if PARTNER_TRIPS
+    private readonly Partners.PartnerIpc partnerIpc;
+    private readonly Partners.PartnerTrips partnerTrips;
+#endif
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
     private readonly ShoppingWindow shoppingWindow;
@@ -240,6 +244,10 @@ public sealed class Plugin : IDisposable
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
         devIpc = new Dev.DevIpc(PluginInterface, realRunLimit, DevState, id => id switch { "main" => mainWindow, "mini" => miniWindow, "run" => shoppingWindow, _ => null }, () => shopping?.Running == true, why => shopping?.Stop(why));
+#endif
+#if PARTNER_TRIPS
+        partnerTrips = new Partners.PartnerTrips(() => Shopping, new Shopping.PluginShoppingHost(this), Features.Shopping, new Partners.PartnerShop(this), () => DateTimeOffset.UtcNow);
+        partnerIpc = new Partners.PartnerIpc(PluginInterface, partnerTrips);
 #endif
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
@@ -864,6 +872,12 @@ public sealed class Plugin : IDisposable
 #endif
         run.Started += () =>
         {
+            // The plugin that asked for the trip shows it.
+            if (run.Quiet)
+            {
+                return;
+            }
+
             shoppingWindow.ShowPlan = false;
             shoppingWindow.OpenWhole();
             if (Configuration.ShoppingHideMain)
@@ -940,6 +954,9 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= DrawDevMode;
             devRecord?.Dispose();
             devIpc?.Dispose();
+#endif
+#if PARTNER_TRIPS
+            partnerIpc.Dispose();
 #endif
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
@@ -2037,6 +2054,9 @@ public sealed class Plugin : IDisposable
 #endif
 
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
+#if PARTNER_TRIPS
+        new("partner trips", 2, _ => partnerTrips.Watch(Environment.TickCount64)),
+#endif
         new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null || Store.Data.OtherRuns is not null ? Shopping : null))?.Tick()),
 #if !QA_BUILD
         new("trips", 0, _ =>

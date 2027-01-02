@@ -50,6 +50,11 @@
     <Compile Remove="Qa\**" />
   </ItemGroup>
 
+  <!-- Trips another of Renomaly's plugins asks for (Partners/): a trial, in the Dev and QA builds only. -->
+  <PropertyGroup Condition="('$(Configuration)' == 'Dev' Or '$(Configuration)' == 'QA') And '$(AsStable)' != 'true'">
+    <DefineConstants>$(DefineConstants);PARTNER_TRIPS</DefineConstants>
+  </PropertyGroup>
+
   <!--
     The Dev build also takes DalamudQA's commands, for small real shopping runs on the test character (Renomaly,
     2026-12-23). It gets only the command code, nothing simulated. Dev/RealRunLimit.cs holds the limits.

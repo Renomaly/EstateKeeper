@@ -58,11 +58,14 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    // The player's setting, unless the run was started to leave the retainers alone.
+    private bool UsesRetainers => host.Configuration.ShoppingUseRetainers && context is not { NoRetainers: true };
+
     private long lastBoughtAt;
 
     /// <summary>Why a full inventory stops the run, saying so when the retainer option had nothing of the run's to hand over.</summary>
     private string FullReason() =>
-        host.Configuration.ShoppingUseRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
+        UsesRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
             ? "your inventory is full, and none of it is something this run bought, so there is nothing to hand to your retainers. Make some room and start again."
             : "your inventory is full.";
 
@@ -85,7 +88,7 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool TryDropOff(bool fromMerchant)
     {
-        if (!host.Configuration.ShoppingUseRetainers || dropGaveUp || !runBought.Values.Any(v => v > 0) || homeWorld.Length == 0)
+        if (!UsesRetainers || dropGaveUp || !runBought.Values.Any(v => v > 0) || homeWorld.Length == 0)
         {
             return false;
         }
@@ -118,7 +121,7 @@ internal sealed partial class ShoppingRun
         retainersTried.Clear();
         limsaSentAt = 0;
         Go(Step.Deposit, "Bags are full · taking this run's purchases to your retainers");
-        game.Print("Your inventory is full. Taking what this run bought to your retainers, then carrying on.", "EstateKeeper");
+        Tell("Your inventory is full. Taking what this run bought to your retainers, then carrying on.", "EstateKeeper");
         return true;
     }
 
@@ -303,7 +306,7 @@ internal sealed partial class ShoppingRun
                 if (dropTries == 6 && !dropAsked)
                 {
                     dropAsked = true;
-                    game.Print("Ring the summoning bell and EstateKeeper hands over the purchases.", "EstateKeeper");
+                    Tell("Ring the summoning bell and EstateKeeper hands over the purchases.", "EstateKeeper");
                 }
             }
 
@@ -315,7 +318,7 @@ internal sealed partial class ShoppingRun
             if (!dropAsked)
             {
                 dropAsked = true;
-                game.Print("Walk to a summoning bell and ring it. EstateKeeper hands over the purchases from there.", "EstateKeeper");
+                Tell("Walk to a summoning bell and ring it. EstateKeeper hands over the purchases from there.", "EstateKeeper");
             }
 
             return;
@@ -595,7 +598,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        game.Print($"Handed {dropMoved} piece{(dropMoved == 1 ? string.Empty : "s")} to your retainers. Carrying on with the shopping run.", "EstateKeeper");
+        Tell($"Handed {dropMoved} piece{(dropMoved == 1 ? string.Empty : "s")} to your retainers. Carrying on with the shopping run.", "EstateKeeper");
         if (dropFromMerchant && route is not null)
         {
             var stop = route.Stops[stopIndex];
@@ -635,7 +638,7 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool DropOffBeforeLeaving()
     {
-        if (!host.Configuration.ShoppingUseRetainers || dropGaveUp || marketIndex >= market.Count || homeWorld.Length == 0)
+        if (!UsesRetainers || dropGaveUp || marketIndex >= market.Count || homeWorld.Length == 0)
         {
             return false;
         }
