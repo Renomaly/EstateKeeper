@@ -162,7 +162,7 @@ public class FrontDoorTests
         Assert.Equal(new VisitorWords("Mira Example", "has just arrived"), VisitorWords.For(["Mira Example"], true));
         Assert.Equal(new VisitorWords("Mira Example", "has left"), VisitorWords.For(["Mira Example"], false));
         Assert.Equal(new VisitorWords("2 visitors left", "Mira and Toma"), VisitorWords.For(["Mira Example", "Toma Sample"], false));
-        Assert.Equal(new VisitorWords("3 visitors arrived", "Mira, Toma and Ren"), VisitorWords.For(["Mira Example", "Toma Sample", "Ren Test"], true));
-        Assert.Equal(new VisitorWords("5 visitors arrived", "Mira, Toma and 3 more"), VisitorWords.For(["Mira A", "Toma B", "Ren C", "Io D", "Una E"], true));
+        Assert.Equal(new VisitorWords("3 visitors arrived", "Mira, Toma and Nia"), VisitorWords.For(["Mira Example", "Toma Sample", "Nia Test"], true));
+        Assert.Equal(new VisitorWords("5 visitors arrived", "Mira, Toma and 3 more"), VisitorWords.For(["Mira A", "Toma B", "Nia C", "Io D", "Una E"], true));
     }
 }

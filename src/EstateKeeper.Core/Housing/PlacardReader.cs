@@ -87,7 +87,7 @@ public static partial class PlacardReader
 
     /// <summary>
     /// Reads the game's message after a won plot is bought (Renomaly's capture, 2026-12-21, log message 3350): "You
-    /// purchase the deed to plot 48, ward 20, the Goblet." English client.
+    /// purchase the deed to plot 31, ward 7, the Goblet." English client.
     /// </summary>
     public static (ResidentialDistrict District, int Ward, int Plot)? ParseDeedPurchased(string message)
     {
