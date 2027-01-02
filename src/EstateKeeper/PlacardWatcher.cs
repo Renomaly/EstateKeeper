@@ -808,7 +808,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
     /// <summary>
     /// Marks the win claimed when the game confirms the purchase (Renomaly's capture, 2026-12-21): "You purchase the deed
-    /// to plot 48, ward 20, the Goblet." The claim reminders stop, and the deposit counts as paid for the plot.
+    /// to plot 31, ward 7, the Goblet." The claim reminders stop, and the deposit counts as paid for the plot.
     /// </summary>
     private void RecordClaimed(ResidentialDistrict district, int ward, int plotNumber)
     {

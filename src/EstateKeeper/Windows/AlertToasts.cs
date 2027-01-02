@@ -181,9 +181,9 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
 internal sealed record SummaryCard(LoginSummary Summary, Action<SummaryRow> Open);
 
 /// <summary>
-/// EstateKeeper's own alert pop-ups (Renomaly's concept, 2026-12-11): cards stacked in a corner of the screen, three at
-/// most with the rest waiting. Each has an icon in its kind's colour, the plot it's about, buttons, and a line that gets
-/// shorter until it closes and waits while it's pointed at. Clicking the card opens EstateKeeper at what it is about.
+/// EstateKeeper's own alert pop-ups (Renomaly's concept, 2026-12-11): cards stacked in a corner of the screen or where the
+/// player dragged them, three at most with the rest waiting. Each has an icon in its kind's colour, the plot it's about,
+/// buttons, and a line that gets shorter until it closes and waits while it's pointed at. Clicking the card opens EstateKeeper at what it is about.
 /// Quick confirmations such as "Copied" stay as Dalamud notifications. Dalamud already hides plugin UI in cutscenes and
 /// group pose, and these go with it. Every size here is at 100% UI scale.
 /// </summary>
@@ -280,6 +280,7 @@ internal sealed partial class AlertToasts
 
         BringInPerson((float)ImGui.GetIO().DeltaTime);
         var cards = shown.Where(l => l.AsCard).ToList();
+        LetGo(cards);
         if (cards.Count == 0)
         {
             return;
@@ -291,23 +292,33 @@ internal sealed partial class AlertToasts
         var viewport = ImGui.GetMainViewport();
         var margin = 18 * scale;
         var gap = 10 * scale;
-        var corner = plugin.Configuration.AlertCorner;
-        var right = corner is AlertCorner.BottomRight or AlertCorner.TopRight;
-        var bottom = corner is AlertCorner.BottomRight or AlertCorner.BottomLeft;
-        var x = right ? viewport.WorkPos.X + viewport.WorkSize.X - margin : viewport.WorkPos.X + margin;
-        var y = bottom ? viewport.WorkPos.Y + viewport.WorkSize.Y - margin : viewport.WorkPos.Y + margin;
+        var place = PlaceNow;
+        var (right, bottom) = (place.Right, place.Bottom);
+        var (from, size) = (viewport.WorkPos, viewport.WorkSize);
+        var corner = Dragging is { } drag ? drag.Corner + ImGui.GetMousePos() - drag.Mouse : place.Corner(from, size, margin);
+        var first = new Vector2(cards[0].Toast.Width * scale, cards[0].HeightAt(scale) ?? 0);
+        corner = place.Inside(corner, first, from, size);
+        var y = corner.Y;
         var delta = (float)ImGui.GetIO().DeltaTime;
 
         // Only as many as fit on the screen (DalamudQA on PR 151): the top one of three had its title above the edge.
         // Those that wait keep all of their time.
         // They have the room that Caretaker leaves them.
-        var screen = new AlertScreen(viewport.WorkPos.Y + margin, viewport.WorkPos.Y + viewport.WorkSize.Y - margin, bottom);
-        (float, float)? TakenOf(Live live) => Taken(right ? x - (live.Toast.Width * scale) : x, live.Toast.Width * scale);
+        // While they're dragged they go where the mouse does.
+        var screen = new AlertScreen(bottom ? Math.Min(from.Y + margin, y) : y, bottom ? y : Math.Max(from.Y + size.Y - margin, y), bottom);
+        float XOf(Live live) => place.Inside(corner, new Vector2(live.Toast.Width * scale, 0), from, size).X;
+        (float, float)? TakenOf(Live live) => Dragging is not null ? null : Taken(XOf(live) - (right ? live.Toast.Width * scale : 0), live.Toast.Width * scale);
         var showing = AlertStack.Showing(cards.Select(l => (l.HeightAt(scale), TakenOf(l))), screen, gap);
         foreach (var live in cards.Take(showing))
         {
             var width = live.Toast.Width * scale;
             y = AlertStack.Place(y, live.HeightAt(scale) ?? 0, screen, TakenOf(live), gap);
+            var x = XOf(live);
+            if (live == cards[0])
+            {
+                firstAt = new Vector2(x, y);
+            }
+
             ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, viewport.WorkSize.Y));
             var height = live.Toast switch
@@ -352,7 +363,7 @@ internal sealed partial class AlertToasts
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
             if (toast.Duration is { } duration)
             {
-                live.Elapsed += hovered ? 0 : delta;
+                live.Elapsed += hovered || Dragging is not null ? 0 : delta;
                 var left = Math.Clamp(1f - (live.Elapsed / (float)duration.TotalSeconds), 0f, 1f);
                 DrawTimeLeft(left, colour);
                 if (left <= 0)
@@ -378,16 +389,7 @@ internal sealed partial class AlertToasts
             ImGuiHelpers.ScaledDummy(2f);
             DrawButtons(live, ButtonsOf(live));
 
-            // Only a card's buttons open things (Renomaly, 2026-12-12). A card with no buttons still opens what it's about.
-            if (toast.Buttons is not { Count: > 0 } && hovered && !ImGui.IsAnyItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-                {
-                    // Opens what it's about and leaves the card up; only ✕ or a finishing button closes it.
-                    plugin.OpenAt(toast.Target);
-                }
-            }
+            TakeHold(live, hovered);
 
             height = HeightNow();
         }
@@ -412,7 +414,7 @@ internal sealed partial class AlertToasts
         {
             var origin = ImGui.GetWindowPos();
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
-            live.Elapsed += hovered ? 0 : delta;
+            live.Elapsed += hovered || Dragging is not null ? 0 : delta;
             new VisitorCard(scene, ImGui.GetWindowDrawList(), origin).Draw(live.Elapsed);
             if (live.Elapsed >= FrontDoor.Seconds)
             {
@@ -425,14 +427,7 @@ internal sealed partial class AlertToasts
                 Close(live);
             }
 
-            if (hovered && !ImGui.IsAnyItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-                {
-                    plugin.OpenAt(live.Toast.Target);
-                }
-            }
+            TakeHold(live, hovered);
         }
 
         ImGui.End();

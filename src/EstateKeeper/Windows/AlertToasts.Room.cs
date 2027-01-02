@@ -62,7 +62,7 @@ internal sealed partial class AlertToasts
         {
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
             live.Age += delta;
-            live.Elapsed += hovered ? 0 : delta;
+            live.Elapsed += hovered || Dragging is not null ? 0 : delta;
 
             var origin = ImGui.GetWindowPos();
             var draw = ImGui.GetWindowDrawList();
@@ -86,15 +86,7 @@ internal sealed partial class AlertToasts
                 Close(live);
             }
 
-            // Only a card's buttons open things (Renomaly, 2026-12-12). A card with no buttons still opens what it's about.
-            if (toast.Buttons is not { Count: > 0 } && hovered && !ImGui.IsAnyItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-                {
-                    plugin.OpenAt(toast.Target);
-                }
-            }
+            TakeHold(live, hovered);
 
             height = HeightNow();
         }

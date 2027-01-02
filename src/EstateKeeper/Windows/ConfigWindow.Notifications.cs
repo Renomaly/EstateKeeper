@@ -199,21 +199,32 @@ internal sealed partial class ConfigWindow
     /// <param name="brief">Whether they stand under the lottery's alerts: quiet hours are then one row that leads to Delivery.</param>
     private bool DrawWays(bool brief)
     {
-        string[] corners = ["Bottom right", "Top right", "Bottom left", "Top left"];
-        var corner = Math.Clamp((int)Config.AlertCorner, 0, corners.Length - 1);
+        // The last one is there once the player has dragged them somewhere.
+        string[] corners = ["Bottom right", "Top right", "Bottom left", "Top left", .. Config.AlertSpot is null ? Array.Empty<string>() : ["Where you put them"]];
+        var corner = Config.AlertSpot is null ? Math.Clamp((int)Config.AlertCorner, 0, corners.Length - 1) : corners.Length - 1;
         var moved = false;
+        const string move = "Move them";
+        var gap = 14 * ImGuiHelpers.GlobalScale;
         var changed = SwitchRow(
             "Pop-up",
-            "An EstateKeeper card in a corner of the screen. Click it to open what it's about.",
+            "An EstateKeeper card on the screen. Drag one by any empty part of it, and they all show up there from then on. Pick a corner to put them back.",
             Config.AlertsAsToast,
             v => Config.AlertsAsToast = v,
-            note: brief ? $"a card in the {corners[corner].ToLowerInvariant()} corner" : "a card in a corner of the screen",
-            extra: brief || !Config.AlertsAsToast ? null : (Widgets.PlainComboWidth(corners[corner]), () =>
+            note: !brief ? "drag a card to move them" : Config.AlertSpot is null ? $"a card in the {corners[corner].ToLowerInvariant()} corner" : "a card where you put it",
+            extra: brief || !Config.AlertsAsToast ? null : (Widgets.LinkWidth(move) + gap + Widgets.PlainComboWidth(corners[corner]), () =>
             {
+                var at = ImGui.GetCursorScreenPos();
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ImGui.GetStyle().FramePadding.Y);
+                if (Widgets.LinkText(move, "Shows a card to drag where you like."))
+                {
+                    plugin.Toasts.AddToMove();
+                }
+
+                ImGui.SetCursorScreenPos(at + new Vector2(Widgets.LinkWidth(move) + gap, 0));
                 using var list = Widgets.PlainCombo("##alert-corner", corners[corner]);
                 if (list && PickFrom(corners, ref corner))
                 {
-                    Config.AlertCorner = (AlertCorner)corner;
+                    (Config.AlertCorner, Config.AlertSpot) = ((AlertCorner)corner, null);
                     moved = true;
                 }
             }));

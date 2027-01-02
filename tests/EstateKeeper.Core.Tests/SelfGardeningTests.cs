@@ -101,6 +101,14 @@ public class SelfGardeningTests
         var planter = garden.Planters[0];
         Assert.All(planter.Beds, b => Assert.True(garden.Looks(b)));
         Assert.Equal("Look at 6 beds again", GardenRound.Say(Page(garden), [.. planter.Beds.Select(b => new TendStep(planter, b, TendJob.Look, null))]));
+
+        // Flowerpots are called that, and it says on which side of the door they are.
+        var pot = new Planter { Kind = PlanterKind.Flowerpot, Beds = [new Bed()] };
+        TendStep[] pots = [new(pot, pot.Beds[0], TendJob.Look, null)];
+        TendStep[] beds = [new(planter, planter.Beds[0], TendJob.Look, null)];
+        Assert.Equal(("Look at 1 flowerpot again", "The flowerpots are indoors. Go inside to start it."), (GardenRound.Say(Page(garden), pots), GardenRound.OtherSide(pots)));
+        Assert.Equal(("Look at 1 bed again", "The garden is outdoors. Go outside to start it."), (GardenRound.Say(Page(garden), beds), GardenRound.OtherSide(beds)));
+        Assert.Equal("Look at 2 beds again", GardenRound.Say(Page(garden), [.. pots, .. beds]));
         planter.Beds[0].LookedAt = planter.Beds[0].SeenAt = Now.AddMinutes(1);
         Assert.Equal([2, 3, 4, 5, 6], planter.Beds.Where(garden.Looks).Select(b => b.Number));
         garden.LooksFrom = null;

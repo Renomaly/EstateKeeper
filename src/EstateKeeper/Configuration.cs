@@ -75,6 +75,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the corner of the screen EstateKeeper's alert pop-ups stack in.</summary>
     public AlertCorner AlertCorner { get; set; } = AlertCorner.BottomRight;
 
+    /// <summary>
+    /// Gets or sets where the player dragged the pop-ups, as a part of the screen from 0 to 1, or null for the corner itself.
+    /// The corner is then the nearest one, which says how they stack (see <see cref="Core.Notifications.AlertPlace"/>).
+    /// </summary>
+    public System.Numerics.Vector2? AlertSpot { get; set; }
+
     /// <summary>Gets or sets whether the floating Directory button is on screen.</summary>
     public bool DirectoryButton { get; set; } = true;
 

@@ -53,9 +53,10 @@
   <!--
     The Dev build also takes DalamudQA's commands, for small real shopping runs on the test character (Renomaly,
     2026-12-23). It gets only the command code, nothing simulated. Dev/RealRunLimit.cs holds the limits.
+    Qa/GardenReplay.cs lets DalamudQA record gardening in it (Dev/DevRecord.cs), and play that to the QA build.
   -->
   <ItemGroup Condition="'$(Configuration)' == 'Dev'">
-    <Compile Include="Qa\QaCommands.cs;Qa\QaCommandDesk.cs;Qa\QaProbe.cs;Qa\QaWindows.cs;Qa\TestHook.cs" />
+    <Compile Include="Qa\QaCommands.cs;Qa\QaCommandDesk.cs;Qa\QaProbe.cs;Qa\QaWindows.cs;Qa\TestHook.cs;Qa\GardenReplay.cs" />
   </ItemGroup>
 
   <!--

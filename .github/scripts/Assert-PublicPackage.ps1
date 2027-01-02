@@ -36,8 +36,8 @@ $allowed = @(
 # QA hooks, test endpoints, sandbox code and development-only dependencies. Production code never mentions these.
 $markers = @(
     'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'QaIdentity', 'QaShared', 'QA MODE', 'QA_BUILD',
-    'SimulatedHttpHandler', 'SimulatedNetwork', 'IsolationGuard', 'ActionGate', 'X-EstateKeeper-QA', 'QaProbe', 'QaIpc', 'QaCommand', 'QaWindows', 'QaStage', 'QaPointer', 'QaPageReader', 'TestHook', 'GardenWorld', 'GardenRules', 'QaWorld', '.Qa.Command', '.Qa.Snapshot', '.Qa.ReloadFixtures',
-    'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DevIpc', 'RealRunLimit', 'real-runs.json', 'TEST_COMMANDS', 'DEV_BUILD',
+    'SimulatedHttpHandler', 'SimulatedNetwork', 'IsolationGuard', 'ActionGate', 'X-EstateKeeper-QA', 'QaProbe', 'QaIpc', 'QaCommand', 'QaWindows', 'QaStage', 'QaPointer', 'QaPageReader', 'TestHook', 'GardenWorld', 'GardenRules', 'QaWorld', 'GardenReplay', 'IBedNotes', '.Qa.Replay', '.Record.Taps', '.Qa.Command', '.Qa.Snapshot', '.Qa.ReloadFixtures',
+    'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DevIpc', 'DevRecord', 'GardenTap', 'RealRunLimit', 'real-runs.json', 'TEST_COMMANDS', 'DEV_BUILD',
     'DalamudQA', 'xunit', 'Microsoft.NET.Test.Sdk', 'Microsoft.TestPlatform', 'coverlet', 'NSubstitute'
 )
 
