@@ -177,6 +177,7 @@ public sealed class PartnerTripTests
         var start = t.Trips.Start(t.Check().CheckId);
         Assert.False(t.Trips.Stop(own).Stopped);
         Assert.False(t.Trips.Stop(null).Stopped);
+        Assert.All([t.Trips.Pause(own), t.Trips.Resume(own), t.Trips.Pause(null), t.Trips.Resume(null)], d => Assert.False(d.Done));
         Assert.True(t.Trips.Stop(start.RunId).Stopped);
         Assert.False(t.Run.Running);
         var end = t.Trips.Progress(start.RunId);
@@ -202,6 +203,128 @@ public sealed class PartnerTripTests
         var end = t.Trips.Progress(start.RunId);
         Assert.Equal(("stopped", "your inventory is full."), (end.State, end.Reason));
         Assert.Equal(0, t.Sim.Held(Powder));
+    }
+
+    [Fact]
+    public void EstateKeeper_says_nothing_itself_on_a_trip_Relicarium_follows()
+    {
+        var t = new Trial();
+        t.Run.Start(t.Shop.Plan([new PartnerLine(Powder, 1, Poetics)]).Run, cap: 0, goHome: false);
+        Assert.False(t.Run.Quiet);
+        t.Finish();
+        var said = t.Sim.Chat.Count;
+        Assert.NotEqual(0, said);
+
+        var start = t.Trips.Start(t.Check().CheckId);
+        Assert.True(t.Run.Quiet);
+        t.Finish();
+        Assert.Equal("finished", t.Trips.Progress(start.RunId).State);
+        Assert.Equal(said, t.Sim.Chat.Count);
+
+        // The player's next own run is told in the chat again.
+        t.Run.Start(t.Shop.Plan([new PartnerLine(Powder, 1, Poetics)]).Run, cap: 0, goHome: false);
+        Assert.True(t.Sim.Chat.Count > said);
+    }
+
+    [Fact]
+    public void A_trip_can_be_paused_and_resumed_from_Relicarium()
+    {
+        var t = new Trial();
+        var start = t.Trips.Start(t.Check().CheckId);
+        Assert.True(t.Trips.Pause(start.RunId).Done);
+        t.Finish();
+        Assert.Equal(("paused", "You paused it."), (t.Trips.Progress(start.RunId).State, t.Trips.Progress(start.RunId).Reason));
+        Assert.Equal(0, t.Sim.Held(Powder));
+        Assert.True(t.Trips.Resume(start.RunId).Done);
+        t.Finish();
+        Assert.Equal(("finished", 1), (t.Trips.Progress(start.RunId).State, t.Sim.Held(Powder)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_purchase_in_doubt_is_answered_in_Relicarium_before_anything_more_is_bought(bool arrived)
+    {
+        var t = new Trial(s => s.Purchases = [PurchaseOutcome.Uncertain]);
+        var start = t.Trips.Start(t.Trips.Check(t.List([(Poetics, 500)], (Powder, 1, Poetics))).CheckId);
+        t.Finish();
+        var held = t.Trips.Progress(start.RunId);
+        var doubt = Assert.Single(held.Doubts);
+        Assert.Equal(("paused", Powder, 1, 250L, "Poetics", 0), (held.State, doubt.Item, doubt.Amount, doubt.Price, doubt.CurrencyName, doubt.HadBefore));
+        Assert.DoesNotContain("window", held.Reason, StringComparison.Ordinal);
+        Assert.Empty(t.Sim.Chat);
+
+        // No way round the question, and no answer that isn't one.
+        Assert.False(t.Trips.Resume(start.RunId).Done);
+        Assert.All(
+            [null, new PartnerAnswer(start.RunId, doubt.Id, null), new PartnerAnswer(null, doubt.Id, true), new PartnerAnswer("other", doubt.Id, true), new PartnerAnswer(start.RunId, "other", true)],
+            a => Assert.False(t.Trips.Answer(a).Done));
+        Assert.Single(t.Trips.Progress(start.RunId).Doubts);
+
+        Assert.True(t.Trips.Answer(new PartnerAnswer(start.RunId, doubt.Id, arrived)).Done);
+        Assert.False(t.Trips.Answer(new PartnerAnswer(start.RunId, doubt.Id, arrived)).Done);
+        Assert.Equal("paused", t.Trips.Progress(start.RunId).State);
+        Assert.True(t.Trips.Resume(start.RunId).Done);
+        t.Finish();
+        var end = t.Trips.Progress(start.RunId);
+        Assert.Equal(("finished", 1, 250L), (end.State, end.Lines[0].Bought, end.Spent[0].Amount));
+        Assert.Equal(arrived ? 0 : 1, t.Sim.Held(Powder));
+    }
+
+    [Fact]
+    public void A_purchase_in_doubt_after_the_trip_ended_still_waits_for_its_answer()
+    {
+        var t = new Trial(s => s.Purchases = [PurchaseOutcome.Uncertain]);
+        var start = t.Trips.Start(t.Check().CheckId);
+        t.Finish();
+        t.Trips.Stop(start.RunId);
+        Assert.Contains("in doubt", t.Trips.Ready().Reason, StringComparison.Ordinal);
+        Assert.Null(t.Check().CheckId);
+
+        // Asked without its id, as after a restart of Relicarium.
+        var latest = t.Trips.Progress(string.Empty);
+        Assert.Equal((start.RunId, "stopped"), (latest.RunId, latest.State));
+        Assert.True(t.Trips.Answer(new PartnerAnswer(latest.RunId, Assert.Single(latest.Doubts).Id, true)).Done);
+        Assert.Equal(1, t.Trips.Progress(start.RunId).Lines[0].Bought);
+        Assert.True(t.Trips.Ready().Ready);
+        Assert.Empty(t.Sim.Chat);
+    }
+
+    [Fact]
+    public void A_trip_nobody_follows_any_more_stops_and_EstateKeeper_says_so()
+    {
+        var t = new Trial();
+        var start = t.Trips.Start(t.Check().CheckId);
+
+        // One long frame, as on a loading screen, isn't silence; and neither is a trip that's being followed.
+        long ticks = 1_000;
+        t.Trips.Watch(ticks);
+        t.Trips.Watch(ticks += 120_000);
+        for (var i = 0; i < 100; i++)
+        {
+            t.Trips.Progress(start.RunId);
+            t.Trips.Watch(ticks += 1_000);
+        }
+
+        Assert.True(t.Run.Running);
+        Assert.Empty(t.Sim.Chat);
+        for (var i = 0; i < 32; i++)
+        {
+            t.Trips.Watch(ticks += 1_000);
+        }
+
+        Assert.False(t.Run.Running);
+        Assert.Equal("stopped", t.Trips.Progress(start.RunId).State);
+        Assert.NotEmpty(t.Sim.Chat);
+
+        // The player's own runs are never stopped for it.
+        t.Run.Start(t.Shop.Plan([new PartnerLine(Powder, 1, Poetics)]).Run, cap: 0, goHome: false);
+        for (var i = 0; i < 60; i++)
+        {
+            t.Trips.Watch(ticks += 1_000);
+        }
+
+        Assert.True(t.Run.Running);
     }
 
     [Theory]

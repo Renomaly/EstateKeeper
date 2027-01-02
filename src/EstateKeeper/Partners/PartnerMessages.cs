@@ -65,7 +65,8 @@ internal sealed record PartnerSpent(string Name, long Amount);
 /// <param name="State">running, paused, finished, stopped, interrupted or unknown.</param>
 /// <param name="Doing">What it's doing now, in a few words, while it's under way.</param>
 /// <param name="Reason">Why it's paused, stopped or unknown.</param>
-/// <param name="InDoubt">Whether the player has to answer in EstateKeeper whether something was bought.</param>
+/// <param name="Asks">What the trip waits for the player to do by hand, such as walking to the merchant. It goes on by itself after that.</param>
+/// <param name="Doubts">The purchases the player has to answer for (Answer) before anything more is bought.</param>
 /// <param name="Lines">What it set out to buy, and has.</param>
 /// <param name="Spent">What it has paid, teleports left out.</param>
 /// <param name="TeleportFees">What its teleports cost in gil; null when it isn't known.</param>
@@ -74,10 +75,31 @@ internal sealed record PartnerProgress(
     string State,
     string? Doing,
     string? Reason,
-    bool InDoubt,
+    string? Asks,
+    IReadOnlyList<PartnerDoubt> Doubts,
     IReadOnlyList<PartnerBought> Lines,
     IReadOnlyList<PartnerSpent> Spent,
     long? TeleportFees);
+
+/// <summary>A purchase that was sent and never seen to arrive. Only the player can tell whether it did.</summary>
+/// <param name="Id">What Answer takes.</param>
+/// <param name="Item">The item.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Amount">How many were ordered.</param>
+/// <param name="Price">What they cost in all.</param>
+/// <param name="CurrencyName">In what.</param>
+/// <param name="Seller">Where.</param>
+/// <param name="HadBefore">How many were in the bags before.</param>
+internal sealed record PartnerDoubt(string Id, uint Item, string Name, int Amount, long Price, string CurrencyName, string Seller, int HadBefore);
+
+/// <summary>The player's answer about a purchase in doubt.</summary>
+/// <param name="RunId">The trip.</param>
+/// <param name="Id">The purchase.</param>
+/// <param name="Bought">Whether it's in the bags. Left out is no answer.</param>
+internal sealed record PartnerAnswer(string? RunId, string? Id, bool? Bought);
+
+/// <summary>The answer to Pause, Resume and Answer.</summary>
+internal sealed record PartnerDone(bool Done, string? Reason);
 
 /// <summary>The answer to Stop.</summary>
 internal sealed record PartnerStop(bool Stopped, string? Reason);

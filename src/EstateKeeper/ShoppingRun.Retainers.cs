@@ -121,7 +121,7 @@ internal sealed partial class ShoppingRun
         retainersTried.Clear();
         limsaSentAt = 0;
         Go(Step.Deposit, "Bags are full · taking this run's purchases to your retainers");
-        game.Print("Your inventory is full. Taking what this run bought to your retainers, then carrying on.", "EstateKeeper");
+        Tell("Your inventory is full. Taking what this run bought to your retainers, then carrying on.", "EstateKeeper");
         return true;
     }
 
@@ -306,7 +306,7 @@ internal sealed partial class ShoppingRun
                 if (dropTries == 6 && !dropAsked)
                 {
                     dropAsked = true;
-                    game.Print("Ring the summoning bell and EstateKeeper hands over the purchases.", "EstateKeeper");
+                    Tell("Ring the summoning bell and EstateKeeper hands over the purchases.", "EstateKeeper");
                 }
             }
 
@@ -318,7 +318,7 @@ internal sealed partial class ShoppingRun
             if (!dropAsked)
             {
                 dropAsked = true;
-                game.Print("Walk to a summoning bell and ring it. EstateKeeper hands over the purchases from there.", "EstateKeeper");
+                Tell("Walk to a summoning bell and ring it. EstateKeeper hands over the purchases from there.", "EstateKeeper");
             }
 
             return;
@@ -598,7 +598,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        game.Print($"Handed {dropMoved} piece{(dropMoved == 1 ? string.Empty : "s")} to your retainers. Carrying on with the shopping run.", "EstateKeeper");
+        Tell($"Handed {dropMoved} piece{(dropMoved == 1 ? string.Empty : "s")} to your retainers. Carrying on with the shopping run.", "EstateKeeper");
         if (dropFromMerchant && route is not null)
         {
             var stop = route.Stops[stopIndex];

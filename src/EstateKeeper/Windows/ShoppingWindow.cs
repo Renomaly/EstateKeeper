@@ -91,7 +91,7 @@ internal sealed partial class ShoppingWindow : FoldingWindow
 
         // Nothing more is bought until the player answers, so a question opens the minimised window.
         var asks = run.Unresolved.Count > 0;
-        if (asks && !asked && Folded)
+        if (asks && !asked && Folded && !run.Quiet)
         {
             OpenWhole();
         }

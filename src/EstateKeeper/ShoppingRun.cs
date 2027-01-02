@@ -209,7 +209,7 @@ internal sealed partial class ShoppingRun
         }
         else
         {
-            game.PrintError(why, "EstateKeeper");
+            TellError(why, "EstateKeeper");
         }
 
         return true;
@@ -834,6 +834,13 @@ internal sealed partial class ShoppingRun
 
     public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null, RunContext? about = null, IReadOnlyList<CollectNeed>? collect = null, ShoppingPlanner.Carry? carry = null)
     {
+        if (!Running)
+        {
+            Quiet = about?.Quiet == true;
+            Unsaid = null;
+            Asks = null;
+        }
+
         // Gil merchants first, then the exchanges, as one route.
         var stops = new ShoppingRoute<Merchant>([.. planned.Merchants.Stops, .. planned.Exchanges.Stops], [.. planned.Merchants.Unreachable, .. planned.Exchanges.Unreachable]);
         if (!Running && Refused(stops.Stops.Count == 0 && planned.Market.Count == 0 ? AutomatedAction.CollectNow : AutomatedAction.StartRun))
@@ -848,22 +855,23 @@ internal sealed partial class ShoppingRun
 
         // Normally done right after the login. A run that starts must never write over another one's ledger.
         RecoverLedger();
+        Quiet = about?.Quiet == true;
         if (WatchLateArrival())
         {
-            game.PrintError("The run didn't start: a purchase of the last run has just arrived, so the plan has changed. Check the plan and start again.", "EstateKeeper");
+            TellError("The run didn't start: a purchase of the last run has just arrived, so the plan has changed. Check the plan and start again.", "EstateKeeper");
             return;
         }
 
         if (host.Data.ActiveRun is { Blocked: true } open && open.ContentId == game.ContentId)
         {
-            game.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");
+            TellError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");
             return;
         }
 
         if (!game.IsLoggedIn || game.Position is null)
         {
             // Gil and bags read as nothing on the login screen.
-            game.PrintError("Log in with your character before starting a shopping run.", "EstateKeeper");
+            TellError("Log in with your character before starting a shopping run.", "EstateKeeper");
             return;
         }
 
@@ -873,7 +881,7 @@ internal sealed partial class ShoppingRun
         if (cheapest > 0 && SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
         {
             Plugin.Log.Information($"{Tag} not started: {refused}");
-            game.PrintError(keep > 0 ? $"{refused} You can lower \"Keep\" in Shopping, under Plan." : refused, "EstateKeeper");
+            TellError(keep > 0 ? $"{refused} You can lower \"Keep\" in Shopping, under Plan." : refused, "EstateKeeper");
             return;
         }
 
@@ -881,7 +889,7 @@ internal sealed partial class ShoppingRun
         if (TestLimit?.Begin(cheapest, carry?.SpentBefore ?? 0, gil) is { } overLimit)
         {
             Plugin.Log.Information($"{Tag} not started: {overLimit}");
-            game.PrintError($"Test run not started: {overLimit}.", "EstateKeeper");
+            TellError($"Test run not started: {overLimit}.", "EstateKeeper");
             return;
         }
 
@@ -978,7 +986,7 @@ internal sealed partial class ShoppingRun
         Plugin.Log.Information($"{Tag} start: {route.Stops.Count(s => !s.Vendor.Exchange)} merchants, {route.Stops.Count(s => s.Vendor.Exchange)} exchanges, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
         if (route.Stops.Count == 0 && market.Count == 0)
         {
-            game.Print($"Collecting {collect?.Sum(c => c.Quantity) ?? 0} pieces from your retainers. Click Stop in the shopping run window to stop.", "EstateKeeper");
+            Tell($"Collecting {collect?.Sum(c => c.Quantity) ?? 0} pieces from your retainers. Click Stop in the shopping run window to stop.", "EstateKeeper");
         }
         else
         {
@@ -1009,7 +1017,7 @@ internal sealed partial class ShoppingRun
 
             costs.AddRange(planned.CurrencyCosts.Select(c => $"{c.Value:N0} {c.Key}"));
             var joined = parts.Count > 1 ? $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}" : parts[0];
-            game.Print($"Shopping run started: {joined}, about {string.Join(" and ", costs)}. Click Stop in the shopping run window to stop.", "EstateKeeper");
+            Tell($"Shopping run started: {joined}, about {string.Join(" and ", costs)}. Click Stop in the shopping run window to stop.", "EstateKeeper");
         }
         if (!BeginCollect(collect))
         {
@@ -1041,7 +1049,7 @@ internal sealed partial class ShoppingRun
         var status = reason is null ? "Shopping run stopped." : reason.StartsWith("stopped ", StringComparison.Ordinal) ? $"Shopping run {reason}" : $"Shopping run stopped: {reason}";
         if (reason is not null)
         {
-            game.PrintError(status, "EstateKeeper");
+            TellError(status, "EstateKeeper");
         }
 
         Finish(status, said: reason is not null);
@@ -1112,17 +1120,17 @@ internal sealed partial class ShoppingRun
         // A run the player or a problem stopped says so, not "finished" (DalamudQA, 2026-12-19).
         var ended = said ? "The shopping run" : LastRecord?.StoppedBecause is { Length: > 0 } ? "Shopping run stopped:" : "Shopping run finished:";
         if (wanted > 0 || Collected.Count == 0)
-        game.Print(missed == 0
+        Tell(missed == 0
             ? $"{ended} bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {cost}."
             : $"{ended} bought {bought} of {wanted} pieces for {cost}. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
         if (Unresolved.Count is > 0 and var open)
         {
-            game.PrintError($"{(open == 1 ? "1 purchase is" : $"{open} purchases are")} in doubt and not counted yet. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought.", "EstateKeeper");
+            TellError($"{(open == 1 ? "1 purchase is" : $"{open} purchases are")} in doubt and not counted yet. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought.", "EstateKeeper");
         }
 
         if (HandedToRetainers > 0)
         {
-            game.Print($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
+            Tell($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
         }
 
 #if DEV_BUILD
@@ -1183,7 +1191,7 @@ internal sealed partial class ShoppingRun
 
         try
         {
-            Stop($"something unexpected went wrong ({ex.GetType().Name}). Everything bought so far is in the report; \"Copy details for a bug report\" in the run window helps us fix it.");
+            Stop($"something unexpected went wrong ({ex.GetType().Name}). Everything bought so far is {(Quiet ? "counted" : "in the report; \"Copy details for a bug report\" in the run window helps us fix it")}.");
         }
         catch (Exception inner)
         {
@@ -1355,7 +1363,7 @@ internal sealed partial class ShoppingRun
             Plugin.Log.Error(ex, $"{Tag} failed");
             LastFailure = Troubles.Describe(ex);
         Troubles.Note(ex);
-            Stop($"something unexpected went wrong ({ex.GetType().Name}). Everything bought so far is in the report; \"Copy details for a bug report\" in the run window helps us fix it.");
+            Stop($"something unexpected went wrong ({ex.GetType().Name}). Everything bought so far is {(Quiet ? "counted" : "in the report; \"Copy details for a bug report\" in the run window helps us fix it")}.");
         }
     }
 
@@ -1378,6 +1386,12 @@ internal sealed partial class ShoppingRun
             round.Forget();
             looking.Forget();
             mountTried = false;
+        }
+
+        // A merchant whose shop has to be opened by hand is still waited for in the menu step.
+        if (next is not Step.Menu)
+        {
+            Asks = null;
         }
 
         step = next;
@@ -1444,7 +1458,7 @@ internal sealed partial class ShoppingRun
 
         Plugin.Log.Information($"{Tag} skip {stop.Vendor.Vendor.Name}: {why}");
         Note($"Skipped {stop.Vendor.Vendor.Name}: {why}");
-        game.Print($"Skipped {stop.Vendor.Vendor.Name}: {why}", "EstateKeeper");
+        Tell($"Skipped {stop.Vendor.Vendor.Name}: {why}", "EstateKeeper");
         StopWalking();
         game.Close("Talk");
         game.Close("SelectString");
@@ -2046,7 +2060,7 @@ internal sealed partial class ShoppingRun
             {
                 walkStarted = true;
                 game.OpenMap(stop.Vendor.Vendor.Territory, stop.Vendor.Vendor.Map, (int)(stop.Vendor.Vendor.X * 1000), (int)(stop.Vendor.Vendor.Z * 1000));
-                game.Print($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). {game.HowToWalk} and EstateKeeper walks there for you.", "EstateKeeper");
+                AskFor($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). {game.HowToWalk} and EstateKeeper walks there for you.");
             }
 
             return;
@@ -2332,7 +2346,7 @@ internal sealed partial class ShoppingRun
 
         if (Elapsed > 15_000)
         {
-            game.Print($"Open {stop.Vendor.Vendor.Name}'s shop and EstateKeeper buys the list.", "EstateKeeper");
+            AskFor($"Open {stop.Vendor.Vendor.Name}'s shop and EstateKeeper buys the list.");
             Go(Step.Menu);
         }
     }
@@ -2402,7 +2416,7 @@ internal sealed partial class ShoppingRun
         {
             menuTried = true;
             Plugin.Log.Information($"{Tag} no menu line matches: {string.Join(" | ", labels)}");
-            game.Print($"Pick the shop in {stop.Vendor.Vendor.Name}'s menu and EstateKeeper buys the list.", "EstateKeeper");
+            AskFor($"Pick the shop in {stop.Vendor.Vendor.Name}'s menu and EstateKeeper buys the list.");
             return;
         }
 
@@ -2673,7 +2687,7 @@ internal sealed partial class ShoppingRun
         if (state == PurchaseState.Uncertain)
         {
             Go(Step.Buy);
-            Hold($"EstateKeeper can't tell whether {need.Name} was bought. Check your bags, then answer in the shopping run window.");
+            Hold(DoubtWords(need.Name));
             return;
         }
 
@@ -3147,7 +3161,7 @@ internal sealed partial class ShoppingRun
                 else if (!boardAsked)
                 {
                     boardAsked = true;
-                    game.Print("Open the market board and EstateKeeper carries on buying.", "EstateKeeper");
+                    Tell("Open the market board and EstateKeeper carries on buying.", "EstateKeeper");
                 }
             }
 
@@ -3165,7 +3179,7 @@ internal sealed partial class ShoppingRun
             if (!walkStarted)
             {
                 walkStarted = true;
-                game.Print($"Walk to the market board. {game.HowToWalk} and EstateKeeper walks there for you.", "EstateKeeper");
+                Tell($"Walk to the market board. {game.HowToWalk} and EstateKeeper walks there for you.", "EstateKeeper");
             }
 
             return;
@@ -3585,7 +3599,7 @@ internal sealed partial class ShoppingRun
         {
             // Back to the listings once the player has answered and pressed Resume.
             Go(Step.Search);
-            Hold($"EstateKeeper can't tell whether {need.Name} was bought. Check your bags, then answer in the shopping run window.");
+            Hold(DoubtWords(need.Name));
             return;
         }
 

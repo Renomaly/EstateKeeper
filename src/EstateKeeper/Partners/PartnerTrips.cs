@@ -45,12 +45,14 @@ internal interface IPartnerShop
 /// Shopping trips that Relicarium starts (Renomaly, 2027-01-02: confirmed once, in Relicarium). The player doesn't see
 /// EstateKeeper's review, so this keeps what the review stood for: only a list checked here a moment ago can start, once,
 /// and only if it's still sold by the same merchants for the same prices; the run itself never pays more than the limit the
-/// player gave for each currency; the market board and the retainers are left alone; and its window opens with Stop in it.
+/// player gave for each currency; the market board and the retainers are left alone. EstateKeeper works in the background (Renomaly, 2027-01-02): it opens no
+/// window and says nothing in the chat, and Relicarium shows how it goes, stops it and asks about a purchase in doubt. Should
+/// Relicarium go away during a trip, the trip stops and EstateKeeper says so itself.
 /// </summary>
 internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, ShoppingAutomation gate, IPartnerShop shop, Func<DateTimeOffset> now)
 {
     /// <summary>The version of these calls.</summary>
-    public const int Api = 1;
+    public const int Api = 2;
 
     /// <summary>The name its trips go by in the run window and the reports.</summary>
     public const string Name = "Relicarium";
@@ -73,7 +75,12 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
     /// </summary>
     public static readonly Guid ListId = new("5e11ca41-0000-4000-8000-000000000001");
 
+    /// <summary>How long a trip goes on with nobody asking how it's going.</summary>
+    public const long Patience = 30_000;
+
     private Checked? last;
+    private long alone;
+    private long watchedAt;
 
     private sealed record Checked(string Id, DateTimeOffset At, ulong Character, IReadOnlyList<PartnerLine> Lines, IReadOnlyDictionary<uint, long> Limits, string Terms, TeleportFees Fees);
 
@@ -189,32 +196,66 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
             Limit = check.Limits.GetValueOrDefault(0u),
             CurrencyLimits = check.Limits.Where(l => l.Key != 0).ToDictionary(l => l.Key, l => l.Value),
             NoRetainers = true,
+            Quiet = true,
         });
-
-        // A run that doesn't start says why in the chat.
+        alone = 0;
         return trip.Running && host.Data.ActiveRun is { } book && book.ProjectId == ListId
             ? new PartnerStart(IdOf(book.RunId), true, null)
-            : new PartnerStart(null, false, "EstateKeeper didn't start the trip. Its message in the chat says why.");
+            : new PartnerStart(null, false, trip.Unsaid ?? "EstateKeeper didn't start the trip.");
+    }
+
+    /// <summary>
+    /// Stops a trip that nobody has asked about for a while: Relicarium was closed or failed, and with it the only Stop
+    /// button on the screen. Called every frame.
+    /// </summary>
+    /// <param name="ticks">The time in milliseconds.</param>
+    public void Watch(long ticks)
+    {
+        // A loading screen can hold up both plugins, so one long frame counts for little.
+        var passed = Math.Clamp(ticks - watchedAt, 0, 1_000);
+        watchedAt = ticks;
+        if (host.Data.ActiveRun is not { Closed: false } book || book.ProjectId != ListId || run() is not { Running: true, Quiet: true } trip)
+        {
+            alone = 0;
+            return;
+        }
+
+        alone += passed;
+        if (alone > Patience)
+        {
+            alone = 0;
+            trip.SpeakUp();
+            trip.Stop("Relicarium stopped following the trip. Everything bought so far is in the report");
+        }
     }
 
     /// <summary>Says how a trip is going, or how it ended.</summary>
+    /// <param name="runId">The trip, or nothing for this character's latest one.</param>
     public PartnerProgress Progress(string? runId)
     {
-        var record = host.Data.ShoppingHistory.LastOrDefault(r => r.ProjectId == ListId && IdOf(r.Id) == runId);
-        if (host.Data.ActiveRun is { } book && book.ProjectId == ListId && IdOf(book.RunId) == runId)
+        var any = string.IsNullOrEmpty(runId);
+        var book = host.Data.ActiveRun is { } active && active.ProjectId == ListId && (any ? active.ContentId == shop.Character : IdOf(active.RunId) == runId) ? active : null;
+        var id = book?.RunId;
+        var record = host.Data.ShoppingHistory.Where(r => r.ProjectId == ListId && (id is { } known ? r.Id == known : any ? r.ContentId == shop.Character : IdOf(r.Id) == runId)).MaxBy(r => r.Ended);
+        if (book is not null)
         {
             var trip = run();
             var live = trip.Running;
+            if (live)
+            {
+                alone = 0;
+            }
+
             var problems = live ? trip.Results.Where(r => r.Problem is not null).Select(r => (r.Name, r.Problem)) : (record?.Lines ?? []).Where(l => l.Reason is not null).Select(l => (l.Name, Problem: l.Reason));
             var why = problems.GroupBy(p => p.Name).ToDictionary(g => g.Key, g => g.First().Problem);
             var bought = book.Entries.Where(e => e.State == PurchaseState.Confirmed).ToList();
-            var state = live ? trip.Paused ? "paused" : "running" : EndOf(record);
             return new PartnerProgress(
-                runId,
-                state,
+                IdOf(book.RunId),
+                live ? trip.Paused ? "paused" : "running" : EndOf(record),
                 live ? trip.Headline : null,
-                live ? trip.Paused ? trip.Notice ?? "The player paused it." : null : record?.StoppedBecause,
-                book.Blocked,
+                live ? trip.Paused ? trip.Notice ?? "You paused it." : null : record?.StoppedBecause,
+                live ? trip.Asks : null,
+                [.. book.Uncertain.Select(e => new PartnerDoubt(IdOf(e.Id), e.ItemId, e.Name, e.Quantity, e.Price, e.CurrencyName ?? "gil", e.Where, e.CountBefore))],
                 [.. book.PlannedLines.Select(l => new PartnerBought(l.ItemId, l.Name, l.Quantity, bought.Where(e => e.ItemId == l.ItemId).Sum(e => e.Got), why.GetValueOrDefault(l.Name)))],
                 [.. bought.GroupBy(e => e.CurrencyName).Select(g => new PartnerSpent(g.Key ?? "gil", g.Sum(e => e.Paid)))],
                 book.TeleportFees);
@@ -222,13 +263,14 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
 
         // Another run has started since, so only the report is left.
         return record is null
-            ? new PartnerProgress(runId, "unknown", null, "EstateKeeper has no such trip.", false, [], [], null)
+            ? new PartnerProgress(runId, "unknown", null, "EstateKeeper has no such trip.", null, [], [], [], null)
             : new PartnerProgress(
-                runId,
+                IdOf(record.Id),
                 EndOf(record),
                 null,
                 record.StoppedBecause,
-                false,
+                null,
+                [],
                 [.. record.Lines.GroupBy(l => l.ItemId).Select(g => new PartnerBought(g.Key, g.First().Name, Math.Max(g.Max(l => l.Wanted), g.Sum(l => l.Bought)), g.Sum(l => l.Bought), g.Select(l => l.Reason).FirstOrDefault(r => r is not null)))],
                 [.. record.Lines.Where(l => l.Spent > 0).GroupBy(l => l.Currency).Select(g => new PartnerSpent(g.Key ?? "gil", g.Sum(l => l.Spent)))],
                 record.TeleportFees);
@@ -237,15 +279,69 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
     /// <summary>Stops a trip it started. Never a run of the player's own.</summary>
     public PartnerStop Stop(string? runId)
     {
-        var trip = run();
-        if (!trip.Running || host.Data.ActiveRun is not { } book || book.ProjectId != ListId || IdOf(book.RunId) != runId)
+        if (Live(runId) is not { } trip)
         {
-            return new PartnerStop(false, "That trip isn't under way.");
+            return new PartnerStop(false, NotUnderWay);
         }
 
         trip.Stop("you stopped it in Relicarium");
         return new PartnerStop(true, null);
     }
+
+    /// <summary>Pauses a trip it started, once the purchase in progress is done.</summary>
+    public PartnerDone Pause(string? runId)
+    {
+        if (Live(runId) is not { } trip)
+        {
+            return new PartnerDone(false, NotUnderWay);
+        }
+
+        trip.Pause();
+        return new PartnerDone(true, null);
+    }
+
+    /// <summary>Carries on with a trip that is paused. Not while a purchase is in doubt.</summary>
+    public PartnerDone Resume(string? runId)
+    {
+        if (Live(runId) is not { } trip)
+        {
+            return new PartnerDone(false, NotUnderWay);
+        }
+
+        if (host.Data.ActiveRun is { Blocked: true })
+        {
+            return new PartnerDone(false, "A purchase is in doubt. Say whether it arrived first.");
+        }
+
+        trip.Resume();
+        return new PartnerDone(!trip.Paused, trip.Paused ? trip.Notice : null);
+    }
+
+    /// <summary>
+    /// The player's answer about a purchase in doubt, as EstateKeeper's own window takes it: bought counts it and its price,
+    /// not bought lets a trip under way buy it again. Only for a purchase of its own trips, and only once.
+    /// </summary>
+    public PartnerDone Answer(PartnerAnswer? answer)
+    {
+        if (answer is not { Bought: { } bought, Id: { Length: > 0 } id, RunId: { Length: > 0 } runId })
+        {
+            return new PartnerDone(false, "An answer needs the trip, the purchase and whether it arrived.");
+        }
+
+        if (host.Data.ActiveRun is not { } book || book.ProjectId != ListId || book.ContentId != shop.Character || IdOf(book.RunId) != runId
+            || book.Uncertain.FirstOrDefault(e => IdOf(e.Id) == id) is not { } entry)
+        {
+            return new PartnerDone(false, "That purchase isn't in doubt.");
+        }
+
+        run().Resolve(entry, bought);
+        return new PartnerDone(true, null);
+    }
+
+    private const string NotUnderWay = "That trip isn't under way.";
+
+    private ShoppingRun? Live(string? runId) =>
+        run() is { Running: true } trip && host.Data.ActiveRun is { } book && book.ProjectId == ListId && IdOf(book.RunId) == runId ? trip : null;
 
     private static string IdOf(Guid id) => id.ToString("N");
 
@@ -273,7 +369,7 @@ internal sealed class PartnerTrips(Func<ShoppingRun> run, IShoppingHost host, Sh
         gate.Refuse(AutomatedAction.StartRun) is not null ? "Automatic shopping is off. Turn it on in EstateKeeper, under Settings › Shopping."
         : shop.Away is { } away ? away
         : run().Running ? "A shopping run is under way in EstateKeeper."
-        : host.Data.ActiveRun is { Blocked: true } open && open.ContentId == shop.Character ? "EstateKeeper can't tell whether an earlier purchase went through. Answer in its shopping run window first."
+        : host.Data.ActiveRun is { Blocked: true } open && open.ContentId == shop.Character ? open.ProjectId == ListId ? "A purchase of the last trip is in doubt. Say whether it arrived first." : "EstateKeeper can't tell whether an earlier purchase went through. Answer in its shopping run window first."
         : shop.Busy;
 
     // What stands in the way of this one.

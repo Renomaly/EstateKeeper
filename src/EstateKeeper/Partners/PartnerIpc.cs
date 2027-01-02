@@ -10,7 +10,7 @@ namespace EstateKeeper.Partners;
 
 /// <summary>
 /// The calls Relicarium shops with (<see cref="PartnerTrips"/>), over Dalamud IPC: <c>EstateKeeperDev.Shopping.Ready</c>,
-/// <c>.Check</c>, <c>.Start</c>, <c>.Progress</c> and <c>.Stop</c>, with JSON in and out. Dalamud says which plugin a call
+/// <c>.Check</c>, <c>.Start</c>, <c>.Progress</c>, <c>.Pause</c>, <c>.Resume</c>, <c>.Stop</c> and <c>.Answer</c>, with JSON in and out. Dalamud says which plugin a call
 /// comes from, and any other than Relicarium is refused before its words are read.
 /// </summary>
 internal sealed class PartnerIpc : IDisposable
@@ -36,6 +36,9 @@ internal sealed class PartnerIpc : IDisposable
         Take(pi, "Start", trips.Start);
         Take(pi, "Progress", trips.Progress);
         Take(pi, "Stop", trips.Stop);
+        Take(pi, "Pause", trips.Pause);
+        Take(pi, "Resume", trips.Resume);
+        Take(pi, "Answer", json => trips.Answer(JsonSerializer.Deserialize<PartnerAnswer>(json, Json)));
     }
 
     public void Dispose()

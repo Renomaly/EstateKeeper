@@ -332,7 +332,7 @@ internal sealed partial class ShoppingRun
         }
 
         Plugin.Log.Information($"{Tag} no way out of the yard to the market board: to the one in Limsa Lominsa");
-        game.Print("There's no way from this yard to the market board here, so the run goes to the one in Limsa Lominsa.", "EstateKeeper");
+        Tell("There's no way from this yard to the market board here, so the run goes to the one in Limsa Lominsa.", "EstateKeeper");
         Status = "Going to Limsa Lominsa for the market board";
         stepStarted = game.Now;
         return true;

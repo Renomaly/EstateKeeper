@@ -74,14 +74,14 @@ internal sealed partial class ShoppingRun
             collectFull = true;
             CloseCollect(null);
             Plugin.Log.Information($"{Tag} collect: the bags are full, nothing collected");
-            game.PrintError("Your inventory is full, so nothing was collected from your retainers. Free some slots, then collect again.", "EstateKeeper");
+            TellError("Your inventory is full, so nothing was collected from your retainers. Free some slots, then collect again.", "EstateKeeper");
             Note("Your inventory is full, so nothing was collected from your retainers.");
             return false;
         }
 
         if (free < collectLeft.Count)
         {
-            game.PrintError($"Your inventory has {free} free slot{(free == 1 ? string.Empty : "s")}, which may not hold everything from your retainers. Whatever doesn't fit stays with them.", "EstateKeeper");
+            TellError($"Your inventory has {free} free slot{(free == 1 ? string.Empty : "s")}, which may not hold everything from your retainers. Whatever doesn't fit stays with them.", "EstateKeeper");
         }
 
         collecting = true;
@@ -281,12 +281,12 @@ internal sealed partial class ShoppingRun
         var behind = Collected.Where(c => c.Got < c.Wanted).ToList();
         foreach (var piece in behind.Take(5))
         {
-            game.Print($"Not collected: {piece.Name} ({piece.Got} of {piece.Wanted}), {piece.Problem ?? "no reason known"}.", "EstateKeeper");
+            Tell($"Not collected: {piece.Name} ({piece.Got} of {piece.Wanted}), {piece.Problem ?? "no reason known"}.", "EstateKeeper");
         }
 
         if (behind.Count > 5)
         {
-            game.Print($"And {behind.Count - 5} more: the report in the shopping run window lists them all.", "EstateKeeper");
+            Tell($"And {behind.Count - 5} more: the report in the shopping run window lists them all.", "EstateKeeper");
         }
     }
 
@@ -298,11 +298,11 @@ internal sealed partial class ShoppingRun
         var got = Collected.Sum(c => c.Got);
         var full = collectFull;
         Plugin.Log.Information($"{Tag} collect: {got} of {wanted} pieces collected{(full ? ", bags full" : string.Empty)}{(collectStuck.Count > 0 ? $", {collectStuck.Count} moves stuck" : string.Empty)}");
-        game.Print($"Collected {got} of {wanted} piece{(wanted == 1 ? string.Empty : "s")} from your retainers.", "EstateKeeper");
+        Tell($"Collected {got} of {wanted} piece{(wanted == 1 ? string.Empty : "s")} from your retainers.", "EstateKeeper");
         PrintNotCollected();
         if (full)
         {
-            game.PrintError("Your inventory is full. Free some slots, then collect the rest.", "EstateKeeper");
+            TellError("Your inventory is full. Free some slots, then collect the rest.", "EstateKeeper");
             Note("Your inventory is full: some pieces stayed with your retainers.");
         }
 
