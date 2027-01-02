@@ -50,7 +50,7 @@ internal sealed partial class ConfigWindow
         new("Wishlist price drops", Page.Notifications, 1, "price drop cheaper market board wishlist furnishings decorate shopping list alert universalis"),
         new("Cheaper by at least", Page.Notifications, 1, "price drop percent cheaper"),
         new("Look on", Page.Notifications, 1, "price drop world data centre region"),
-        new("Pop-up", Page.Notifications, 2, "toast popup notification card corner delivery"),
+        new("Pop-up", Page.Notifications, 2, "toast popup notification card corner delivery move drag position place"),
         new("Chat message", Page.Notifications, 2, "delivery chat log notification"),
         new("Sound", Page.Notifications, 2, "hear notification muted delivery"),
         new("Quiet hours", Page.Notifications, 2, "quiet hours night sleep do not disturb mute silence"),
