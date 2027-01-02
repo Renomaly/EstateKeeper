@@ -102,6 +102,7 @@ internal sealed partial class ConfigWindow
         new("Caretaker", Page.Appearance, 0, "assistant questions answers help figure question mark"),
         new("Caretaker's question field", Page.Appearance, 0, "hide show text field input assistant", Row: "Question field"),
         new("Caretaker's size", Page.Appearance, 0, "large small bigger smaller resize scale assistant", Row: "Size"),
+        new("Caretaker's bubble colour", Page.Appearance, 0, "color dark light ocean forest burgundy plum walnut cream sky blossom assistant", Row: "Bubble colour"),
         new("Bring reminders in person", Page.Appearance, 0, "caretaker reminder pop-up popup notification tells hops out"),
         new("Mini window when closing", Page.Appearance, 0, "show bring it back small compact overlay hud while playing close", Row: "Show mini window when closing"),
         new("Mini window in duties", Page.Appearance, 0, "show hide duty dungeon raid", Row: "Show it in duties"),

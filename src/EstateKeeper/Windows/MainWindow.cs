@@ -185,9 +185,6 @@ internal sealed partial class MainWindow : FoldingWindow
     /// <summary>A left click meant for the row or card under the mouse, not one that just chose a menu item.</summary>
     private static bool RowClick() => !popupAtFrameStart && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
 
-    /// <summary>Gets the colours of the open page, for what stands beside the window.</summary>
-    internal Palette? PageLook => PageColours;
-
     /// <summary>Gets the game's window, or null when this one was taken out of it.</summary>
     internal (Vector2 At, Vector2 Size)? OnScreen => Screen;
 

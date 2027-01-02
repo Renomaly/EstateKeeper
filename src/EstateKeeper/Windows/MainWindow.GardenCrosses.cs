@@ -471,7 +471,7 @@ internal sealed partial class MainWindow
             Space(20);
             var pen = CareHead(many.Count == 1 ? "Ready before their partners" : $"{names.Many(early.Crop)} before their partners", width);
             var ready = early.Beside.Max(s => s.Reading.ReadyAt);
-            var until = ready is { } at ? $"{(early.Beside.Any(s => s.Reading.ReadyByThen) ? "by" : "on")} {page.Clock.ShortDate(page.Clock.Ripe(at))}" : "later";
+            var until = ready is { } at ? $"{(early.Beside.Any(s => page.AtLatest(s.Reading)) ? "by" : "on")} {page.Clock.ShortDate(page.Clock.Ripe(at))}" : "later";
             var (partner, one) = (early.Beside.Count == 1 ? names.One(early.Partner) : names.Many(early.Partner), early.Beds.Count == 1);
             pen.Write(fonts.Note, 0, 0, 36, Theme.Muted, pen.Fit(fonts.Note, $"The {partner} beside {(one ? "it" : "them")} {(early.Beside.Count == 1 ? "is" : "are")} ready {until}.", width));
 

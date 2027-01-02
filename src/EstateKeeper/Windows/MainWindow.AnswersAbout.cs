@@ -136,7 +136,7 @@ internal sealed partial class MainWindow
             BedState.Stays => "It stays there as a partner for the seeds beside it.",
             BedState.Unknown => "I can't tell how it's doing until you've clicked it in the game.",
             BedState.Wilting => reading.DiesAt is { } dies ? $"It's wilting! Water it, or it dies {clock.Spoken(dies)}." : "It's wilting! Water it soon.",
-            _ => $"{(ready is { } then ? $"It's ready {(reading.ReadyByThen ? clock.SpokenBy(then) : clock.Spoken(then))}." : "I can't tell yet when it's ready.")} {(reading.WaterBy is { } by ? $"Water it {clock.SpokenBy(clock.Due(by))}." : "It needs no more water until then.")}",
+            _ => $"{(ready is { } then ? $"It's ready {(page.AtLatest(reading) ? clock.SpokenBy(then) : clock.Spoken(then))}." : "I can't tell yet when it's ready.")} {(reading.WaterBy is { } by ? $"Water it {clock.SpokenBy(clock.Due(by))}." : "It needs no more water until then.")}",
         };
         return new($"{HeaderWords.Capital(Article(names.Single(crop)))} {Speech.Name(names.Single(crop), BedKey(home, spot))}, in {where}. {state}")
         {
