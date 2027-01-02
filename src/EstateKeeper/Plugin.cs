@@ -1238,6 +1238,10 @@ public sealed class Plugin : IDisposable
         {
             ChatGui.Print((walkCheck ??= new Dev.WalkCheck()).Toggle(), "EstateKeeper Dev");
         }
+        else if (arg.Equals("dailyclose", StringComparison.OrdinalIgnoreCase))
+        {
+            ChatGui.Print(live.TestDailyClose(DateTimeOffset.UtcNow), "EstateKeeper Dev");
+        }
         else if (arg.Equals(Dev.FrontGate.Argument, StringComparison.OrdinalIgnoreCase))
         {
             ChatGui.Print(Dev.FrontGate.Toggle(), "EstateKeeper Dev");
