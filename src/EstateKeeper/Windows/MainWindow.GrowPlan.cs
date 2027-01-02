@@ -144,7 +144,7 @@ internal sealed partial class MainWindow
             {
                 // Growing them may be worth it all the same when the player gathers what it takes, or allows more.
                 var grows = all.All.FirstOrDefault(w => w.Kind == CrossWayKind.Balanced);
-                return grows is null || (growLimit is null && !wish.Gathers && !all.All.Any(w => w.CanGather.Count > 0)) ? null : (on, wide) => DrawGrowTerms(on, all, grows, wish, wide, now, bought: true);
+                return grows is null || (growLimit is null && !wish.Gathers && !all.All.Any(w => w.Needs.Any(n => n.Offer.CanGather))) ? null : (on, wide) => DrawGrowTerms(on, all, grows, wish, wide, now, bought: true);
             }
 
             return shown.Dates!.Growths.Any(g => g.Patch.Home is null) ? DrawGrowFirst : (on, wide) => DrawGrowTerms(on, all, shown, wish, wide, now);
