@@ -44,6 +44,13 @@ internal sealed partial class AlertToasts
     // without any opens what it's about when it's clicked. It stays up then: only the cross closes it.
     private void TakeHold(Live live, bool hovered)
     {
+        // A card that comes up is in front. ImGui keeps the order of windows over a reload of the plugin, and cards have the
+        // same names again after one, so the first could come up behind Settings (DalamudQA on PR 233).
+        if (ImGui.IsWindowAppearing())
+        {
+            ImGuiP.BringWindowToDisplayFront(ImGuiP.GetCurrentWindow());
+        }
+
         if (Dragging is not null)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
