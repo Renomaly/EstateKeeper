@@ -119,13 +119,23 @@ public static class GardenRound
         {
             // The player asked for it, so it's said beside the rest.
             var rest = Promise(water, harvest, plant, clear);
-            return $"{(rest.Length == 0 ? "Check" : $"{rest}, check")} {HeaderWords.Counted(looks, "bed")}";
+            return $"{(rest.Length == 0 ? "Check" : $"{rest}, check")} {Looked()}";
         }
 
-        return looks > 0 && water + harvest + plant + clear == 0 ? $"Look at {HeaderWords.Counted(looks, "bed")} again"
+        return looks > 0 && water + harvest + plant + clear == 0 ? $"Look at {Looked()} again"
             : water + plant + clear == 0 && harvest > 0 && harvest == page.Spots.Count(s => s.Pot) && steps.All(s => s.Pot) && harvest > 1 ? harvest == 2 ? "Harvest both flowerpots" : $"Harvest {harvest} flowerpots"
             : water + harvest + plant + clear == 0 && steps.Count > 0 ? $"Fertilise {HeaderWords.Counted(steps.Count, "crop")}"
             : Promise(water, harvest, plant, clear);
+
+        string Looked() => HeaderWords.Counted(looks, steps.Where(s => s.Job == TendJob.Look).All(s => s.Pot) ? "flowerpot" : "bed");
+    }
+
+    /// <summary>Says where the player has to go for work that waits on the other side of the door, such as flowerpots while they stand in the yard.</summary>
+    /// <param name="steps">What there is to do there.</param>
+    public static string OtherSide(IReadOnlyList<TendStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        return steps.All(s => s.Pot) ? "The flowerpots are indoors. Go inside to start it." : "The garden is outdoors. Go outside to start it.";
     }
 
     /// <summary>Says where a round goes that begins where the player stands, such as "Here first, then Hanami House", the longest way first.</summary>
