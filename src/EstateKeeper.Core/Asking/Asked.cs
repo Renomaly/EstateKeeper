@@ -128,6 +128,9 @@ public sealed record AskNames(IReadOnlyList<AskCrop> Crops, IReadOnlyList<AskHom
     /// <summary>Gets the game's jobs and classes, those that fight, craft and gather.</summary>
     public IReadOnlyList<AskJob> Jobs { get; init; } = [];
 
+    /// <summary>Gets whether something is the whole name of an item that can be bought, in any case. Without it no item is known by name.</summary>
+    public Func<string, bool> IsItem { get; init; } = static _ => false;
+
     /// <summary>Gets the words that the settings are found by.</summary>
     public IReadOnlyCollection<string> Settings { get; init; } = [];
 }

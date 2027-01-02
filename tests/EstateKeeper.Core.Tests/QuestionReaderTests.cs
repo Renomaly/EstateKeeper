@@ -144,6 +144,90 @@ public class QuestionReaderTests
     [InlineData("pizza", null)]
     public void A_crop_is_found_by_its_name_alone(string name, int? crop) => Assert.Equal(crop, Reader.Read(name, null).Crop);
 
+    /// <summary>
+    /// What his rows and buttons ask about an item is about that, whatever its name has in it. "Chocobo Mansion Walls" from a list
+    /// was answered with "That's beyond me" (DalamudQA, 2027-01-02).
+    /// </summary>
+    [Theory]
+    [InlineData("Chocobo Mansion Walls")]
+    [InlineData("Country Mansion Wall")]
+    [InlineData("Astrologicum Star Map")]
+    [InlineData("Aery Painting")]
+    [InlineData("Dandelion Plot")]
+    [InlineData("Glade Hanging Placard")]
+    [InlineData("Company Chest")]
+    [InlineData("Camping Furniture")]
+    [InlineData("Potion Rack")]
+    [InlineData("Onion Prince Flower Vase")]
+    [InlineData("Classical Water Jug")]
+    [InlineData("Wakesoul Buggy")]
+    [InlineData("A Knight to Remember")]
+    [InlineData("Adventurers' Guild Aduyses")]
+    [InlineData("The Lover")]
+    [InlineData("Ala Mhigan Quarter #2 Oil Painting")]
+    public void A_question_with_an_items_whole_name_is_about_the_item(string name)
+    {
+        var reader = new QuestionReader(Names with { IsItem = n => n.Equals(name, StringComparison.OrdinalIgnoreCase) });
+        foreach (var before in new[] { null, reader.Read("When are my onions ready?"), reader.Read("how much is a Glade Mansion Wall") })
+        {
+            Is($"how much is a {name}", AskTopic.Price);
+            Is($"How much is the {name}?", AskTopic.Price);
+            Is($"what does a {name} cost", AskTopic.Price);
+            Is($"where can I find the cheapest {name}", AskTopic.Price);
+            Is($"do i have a {name}", AskTopic.Owned);
+            Is($"how many {name} do I have?", AskTopic.Owned);
+            Is($"where did i put my {name}", AskTopic.Owned);
+            Is($"which retainer has my {name}", AskTopic.WithRetainers);
+            Is($"does a merchant sell {name}", AskTopic.FromMerchant);
+            Is($"can I buy a {name} from an NPC?", AskTopic.FromMerchant);
+            Is($"why is a {name} so expensive", AskTopic.Why);
+            Is($"what if i craft a {name}", AskTopic.WhatIf);
+            Is($"add a {name} to my shopping list", AskTopic.AddToList);
+            Is($"add 12 {name} to my shopping list", AskTopic.AddToList, 12);
+
+            // "Put a Chocobo Mansion Walls on my list" was still beyond him (DalamudQA, 2027-01-03).
+            Is($"put a {name} on my list", AskTopic.AddToList);
+            Is($"Can you put 3 {name} on my shopping list please?", AskTopic.AddToList, 3);
+            Is($"add {name}", AskTopic.AddToList);
+            Is($"buy a {name}", AskTopic.AddToList);
+            Is($"I need 2 {name}", AskTopic.AddToList, 2);
+
+            void Is(string text, AskTopic topic, int? count = null)
+            {
+                var read = reader.Read(text, before);
+                Assert.Equal((topic, name, count, text), (read.Topic, read.Rest, read.Count, read.Text));
+            }
+        }
+    }
+
+    /// <summary>One of it or several, as players write it, and "it" after that is the same item.</summary>
+    [Fact]
+    public void An_item_is_known_in_the_singular_and_the_plural()
+    {
+        var reader = new QuestionReader(Names with { IsItem = n => n.ToUpperInvariant() is "CHOCOBO MANSION WALLS" or "AERY PAINTING" });
+        Assert.Equal((AskTopic.AddToList, "chocobo mansion wall"), Of(reader.Read("put a chocobo mansion wall on my list")));
+        Assert.Equal((AskTopic.Price, "aery paintings"), Of(reader.Read("how much are aery paintings?")));
+        Assert.Equal((AskTopic.Price, "Aery Painting"), Of(reader.Read("How much is it?", reader.Read("do i have an Aery Painting"))));
+        Assert.Equal(AskTopic.Water, reader.Read("What needs water?", reader.Read("do i have an Aery Painting")).Topic);
+
+        static (AskTopic Topic, string Name) Of(Asked asked) => (asked.Topic, asked.Rest);
+    }
+
+    /// <summary>What a garden needs keeps its own answers, and a name that isn't an item's is read as before.</summary>
+    [Theory]
+    [InlineData("how much is a Thavnairian Onion")]
+    [InlineData("how much is a Deluxe Garden Patch")]
+    [InlineData("Is Fish Meal worth it?")]
+    [InlineData("how much are Thavnairian Onion Seeds")]
+    [InlineData("do i have any Grade 3 Thanalan Topsoil")]
+    [InlineData("add 5 Thavnairian Onion to my shopping list")]
+    public void Garden_things_are_read_as_before(string text)
+    {
+        var (with, without) = (new QuestionReader(Names with { IsItem = n => n.ToUpperInvariant() is "THAVNAIRIAN ONION" or "THAVNAIRIAN ONION SEEDS" or "DELUXE GARDEN PATCH" or "GRADE 3 THANALAN TOPSOIL" or "FISH MEAL" }).Read(text), Reader.Read(text));
+        Assert.Equal((without.Topic, without.Rest, without.Crop, without.Count), (with.Topic, with.Rest, with.Crop, with.Count));
+        Assert.Equal(AskTopic.Foreign, Reader.Read("how much is a chocobo").Topic);
+    }
+
     /// <summary>Without the game's jobs there's nothing to switch to.</summary>
     [Fact]
     public void Three_letters_are_only_a_job_when_the_game_has_it()
