@@ -56,16 +56,20 @@ internal sealed partial class MainWindow
         /// <summary>The room a total in gil takes, and every total when none of them needs more.</summary>
         public const float UsualTotal = 106;
 
+        /// <summary>The most room a place takes from the other columns.</summary>
+        public const float UsualPlace = 124;
+
         /// <summary>Gets whether it's one of a few rows that have more room.</summary>
         public bool Tall => !Narrow && Height >= TallRow;
 
         /// <summary>Gets the shape for the room there is and the player's display option.</summary>
         /// <param name="width">The row's width.</param>
         /// <param name="narrow">Whether the window is a small one.</param>
-        /// <param name="places">The room the longest name of a world needs.</param>
+        /// <param name="places">The room the longest place needs. Past the usual room for one it only takes what the names leave.</param>
+        /// <param name="names">The room the longest name needs.</param>
         /// <param name="total">The room the longest total needs: a currency's name takes more than gil's coin.</param>
         /// <param name="tall">Whether there are so few rows that each has more room (HasTallRows).</param>
-        public static BuyShape For(float width, bool narrow, float places, float total, bool tall)
+        public static BuyShape For(float width, bool narrow, float places, float names, float total, bool tall)
         {
             const float Gap = 12;
             if (narrow)
@@ -85,11 +89,13 @@ internal sealed partial class MainWindow
                 right -= home ? 88 + Gap : 0;
                 float? eachAt = each ? right : null;
                 right -= each ? 88 + Gap : 0;
-                var place = right - places;
+                var place = right - Math.Min(places, UsualPlace);
                 var amount = place - Gap;
                 var end = amount - 62 - Gap;
                 if (end - name >= 170 || !each)
                 {
+                    var spare = Math.Clamp(places - UsualPlace, 0, Math.Max(0, end - name - Math.Max(names, 170)));
+                    (place, amount, end) = (place - spare, amount - spare, end - spare);
                     return new BuyShape(false, false, width, height, picture, 30, name, end, amount, place, right, eachAt, homeAt, total);
                 }
             }
@@ -149,7 +155,7 @@ internal sealed partial class MainWindow
 
         // Under the rows is room for a line about what the trip leaves out.
         const float Headings = 26, Notes = 40;
-        var shape = BuyShape.For(width, SmallPage, PlacesWidth(rows), TotalsWidth(rows), HasTallRows(buyRows.Count, RoomBelow() - Headings - Notes - PageFootHeight));
+        var shape = BuyShape.For(width, SmallPage, PlacesWidth(rows), NamesWidth(rows), TotalsWidth(rows), HasTallRows(buyRows.Count, RoomBelow() - Headings - Notes - PageFootHeight));
         var ruler = new Lettering(ImGui.GetWindowDrawList(), Vector2.Zero);
         buyAmountWide = Math.Max(40, 18 + rows.Select(r => ruler.Width(shape.Height < 30 ? plugin.Fonts.Note : plugin.Fonts.Body, Figure(r.Amount))).DefaultIfEmpty(0).Max());
         if (rows.Count > 0 && !shape.Narrow)
@@ -176,13 +182,21 @@ internal sealed partial class MainWindow
         DrawUndo();
     }
 
-    // As much room as the longest name of a world needs, from 96 px to 124.
+    // As much room as the longest place needs: a world's name, or a city's whole name such as "Limsa Lominsa Lower Decks".
     private float PlacesWidth(List<BuyRow> rows)
     {
         var pen = new Lettering(ImGui.GetWindowDrawList(), Vector2.Zero);
         var font = Theme.Display == DisplayOption.Minimal ? plugin.Fonts.Note : plugin.Fonts.Body;
         var longest = rows.Where(r => r.Place is BuyPlace.Market or BuyPlace.Merchant or BuyPlace.Exchange).Select(WhereOf).Distinct().Select(w => pen.Width(font, w)).DefaultIfEmpty(0).Max();
-        return Math.Clamp(longest + 4, 96, 124);
+        return Math.Clamp(longest + 4, 96, 220);
+    }
+
+    // As much room as the longest name needs, with the words after it.
+    private float NamesWidth(List<BuyRow> rows)
+    {
+        var pen = new Lettering(ImGui.GetWindowDrawList(), Vector2.Zero);
+        var fonts = plugin.Fonts;
+        return rows.Select(r => pen.Width(fonts.Strong, r.Name) + NotesOf(r).Sum(n => 8 + pen.Width(fonts.Note, n.Text))).DefaultIfEmpty(0).Max() + 4;
     }
 
     // As much room as the longest total in a currency needs: "20 Mathematics" was cut short at the usual width (DalamudQA on
@@ -197,6 +211,8 @@ internal sealed partial class MainWindow
 
     // "Siren", or "Siren +2" when the rest comes from two more places.
     private static string WhereOf(BuyRow row) => row.Parts.Count > 1 ? $"{row.Where} +{row.Parts.Count - 1}" : row.Where;
+
+    private static string[] WaysToSay(BuyRow row) => [WhereOf(row), .. row.Place == BuyPlace.Exchange && Core.Shopping.CityNames.Short(row.Where) is { } city ? [city] : Array.Empty<string>()];
 
     /// <summary>The search and the filters over the rows.</summary>
     private void DrawBuyBar(DecorProject? list, string goods, float wide)
@@ -456,7 +472,8 @@ internal sealed partial class MainWindow
         }
 
         // Another currency is blue and named after the total; gil has its coin.
-        var where = pen.Fit(body, WhereOf(row), shape.PlaceEnd - shape.Place);
+        // Without room for a city's whole name its short one does, and pointing at it says the rest.
+        var where = pen.Fit(body, WaysToSay(row), shape.PlaceEnd - shape.Place);
         Tell(pen, shape.Place, pen.Write(body, shape.Place, 0, tall, row.Place == BuyPlace.Merchant ? Theme.Muted : Theme.Text, where), tall, MoreOf(row, where == WhereOf(row)));
         var ink = row.Currency is null ? Theme.Text : CurrencyBlue;
         if (shape.Each is { } each && row.Each is { } one)
@@ -574,7 +591,7 @@ internal sealed partial class MainWindow
             // The place ends where every row's does, before the longest total; a reason has the total's room as well.
             var right = row.Total is null ? shape.Width : Math.Min(end, shape.NameEnd);
             var place = WhereOf(row);
-            var fits = pen.Fit(fonts.Note, place, (right - shape.Name) * (row.Total is null ? 0.6f : 0.4f));
+            var fits = pen.Fit(fonts.Note, WaysToSay(row), (right - shape.Name) * (row.Total is null ? 0.6f : 0.4f));
             var left = pen.Right(fonts.Note, right, 0, tall, ink, fits);
             Tell(pen, left, right, tall, MoreOf(row, fits == place));
             shown = pen.Fit(fonts.Strong, row.Name, left - 10 - shape.Name - amountWidth);
