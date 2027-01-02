@@ -1,9 +1,5 @@
-using Dalamud.Game.Addon.Lifecycle;
-using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
-using Dalamud.Game.Chat;
 using EstateKeeper.Core.Estates;
-using FFXIVClientStructs.FFXIV.Client.Game;
-using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using EstateKeeper.Reading;
 
 namespace EstateKeeper;
 
@@ -14,23 +10,21 @@ namespace EstateKeeper;
 /// </summary>
 internal sealed class HouseworkWatcher : IDisposable
 {
-    private const string MailWindow = "LetterList";
-    private const string RetainersWindow = "RetainerList";
-
     private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(5);
 
     private readonly Plugin plugin;
+    private readonly IDayGame day;
     private DateTimeOffset nextLook = DateTimeOffset.MinValue;
 
     // The home the player is inside, so that a visit counts once.
     private Guid? inside;
 
-    public HouseworkWatcher(Plugin plugin)
+    public HouseworkWatcher(Plugin plugin, IDayGame day)
     {
         this.plugin = plugin;
-        Plugin.ChatGui.LogMessage += OnLogMessage;
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, MailWindow, OnMail);
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, RetainersWindow, OnRetainers);
+        this.day = day;
+        day.Said += OnSaid;
+        day.Opened += OnOpened;
     }
 
     /// <summary>Raised when the player has done something for one or more of their homes.</summary>
@@ -44,9 +38,8 @@ internal sealed class HouseworkWatcher : IDisposable
 
     public void Dispose()
     {
-        Plugin.ChatGui.LogMessage -= OnLogMessage;
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, MailWindow, OnMail);
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, RetainersWindow, OnRetainers);
+        day.Said -= OnSaid;
+        day.Opened -= OnOpened;
     }
 
     /// <summary>Notices when the player walks into one of their homes.</summary>
@@ -92,11 +85,9 @@ internal sealed class HouseworkWatcher : IDisposable
     }
 
     /// <summary>Reads the game's own counts of the day's roulettes and society quests.</summary>
-    private static unsafe DayCount? ReadDay(DateTimeOffset now)
+    private DayCount? ReadDay(DateTimeOffset now)
     {
-        var instances = UIState.Instance();
-        var quests = QuestManager.Instance();
-        if (instances is null || quests is null || !Plugin.PlayerState.IsLoaded || Plugin.PlayerState.ContentId is not (> 0 and var me))
+        if (!day.Counts || !Plugin.PlayerState.IsLoaded || Plugin.PlayerState.ContentId is not (> 0 and var me))
         {
             return null;
         }
@@ -104,19 +95,13 @@ internal sealed class HouseworkWatcher : IDisposable
         List<byte> done = [];
         foreach (var (id, _) in GameDay.Roulettes)
         {
-            if (instances->InstanceContent.IsRouletteComplete(id))
+            if (day.RouletteDone(id))
             {
                 done.Add(id);
             }
         }
 
-        var finished = 0;
-        foreach (ref readonly var quest in quests->DailyQuests)
-        {
-            finished += quest.QuestId != 0 && quest.IsCompleted ? 1 : 0;
-        }
-
-        return new DayCount(me, done, finished, now);
+        return new DayCount(me, done, day.SocietyQuests, now);
     }
 
     private static Estate? Here(EstateBook estates)
@@ -130,21 +115,24 @@ internal sealed class HouseworkWatcher : IDisposable
         return EstateTracker.WardOutside() is { } ward ? estates.ApartmentIn(ward.World, ward.District, ward.Ward, Plugin.PlayerState.ContentId) : null;
     }
 
-    private void OnLogMessage(ILogMessage message)
+    private void OnSaid(uint message)
     {
         // The game has a message for nearly everything, so most of them end here.
-        if (HouseworkSigns.OfMessage(message.LogMessageId) is var work && work != Housework.None)
+        if (HouseworkSigns.OfMessage(message) is var work && work != Housework.None)
         {
             Did(work, Here(plugin.Store.Estates));
         }
     }
 
-    private void OnMail(AddonEvent type, AddonArgs args) => Did(Housework.Mail, null);
-
-    private void OnRetainers(AddonEvent type, AddonArgs args)
+    private void OnOpened(DayWindow window)
     {
+        if (window == DayWindow.Mail)
+        {
+            Did(Housework.Mail, null);
+        }
+
         // A shopping run opens them for its own purchases, which isn't the player looking after them.
-        if (!plugin.ShoppingBusy)
+        else if (!plugin.ShoppingBusy)
         {
             Did(Housework.Retainers, null);
         }

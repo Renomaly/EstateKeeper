@@ -161,9 +161,9 @@ internal sealed class CodeWarmup : IDisposable
         }
     }
 
-    // The two that look at a home, and what takes in the first download of a world, with the types .NET makes for the queries in them.
+    // The two that look at a home with what they read the game through, and what takes in the first download of a world, with the types .NET makes for the queries in them.
     private static IEnumerable<Type> First() =>
-        new[] { typeof(EstateTracker), typeof(FurnishingWatcher), typeof(LivePlotService) }.SelectMany(t => t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Prepend(t));
+        new[] { typeof(EstateTracker), typeof(FurnishingWatcher), typeof(LivePlotService), typeof(Reading.PlaceReader), typeof(Reading.BelongingsReader), typeof(Reading.DayReader), typeof(Reading.GameTimerReader) }.SelectMany(t => t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Prepend(t));
 
     /// <summary>
     /// Gets what is compiled. The main window, its widgets and colours first: the first open draws them whichever page it
@@ -183,6 +183,6 @@ internal sealed class CodeWarmup : IDisposable
 #if !QA_BUILD
             .Concat(Features.AutomaticGardening ? [typeof(GameBeds), typeof(PlantingWindow)] : Type.EmptyTypes)
 #endif
-            .Concat(Features.Gardening ? [typeof(GardenWatcher), typeof(GardenWork)] : Type.EmptyTypes);
+            .Concat(Features.Gardening ? [typeof(GardenWatcher), typeof(Reading.GardenReader), typeof(GardenWork)] : Type.EmptyTypes);
     }
 }

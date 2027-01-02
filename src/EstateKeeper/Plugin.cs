@@ -4,6 +4,7 @@ using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using EstateKeeper.Reading;
 using EstateKeeper.Windows;
 
 namespace EstateKeeper;
@@ -32,6 +33,8 @@ public sealed class Plugin : IDisposable
     private readonly Qa.QaIpc? qaIpc;
     private readonly Qa.QaLottery qaLottery;
     private readonly Qa.QaGarden qaGarden;
+    private readonly Qa.QaHome qaHome;
+    private readonly List<string> qaSeen = [];
     private readonly Qa.QaWorld qaWorld;
     private string qaShops = string.Empty;
     private long qaShopsAt;
@@ -73,6 +76,8 @@ public sealed class Plugin : IDisposable
     private readonly PlotPhotos photos;
     private readonly HomePictures homePictures;
     private readonly GilWatcher gil;
+    private readonly IBelongingsGame belongings;
+    private readonly IDayGame day;
     private readonly FurnishingWatcher furnishings;
     private readonly PriceService prices;
     private readonly PriceDropWatcher priceDrops;
@@ -155,20 +160,28 @@ public sealed class Plugin : IDisposable
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
 #if QA_BUILD
-        gardenWatcher = Features.Gardening ? new GardenWatcher(this) { Off = () => qaWorld!.Stands || qaGarden!.Pretends } : null;
+        // Everything that reads the character's homes, gardens and belongings asks the pretend home first.
+        qaHome = new Qa.QaHome(new PlaceReader(), new BelongingsReader(), Features.Gardening ? new GardenReader() : null, new DayReader());
+        EstateTracker.Place = qaHome;
+        (belongings, day) = (qaHome, qaHome);
+        gardenWatcher = Features.Gardening ? new GardenWatcher(this, qaHome, belongings) { Off = () => qaWorld!.Stands || qaGarden!.Pretends } : null;
 #else
-        gardenWatcher = Features.Gardening ? new GardenWatcher(this) : null;
+        (belongings, day) = (new BelongingsReader(), new DayReader());
+        gardenWatcher = Features.Gardening ? new GardenWatcher(this, new GardenReader(), belongings) : null;
 #endif
         live = new LivePlotService(this);
-        estates = new EstateTracker(this);
+        estates = new EstateTracker(this, day);
         LifestreamTravel.OwnHouse = estates.OwnHouseAt;
         LifestreamTravel.IsShared = estates.IsSharedAt;
-        housework = new HouseworkWatcher(this);
+        housework = new HouseworkWatcher(this, day);
+#if QA_BUILD
+        housework.Seen += seen => qaSeen.Add($"{seen.Work} {seen.Homes.Count}");
+#endif
         chores = new ChoreKeeper(this, housework);
         visitors = new VisitorAlerts(this);
         quiet = new QuietGate(this);
-        gil = new GilWatcher(this);
-        furnishings = new FurnishingWatcher(this);
+        gil = new GilWatcher(this, belongings);
+        furnishings = new FurnishingWatcher(this, belongings);
         prices = new PriceService(this);
         priceDrops = new PriceDropWatcher(this);
         friends = new FriendDirectory(this);
@@ -924,6 +937,7 @@ public sealed class Plugin : IDisposable
         Safely(placards.Dispose);
         Safely(chores.Dispose);
         Safely(housework.Dispose);
+        Safely(day.Dispose);
         Safely(() => gardenWatcher?.Dispose());
         Safely(live.Dispose);
         Safely(prices.Dispose);
@@ -1633,6 +1647,7 @@ public sealed class Plugin : IDisposable
             shopping = QaShopping(),
             lottery = QaLotteryState(),
             garden = QaGardenState(),
+            home = QaHomeState(),
             mainWindow = new { open = mainWindow.IsOpen, minimised = mainWindow.Folded, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
             runWindow = new { open = shoppingWindow.IsOpen, minimised = shoppingWindow.Folded },
@@ -1700,6 +1715,33 @@ public sealed class Plugin : IDisposable
         };
     }
 
+    // What EstateKeeper has made of the character's homes and belongings, pretend or real. Names of homes stay out of it.
+    private object QaHomeState() => new
+    {
+        pretends = qaHome.Pretends,
+        homes = Store.Estates.All.Concat(Store.Estates.Shared).Select(h => new
+        {
+            kind = h.Kind.ToString(), shared = h.Shared, district = h.District.ToString(), ward = h.Ward, plot = h.Plot, room = h.Room, gone = h.NotListedSince is not null,
+            visited = h.LastVisitSource.ToString(), visitedAt = h.LastVisitAt, deadline = h.GameDeadline,
+            deadlineDays = h.GameDeadline is { } ends ? (int?)Math.Round((ends - DateTimeOffset.UtcNow).TotalDays) : null, planters = h.Garden?.Planters.Count ?? 0,
+            garden = h.Garden?.Planters.Select(p => new
+            {
+                kind = p.Kind.ToString(), number = p.Number,
+                beds = p.Beds.Select(b => new { look = b.Look.ToString(), crop = b.Crop, soil = b.Soil, planted = b.PlantedAt is not null, watered = b.WateredAt is not null, fertilized = b.Fertilized }),
+            }),
+        }),
+
+        read = Store.Data.Furnishings.Concat(Store.Data.SharedFurnishings ?? []).Select(s => s.Key[(s.EstateId is null ? 0 : s.Key.LastIndexOf(':') + 1)..].Split(':')[0]).Distinct().Order(StringComparer.Ordinal),
+
+        // "bags", "retainer", or what of a home and which one, as in "placed_1", "yard_storeroom_2".
+        places = Store.Data.Furnishings.Concat(Store.Data.SharedFurnishings ?? [])
+            .GroupBy(s => s.EstateId is { } home ? $"{s.Key[(s.Key.LastIndexOf(':') + 1)..].Replace('-', '_')}_{Store.Estates.All.Concat(Store.Estates.Shared).ToList().FindIndex(h => h.Id == home) + 1}" : s.Key[..s.Key.IndexOf(':', StringComparison.Ordinal)])
+            .ToDictionary(g => g.Key, g => new { label = g.First().Label, items = g.First().Items, dyed = g.First().Dyed }),
+        gil = Store.Data.Gil.FirstOrDefault(g => g.CharacterId == PlayerState.ContentId) is { } gil ? new { has = gil.Gil, retainers = gil.RetainerGil } : null,
+        seen = qaSeen.TakeLast(10),
+        day = Today is { } today ? new { roulettes = today.Roulettes, quests = today.Quests } : null,
+    };
+
     // What the game would have said, in its own words, to the code that reads the real thing: the placard can't be
     // opened without a real mouse, and a result comes once in nine days. Nothing is sent to the game.
     private string? QaPretend(Qa.QaCommandRequest request)
@@ -1718,6 +1760,18 @@ public sealed class Plugin : IDisposable
         if (request.Op == "world")
         {
             return QaPretendWorld(request);
+        }
+
+        if (request.Op == "home")
+        {
+            if (request.Id == "login")
+            {
+                // As after a login: the homes are asked for at the next look, and not only two minutes later.
+                estates.Reset();
+                return null;
+            }
+
+            return qaHome.Do(request.Id, request.Text);
         }
 
         if (request.Op == "outfit")

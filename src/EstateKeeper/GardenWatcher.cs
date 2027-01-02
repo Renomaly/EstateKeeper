@@ -1,19 +1,14 @@
-using Dalamud.Game.Addon.Lifecycle;
-using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
-using Dalamud.Game.Chat;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Gardening;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Reading;
 using EstateKeeper.Windows;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
-using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel;
 using Lumina.Text.Payloads;
 using Lumina.Text.ReadOnly;
-using HousingManager = FFXIVClientStructs.FFXIV.Client.Game.HousingManager;
 using Vector3 = System.Numerics.Vector3;
 
 namespace EstateKeeper;
@@ -23,14 +18,11 @@ namespace EstateKeeper;
 /// about their beds, and what the player plants, fertilizes, tends and harvests. It only reads. What all of that means is worked
 /// out in <see cref="GardenSight"/>. The log never says where a home is.
 /// </summary>
-internal sealed unsafe class GardenWatcher : IDisposable
+internal sealed class GardenWatcher : IDisposable
 {
     private const uint YardRows = 0x20000;
     private const uint IndoorRows = 0x30000;
     private const long EveryMs = 250;
-
-    // What a garden bed is in the game's tables (EObj). Its name is only a symbol.
-    private const uint BedThing = 2003757;
 
     // "You cannot plant any more seeds. Perhaps it is time for a break.", and the same for harvests.
     private const uint NoMorePlanting = 4023;
@@ -41,9 +33,6 @@ internal sealed unsafe class GardenWatcher : IDisposable
 
     // What stands there is believed once it has stayed the same for this long. While the player moves a patch, it's nowhere.
     private static readonly TimeSpan Same = TimeSpan.FromSeconds(5);
-
-    // The windows that a bed can speak through.
-    private static readonly string[] Speaks = ["Talk", "SelectString", "SelectIconString"];
 
     /// <summary>What the game writes about garden beds and about flowerpots.</summary>
     internal static readonly string[] Texts = ["custom/001/CmnDefHousingGardeningPlant_00151", "custom/003/HouFurPlantPot_00331"];
@@ -57,9 +46,12 @@ internal sealed unsafe class GardenWatcher : IDisposable
     private static readonly HashSet<uint> Harvested = [.. Crops.All.SelectMany(c => new[] { c.Item, c.Seed })];
 
     private readonly Plugin plugin;
+    private readonly IGardenGame game;
+    private readonly IBelongingsGame belongings;
     private readonly PlaceReadGate gate = new();
     private readonly Dictionary<int, Vector3> places = [];
     private readonly Dictionary<uint, int> bags = [];
+    private readonly List<HeldPiece> held = [];
 
     // Which of a bed's numbers names its crop. Once that's known, it's known for every garden.
     private readonly CropNumber names = new();
@@ -76,12 +68,13 @@ internal sealed unsafe class GardenWatcher : IDisposable
     private bool failed;
     private bool news;
 
-    public GardenWatcher(Plugin plugin)
+    public GardenWatcher(Plugin plugin, IGardenGame game, IBelongingsGame belongings)
     {
         this.plugin = plugin;
-        Plugin.ChatGui.LogMessage += OnLogMessage;
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, Speaks, OnWords);
-        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRefresh, Speaks, OnWords);
+        this.game = game;
+        this.belongings = belongings;
+        game.Said += OnSaid;
+        game.Speaks += OnWords;
     }
 
     // How long the computer has been running. It only times how long the game has stood still, which no clock that's put forward or
@@ -105,7 +98,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
     /// <summary>Gets the thing in the game that's a bed, or null when it isn't here or the game hasn't brought it yet.</summary>
     /// <param name="planter">The patch or flowerpot.</param>
     /// <param name="bed">The bed, from 1.</param>
-    public GameObject* ThingOf(Planter planter, int bed)
+    public unsafe GameObject* ThingOf(Planter planter, int bed)
     {
         if (!Has(planter) || planter.Slot is not { } slot)
         {
@@ -114,7 +107,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
 
         foreach (var thing in Plugin.ObjectTable)
         {
-            if (MarkOf((GameObject*)thing.Address) == new BedMark(plot, slot, bed))
+            if (MarkOf(GardenReader.Of((GameObject*)thing.Address)) == new BedMark(plot, slot, bed))
             {
                 return (GameObject*)thing.Address;
             }
@@ -125,9 +118,9 @@ internal sealed unsafe class GardenWatcher : IDisposable
 
     public void Dispose()
     {
-        Plugin.ChatGui.LogMessage -= OnLogMessage;
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, Speaks, OnWords);
-        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRefresh, Speaks, OnWords);
+        game.Said -= OnSaid;
+        game.Speaks -= OnWords;
+        game.Dispose();
     }
 
     /// <summary>Looks at the garden the player is at. Called every frame.</summary>
@@ -139,8 +132,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
         }
 
         next = Environment.TickCount64 + EveryMs;
-        var housing = HousingManager.Instance();
-        if (housing == null || Off() || !Plugin.PlayerState.IsLoaded || Here(housing) is not { } at)
+        if (Off() || !Plugin.PlayerState.IsLoaded || Here() is not { } at)
         {
             Leave();
             return;
@@ -152,15 +144,14 @@ internal sealed unsafe class GardenWatcher : IDisposable
             return;
         }
 
-        var manager = housing->GetFurnitureManager();
-        if (manager == null || garden is null)
+        if (EstateTracker.Place.Here is not { } table || garden is null)
         {
             return;
         }
 
         var now = plugin.GardenTime.Now;
         gate.At((at.Home.Id, at.Pots), Running);
-        if (Read(manager, at.Home, at.Pots) is not var (seen, loaded))
+        if (Read(table, at.Home, at.Pots) is not var (seen, loaded))
         {
             return;
         }
@@ -206,26 +197,27 @@ internal sealed unsafe class GardenWatcher : IDisposable
     }
 
     // The home the player is at, and whether they're in its rooms. A patch at the edge of the yard can be reached from outside of it.
-    private (Estate Home, bool Pots)? Here(HousingManager* housing)
+    private (Estate Home, bool Pots)? Here()
     {
-        if (housing->IsInside())
+        var place = EstateTracker.Place;
+        if (place.Inside)
         {
             return EstateTracker.HomeInside() is { } inside && plugin.Store.Estates.HomeAt(inside.World, inside.Address) is { } home ? (home, true) : null;
         }
 
-        if (!housing->IsOutside())
+        if (!place.Outside)
         {
             return null;
         }
 
-        (uint, int) here = (Plugin.ClientState.TerritoryType, housing->GetCurrentWard());
+        (uint, int) here = (place.Territory, place.Ward);
         if (EstateTracker.PlotOutside() is { } outside)
         {
             ward = here;
             return plugin.Store.Estates.HomeAt(outside.World, outside.Address) is { } yard ? (yard, false) : null;
         }
 
-        return sight is { Pots: false } last && here == ward && Plugin.ObjectTable.LocalPlayer is { } me && places.Values.Any(p => Vector3.Distance(p, me.Position) <= Reach)
+        return sight is { Pots: false } last && here == ward && place.Standing is { } me && places.Values.Any(p => Vector3.Distance(p, me) <= Reach)
             && plugin.Store.Estates.All.Concat(plugin.Store.Estates.Shared).FirstOrDefault(h => h.Id == last.Home) is { } beside ? (beside, false) : null;
     }
 
@@ -251,23 +243,23 @@ internal sealed unsafe class GardenWatcher : IDisposable
     }
 
     // The patches of this yard or the flowerpots of these rooms, and whether the game has brought the pieces here at all.
-    private (List<PatchSeen> Seen, bool Loaded)? Read(HousingFurnitureManager* manager, Estate home, bool pots)
+    private (List<PatchSeen> Seen, bool Loaded)? Read(IPieceTable table, Estate home, bool pots)
     {
         // A ward's table has the neighbours' yards too.
-        if ((pots ? (0, manager->FurnitureMemory.Length - 1) : YardBlocks.Of(home.District, home.Plot)) is not var (start, length))
+        if ((pots ? (0, table.Rows - 1) : YardBlocks.Of(home.District, home.Plot)) is not var (start, length))
         {
             return null;
         }
 
         var rows = pots ? IndoorRows : YardRows;
-        var kind = pots ? HousingObjectType.Furniture : HousingObjectType.YardObject;
+        var kind = pots ? DrawnKind.Room : DrawnKind.Yard;
         var pieces = new List<(int Slot, uint Row)>();
         var loaded = false;
 
         // The last one is the piece that's being placed.
-        for (var i = 0; i < manager->FurnitureMemory.Length - 1; i++)
+        for (var i = 0; i < table.Rows - 1; i++)
         {
-            ref var entry = ref manager->FurnitureMemory[i];
+            var entry = table.Row(i);
             loaded |= entry.Id != 0;
             if (entry.Id != 0 && i >= start && i < start + length)
             {
@@ -275,17 +267,17 @@ internal sealed unsafe class GardenWatcher : IDisposable
             }
         }
 
-        foreach (var pointer in manager->ObjectManager.ObjectArray.Objects)
+        for (var i = 0; i < table.Drawn; i++)
         {
-            var piece = (HousingObject*)pointer.Value;
-            loaded |= piece != null;
-            if (piece != null && piece->HousingObjectId.Type == kind && piece->HousingFurnitureIndex >= start && piece->HousingFurnitureIndex < start + length)
+            var drawn = table.Piece(i);
+            loaded |= drawn is not null;
+            if (drawn is { } piece && piece.Kind == kind && piece.Row >= start && piece.Row < start + length)
             {
-                Add(piece->HousingFurnitureIndex - start, rows | piece->HousingObjectId.EntryId, piece->Position);
+                Add(piece.Row - start, rows | piece.Entry, piece.Position);
             }
         }
 
-        return (PatchSeen.Among(pieces, garden!, pots, slot => NumbersOf(manager, start + slot)), loaded);
+        return (PatchSeen.Among(pieces, garden!, pots, slot => table.BedsOf(start + slot)), loaded);
 
         void Add(int slot, uint row, Vector3 place)
         {
@@ -295,23 +287,6 @@ internal sealed unsafe class GardenWatcher : IDisposable
                 places[slot] = place;
             }
         }
-    }
-
-    // Eight sets of numbers for one piece, as many as a deluxe patch has beds.
-    private static List<BedNumbers>? NumbersOf(HousingFurnitureManager* manager, int slot)
-    {
-        if (!manager->ObjectManager.DataMap.TryGetValuePointer((ushort)slot, out var data) || data == null)
-        {
-            return null;
-        }
-
-        var beds = new List<BedNumbers>();
-        foreach (var set in data->ValueSets)
-        {
-            beds.Add(new(set.Value1, set.Value2, set.Value3, set.Value4, set.Value5));
-        }
-
-        return beds;
     }
 
     private bool Settled(List<PatchSeen> seen)
@@ -332,7 +307,7 @@ internal sealed unsafe class GardenWatcher : IDisposable
     // Which bed or flowerpot the player has as their target.
     private bool ReadTarget(DateTimeOffset now)
     {
-        if (sight is null || Plugin.TargetManager.Target is not { } target || MarkOf((GameObject*)target.Address) is not { } bed || bed.Plot != plot || !places.ContainsKey(bed.Slot))
+        if (sight is null || game.Target is not { } target || MarkOf(target) is not { } bed || bed.Plot != plot || !places.ContainsKey(bed.Slot))
         {
             return false;
         }
@@ -342,33 +317,32 @@ internal sealed unsafe class GardenWatcher : IDisposable
     }
 
     // A patch's beds are things of their own, and a flowerpot is its only bed itself.
-    private BedMark? MarkOf(GameObject* thing) => thing->ObjectKind switch
+    private BedMark? MarkOf(GardenThing thing) => thing.Kind switch
     {
-        ObjectKind.EventObj when sight is { Pots: false } && thing->BaseId == BedThing => BedMark.Of(thing->GimmickId),
-        ObjectKind.HousingEventObject when sight is { Pots: true } => new(plot, ((HousingObject*)thing)->HousingFurnitureIndex, 1),
+        ThingKind.Bed when sight is { Pots: false } => BedMark.Of(thing.Mark),
+        ThingKind.Piece when sight is { Pots: true } => new(plot, thing.Row, 1),
         _ => null,
     };
 
     // What the player has put into the planting window.
     private void ReadPicks(DateTimeOffset now)
     {
-        var agent = AgentHousingPlant.Instance();
-        if (agent == null || !agent->IsAgentActive())
+        if (game.Picks is not { } picks)
         {
             return;
         }
 
         Crop? crop = null;
         uint soil = 0;
-        foreach (var pick in agent->SelectedItems)
+        foreach (var pick in picks)
         {
-            if (Crops.OfSeed(pick.ItemId) is { } seed)
+            if (Crops.OfSeed(pick) is { } seed)
             {
                 crop = seed;
             }
-            else if (pick.ItemId != 0)
+            else if (pick != 0)
             {
-                soil = pick.ItemId;
+                soil = pick;
             }
         }
 
@@ -380,28 +354,21 @@ internal sealed unsafe class GardenWatcher : IDisposable
 
     private void ReadBags(DateTimeOffset now)
     {
-        var inventory = InventoryManager.Instance();
-        if (inventory == null)
-        {
-            return;
-        }
-
         var has = new Dictionary<uint, int>();
+        held.Clear();
         foreach (var type in Bags)
         {
-            var bag = inventory->GetInventoryContainer(type);
-            if (bag == null || !bag->IsLoaded)
+            if (!belongings.Read(type, held))
             {
                 return;
             }
+        }
 
-            for (var i = 0; i < bag->Size; i++)
+        foreach (var piece in held)
+        {
+            if (Harvested.Contains(piece.Item))
             {
-                var slot = bag->GetInventorySlot(i);
-                if (slot != null && slot->GetBaseItemId() is var id && Harvested.Contains(id))
-                {
-                    has[id] = has.GetValueOrDefault(id) + (int)slot->GetQuantity();
-                }
+                has[piece.Item] = has.GetValueOrDefault(piece.Item) + piece.Count;
             }
         }
 
@@ -422,14 +389,14 @@ internal sealed unsafe class GardenWatcher : IDisposable
         counted = true;
     }
 
-    private void OnLogMessage(ILogMessage message)
+    private void OnSaid(uint message)
     {
-        if (message.LogMessageId is NoMorePlanting or NoMoreHarvests || Refuses.Contains(message.LogMessageId))
+        if (message is NoMorePlanting or NoMoreHarvests || Refuses.Contains(message))
         {
-            Refusal = (plugin.GardenTime.Now, message.LogMessageId is NoMorePlanting or NoMoreHarvests);
+            Refusal = (plugin.GardenTime.Now, message is NoMorePlanting or NoMoreHarvests);
         }
 
-        if (sight is null || Said(message.LogMessageId) is not { } said)
+        if (sight is null || Said(message) is not { } said)
         {
             return;
         }
@@ -453,24 +420,14 @@ internal sealed unsafe class GardenWatcher : IDisposable
     };
 
     // A bed that's clicked says which crop is in it and how it does.
-    private void OnWords(AddonEvent type, AddonArgs args)
+    private void OnWords(Func<IReadOnlyList<string>?> read)
     {
         try
         {
             var now = plugin.GardenTime.Now;
-            var unit = (AtkUnitBase*)args.Addon.Address;
-            if (sight is null || unit == null || !ReadTarget(now))
+            if (sight is null || !ReadTarget(now) || read() is not { } says)
             {
                 return;
-            }
-
-            var says = new List<string>();
-            for (var i = 0; i < unit->AtkValuesCount; i++)
-            {
-                if (Shopping.GameReads.Text(unit->AtkValues[i]) is { Length: > 0 } text)
-                {
-                    says.Add(text);
-                }
             }
 
             words ??= new(WordsOfBeds(), c => [plugin.Crops.Name(c), plugin.Crops.Names.Many(c)]);

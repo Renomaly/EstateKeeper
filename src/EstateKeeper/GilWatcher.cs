@@ -1,5 +1,5 @@
 using EstateKeeper.Core.Money;
-using FFXIVClientStructs.FFXIV.Client.Game;
+using EstateKeeper.Reading;
 
 namespace EstateKeeper;
 
@@ -7,16 +7,18 @@ namespace EstateKeeper;
 /// Reads the current character's gil every half minute, and their retainers' gil once the game has loaded the
 /// retainer list (after opening a summoning bell). Values are only kept on this computer.
 /// </summary>
-internal sealed unsafe class GilWatcher
+internal sealed class GilWatcher
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
 
     private readonly Plugin plugin;
+    private readonly IBelongingsGame belongings;
     private DateTimeOffset next = DateTimeOffset.MinValue;
 
-    public GilWatcher(Plugin plugin)
+    public GilWatcher(Plugin plugin, IBelongingsGame belongings)
     {
         this.plugin = plugin;
+        this.belongings = belongings;
     }
 
     public void Tick(DateTimeOffset now)
@@ -27,8 +29,7 @@ internal sealed unsafe class GilWatcher
         }
 
         next = now + Interval;
-        var inventory = InventoryManager.Instance();
-        if (inventory == null)
+        if (!belongings.Ready)
         {
             return;
         }
@@ -43,7 +44,7 @@ internal sealed unsafe class GilWatcher
         }
 
         var changed = false;
-        long gil = inventory->GetGil();
+        var gil = belongings.Gil;
         if (snapshot.Gil != gil || snapshot.GilAt == default)
         {
             snapshot.Gil = gil;
@@ -52,20 +53,9 @@ internal sealed unsafe class GilWatcher
 
         snapshot.GilAt = now;
 
-        var retainers = RetainerManager.Instance();
-        if (retainers != null && retainers->IsReady)
+        if (belongings.RetainersGil is { } retainers)
         {
-            long total = 0;
-            var count = retainers->GetRetainerCount();
-            for (uint i = 0; i < count; i++)
-            {
-                var retainer = retainers->GetRetainerBySortedIndex(i);
-                if (retainer != null && retainer->Available)
-                {
-                    total += retainer->Gil;
-                }
-            }
-
+            var total = retainers.Sum();
             if (snapshot.RetainerGil != total)
             {
                 snapshot.RetainerGil = total;

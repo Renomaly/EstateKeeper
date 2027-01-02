@@ -80,6 +80,29 @@ A plan fertilises each crop as often as the player chose under its figures on Cr
 
 A growing plan with "Gather for me" hands the pretend Gather & Chill (`QaWorldGatherer.cs`) what its next stage needs. One thing comes in every 20 seconds of the world's clock, and at most eight in each visit of a spot that only appears for a few hours of the game's day; how many the real one gets there isn't known. In the snapshot `garden.world.gathering` has `missing` (which plugin isn't there), `works` (whether it's at work for EstateKeeper), `refused` (why nothing began) and `order` (what it's for, `got`, `wanted`, and why it ended). Each plan has `gathers` (nobody, the player, or Gather & Chill) and `gathersNow` (what's still to be gathered). A round that waits for it is in the phase `Gathers`. The real Gather & Chill is never asked in this build.
 
+## A pretend home for what reads the game
+
+`{"op":"home","id":"…","text":"…"}` puts a pretend home in the game's stead for everything that reads the homes, the furnishings, the garden, the gil and the day. It answers the questions in `src/EstateKeeper/Reading` (`IPlaceGame`, `IBelongingsGame`, `IGardenGame`, `IDayGame`) with the game's own numbers, and the classes that decide something about them are the published ones. Until `start`, and after `end`, the game is asked as in every build. DalamudQA only sends it while the game is closed.
+
+| `id` | `text` | What it does |
+| --- | --- | --- |
+| `start`, `end` | | Nobody has a home and the bags are empty, or the game is asked again |
+| `login` | | The list of homes is read at the next look, as after a login |
+| `own` | `personal Mist 3 3`, `company …`, `shared …`, `shared2 …`, `apartment Mist 3 5`, `chamber Mist 3 20 7`, `personal none` | What the game lists: the district, ward, plot and room |
+| `stand` | `away`, `in personal`, `in Mist 3 20`, `ward Mist 3 3 at -143 -99` | Where the player is: nowhere, in a home of theirs, in somebody else's, or in a ward, on a plot, at x and z |
+| `row`, `drawn` | `rooms 12 443 stain 2`, `yards 145 56 at -144 -100`, `rooms 12 none` | A piece in the game's table of the place, and the same piece as it's drawn there |
+| `design` | `12 1` | The design on the drawn piece of that row, such as a wall on a partition |
+| `bed` | `145 1 21 1 0 0 0` | The five numbers the game keeps for a bed of the patch in that row |
+| `exterior` | numbers, or `none` | The outside parts of the house on the plot |
+| `load`, `unload`, `put` | `RetainerPage1`, `Inventory1 7735 4 hq stain 3`, `Inventory1 none` | The game's containers by their names, and what's in them |
+| `gil`, `retainers`, `call` | `123456`, `1000 234`, `77 Somebody` | The gil, each retainer's, and the retainer that's called |
+| `notice`, `timers` | `0 4 +20`, `open` | A demolition notice in one of the game's slots, for 20 days from now or a Unix time, and the Timers window |
+| `roulette`, `quests` | `1`, `3` | What was done today |
+| `target`, `picks` | `bed 00000205`, `pot 12`, `16026 7735`, `closed` | What the player has as their target, by the game's mark for a bed (bed, plot and place, from 0), and what's in the planting window |
+| `said`, `opens`, `words` | `4015`, `Mail`, a bed's lines | A message of the game by its number, a window that opens, and what a bed says |
+
+The snapshot's `home` holds what came of it: the homes with their gardens, the furnishings of each place, the gil, what was seen done (`seen`) and the day. What this can't show is that the game keeps these numbers where `src/EstateKeeper/Reading` looks for them: nothing there runs without the game.
+
 ## Two kinds of testing
 
 1. **Offline sandbox (preferred).** No game client: `EstateKeeper.Core.Tests`, `EstateKeeper.QA.Tests`, and DalamudQA's own unit tests. No account risk.
