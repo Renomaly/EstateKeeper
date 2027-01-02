@@ -120,7 +120,7 @@ internal sealed partial class ConfigWindow
 
         if (Fold("paissa-how", "How the live connection works"))
         {
-            Note("EstateKeeper only reads from PaissaDB and never uploads anything. As PaissaDB's maintainer asked, it loads each watched world once, then stays connected and receives only the changes as they happen, the same way the PaissaHouse website does. Entry counts are only as fresh as the last time someone running PaissaHouse passed the plot, so older counts say how old they are. Installing PaissaHouse too keeps the data fresh for everyone.");
+            Note("EstateKeeper only reads from PaissaDB and never uploads anything. As PaissaDB's maintainer asked, it loads each watched world once, then stays connected and receives only the changes as they happen, the same way the PaissaHouse website does. PaissaDB ends every connection once a day; EstateKeeper then reconnects once by itself and loads each watched world once more. Entry counts are only as fresh as the last time someone running PaissaHouse passed the plot, so older counts say how old they are. Installing PaissaHouse too keeps the data fresh for everyone.");
             EndFold();
         }
 

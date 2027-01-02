@@ -27,6 +27,34 @@ public class PaissaFeedTests
 
     private static string? Watched(int id) => id == 73 ? "Adamantoise" : null;
 
+    // Worlds are loaded again after each reconnect, so an older download mustn't undo what's known to be newer.
+    [Fact]
+    public void LoadingAgainKeepsNewerCountsAndDropsGonePlots()
+    {
+        var before = Loaded()[0];
+        before.Plots[0].Entries = 30;
+        before.Plots[0].LastUpdated = before.Plots[0].LastUpdated.AddHours(1);
+        before.Plots.Add(new LivePlot { World = "Adamantoise", District = ResidentialDistrict.Mist, Ward = 1, Plot = 1, LastUpdated = Now });
+
+        var again = Loaded()[0];
+        PaissaFeed.KeepNewer(again, before);
+        Assert.Equal(30, Assert.Single(again.Plots).Entries);
+
+        // Older than the download: the download wins.
+        before.Plots[0].LastUpdated = before.Plots[0].LastUpdated.AddHours(-2);
+        again = Loaded()[0];
+        PaissaFeed.KeepNewer(again, before);
+        Assert.Equal(12, Assert.Single(again.Plots).Entries);
+
+        // Up for sale again since: a count from the sale before doesn't carry over.
+        before.Plots[0].LastUpdated = before.Plots[0].LastUpdated.AddHours(3);
+        before.Plots[0].FirstSeen = before.Plots[0].FirstSeen.AddDays(-9);
+        PaissaFeed.KeepNewer(again, before);
+        Assert.Equal(12, Assert.Single(again.Plots).Entries);
+
+        PaissaFeed.KeepNewer(again, null);
+    }
+
     [Fact]
     public void UpdatesChangeTheLoadedWorldInPlace()
     {
