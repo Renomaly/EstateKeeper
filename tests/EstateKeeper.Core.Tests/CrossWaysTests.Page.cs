@@ -95,6 +95,11 @@ public partial class CrossWaysTests
         Assert.Matches("^Saves about [\\d,]+ gil\\. Gather & Chill gathers for one stage at a time\\.$", GrowPage.Gathering(gathered, gathered.Best, gathers: true, forMe: []).About);
         Assert.EndsWith("one stage at a time. The topsoil appears for 9 minutes every 70.", GrowPage.Gathering(gathered, gathered.Best, gathers: true, forMe: [(7760, "Grade 3 Shroud Topsoil", [new(19, 3)])]).About, StringComparison.Ordinal);
 
+        // Who has all of it already can still choose: it holds for their next plan too.
+        var full = bought.Best with { Needs = [.. bought.Best.Needs.Select(n => n.Offer.CanGather ? n with { Offer = n.Offer with { Owned = n.Need } } : n)] };
+        Assert.Empty(full.CanGather);
+        Assert.Equal(("Some supplies can be gathered", "You have all that this plan needs of them. Gathering may make another plan better."), GrowPage.Gathering(new([full], full), full, gathers: false));
+
         // Without anything to gather there's nothing to choose.
         var none = bought.Best with { Needs = [.. bought.Best.Needs.Except(kinds)] };
         Assert.Equal(string.Empty, GrowPage.Gathering(new([none], none), none, gathers: false).Title);

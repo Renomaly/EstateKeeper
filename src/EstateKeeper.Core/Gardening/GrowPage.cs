@@ -416,7 +416,10 @@ public static class GrowPage
         var month = keeps ? " a month" : string.Empty;
 
         // This way does without them, but others may be better than it once they're gathered.
-        return kinds.Count == 0 && !gathers && !choice.All.Any(w => w.CanGather.Count > 0) ? (string.Empty, string.Empty)
+        // Where the player has all of those already, the choice still stands: it holds for their next plan too.
+        var has = way.Needs.Any(n => n.Offer.CanGather && n.ToGet == 0);
+        return kinds.Count == 0 && !gathers && !choice.All.Any(w => w.Needs.Any(n => n.Offer.CanGather)) ? (string.Empty, string.Empty)
+            : kinds.Count == 0 && has ? ("Some supplies can be gathered", $"You have all that this plan needs of them.{(gathers ? string.Empty : " Gathering may make another plan better.")}")
             : kinds.Count == 0 ? ("Some supplies can be gathered", gathers ? "This plan needs none of them." : "This plan needs none of them. Gathering may make another plan better.")
             : ($"{HeaderWords.Capital(HeaderWords.Spelled(kinds.Count))} {(kinds.Count == 1 ? "kind" : "kinds")} can be gathered",
                 gathers && forMe is not null ? string.Join(" ", new[] { saves > 0 ? $"Saves about {CrossPage.Nearly(saves)} gil{month}." : string.Empty, $"{GatherPage.Name} gathers for one {(keeps ? "week" : "stage")} at a time.", GatherTime.Say(forMe) }.Where(s => s.Length > 0))
