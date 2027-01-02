@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
             ], ["How do I add an item to my shopping list?"]),
             HelpGuide.PayWith => (
             [
-                new("Open a list of your own and click the item. If an exchange has it too, *Pay with* lets you choose Poetics, scrips or whatever it takes there, in place of gil.", ShoppingAt(0)),
+                new("Open a list of your own and click the item. If an exchange has it too, *Pay with* lets you choose Poetics, Mathematics, scrips or whatever it takes there, in place of gil.", ShoppingAt(0)),
                 new("What only an exchange sells is always paid that way. If you haven't enough for one, I leave it out."),
             ], ["What do I still need to buy?"]),
             HelpGuide.AddItem => (

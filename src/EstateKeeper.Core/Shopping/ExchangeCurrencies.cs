@@ -3,8 +3,8 @@ namespace EstateKeeper.Core.Shopping;
 /// <summary>
 /// The currencies a shopping run may spend at an exchange (general shopping step 3, Renomaly approved
 /// estatekeeper/currency-shopping-concept.png, 2026-12-18): Allagan Tomestones of Poetics, crafters' and gatherers'
-/// scrips, and since 2026-12-27 hunt seals, Bicolor gemstones and the allied societies' currencies. Any other token
-/// stays "get by hand". Currencies are told apart by their item, so it works in every language.
+/// scrips, since 2026-12-27 hunt seals, Bicolor gemstones and the allied societies' currencies, and since 2027-01-02
+/// Allagan Tomestones of Mathematics. Any other token stays "get by hand". Currencies are told apart by their item, so it works in every language.
 /// </summary>
 public static class ExchangeCurrencies
 {
@@ -13,6 +13,12 @@ public static class ExchangeCurrencies
 
     /// <summary>Allagan Tomestone of Poetics.</summary>
     public const uint Poetics = 28;
+
+    /// <summary>Allagan Tomestone of Mathematics, from the duties of Dawntrail.</summary>
+    public const uint Mathematics = 48;
+
+    // What kind of thing a shop's cost is, when its number is a place in a list rather than an item.
+    private const byte TomestoneCost = 2;
 
     /// <summary>Purple Crafters' Scrip.</summary>
     public const uint PurpleCrafters = 33913;
@@ -42,6 +48,7 @@ public static class ExchangeCurrencies
     private static readonly Dictionary<uint, string> Plurals = new()
     {
         [Poetics] = "Poetics",
+        [Mathematics] = "Mathematics",
         [AlliedSeal] = "Allied Seals",
         [CenturioSeal] = "Centurio Seals",
         [SackOfNuts] = "Sacks of Nuts",
@@ -91,9 +98,36 @@ public static class ExchangeCurrencies
         _ => null,
     };
 
+    /// <summary>
+    /// Gets the item a special shop's cost stands for. Numbers under 100 are a place in a list, not an item: scrip shops
+    /// (currency type 16) use a fixed list, tomestone shops (2 and 4) the game's tomestones. A few shops of type 4 take
+    /// scrips, such as Quinnana's Splendorous tools, and their cost says so: read as tomestones, they'd ask for
+    /// Mathematics. Anything that doesn't resolve is null, so a cost is left out rather than shown in the wrong currency.
+    /// </summary>
+    /// <param name="cost">The cost's number.</param>
+    /// <param name="costType">The cost's own type: 2 for a tomestone, 3 for a scrip.</param>
+    /// <param name="shopType">The shop's currency type.</param>
+    /// <param name="tomestones">The tomestone item at each place of the game's list.</param>
+    /// <returns>The currency item, or null.</returns>
+    public static uint? CostItem(uint cost, byte costType, byte shopType, IReadOnlyDictionary<uint, uint> tomestones)
+    {
+        if (cost >= 100)
+        {
+            return cost;
+        }
+
+        return shopType switch
+        {
+            16 => ScripShopCurrency(cost),
+            4 when cost == AlliedSeal => cost,
+            2 or 4 when costType == TomestoneCost && tomestones.TryGetValue(cost, out var tomestone) => tomestone,
+            _ => null,
+        };
+    }
+
     /// <summary>Gets whether the run may spend a currency.</summary>
     /// <param name="currency">The currency's item.</param>
-    /// <returns>True for Poetics, scrips, hunt seals, Bicolor gemstones and the allied societies' currencies.</returns>
+    /// <returns>True for Poetics, Mathematics, scrips, hunt seals, Bicolor gemstones and the allied societies' currencies.</returns>
     public static bool Supported(uint currency) =>
         currency is PurpleCrafters or PurpleGatherers or OrangeCrafters or OrangeGatherers || Plurals.ContainsKey(currency) || Societies.ContainsKey(currency);
 
@@ -118,6 +152,7 @@ public static class ExchangeCurrencies
     public static string Tiny(uint currency) => currency switch
     {
         Poetics => "Poetics",
+        Mathematics => "Mathematics",
         AlliedSeal or CenturioSeal => "seals",
         SackOfNuts => "nuts",
         BicolorGemstone => "gemstones",

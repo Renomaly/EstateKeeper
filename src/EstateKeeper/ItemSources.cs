@@ -144,7 +144,7 @@ internal sealed class ItemSources
                 // Trades that hand over one piece only, so pieces and trades are the same count for the run.
                 if (costs.Count == 1 && gets.Count == 1 && gets[0].ReceiveCount == 1 && !gets[0].ReceiveHq
                     && !rankShops.Contains(shop.RowId) && !Core.Shopping.ExchangeCurrencies.NeedsMoreThanAQuest(entry.Quest.RowId)
-                    && CurrencyItem(costs[0].ItemCost.RowId, shop.UseCurrencyType, tomestones) is { } paidIn
+                    && Core.Shopping.ExchangeCurrencies.CostItem(costs[0].ItemCost.RowId, costs[0].CostType, shop.UseCurrencyType, tomestones) is { } paidIn
                     && items.GetRowOrDefault(paidIn) is { } currencyRow
                     && Core.Shopping.ExchangeCurrencies.Supported(paidIn))
                 {
@@ -217,28 +217,6 @@ internal sealed class ItemSources
     // No shop takes only one of them, so they're named as many.
     private static string AlliedSeals(Lumina.Excel.ExcelSheet<Item> items) =>
         items.GetRowOrDefault(AlliedSeal) is not { } seal ? string.Empty : seal.Plural.ToString() is { Length: > 0 } many ? many : seal.Name.ToString();
-
-    /// <summary>
-    /// Gets the item a special shop's cost id stands for. Ids under 100 are an index, not an item: scrip shops
-    /// (currency type 16) use a fixed list (CurrencyScripConvert isn't it: DalamudQA found no scrip item planned,
-    /// 2026-12-18), tomestone shops (2 and 4) index the Tomestones sheet. Anything that doesn't resolve is null, so a
-    /// cost read wrongly is left out rather than shown as the wrong currency.
-    /// </summary>
-    private static uint? CurrencyItem(uint costId, byte currencyType, Dictionary<uint, uint> tomestones)
-    {
-        if (costId >= 100)
-        {
-            return costId;
-        }
-
-        return currencyType switch
-        {
-            16 => Core.Shopping.ExchangeCurrencies.ScripShopCurrency(costId),
-            4 when costId == Core.Shopping.ExchangeCurrencies.AlliedSeal => costId,
-            2 or 4 when tomestones.TryGetValue(costId, out var tomestone) => tomestone,
-            _ => null,
-        };
-    }
 
     /// <summary>
     /// Gets the exchanges that trade the item for a currency (general shopping step 3), cheapest first. Only

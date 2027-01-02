@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
             width,
             text => [.. plugin.Market.Search(text).Take(10).Select(i => new Found(i.ItemId, i.Icon, i.Name, null, PriceNote(i)))],
             "Nothing for sale has that name.",
-            "From the market board, a merchant for gil, or an exchange for Poetics, scrips, seals or gemstones.",
+            "From the market board, a merchant for gil, or an exchange for Poetics, Mathematics, scrips, seals or gemstones.",
             Take);
 
         void Take(uint itemId)

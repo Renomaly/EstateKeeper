@@ -17,7 +17,9 @@ public sealed class ExchangeCurrencyTests
     [InlineData(26807u, true)] // Bicolor Gemstone
     [InlineData(21073u, true)] // Ixali Oaknot
     [InlineData(48084u, true)] // Mamool Ja Nanook
-    [InlineData(48u, false)] // a newer tomestone
+    [InlineData(48u, true)] // Mathematics
+    [InlineData(47u, false)] // Heliometry, no longer handed out
+    [InlineData(49u, false)] // Mnemonics, a newer tomestone
     [InlineData(29u, false)] // MGP
     [InlineData(1u, false)] // gil
     [InlineData(28063u, false)] // Skybuilders' Scrip
@@ -28,6 +30,7 @@ public sealed class ExchangeCurrencyTests
 
     [Theory]
     [InlineData(28u, "Poetics")]
+    [InlineData(48u, "Mathematics")]
     [InlineData(33913u, "scrips")]
     [InlineData(27u, "seals")]
     [InlineData(10307u, "seals")]
@@ -82,10 +85,28 @@ public sealed class ExchangeCurrencyTests
         Assert.Null(ExchangeCurrencies.ScripShopCurrency(index));
     }
 
+    [Theory]
+    [InlineData(1u, 2, 4, 28u)] // Poetics gear
+    [InlineData(2u, 2, 4, 48u)] // Zircon's "Allagan Tomestones of Mathematics (Other)"
+    [InlineData(3u, 2, 4, 49u)] // Mnemonics, which Supported turns down
+    [InlineData(2u, 3, 4, null)] // Quinnana's Splendorous tools cost scrips, not Mathematics
+    [InlineData(2u, 3, 16, 33913u)] // a purple scrip exchange
+    [InlineData(1u, 2, 16, 28u)] // Poetics gear of a scrip shop
+    [InlineData(27u, 0, 4, 27u)] // Allied Seals
+    [InlineData(29u, 0, 4, null)] // MGP
+    [InlineData(26807u, 0, 0, 26807u)] // an item by its own number
+    public void A_shops_cost_names_its_currency(uint cost, byte costType, byte shopType, uint? currency)
+    {
+        // The game's list of tomestones as of patch 7.58.
+        var tomestones = new Dictionary<uint, uint> { [1] = 28, [2] = 48, [3] = 49, [4] = 47 };
+        Assert.Equal(currency, ExchangeCurrencies.CostItem(cost, costType, shopType, tomestones));
+    }
+
     [Fact]
     public void Short_names_are_plural()
     {
         Assert.Equal("Poetics", ExchangeCurrencies.Short(28, "Allagan Tomestone of Poetics"));
+        Assert.Equal("Mathematics", ExchangeCurrencies.Short(48, "Allagan Tomestone of Mathematics"));
         Assert.Equal("Purple Crafters' Scrips", ExchangeCurrencies.Short(33913, "Purple Crafters' Scrip"));
         Assert.Equal("Sacks of Nuts", ExchangeCurrencies.Short(26533, "Sack of Nuts"));
         Assert.Equal("Fae Fancies", ExchangeCurrencies.Short(28186, "Fae Fancy"));
