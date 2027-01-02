@@ -106,6 +106,23 @@ public static class PaissaFeed
     }
 
     /// <summary>
+    /// Keeps what is already known to be newer when a world is loaded again: a count the player read at a placard, or a
+    /// change PaissaDB pushed while the download was under way. Plots missing from the download are gone.
+    /// </summary>
+    public static void KeepNewer(LiveWorld loaded, LiveWorld? before)
+    {
+        ArgumentNullException.ThrowIfNull(loaded);
+        foreach (var known in before?.Plots ?? [])
+        {
+            var index = loaded.Plots.FindIndex(p => p.IsAt(known.World, known.District, known.Ward, known.Plot));
+            if (index >= 0 && known.LastUpdated > loaded.Plots[index].LastUpdated && known.FirstSeen == loaded.Plots[index].FirstSeen)
+            {
+                loaded.Plots[index] = known;
+            }
+        }
+    }
+
+    /// <summary>
     /// Applies the entry count a placard showed in the game to the loaded plot at that address, so viewing a placard
     /// updates EstateKeeper at once. PaissaDB only pushes an event when a count actually changes (and only after
     /// PaissaHouse's submission is processed), so without this a placard view often changed nothing. Nothing is sent
