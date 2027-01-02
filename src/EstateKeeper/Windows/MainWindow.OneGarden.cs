@@ -357,6 +357,11 @@ internal sealed partial class MainWindow
             return (GardenRound.Say(page, way.Steps), way.Trip is null ? "Your other gardens are left out." : "Travels there first. Your other gardens are left out.");
         }
 
+        if (OtherSideAt(home, now) is { Count: > 0 } there)
+        {
+            return (GardenRound.Say(page, there), GardenRound.OtherSide(there));
+        }
+
         var on = plugin.Gardener.On;
         var tasks = TasksAt(home, now);
         var (water, ready) = (page.Counts.ToWater, page.Counts.Ready);
