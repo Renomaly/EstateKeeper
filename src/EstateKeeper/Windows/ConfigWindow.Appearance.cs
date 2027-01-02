@@ -109,6 +109,7 @@ internal sealed partial class ConfigWindow
             v => Config.CaretakerQuiet = !v,
             note: "or click Caretaker");
         changed |= PercentRow("Size", "How large Caretaker is. The mouse wheel over Caretaker does the same, and so does asking for \"bigger\" or \"smaller\".", Config.CaretakerSize, CaretakerPlace.Smallest, CaretakerPlace.Largest, v => Config.CaretakerSize = v);
+        DrawCaretakerColour();
         changed |= SwitchRow(
             "Bring reminders in person",
             $"When something is due, Caretaker comes out and tells you, in place of the pop-up. It goes back by itself.\n\nIt also comes when you win a plot{(Features.Gardening ? ", when you don't, and at your first harvest" : " and when you don't")}.\n\nQuiet hours count as always. In a duty or a fight you get the pop-up.",
@@ -126,6 +127,18 @@ internal sealed partial class ConfigWindow
             },
             note: "for the game's yearly events");
         return changed;
+    }
+
+    /// <summary>The colour of Caretaker's bubble, which counts in every plugin that has it.</summary>
+    private void DrawCaretakerColour()
+    {
+        BeginRow("Bubble colour", "The colour of Caretaker's bubble, in every Renomaly plugin that has Caretaker.", Config.CaretakerColour.ToString(), CaretakerSwatches.Size);
+        if (CaretakerSwatches.Draw(Config.CaretakerColour) is { } colour)
+        {
+            plugin.Caretaker.Paint(colour);
+        }
+
+        EndRow();
     }
 
     /// <summary>The mini window: when it comes back, and how it behaves beside the game. Returns true when the player changes something.</summary>
