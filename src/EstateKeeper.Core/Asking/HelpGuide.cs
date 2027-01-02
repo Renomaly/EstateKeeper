@@ -125,7 +125,7 @@ public static class HelpGuide
             (Artisan, @"\bartisan\b"),
             (Several, $@"{NotShopping}.*\b(shop|buy|plan|combine|merge|tick)\b.*\b((several|multiple|many|both|all|more than one)\b.*|\d+ (\w+ )?)\b(shoppinglist|lists|projects)\b|{NotShopping}.*\b(combine|merge)\b.*\b(shoppinglist|lists|projects)\b"),
             (Quality, $@"{NotShopping}(?!.*\b(soils?|seeds?)\b).*\b(hq|nq|(high|normal) quality)\b"),
-            (PayWith, $@"{NotShopping}.*\b(pay|buy|shop|use|spend)\b.*\b(poetics|tomestones?|scrips?|seals?|gemstones?|currency|currencies)\b"),
+            (PayWith, $@"{NotShopping}.*\b(pay|buy|shop|use|spend)\b.*\b(poetics|mathematics|tomestones?|scrips?|seals?|gemstones?|currency|currencies)\b"),
             (AddItem, $@"{NotShopping}.*\b(add|put)\b.+\b(to|on|onto|in) (a |my |the |our )?(own )?(shoppinglist|lists?)\b"),
             (RemoveItem, $@"{NotShopping}.*\b(remove|delete|take|clear|get rid of)\b.+\b(from|off|on) (a |my |the |our )?(own )?(shoppinglist|lists?)\b"),
             (EditList, $@"{NotShopping}.*\b(rename|delete|remove|get rid of|change the name of) (a |an |my |the |our |old |this )*(shoppinglist|lists?)\b"),

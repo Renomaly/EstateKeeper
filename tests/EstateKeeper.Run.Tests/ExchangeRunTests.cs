@@ -157,6 +157,21 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void Mathematics_are_paid_at_their_own_line_of_the_menu()
+    {
+        // Zircon in Solution Nine lists three Mathematics exchanges between those for Mnemonics.
+        var t = Run("exchange-mathematics", (Materia, 30), (Choker, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((30, 1), (t.Sim.Held(Materia), t.Sim.Held(Choker)));
+        Assert.Equal(["Zircon: Allagan Tomestones of Mathematics (Other)"], t.Menus);
+        Assert.Equal((450L, 2000L), (t.Sim.CurrencyCount(ExchangeCurrencies.Mathematics), t.Sim.CurrencyCount(Poetics)));
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.Equal(new Dictionary<string, long> { ["Mathematics"] = 1250 }, t.Run.CurrencySpentThisRun);
+        Assert.Equal("not enough Mathematics: you have 450, one costs 950", t.Run.Report!.Single(l => l.Name == $"Item {Choker}").Problem);
+    }
+
+    [Fact]
     public void The_amount_window_is_confirmed()
     {
         var t = Run("exchange-amount-dialog", (Bracelet, 2));

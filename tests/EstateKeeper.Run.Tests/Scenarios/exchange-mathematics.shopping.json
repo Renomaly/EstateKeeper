@@ -1,0 +1,47 @@
+{
+  "name": "exchange-mathematics",
+  "description": "Zircon in Solution Nine lists the Mathematics exchanges between the ones for Mnemonics; the run picks the exact line, pays in Mathematics only and stops at what the balance covers.",
+  "currencies": {
+    "28": 2000,
+    "48": 1700
+  },
+  "merchants": [
+    {
+      "name": "Zircon",
+      "npcId": 1049079,
+      "shopId": 1770994,
+      "currency": 48,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "entries": [
+            "Allagan Tomestones of Mathematics (IL 750 Weapons)",
+            "Allagan Tomestones of Mathematics (DoW, IL 750)",
+            "Allagan Tomestones of Mathematics (DoM, IL 750)",
+            "Allagan Tomestones of Mathematics (Other)",
+            "Allagan Tomestones of Mnemonics (IL 780 Weapons)",
+            "Allagan Tomestones of Mnemonics (DoW, IL 780)",
+            "Allagan Tomestones of Mnemonics (DoM, IL 780)",
+            "Nothing"
+          ],
+          "opens": "Allagan Tomestones of Mathematics (Other)"
+        }
+      ],
+      "labels": [
+        "Allagan Tomestones of Mathematics (Other)"
+      ],
+      "items": [
+        {
+          "itemId": 41000,
+          "price": 10
+        },
+        {
+          "itemId": 23001,
+          "price": 950
+        }
+      ]
+    }
+  ]
+}

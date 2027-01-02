@@ -17,7 +17,7 @@ public sealed partial class QuestionReader
     private static readonly HashSet<string> Vague = ["lanoscean", "oldworld", "midland", "lowland", "coerthan", "alamhigan", "garlean", "red", "yellow", "purple", "royal", "wild", "sun", "blood", "pearl", "black", "honey", "star", "tea", "leaves", "leaf", "root", "bud", "fruit", "water", "fire", "ice", "wind", "earth", "sweet", "lily", "of", "the", "valley", "rose", "bean", "greens", "king", "queen", "knight", "prince", "cloud", "mirror"];
 
     // Words only EstateKeeper needs, so they aren't taken for a typing mistake: "paste" became "past".
-    private static readonly string[] OwnWords = ["paste", "poetics", "tomestone", "tomestones", "scrip", "scrips", "refresh", "rename", "resume", "skip", "exclude", "avoid", "retry", "bought"];
+    private static readonly string[] OwnWords = ["paste", "poetics", "mathematics", "tomestone", "tomestones", "scrip", "scrips", "refresh", "rename", "resume", "skip", "exclude", "avoid", "retry", "bought"];
 
     private readonly AskNames names;
     private readonly HashSet<string> nameWords;

@@ -412,6 +412,7 @@ how do i buy hq items | HowTo | guide=quality
 how do i buy only hq | HowTo | guide=quality
 can i choose high quality | HowTo | guide=quality
 how do i pay with poetics | HowTo | guide=paywith
+how do i buy with mathematics | HowTo | guide=paywith
 can i buy things with scrips | HowTo | guide=paywith
 how do i use tomestones for shopping | HowTo | guide=paywith
 how do i add an item to my shopping list | HowTo | guide=additem
