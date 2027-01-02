@@ -28,7 +28,7 @@ internal sealed partial class MainWindow
 
         /// <summary>Gets when the first of them that isn't ready yet will be.</summary>
         public (DateTimeOffset At, bool ByThen)? Next => Beds.Where(b => b.Reading is { State: not (BedState.Ready or BedState.Stays), ReadyAt: not null }).MinBy(b => b.Reading.ReadyAt) is { } first
-            ? (Page.Clock.Ripe(first.Reading.ReadyAt!.Value), first.Reading.ReadyByThen) : null;
+            ? (Page.Clock.Ripe(first.Reading.ReadyAt!.Value), Page.AtLatest(first.Reading)) : null;
 
         /// <summary>Gets when all of them will be.</summary>
         public DateTimeOffset? Last => Beds.Max(b => b.Reading.ReadyAt) is { } last ? Page.Clock.Ripe(last) : null;
