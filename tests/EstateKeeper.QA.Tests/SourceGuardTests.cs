@@ -554,6 +554,26 @@ public class SourceGuardTests
         Assert.Matches(@"if \(!Features\.Gardening\)\s*\{\s*return AskedState\.Waiting;", code["DeadlineNotifier.cs"]);
     }
 
+    /// <summary>
+    /// Automatic gardening is released later than the rest of Gardening (Renomaly, 2026-12-28). So it has its own answer in
+    /// Features, which stays "no" in stable whatever the one for Gardening says, and all of it hangs on that.
+    /// </summary>
+    [Fact]
+    public void Automatic_gardening_stays_out_of_stable_by_itself()
+    {
+        var code = ReleaseSources().ToDictionary(kv => kv.Key, kv => StripComments(kv.Value));
+        Assert.Matches(@"#if \(TESTING_FEATURES \|\| QA_BUILD\) && !AS_STABLE\s+public static bool AutomaticGardening => Gardening;\s+#else\s+public static bool AutomaticGardening => false;\s+#endif", File.ReadAllText(Path.Combine(PluginDir, "Features.cs")));
+
+        // Without hands, or with this off, nothing is done and nothing about it is shown.
+        Assert.Matches(@"public bool Possible => Features\.AutomaticGardening && Hands is not null;", code["GardenTender.cs"]);
+        Assert.Matches(@"public bool On => Possible && ", code["GardenTender.cs"]);
+        Assert.Matches(@"if \(!On \|\| Working \|\| work\.Gathering\.Going\)\s*\{\s*return;", code["GardenTender.cs"]);
+        Assert.Matches(@"if \(Features\.AutomaticGardening && gardenWatcher is \{ \} beds\)\s*\{\s*Gardener\.Hands = new Core\.Gardening\.BedHands\(", code["Plugin.cs"]);
+        Assert.Equal(["Plugin.cs"], code.Where(f => Regex.IsMatch(f.Value, @"new GameBeds\(|Hands = new ")).Select(f => f.Key));
+        Assert.Equal(["GardenTender.cs"], code.Where(f => Regex.IsMatch(f.Value, @"new (Core\.Gardening\.)?TendRun\(")).Select(f => f.Key));
+        Assert.Matches(@"Features\.AutomaticGardening \? \[typeof\(GameBeds\), typeof\(PlantingWindow\)\]", code["CodeWarmup.cs"]);
+    }
+
     [Fact]
     public void Preprocessor_resolves_qa_blocks()
     {

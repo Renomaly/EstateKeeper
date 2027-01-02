@@ -17,6 +17,14 @@ public class GardeningInStableTests
     [Fact]
     public void Every_build_has_gardening_unless_it_is_held_back() => Assert.Equal(Has, Features.Gardening);
 
+    /// <summary>It's released later than the rest, so this stays as it is once stable has Gardening.</summary>
+    [Fact]
+#if (QA_BUILD || DEV_BUILD) && !AS_STABLE
+    public void Only_stable_goes_without_automatic_gardening() => Assert.True(Features.AutomaticGardening);
+#else
+    public void Only_stable_goes_without_automatic_gardening() => Assert.False(Features.AutomaticGardening);
+#endif
+
     [Fact]
     public void Without_it_there_are_three_places_and_it_opens_on_one_of_them()
     {

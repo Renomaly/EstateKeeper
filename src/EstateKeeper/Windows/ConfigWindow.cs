@@ -47,7 +47,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
         ("Housing", FontAwesomeIcon.Home, "Your worlds, your characters and the lottery's schedule", ["Worlds", "Characters", "Schedule"]),
         ("Notifications", FontAwesomeIcon.Bell, "What EstateKeeper tells you about, and how", ["Lottery", "Homes", "Delivery"]),
         ("Homes", FontAwesomeIcon.Couch, "How projects count what you own", []),
-        ("Gardening", FontAwesomeIcon.Seedling, "What automatic gardening does, and the garden button", []),
+        ("Gardening", FontAwesomeIcon.Seedling, "The garden button on the game screen", []),
         ("Shopping", FontAwesomeIcon.ShoppingCart, "What every shopping run starts with. A run's own plan can change some of it.", ["Purchasing", "Travel", "Retainers", "Pricing"]),
         ("Appearance", FontAwesomeIcon.Image, "How EstateKeeper's windows look and behave", []),
         ("Integrations", FontAwesomeIcon.Plug, "Services EstateKeeper reads from, and plugins it works with", ["Data services", "Companion plugins"]),
@@ -251,6 +251,10 @@ internal sealed partial class ConfigWindow : FoldingWindow
     // Gardening is there once EstateKeeper knows of a garden.
     private IEnumerable<int> PagesShown() => Enumerable.Range(0, Pages.Length).Where(i => i != (int)Page.Gardening || HasGardens);
 
+    // Without automatic gardening there's only the button to set.
+    private string About(Page about) =>
+        about == Page.Gardening && plugin.Gardener.Possible ? "What automatic gardening does, and the garden button" : Pages[(int)about].About;
+
     /// <summary>The pages, with the search above them in a wide window.</summary>
     private void DrawSideList(Vector2 size)
     {
@@ -290,7 +294,8 @@ internal sealed partial class ConfigWindow : FoldingWindow
     private bool DrawPageName(int i, float width, float height)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var (name, icon, about, _) = Pages[i];
+        var (name, icon, _, _) = Pages[i];
+        var about = About((Page)i);
         var top = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton($"##nav-{i}", new Vector2(width, height));
         if (clicked)
@@ -328,9 +333,8 @@ internal sealed partial class ConfigWindow : FoldingWindow
     private void DrawTitle()
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var (name, _, about, labels) = Pages[(int)page];
-
-        about = page == Page.Appearance ? "Any home can have its own, from the picture button" : about;
+        var (name, _, _, labels) = Pages[(int)page];
+        var about = page == Page.Appearance ? "Any home can have its own, from the picture button" : About(page);
         var fonts = plugin.Fonts;
         var (font, high, below, between) = room switch
         {

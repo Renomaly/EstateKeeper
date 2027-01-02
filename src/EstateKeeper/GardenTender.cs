@@ -28,8 +28,8 @@ internal sealed class GardenTender(GardenWork work)
     /// <summary>Gets or sets how many of an item are in the player's bags. A test has pretend bags.</summary>
     public Func<uint, int> Held { get; set; } = InBags;
 
-    /// <summary>Gets a value indicating whether it can garden at all.</summary>
-    public bool Possible => Hands is not null;
+    /// <summary>Gets a value indicating whether it can garden at all. Stable can't for now (<see cref="Features.AutomaticGardening"/>).</summary>
+    public bool Possible => Features.AutomaticGardening && Hands is not null;
 
     /// <summary>Gets a value indicating whether it can, and the player lets it.</summary>
     public bool On => Possible && work.Host.Configuration.AutomaticGardening;
@@ -157,13 +157,20 @@ internal sealed class GardenTender(GardenWork work)
                 // What has just been planted still gets its first Fish Meal.
                 steps.AddRange(there.Where(s => s.Job == TendJob.Fertilize));
             }
-            else if (TendPlan.Due(there, now) || (!Working && WaitsForLooks(inside)))
+            else if (TendPlan.Due(there, now) || (!Working && (LeftOver(there) || Asked(inside) || WaitsForLooks(inside))))
             {
                 steps.AddRange([.. Working ? [] : Firsts(garden, inside).Where(l => there.All(s => (s.Bed, s.Job) != (l.Bed, l.Job))), .. there]);
             }
         }
 
         return Mine(home, plans, steps);
+
+        // The player asked to have the garden checked, so looking at its beds is reason enough, with nothing else to do there.
+        bool Asked(bool inside) => garden.Rule != TendRule.LeaveAlone && Firsts(garden, inside).Any(l => garden.Checks(l.Bed));
+
+        // What a round that broke off still had to do is finished, also when nothing would have started a round for it: the
+        // first Fish Meal of a crop that was just planted.
+        bool LeftOver(IReadOnlyList<TendStep> there) => check?.Leaves(there) == true && RoundAt(home) is { Ended: false };
 
         // Whether there's something to do as soon as its beds have been looked at, such as planting in empty ones.
         bool WaitsForLooks(bool inside)

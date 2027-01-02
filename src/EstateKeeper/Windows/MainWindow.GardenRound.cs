@@ -187,7 +187,7 @@ internal sealed partial class MainWindow
             changed ? $"{name} has changed" : $"{name} is as you left it",
             $"Compared with {says.BrokeOff(round)}",
             [.. says.Found.Select(d => new CardRow(d.Tone switch { Tone.Good => FontAwesomeIcon.Check, Tone.Attention => FontAwesomeIcon.Question, _ => FontAwesomeIcon.Seedling }, d.Tone == Tone.Plain ? Theme.Muted : Theme.Of(d.Tone), d.Title, d.About))],
-            way is null ? "Nothing is left to do here, so nothing more is used." : "It's planned afresh from what the beds need now and what's in your bags.",
+            way is null ? check.Beds.Any(b => b.Fate == RoundFate.Open) ? "None of it can be done right now. The next round looks at it again." : "Nothing is left to do here, so nothing more is used." : "It's planned afresh from what the beds need now and what's in your bags.",
             buttons,
             () => closedRounds.Add(home.Id));
 

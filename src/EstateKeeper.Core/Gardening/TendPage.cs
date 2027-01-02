@@ -123,7 +123,7 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
     {
         get
         {
-            var why = run.End is TendEnd.BagsFull or TendEnd.NoAnswer ? Why(run.End) : string.Empty;
+            var why = run.End is TendEnd.BagsFull or TendEnd.NoAnswer or TendEnd.TooFar or TendEnd.CantWalk or TendEnd.EnoughToday ? Why(run.End) : string.Empty;
             var left = Alone is { Count: > 0 } alone ? $"EstateKeeper left {WhereOf(alone)} alone. {HaveALook(alone)}" : string.Empty;
             return $"{why} {left}".Trim();
         }
@@ -165,6 +165,9 @@ public sealed class TendPage(TendRun run, GardenPage page, Func<uint, int>? held
         TendEnd.Left => "You left the garden.",
         TendEnd.BagsFull => "Your bags are full. Make some room and start again.",
         TendEnd.NoAnswer => "The game didn't answer in time. Start again to do the rest.",
+        TendEnd.TooFar => "EstateKeeper found no way to the next bed. Stand beside it and start again.",
+        TendEnd.CantWalk => "EstateKeeper needs vnavmesh or MappingTheRealm to walk to the next bed. Stand beside it and start again.",
+        TendEnd.EnoughToday => "The game allows no more planting or harvesting for now. Do the rest tomorrow.",
         _ => string.Empty,
     };
 

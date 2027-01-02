@@ -180,6 +180,9 @@ internal sealed class CodeWarmup : IDisposable
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look"))
             .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core").Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector")))
             .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore), typeof(DeadlineNotifier)])
+#if !QA_BUILD
+            .Concat(Features.AutomaticGardening ? [typeof(GameBeds), typeof(PlantingWindow)] : Type.EmptyTypes)
+#endif
             .Concat(Features.Gardening ? [typeof(GardenWatcher), typeof(GardenWork)] : Type.EmptyTypes);
     }
 }

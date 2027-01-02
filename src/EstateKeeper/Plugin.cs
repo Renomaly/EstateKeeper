@@ -257,6 +257,12 @@ public sealed class Plugin : IDisposable
         WardHop.Init(travelGame, territory => Sources.HousingShards(territory));
         TripStopper.Init(travelGame);
         LifestreamTravel.Bell = new BellTrip(travelGame);
+
+        // Automatic gardening in the game; the QA build only ever gardens in pretend gardens.
+        if (Features.AutomaticGardening && gardenWatcher is { } beds)
+        {
+            Gardener.Hands = new Core.Gardening.BedHands(new GameBeds(beds, travelGame), () => GardenTime.Now);
+        }
         LifestreamTravel.SharedHouse = new SharedHouseTrip(travelGame, travelGame.TeleportToShared, () => travelGame.Leaving);
 #endif
         everyFrame = EveryFrame();
