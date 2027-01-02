@@ -642,6 +642,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets when one of Caretaker's settings last changed, in milliseconds since 1970. The last change counts in every plugin that shares it.</summary>
     public long CaretakerChangedAt { get; set; }
 
+    /// <summary>Gets or sets when the single ones changed, as Caretaker's shared code writes it, or null. Of each setting, the last change counts.</summary>
+    public string? CaretakerChangeTimes { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the main window hides while a shopping run goes.</summary>
     public bool ShoppingHideMain { get; set; } = true;
 
