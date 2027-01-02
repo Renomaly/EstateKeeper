@@ -332,6 +332,31 @@ public sealed class QaWorldTests
         int Planted(int home) => State.GetProperty("beds").EnumerateArray().Count(b => b.GetProperty("where").GetString()!.StartsWith($"Home {home},", StringComparison.Ordinal) && b.GetProperty("look").GetString() != "Empty");
     }
 
+    // DalamudQA saw a "Cheapest" for 7 gil beside a Balanced that cost nothing, with all of this in the bags (pull request 235).
+    [Theory]
+    [InlineData("13765 60;7728 60;7720 60;8572 60;7751 24", 10)]
+    [InlineData("13765 60;7728 60;7720 60;8572 60;7751 24", 8)]
+    [InlineData("13765 60;7728 60;7720 60;8572 60;7751 8", 10)]
+    [InlineData("13765 20;7728 20", 10)]
+    [InlineData("", 10)]
+    public void No_plan_that_grows_costs_less_than_the_cheapest(string bags, int wanted)
+    {
+        Begin("deluxe flowerpot 10000000");
+        foreach (var item in bags.Split(';', StringSplitOptions.RemoveEmptyEntries).Concat(["16026 95", "7766 200"]))
+        {
+            Assert.Null(world.Do("give", item));
+        }
+
+        foreach (var gathers in new[] { false, true })
+        {
+            var ways = world.Work!.Plans.Ask(new(new(50, wanted, true), gathers), time.Now).Ways().Found;
+            var cheapest = ways[CrossWayKind.Cheapest].Spend;
+            Assert.All([CrossWayKind.Balanced, CrossWayKind.Fastest], k => Assert.True(cheapest <= ways[k].Spend, $"{cheapest} gil, and {k} {ways[k].Spend}"));
+            var keeps = world.Work.Plans.Ask(new(new(50, 0, true) { Keeps = true }, gathers, Pots: true), time.Now).Ways().Found;
+            Assert.All(keeps.All, w => Assert.True(keeps[CrossWayKind.Cheapest].Dates!.Flow!.Each <= w.Dates!.Flow!.Each * 1.001, $"{w.Kind}"));
+        }
+    }
+
     // Shards from seeds that botanists gather, and a crop whose seeds only come for Allied Seals.
     [Theory]
     [InlineData(71, 15865, true)]

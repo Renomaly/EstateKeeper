@@ -229,6 +229,12 @@ public static class CrossWays
     /// <summary>A day is worth this part of what the cheapest way saves on each of its days against buying.</summary>
     public const double DayShare = 0.25;
 
+    /// <summary>What a day is worth at the least, in gil, even to the cheapest way.</summary>
+    public const double LeastDay = 50;
+
+    // Nobody sees the difference between two figures that are closer than this.
+    private const double AboutTheSame = 1.005;
+
     // To the cheapest way to keep growing, the crops are worth this part of what they cost to buy.
     private const double CheapShare = DayShare / 4;
 
@@ -261,7 +267,9 @@ public static class CrossWays
         var day = Day(cheapest, buy);
         double Weighed(CrossRated way) => Score(way.Spend, way.Days, way.Visits, day);
         static double Days(CrossRated way) => way.Days + (way.Spend * 1e-9);
-        static double Costs(CrossRated way) => Cheap(way.Spend, way.Days);
+
+        // What a day is worth to the balanced way follows from the one that spends the least, however long that takes.
+        static double Costs(CrossRated way) => (way.Spend * (1 + (way.Days / 250))) + (way.Days * 0.01);
         search.Best(Days);
         var balanced = search.Best(Weighed) ?? cheapest;
 
@@ -277,6 +285,18 @@ public static class CrossWays
             balanced = search.Among(w => Payable(w) ? Weighed(w) : 1e12 + w.Spend) is { } less && Payable(less) ? less : balanced;
         }
 
+        // Of ways that are about as good, each is the one that grows from what the player has.
+        balanced = search.FromBags(balanced, Weighed, w => Payable(w) || !Payable(balanced));
+
+        fastest = search.FromBags(fastest, Days);
+
+        // The cheapest way that's shown doesn't take weeks longer for a few gil, though. None of the others that grow costs less:
+        // where nothing saves as much as a gil, it's the one of them that does.
+        static double Cheaper(CrossRated way) => Cheap(way.Spend, way.Days);
+        var least = fastest.Spend < balanced.Spend ? fastest : balanced;
+        bool Saves(CrossRated way) => way.Spend <= least.Spend - 1;
+        search.Best(Cheaper);
+        cheapest = search.Among(w => Saves(w) ? Cheaper(w) : double.PositiveInfinity) is { } saving && Saves(saving) ? search.FromBags(saving, Cheaper, Saves) : least;
         var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced);
         var best = buy.Works && buy.Spend <= asking.Gil && !(Payable(balanced) && Weighed(balanced) < buy.Spend) ? buy : Payable(balanced) ? grown : null;
         return new([grown!, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!, buy], best) { Day = day, Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };
@@ -329,9 +349,15 @@ public static class CrossWays
             balanced = search.Among(Within) is { } less && Payable(less) ? less : balanced;
         }
 
+        // Of ways that are about as good, each is the one that grows from what the player has.
+        balanced = search.FromBags(balanced, Weighed, w => Payable(w) || !Payable(balanced));
+
         // The cheapest way is no dearer than the balanced one, and the quickest one gives no fewer.
-        var cheapest = search.Among(w => w.Flow!.Each <= balanced.Flow!.Each ? Costs(w) : double.PositiveInfinity) ?? balanced;
-        var fastest = search.Among(w => w.Flow!.Weekly >= balanced.Flow!.Weekly ? Days(w) : double.PositiveInfinity) ?? balanced;
+        double Cheaper(CrossRated way) => way.Flow!.Each <= balanced.Flow!.Each ? Costs(way) : double.PositiveInfinity;
+        double Quicker(CrossRated way) => way.Flow!.Weekly >= balanced.Flow!.Weekly ? Days(way) : double.PositiveInfinity;
+        var cheapest = search.FromBags(search.Among(Cheaper) ?? balanced, Costs, w => w.Flow!.Each <= balanced.Flow!.Each * AboutTheSame);
+        cheapest = cheapest.Flow!.Each > balanced.Flow!.Each ? balanced : cheapest;
+        var fastest = search.FromBags(search.Among(Quicker) ?? balanced, Days, w => w.Flow!.Weekly >= balanced.Flow!.Weekly / AboutTheSame);
         var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced)!;
         return new([grown, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!], Payable(balanced) ? grown : null) { Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };
     }
@@ -345,11 +371,12 @@ public static class CrossWays
 
     /// <summary>
     /// Gets what the cheapest way is the lowest in. A day adds a 250th of what's spent, so of ways that cost about
-    /// the same it's the quick one, and none takes a month longer to save a tenth.
+    /// the same it's the quick one, and none takes a month longer to save a tenth. It adds no less than <see cref="LeastDay"/>:
+    /// where the player has nearly everything, no way takes weeks longer to save a few gil.
     /// </summary>
     /// <param name="spend">What the player spends.</param>
     /// <param name="days">How many days it takes.</param>
-    public static double Cheap(double spend, double days) => (spend * (1 + (days / 250))) + (days * 0.01);
+    public static double Cheap(double spend, double days) => spend + (days * Math.Max(spend / 250, LeastDay));
 
     /// <summary>Plays a strategy with luck, and gets it as a way with its costs and dates, or null when it doesn't get there.</summary>
     /// <param name="asking">What it follows from.</param>
@@ -408,6 +435,11 @@ public sealed class CrossSearch(CrossAsking asking)
 
     // How many pairs are worth a try for a crop that it bought until then.
     private const int FewPairs = 2;
+
+    // For how much a way that grows from what the player has may score worse, which is about what luck moves it by, how many of
+    // them are tried out, and how many seeds are enough not to go for more.
+    private const double AboutAsGood = 0.03;
+    private const int Exchanges = 6, APatch = 8;
 
     private readonly Dictionary<string, CrossRated?> rated = [];
     private readonly Dictionary<(string, int), CrossRated?> lucky = [];
@@ -548,6 +580,95 @@ public sealed class CrossSearch(CrossAsking asking)
     /// <param name="score">What it's to be low in.</param>
     internal CrossRated? Among(Func<CrossRated, double> score) => lucky.Where(w => w.Key.Item2 == CrossOutlook.Tries).Select(w => w.Value).OfType<CrossRated>().MinBy(score);
 
+    /// <summary>
+    /// Gets a way that's about as good as one and grows from more of the seeds that the player has, or that one itself. What's
+    /// gathered costs as little as what's in the bags, and to a plan that keeps growing the bags make nothing cheaper, so
+    /// the figures alone would send the player for other seeds than those they have.
+    /// </summary>
+    /// <param name="best">The best way.</param>
+    /// <param name="score">What it's the lowest in.</param>
+    /// <param name="allowed">Which ways can take its place, or null for all.</param>
+    internal CrossRated FromBags(CrossRated best, Func<CrossRated, double> score, Func<CrossRated, bool>? allowed = null)
+    {
+        ArgumentNullException.ThrowIfNull(best);
+        ArgumentNullException.ThrowIfNull(score);
+        var (most, dearest) = (score(best) + (Math.Abs(score(best)) * AboutAsGood), (best.Spend * 1.05) + 500);
+        bool Good(CrossRated way) => way.Spend <= dearest && score(way) <= most && allowed?.Invoke(way) != false;
+        for (var at = best; ;)
+        {
+            var less = Lacking(at.Strategy) - 0.01;
+            var next = Exchanged(at.Strategy)
+                .DistinctBy(s => s.Key)
+                .Select(s => (Strategy: s, Lacks: Lacking(s)))
+                .Where(s => s.Lacks < less && Rate(s.Strategy) is not null)
+                .OrderBy(s => s.Lacks)
+                .ThenBy(s => score(Rate(s.Strategy)!))
+                .Take(Exchanges)
+                .Select(s => Tried(s.Strategy, CrossOutlook.Tries))
+                .OfType<CrossRated>()
+                .FirstOrDefault(Good);
+            if (next is null)
+            {
+                return at;
+            }
+
+            at = next;
+        }
+    }
+
+    // How many kinds of seeds the player has to get for a strategy, less half a one for each that they have, so one they'd go for
+    // is never added to use up another. Some of a patch's worth count for a part.
+    private double Lacking(CrossStrategy strategy) =>
+        strategy.Crosses.Values.SelectMany(r => new[] { r.One, r.Other }).Distinct().Where(c => !strategy.Crosses.ContainsKey(c)).Sum(c => (1.5 * Lacks(c)) - 0.5);
+
+    private double Lacks(int crop) => 1 - (Math.Min(APatch, asking.Offers(Crops.Find(crop)!.Seed).Owned) / (double)APatch);
+
+    // The strategies with something else in one place that the player has seeds of, or that's crossed from such seeds.
+    private IEnumerable<CrossStrategy> Exchanged(CrossStrategy strategy)
+    {
+        foreach (var (crop, rule) in strategy.Crosses)
+        {
+            foreach (var pair in CrossesFor(crop).Where(c => !c.Loops).Select(c => c.Pair))
+            {
+                // One of the two stays, in its place.
+                foreach (var (from, to, first) in new[] { (rule.One, Partner(pair, rule.Other), true), (rule.Other, Partner(pair, rule.One), false) })
+                {
+                    if (to == 0 || to == from || to == crop)
+                    {
+                        continue;
+                    }
+
+                    var changed = strategy.Copy();
+                    var next = changed.Crosses[crop];
+                    (next.One, next.Other, next.Gives) = (first ? to : rule.One, first ? rule.Other : to, [.. pair.Gives]);
+                    if (Lacks(to) < 1 || strategy.Crosses.ContainsKey(to))
+                    {
+                        if (Finish(changed.Copy(), null) is { } done)
+                        {
+                            yield return done;
+                        }
+                    }
+                    else
+                    {
+                        foreach (var made in CrossesFor(to).Where(c => !c.Loops && Lacks(c.Pair.One) + Lacks(c.Pair.Other) < 2).OrderBy(c => Lacks(c.Pair.One) + Lacks(c.Pair.Other)).ThenBy(c => c.Days).Take(Exchanges))
+                        {
+                            var crossed = changed.Copy();
+                            var own = strategy.Crosses.TryGetValue(from, out var was) ? was.Copy() : new() { Soil = rule.Soil, Pace = Paces[0] };
+                            (own.One, own.Other, own.Gives) = (made.Pair.One, made.Pair.Other, [.. made.Pair.Gives]);
+                            crossed.Crosses[to] = own;
+                            if (Finish(crossed, null) is { } done)
+                            {
+                                yield return done;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        static int Partner(CrossPair pair, int of) => pair.One == of ? pair.Other : pair.Other == of ? pair.One : 0;
+    }
+
     /// <summary>Plays a strategy so often with luck, and gets how it goes on average. Null when it doesn't get there.</summary>
     /// <param name="strategy">The strategy.</param>
     /// <param name="tries">How often.</param>
@@ -559,7 +680,7 @@ public sealed class CrossSearch(CrossAsking asking)
             return known;
         }
 
-        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true };
+        var outlook = Figures(strategy);
         return lucky[(strategy.Key, tries)] = outlook.Dates(StandOf(strategy), tries, t => Spend(strategy, t, out _)) is { } dates ? CrossRated.Of(strategy, dates) : null;
     }
 
@@ -577,7 +698,7 @@ public sealed class CrossSearch(CrossAsking asking)
         CrossRated? found = null;
         if ((asking.Aim.Crops || strategy.Crosses.ContainsKey(asking.Aim.Target)) && strategy.BuysLast < Math.Max(1, asking.Aim.Wanted - asking.Stand.Grown))
         {
-            CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true };
+            var outlook = Figures(strategy);
             var unpriced = false;
             if (outlook.Dates(StandOf(strategy), 0, t => Spend(strategy, t, out unpriced)) is { } dates && !unpriced)
             {
@@ -598,7 +719,7 @@ public sealed class CrossSearch(CrossAsking asking)
         ArgumentNullException.ThrowIfNull(strategy);
 
         // What it says of one that keeps growing holds for a whole year.
-        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { Goes = TimeSpan.FromDays(364) };
+        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { Goes = Year };
         if (outlook.Dates(StandOf(strategy), tries, spend ?? (t => Spend(strategy, t, out _))) is not { } dates)
         {
             return null;
@@ -618,6 +739,15 @@ public sealed class CrossSearch(CrossAsking asking)
         var last = asking.Aim.Keeps ? 0 : dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g).Step).DefaultIfEmpty(1).Max();
         return new(kind, strategy, dates, needs, (long)Math.Round(dates.Spend), needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own, needs.Count(n => n.Missing), last);
     }
+
+    private static readonly TimeSpan Year = TimeSpan.FromDays(364);
+
+    // To find the best one, half a year of a plan that keeps growing is enough. But a cross that takes its own seeds can live off
+    // those in the bags for that long and then run out of them, so it's played for the whole year that the page tells of.
+    private CrossOutlook Figures(CrossStrategy strategy) =>
+        asking.Aim.Keeps && strategy.Crosses.Any(c => c.Value.One == c.Key || c.Value.Other == c.Key)
+            ? new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true, Goes = Year }
+            : new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true };
 
     // Gets those of the strategies beside one that get there, played with average harvests.
     private CrossRated[] RatedBeside(CrossStrategy strategy) =>
