@@ -288,11 +288,15 @@ public static class CrossWays
         // Of ways that are about as good, each is the one that grows from what the player has.
         balanced = search.FromBags(balanced, Weighed, w => Payable(w) || !Payable(balanced));
 
-        // The cheapest way that's shown doesn't take weeks longer for a few gil, though.
-        static double Cheaper(CrossRated way) => Cheap(way.Spend, way.Days);
-        search.Best(Cheaper);
-        cheapest = search.FromBags(search.Among(Cheaper) ?? cheapest, Cheaper);
         fastest = search.FromBags(fastest, Days);
+
+        // The cheapest way that's shown doesn't take weeks longer for a few gil, though. None of the others that grow costs less:
+        // where nothing saves as much as a gil, it's the one of them that does.
+        static double Cheaper(CrossRated way) => Cheap(way.Spend, way.Days);
+        var least = fastest.Spend < balanced.Spend ? fastest : balanced;
+        bool Saves(CrossRated way) => way.Spend <= least.Spend - 1;
+        search.Best(Cheaper);
+        cheapest = search.Among(w => Saves(w) ? Cheaper(w) : double.PositiveInfinity) is { } saving && Saves(saving) ? search.FromBags(saving, Cheaper, Saves) : least;
         var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced);
         var best = buy.Works && buy.Spend <= asking.Gil && !(Payable(balanced) && Weighed(balanced) < buy.Spend) ? buy : Payable(balanced) ? grown : null;
         return new([grown!, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!, buy], best) { Day = day, Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };
@@ -352,6 +356,7 @@ public static class CrossWays
         double Cheaper(CrossRated way) => way.Flow!.Each <= balanced.Flow!.Each ? Costs(way) : double.PositiveInfinity;
         double Quicker(CrossRated way) => way.Flow!.Weekly >= balanced.Flow!.Weekly ? Days(way) : double.PositiveInfinity;
         var cheapest = search.FromBags(search.Among(Cheaper) ?? balanced, Costs, w => w.Flow!.Each <= balanced.Flow!.Each * AboutTheSame);
+        cheapest = cheapest.Flow!.Each > balanced.Flow!.Each ? balanced : cheapest;
         var fastest = search.FromBags(search.Among(Quicker) ?? balanced, Days, w => w.Flow!.Weekly >= balanced.Flow!.Weekly / AboutTheSame);
         var grown = search.Whole(balanced.Strategy, CrossWayKind.Balanced)!;
         return new([grown, search.Whole(cheapest.Strategy, CrossWayKind.Cheapest)!, search.Whole(fastest.Strategy, CrossWayKind.Fastest)!], Payable(balanced) ? grown : null) { Purse = asking.Purse, Limit = asking.Limit, Feeds = asking.Feeds };
@@ -675,7 +680,7 @@ public sealed class CrossSearch(CrossAsking asking)
             return known;
         }
 
-        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true };
+        var outlook = Figures(strategy);
         return lucky[(strategy.Key, tries)] = outlook.Dates(StandOf(strategy), tries, t => Spend(strategy, t, out _)) is { } dates ? CrossRated.Of(strategy, dates) : null;
     }
 
@@ -693,7 +698,7 @@ public sealed class CrossSearch(CrossAsking asking)
         CrossRated? found = null;
         if ((asking.Aim.Crops || strategy.Crosses.ContainsKey(asking.Aim.Target)) && strategy.BuysLast < Math.Max(1, asking.Aim.Wanted - asking.Stand.Grown))
         {
-            CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true };
+            var outlook = Figures(strategy);
             var unpriced = false;
             if (outlook.Dates(StandOf(strategy), 0, t => Spend(strategy, t, out unpriced)) is { } dates && !unpriced)
             {
@@ -714,7 +719,7 @@ public sealed class CrossSearch(CrossAsking asking)
         ArgumentNullException.ThrowIfNull(strategy);
 
         // What it says of one that keeps growing holds for a whole year.
-        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { Goes = TimeSpan.FromDays(364) };
+        CrossOutlook outlook = new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { Goes = Year };
         if (outlook.Dates(StandOf(strategy), tries, spend ?? (t => Spend(strategy, t, out _))) is not { } dates)
         {
             return null;
@@ -734,6 +739,15 @@ public sealed class CrossSearch(CrossAsking asking)
         var last = asking.Aim.Keeps ? 0 : dates.Growths.Where(g => !g.Grows).Select(g => steps.Next(g).Step).DefaultIfEmpty(1).Max();
         return new(kind, strategy, dates, needs, (long)Math.Round(dates.Spend), needs.Sum(n => n.Have * (n.Offer.Price ?? 0)) + own, needs.Count(n => n.Missing), last);
     }
+
+    private static readonly TimeSpan Year = TimeSpan.FromDays(364);
+
+    // To find the best one, half a year of a plan that keeps growing is enough. But a cross that takes its own seeds can live off
+    // those in the bags for that long and then run out of them, so it's played for the whole year that the page tells of.
+    private CrossOutlook Figures(CrossStrategy strategy) =>
+        asking.Aim.Keeps && strategy.Crosses.Any(c => c.Value.One == c.Key || c.Value.Other == c.Key)
+            ? new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true, Goes = Year }
+            : new(asking.Aim, strategy, asking.Patches, asking.Odds, bench) { OnlyFigures = true };
 
     // Gets those of the strategies beside one that get there, played with average harvests.
     private CrossRated[] RatedBeside(CrossStrategy strategy) =>
