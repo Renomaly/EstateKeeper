@@ -87,9 +87,9 @@ public sealed class GardenPlanTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Patches_of_every_kind_in_several_homes_are_planted_in_the_right_order()
     {
         var trial = new WorldTrial([[Round], [Oblong], [Deluxe]]);
-        var plan = trial.Start(WorldTrial.Onion, 10);
+        var plan = trial.Start(WorldTrial.Onion, 14);
         Tell(trial, plan);
-        trial.Fine(new(WorldTrial.Onion.Item, 10, plan.Limits!.Gil, LastTrip));
+        trial.Fine(new(WorldTrial.Onion.Item, 14, plan.Limits!.Gil, LastTrip));
         Assert.Equal(["Home 1", "Home 2", "Home 3"], trial.Planted.Select(p => p.Where[..6]).Distinct().Order());
 
         // A seed that's crossed on the way is only planted once a harvest has given it, or the few that it starts with were bought.

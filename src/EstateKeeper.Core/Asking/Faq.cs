@@ -135,7 +135,7 @@ public static class Faq
             {
                 Guide = "soils", Then = ["What do the grades mean?"],
             },
-            new($"Grade 3 works best and costs the most. With Thanalan Topsoil, a new seed forms *{first} times out of 100* in Grade 3, {second} times in Grade 2 and {third} in Grade 1.", "what do the grades mean", "is grade 3 soil better", "grade 1 or grade 3 topsoil", "which grade of soil")
+            new($"Grade 3 works best and costs the most. With Thanalan Topsoil, a new seed forms *{first} times out of 100* in Grade 3, {second} times in Grade 2 and {third} in Grade 1. That's why growing plans cross in Grade 3.", "what do the grades mean", "is grade 3 soil better", "grade 1 or grade 3 topsoil", "which grade of soil")
             {
                 Guide = "soils",
             },

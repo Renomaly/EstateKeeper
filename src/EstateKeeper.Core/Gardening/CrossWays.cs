@@ -439,7 +439,7 @@ public sealed class CrossSearch(CrossAsking asking)
     // For how much a way that grows from what the player has may score worse, which is about what luck moves it by, how many of
     // them are tried out, and how many seeds are enough not to go for more.
     private const double AboutAsGood = 0.03;
-    private const int Exchanges = 6, APatch = 8;
+    private const int Exchanges = 6, SecondFrom = 12, SecondTo = 12, APatch = 8;
 
     private readonly Dictionary<string, CrossRated?> rated = [];
     private readonly Dictionary<(string, int), CrossRated?> lucky = [];
@@ -481,7 +481,7 @@ public sealed class CrossSearch(CrossAsking asking)
     public int Pairs { get; init; } = asking.Aim.Keeps ? 8 : 12;
 
     /// <summary>Gets from how many beginnings to look.</summary>
-    public int Beginnings { get; init; } = asking.Aim.Keeps ? 10 : 60;
+    public int Beginnings { get; init; } = asking.Aim.Keeps ? 20 : 60;
 
     /// <summary>Gets how many of the best ways are tried out with luck, and how often each.</summary>
     public IReadOnlyList<(int Ways, int Tries)> Rounds { get; init; } = asking.Aim.Keeps ? [(100, 40), (20, 120), (6, CrossOutlook.Tries)] : [(200, 40), (40, 120), (8, CrossOutlook.Tries)];
@@ -597,10 +597,18 @@ public sealed class CrossSearch(CrossAsking asking)
         for (var at = best; ;)
         {
             var less = Lacking(at.Strategy) - 0.01;
-            var next = Exchanged(at.Strategy)
-                .DistinctBy(s => s.Key)
-                .Select(s => (Strategy: s, Lacks: Lacking(s)))
-                .Where(s => s.Lacks < less && Rate(s.Strategy) is not null)
+
+            // Those that are clearly worse with average harvests already would only take the places of ones that do as well.
+            var plain = Rate(at.Strategy) is { } average ? score(average) : most;
+            var near = Math.Max(plain, most) + (Math.Abs(plain) * 2 * AboutAsGood);
+
+            // Two crosses that take the same seed share its beds. So changing one alone can look worse where changing both is as
+            // good (Renomaly's Mirror Apples and Old World Figs, 2027-01-03).
+            var once = Exchanged(at.Strategy).DistinctBy(s => s.Key).Select(s => (Strategy: s, Lacks: Lacking(s))).Where(s => s.Lacks < less).OrderBy(s => s.Lacks).ToList();
+            var twice = once.Take(SecondFrom).SelectMany(s => Exchanged(s.Strategy).DistinctBy(t => t.Key).Select(t => (Strategy: t, Lacks: Lacking(t))).Where(t => t.Lacks < s.Lacks - 0.01).OrderBy(t => t.Lacks).Take(SecondTo));
+            var next = once.Concat(twice)
+                .DistinctBy(s => s.Strategy.Key)
+                .Where(s => Rate(s.Strategy) is { } way && score(way) <= near)
                 .OrderBy(s => s.Lacks)
                 .ThenBy(s => score(Rate(s.Strategy)!))
                 .Take(Exchanges)
@@ -753,6 +761,25 @@ public sealed class CrossSearch(CrossAsking asking)
     private CrossRated[] RatedBeside(CrossStrategy strategy) =>
         near.TryGetValue(strategy, out var known) ? known : near[strategy] = [.. Beside(strategy).Select(Rate).OfType<CrossRated>()];
 
+    /// <summary>Gets a strategy with every cross in Grade 3, or null when they all are or when nobody sells it.</summary>
+    /// <param name="strategy">The strategy.</param>
+    public CrossStrategy? InBestSoil(CrossStrategy strategy)
+    {
+        ArgumentNullException.ThrowIfNull(strategy);
+        if (Offer(Soils.Best.Item).Costs is null || strategy.Crosses.Values.All(r => r.Soil == Soils.Best.Item))
+        {
+            return null;
+        }
+
+        var better = strategy.Copy();
+        foreach (var rule in better.Crosses.Values)
+        {
+            rule.Soil = Soils.Best.Item;
+        }
+
+        return better;
+    }
+
     /// <summary>Gets every strategy that differs from one in a single thing.</summary>
     /// <param name="strategy">The strategy.</param>
     public IEnumerable<CrossStrategy> Beside(CrossStrategy strategy)
@@ -760,7 +787,7 @@ public sealed class CrossSearch(CrossAsking asking)
         ArgumentNullException.ThrowIfNull(strategy);
         foreach (var (crop, rule) in strategy.Crosses)
         {
-            foreach (var soil in Soils.ForCrossing.Where(s => s.Item != rule.Soil))
+            foreach (var soil in SoilsToCross.Where(s => s.Item != rule.Soil))
             {
                 yield return With(crop, r => r.Soil = soil.Item);
             }
@@ -906,7 +933,7 @@ public sealed class CrossSearch(CrossAsking asking)
             yield return All(r => r.Pace = pace);
         }
 
-        foreach (var soil in Soils.ForCrossing)
+        foreach (var soil in SoilsToCross)
         {
             yield return All(r => r.Soil = soil.Item);
         }
@@ -1081,8 +1108,9 @@ public sealed class CrossSearch(CrossAsking asking)
 
     private SeedOffer Offer(uint item) => offers.TryGetValue(item, out var known) ? known : offers[item] = OfferOf(asking, item);
 
-    // The soils to cross in that can be had.
-    private (uint Item, long Costs)[] SoilsToCross => soils ??= [.. Soils.ForCrossing.Where(s => Offer(s.Item) is { Costs: not null } or { Owned: not 0 }).Select(s => (s.Item, Offer(s.Item).Costs ?? 0))];
+    // Every cross goes into Grade 3, also where a lower grade would come out cheaper: it works the most often (Renomaly,
+    // 2027-01-02). Only when nobody sells it is another one better than no plan.
+    private (uint Item, long Costs)[] SoilsToCross => soils ??= Offer(Soils.Best.Item).Costs is { } gil ? [(Soils.Best.Item, gil)] : [.. Soils.ForCrossing.Where(s => Offer(s.Item) is { Costs: not null } or { Owned: not 0 }).Select(s => (s.Item, Offer(s.Item).Costs ?? 0))];
 
     // The pairs that give a crop. One that gives itself back needs a seed of it to start with.
     private Cross[] CrossesFor(int crop)

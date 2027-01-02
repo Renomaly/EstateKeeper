@@ -175,7 +175,7 @@ public static class GuideTopics
             ]),
             new GuidePoints(string.Empty,
             [
-                ("Grades", "Each topsoil comes in Grade 1, 2 and 3. Grade 3 works best and costs the most."),
+                ("Grades", "Each topsoil comes in Grade 1, 2 and 3. Grade 3 works best and costs the most. Growing plans always cross in Grade 3 Thanalan Topsoil, unless nobody sells it."),
                 ("Where topsoil comes from", "Miners gather it, and the market board sells it."),
                 ("When Shroud is wasted", "Thavnairian Onions, Glazenuts and a few others always give one crop from a bed, whatever the soil."),
             ]),

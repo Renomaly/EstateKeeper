@@ -115,7 +115,7 @@ public class PlayedPlanTests : PlayedPlans
         prices[Seed(Kukuru)] = new(0, 40_000);
         CrossOption? without = null;
         PlayedGarden? garden = null;
-        garden = Garden(2, (pair, soil, gives) => CrossOutlook.Even(pair, soil, gives) * (gives == Kukuru ? 0.25 : 1), use =>
+        garden = Garden(1, (pair, soil, gives) => CrossOutlook.Even(pair, soil, gives) * (gives == Kukuru ? 0.25 : 1), use =>
         {
             foreach (var way in use.Fork?.Ways.Where(w => w is { Kind: CrossOnward.Buy, Lacks: 0 }) ?? [])
             {

@@ -57,12 +57,18 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
             Fork = own.Fork,
             Weighed = own.Weighed,
         };
-        if (own.Aim.Keeps)
+        // A plan from before every cross went into Grade 3 goes on with it, as long as that's within what the player allowed.
+        var strategy = own.Strategy;
+        if (InBestSoil(strategy) is { } better)
         {
-            return Keep(before);
+            (strategy, before) = (better, before with { Strategy = search.InBestSoil(own.Whole)! });
         }
 
-        var strategy = own.Strategy;
+        if (own.Aim.Keeps)
+        {
+            return Keep(before, strategy);
+        }
+
         if (own.Last == 0 && OutlookOf(strategy).Done(asking.Stand))
         {
             return before with { DoneAt = Now, Plantings = [], Asks = null, Fork = null };
@@ -150,9 +156,8 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
 
     // One without an end is known for a week ahead, with one shopping list for that week. Which crosses it makes stays as the
     // player chose. How it makes them is looked at again each week, with the prices, gardens and supplies there are by then.
-    private CrossPlanned Keep(CrossPlanned before)
+    private CrossPlanned Keep(CrossPlanned before, CrossStrategy strategy)
     {
-        var strategy = own.Strategy;
         var weekly = own.Late is null || own.Known != own.Until || own.Corrected;
         if (DatesOf(strategy, 0) is null || (weekly && own.Planted.Count > 0 && !own.Whole.Custom))
         {
@@ -204,6 +209,30 @@ internal sealed class CrossNext(CrossCourse.Case own, CrossAsking asking, IReadO
         List<CrossGrowth> Ahead(DateTimeOffset until) => [.. dates.Growths.Where(g => g.From < until)];
 
         long Costs(List<CrossGrowth> some) => (long)Math.Round(GilOf(strategy, OutlookOf(strategy).Takes(some)));
+    }
+
+    // The same crosses in Grade 3, or null when they stay as they are. A patch that's half planted, or a plan that waits for the
+    // player, first goes on as it is.
+    private CrossStrategy? InBestSoil(CrossStrategy strategy)
+    {
+        if (!Priced || own.Whole.Custom || own.Halved || own.Asks is not null || own.Fork is { Stops: true } || search.InBestSoil(strategy) is not { } better)
+        {
+            return null;
+        }
+
+        if (own.Limits is not { Known: true } limits)
+        {
+            return better;
+        }
+
+        if (DatesOf(better, CrossOutlook.Tries) is not { } dates)
+        {
+            return null;
+        }
+
+        var within = own.Aim.Keeps ? dates.Flow is { } flow && flow.Monthly <= limits.Gil && Prices(better, dates.Growths) <= limits.Each
+            : limits.Beyond(ChangeOf(better, dates, PlantingsOf(better, dates.Growths))).Count == 0;
+        return within ? better : null;
     }
 
     // The price of the dearest thing that some plantings take and that has to be bought.

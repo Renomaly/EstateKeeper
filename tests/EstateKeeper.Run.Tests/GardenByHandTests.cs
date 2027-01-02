@@ -167,7 +167,11 @@ public sealed class GardenByHandTests(Xunit.Abstractions.ITestOutputHelper outpu
         var gone = trial.World.Beds.First(b => trial.World.LookAt(b) is WorldLook.Well or WorldLook.Wilting);
         trial.World.Remove(QaWorldPlayer.Who, gone);
         trial.Work.Gardener.TurnOn();
-        trial.Tick(12 * 3_600);
+        for (var halves = 0; halves < 6 && trial.Work.Gardener.ToDo(trial.Homes[0], null, trial.Time.Now).Count == 0; halves++)
+        {
+            trial.Tick(12 * 3_600);
+        }
+
         Assert.Equal(TendJob.Look, trial.Work.Gardener.ToDo(trial.Homes[0], null, trial.Time.Now)[0].Job);
         trial.Shop();
         trial.Tend();
