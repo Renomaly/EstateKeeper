@@ -108,7 +108,7 @@ internal sealed partial class ConfigWindow
             !Config.CaretakerQuiet,
             v => Config.CaretakerQuiet = !v,
             note: "or click Caretaker");
-        changed |= PercentRow("Size", "How large Caretaker is. The mouse wheel over Caretaker does the same, and so does asking for \"bigger\" or \"smaller\".", Config.CaretakerSize, CaretakerPlace.Smallest, CaretakerPlace.Largest, v => Config.CaretakerSize = v);
+        changed |= PercentRow("Size", "How large Caretaker and the bubble are. The mouse wheel over Caretaker does the same, and so does asking for \"bigger\" or \"smaller\".", Config.CaretakerSize, CaretakerPlace.Smallest, CaretakerPlace.Largest, v => Config.CaretakerSize = v);
         DrawCaretakerColour();
         changed |= SwitchRow(
             "Bring reminders in person",

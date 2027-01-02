@@ -131,6 +131,9 @@ internal sealed class CaretakerHost(Plugin plugin, MainWindow main) : ICaretaker
             CaretakerFace.SpeechStrong => Theme.Fonts.SpeechStrong,
             _ => Theme.Fonts.Body,
         }).Push();
+
+        // His bubble is as large as he is, and its letters are made for that.
+        public IDisposable Push(CaretakerFace face, float size) => Theme.Fonts.Bubble.Push(face, size) ?? Push(face);
     }
 
 #if TEST_COMMANDS

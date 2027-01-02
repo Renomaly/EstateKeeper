@@ -57,6 +57,8 @@ internal sealed class Fonts : IDisposable
                 handles[i] = atlas.NewDelegateFontHandle(toolkit => Build(toolkit, file, size, text));
             }
         }
+
+        Bubble = new CaretakerSizedFonts(atlas, handles[0]);
     }
 
     /// <summary>Gets the text: 15 px. Every window has it on already.</summary>
@@ -107,8 +109,12 @@ internal sealed class Fonts : IDisposable
     /// <summary>Gets the names in what Caretaker says.</summary>
     public IFontHandle SpeechStrong => handles[15];
 
+    /// <summary>Gets the faces of Caretaker's bubble while it's larger or smaller than it comes.</summary>
+    public CaretakerSizedFonts Bubble { get; }
+
     public void Dispose()
     {
+        Bubble.Dispose();
         foreach (var handle in handles)
         {
             handle.Dispose();
